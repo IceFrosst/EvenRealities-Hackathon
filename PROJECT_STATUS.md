@@ -30,6 +30,11 @@ _Last updated: 2026-11-24_
 - Resume: `SCAN_SPACING_MS=1300 SCAN_BACKOFF_MS=20000 node tools/catalogue-scan/scan.mjs prefixes details` (about 40 minutes, the API rate-limits at roughly 30 requests a minute), then `node tools/catalogue-scan/stats.mjs --compact /tmp/catalogue.jsonl` and hand that file to the Gemini reviewer.
 - Open question from the owner: can WonderWhy (Junction 2026, Meta Ray-Ban Display) or playground/FieldSight be adapted to a track. First answer given in chat from their READMEs only; not yet written up or checked against their code.
 
+## Idea research (2026-11-24)
+- `docs/research/attention-desk-review.md`: two independent reviews (Claude Fable 5.2, Gemini 4 Neon) of the proactive agents-and-mail queue idea. Both: go with changes, about 6.6 of 10 as pitched. A follow-up check of full catalogue descriptions found the product largely exists already (AI Second Brain; agent approvals in COS Glasses, GlanceCode, BetterCC), so it is not recommended as pitched.
+- `docs/research/COMPETITOR_GLASSES.md`: apps on Meta and other glasses, and hackathon winners elsewhere, cross-checked against the Even Hub scan. Coverage is partial and many hackathon rows are unverified.
+- No idea is chosen yet.
+
 ## Blockers / risks
 - **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).**
 - Project idea and track are not chosen.
