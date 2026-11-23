@@ -1,0 +1,8302 @@
+{
+ "com.akelu.ocuclaw": {
+  "name": "OcuClaw",
+  "creator": "Akelu",
+  "tagline": "Agentic AI for G2. Any model. Private. Yours.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 2
+ },
+ "solutions.pleiades.evenmessages": {
+  "name": "Messages",
+  "creator": "Thibaut Rey",
+  "tagline": "View and answer to all your messages and socials",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 8
+ },
+ "com.books.eveng2": {
+  "name": "Books",
+  "creator": "Nick Ustinov",
+  "tagline": "Read 70,000+ free classics or your own ePubs",
+  "foundBy": [
+   "frontpage",
+   "prefixes"
+  ],
+  "trending": 5
+ },
+ "com.mrvr.mirairadio": {
+  "name": "Live News",
+  "creator": "MRVR",
+  "tagline": "Weather / AI / Games & Tools — Streamed to You",
+  "foundBy": [
+   "frontpage",
+   "keywords"
+  ],
+  "trending": 6
+ },
+ "com.nickustinov.weatherapp": {
+  "name": "Weather",
+  "creator": "Nick Ustinov",
+  "tagline": "Weather forecasts",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 1
+ },
+ "com.gaze.app": {
+  "name": "Navigaze",
+  "creator": "Sufi",
+  "tagline": "Turn-by-turn directions for drive, bike and walk",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 3
+ },
+ "com.oliemanq.displayplusmusic": {
+  "name": "DisplayPlus Music",
+  "creator": "Oliemanq",
+  "tagline": "A music viewer with album art, lyrics, and more!",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 4
+ },
+ "com.giova.timer": {
+  "name": "Timer",
+  "creator": "QDG_John",
+  "tagline": "Countdown timer with layout control",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 7
+ },
+ "company.takashi.visionote": {
+  "name": "Visionote",
+  "creator": "takashicompany",
+  "tagline": "Display your photos, illustrations, and note",
+  "foundBy": [
+   "frontpage",
+   "keywords"
+  ],
+  "trending": 9
+ },
+ "com.irispublic.assistant": {
+  "name": "IRIS",
+  "creator": "Sufi",
+  "tagline": "Your super-powered personal assistant.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "trending": 10
+ },
+ "com.pause.readtogether": {
+  "name": "Ready Steady Read",
+  "creator": "Pierce B. & Anthony R.",
+  "tagline": "Parent scripts for a child's first reading steps",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "fresh": 1
+ },
+ "com.pause.glassesgolf": {
+  "name": "G2 Golf",
+  "creator": "Anthony R. & Pierce B.",
+  "tagline": "Wii-style golf on your Even G2 glasses",
+  "foundBy": [
+   "frontpage",
+   "prefixes"
+  ],
+  "fresh": 2
+ },
+ "do.stu.glasses": {
+  "name": "Stu.Do",
+  "creator": "Mend Labs LLC",
+  "tagline": "Your classes and due dates, at a glance.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "fresh": 3
+ },
+ "com.morrislowitz.tasksg2": {
+  "name": "Task Glance",
+  "creator": "PringleDingle",
+  "tagline": "Your TickTick tasks on G2, tap to complete",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "fresh": 4
+ },
+ "com.g2timer.countdown": {
+  "name": "Timer",
+  "creator": "B.Page",
+  "tagline": "A simple timer for the G2 glasses.",
+  "foundBy": [
+   "frontpage"
+  ],
+  "fresh": 5
+ },
+ "it.matteopiras.framescout": {
+  "name": "FrameScout",
+  "creator": "Matteo Piras",
+  "tagline": "Frame your shots, save GPS spots, return to shoot",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "fresh": 6
+ },
+ "it.matteopiras.busradar": {
+  "name": "BusRadar",
+  "creator": "Matteo Piras",
+  "tagline": "Nearby stops and bus, tram and metro wait times",
+  "foundBy": [
+   "frontpage",
+   "prefixes"
+  ],
+  "fresh": 7
+ },
+ "com.jadenclovervnd.dotsshortcuts": {
+  "name": "Dots Shortcuts",
+  "creator": "Joonki Hong",
+  "tagline": "Your own ChatGPT dot on G2",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "fresh": 8
+ },
+ "com.elsethenif.g2td": {
+  "name": "G2TD: Tower Defense",
+  "creator": "Luke Meyer",
+  "tagline": "Sci-fi Tower Defense",
+  "foundBy": [
+   "frontpage",
+   "prefixes"
+  ],
+  "fresh": 9
+ },
+ "local.dotlens.directtest": {
+  "name": "dot Talk",
+  "creator": "Rinat",
+  "tagline": "Talk to your ChatGPT dot through your glasses",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ],
+  "fresh": 10
+ },
+ "com.evenworkout.g2": {
+  "name": "ER Workout",
+  "creator": "F3TCH",
+  "tagline": "Guided workouts with timers on your glasses",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zijiechen.voiceink": {
+  "name": "VoiceInk",
+  "creator": "Zijie",
+  "tagline": "Real-time bilingual speech-to-text app.",
+  "foundBy": [
+   "frontpage",
+   "keywords"
+  ]
+ },
+ "com.doculens.reader": {
+  "name": "DocuLens",
+  "creator": "Jeroen Ceyssens",
+  "tagline": "Document reader application with progress tracking",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.rhysmarshall.onetoonecoach": {
+  "name": "Thought Partner",
+  "creator": "Rhys Marshall",
+  "tagline": "Real-time prompts for better thinking & decisions",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.sensemaker.sensemakerg2eh06020260402": {
+  "name": "Sensemaker",
+  "creator": "Brenden",
+  "tagline": "Make sense of notes-to-self, lists, meetings...",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "xyz.shibomb.evenpomodoro": {
+  "name": "Pomodoro Timer",
+  "creator": "shibomb",
+  "tagline": "Simple Pomodoro Timer",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.notes.eveng2": {
+  "name": "Notes",
+  "creator": "Nick Ustinov",
+  "tagline": "Hands-free notes, checklists, and voice memos",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "pl.slabon.shoppinglist": {
+  "name": "Shopping List",
+  "creator": "Piotr Słaboń",
+  "tagline": "Hands-free shopping list for your smart glasses",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenkitchen.g2": {
+  "name": "ER Kitchen",
+  "creator": "F3TCH",
+  "tagline": "Hands-free cooking with step-by-step guides",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "ph.maskpro.bible": {
+  "name": "The Bible",
+  "creator": "Ryan Nantes Paco",
+  "tagline": "Offline Bible reading with AI search assistant.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jaehwa.knews": {
+  "name": "한국어 뉴스",
+  "creator": "J.H. Cho",
+  "tagline": "K-news feed",
+  "foundBy": [
+   "frontpage"
+  ]
+ },
+ "com.harmon.chess": {
+  "name": "Chess",
+  "creator": "Dustin Harmon",
+  "tagline": "Play vs Stockfish, try Bullet Blitz, or use the Ac",
+  "foundBy": [
+   "frontpage",
+   "keywords"
+  ]
+ },
+ "com.dmi3.coderain": {
+  "name": "Code Rain",
+  "creator": "dmi3",
+  "tagline": "Matrix rain, now on your glasses.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenrealities.tamagotchi": {
+  "name": "PixelPet",
+  "creator": "Morfeus_Session",
+  "tagline": "A classic virtual pet on your Even G2",
+  "foundBy": [
+   "frontpage",
+   "prefixes"
+  ]
+ },
+ "com.plungarini.redditfeed": {
+  "name": "Reddit Feed",
+  "creator": "Pietro",
+  "tagline": "Reddit. Now literally in front of you.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "sh.matic.perch": {
+  "name": "Perch",
+  "creator": "J Yu",
+  "tagline": "Virtual pet that keeps you company while you work.",
+  "foundBy": [
+   "frontpage",
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.hamada.g2telegram": {
+  "name": "G2 Telegram Viewer",
+  "creator": "MichH",
+  "tagline": "Read Telegram on Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.demian.g2telegram": {
+  "name": "G2Telegram",
+  "creator": "Demian",
+  "tagline": "Quick Telegram messaging directly from your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kwaki.g2": {
+  "name": "Talks - Telegram",
+  "creator": "Red Sheep Studio",
+  "tagline": "Telegram messanger for your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.elegram": {
+  "name": "Elegram",
+  "creator": "Tom",
+  "tagline": "Read, Write and Send Telegram messages.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.coderred.g2gram": {
+  "name": "G2gram",
+  "creator": "CoderRed",
+  "tagline": "Direct Telegram chats on Even G2.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kickstartcrew.relaysight": {
+  "name": "Relay Sight",
+  "creator": "Roberto Pando",
+  "tagline": "bot2bot secure telegram communication for agents",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.pasto.teleprompter": {
+  "name": "Telepages",
+  "creator": "Eddie Knight",
+  "tagline": "Turn pages one by one instead of scrolling+Timer.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.t3x.tamilprompter": {
+  "name": "Tamil Teleprompter",
+  "creator": "Justin",
+  "tagline": "Tamil Teleprompter",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.nurwears.teleprompter": {
+  "name": "Arabic Teleprompter",
+  "creator": "magnificent",
+  "tagline": "Arabic Teleprompter",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jalatif.telegram": {
+  "name": "TeleGlance",
+  "creator": "Abhinav Sharma",
+  "tagline": "Telegram For G2 glasses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.createteleprompt.app": {
+  "name": "Create Teleprompt",
+  "creator": "even-g-apps",
+  "tagline": "Turn a spoken topic into a teleprompter script.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.example.taipan": {
+  "name": "Taipan Game",
+  "creator": "Opin Sky",
+  "tagline": "a G2 recreation of the classic Taipan Game",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.teamsg2": {
+  "name": "Teams no G2",
+  "creator": "Thiago Arnoni",
+  "tagline": "Teams no G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "be.trainhud.app": {
+  "name": "Belgian Train Guide",
+  "creator": "Exorc1st",
+  "tagline": "Belgian Train Guide showing Belgian train travel",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kingatoki.robinhoodagent": {
+  "name": "Robinhood Trading",
+  "creator": "Atoki Company",
+  "tagline": "Review trades on G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.enokisan.picross": {
+  "name": "Picross - Nonogram",
+  "creator": "enokisan",
+  "tagline": "Picross (nonogram) puzzles for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tatelog.g2gram": {
+  "name": "G2gram",
+  "creator": "toyo",
+  "tagline": "Even G2 to Telegram",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.sixamo.discordlens": {
+  "name": "Discord Lens",
+  "creator": "sixamo",
+  "tagline": "A lightweight Discord channel viewer for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "company.takashi.even.jp": {
+  "name": "イーブン",
+  "creator": "takashicompany",
+  "tagline": "Evenに関するニュースを日本語でお届け & 日本語Discord公認サーバーへのチャット機能を搭載",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.chesly.g2": {
+  "name": "Chesly: All Messages",
+  "creator": "Nino",
+  "tagline": "Chats and email on your G2. No computer needed.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "eu.culturelens.g2": {
+  "name": "CultureLens",
+  "creator": "Fr33Lanc3r",
+  "tagline": "Discover nearby landmarks with your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.tlmmissalhelper": {
+  "name": "TLM Mass Companion",
+  "creator": "CJ",
+  "tagline": "A discreet guide for the Traditional Latin Mass",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "ai.asleep.dcconnect": {
+  "name": "DC Connect",
+  "creator": "Joonki Hong",
+  "tagline": "dcinside on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.okazakitomoki.slacklens": {
+  "name": "Slack Lens",
+  "creator": "TOMO",
+  "tagline": "Sort Slack unreads on glasses｜Slackの未読をメガネで仕分け",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "me.tqo.g2slackviewer": {
+  "name": "G2 Slack Viewer",
+  "creator": "takuo..",
+  "tagline": "日本語のSlackリーダー",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.icedgrapefruit.worldclock": {
+  "name": "Solar World Clock",
+  "creator": "IcedGrapeFruit",
+  "tagline": "Solar + Time zones at a glance + Photo hours",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ambers.dot.remote": {
+  "name": "Dot Remote",
+  "creator": "jee-yk",
+  "tagline": "케미와 말하고, 나의 기획팀·개발팀에게 요청하세요.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.vinechart.g2": {
+  "name": "VineChart G2",
+  "creator": "Soren Black",
+  "tagline": "VineChart - The Live Amazon Vine Tracker",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.emmanuelcousin.glint": {
+  "name": "Glint",
+  "creator": "Emmanuel Cousin",
+  "tagline": "Smart glasses bridge for your private messages",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.auroraglance.glimpse": {
+  "name": "Aurora Glimpse",
+  "creator": "Aurora Glance",
+  "tagline": "Messages, weather & petrol prices on your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.github.builtproper.gazechat": {
+  "name": "GazeChat",
+  "creator": "Joel Wypior",
+  "tagline": "The most feature-complete messenger",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zimmermann.signahead": {
+  "name": "SignAhead Lyrics",
+  "creator": "ZInterpreting",
+  "tagline": "Pre-load song lyrics ahead of a concert.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.matthart.sailing": {
+  "name": "Sailing HUD",
+  "creator": "Matt Hart",
+  "tagline": "Sailboat HUD: heading, wind, depth & autopilot",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.eugene8080.orcaglass": {
+  "name": "Orca Glass",
+  "creator": "Quiet Signal",
+  "tagline": "Read your Orca sessions. Speak your next step.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.edgeflare.glasses": {
+  "name": "Edgeflare.app",
+  "creator": "magnificent",
+  "tagline": "Live crypto signals, entries& news on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.metz.evencompanion": {
+  "name": "Mac Companion",
+  "creator": "Marco Metz",
+  "tagline": "Messages, reminders, notes and calendar from Mac",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.esteban.walkietalkiepro": {
+  "name": "Walkie Talkie Pro",
+  "creator": "Anh Nguyen",
+  "tagline": "Walkie talkie on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.dmyster145.smartthingscontrols": {
+  "name": "SmartThings",
+  "creator": "Dustin Harmon",
+  "tagline": "Control SmartThings from your Even Realities G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.litas615.ringremote": {
+  "name": "SmartThings Remote",
+  "creator": "Litas",
+  "tagline": "用 Even G2 或 R1 手勢控制 Samsung TV",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.sheetmusic": {
+  "name": "Sheet Music Viewer",
+  "creator": "MizuLab",
+  "tagline": "Show ABC formatted sheet music in your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.plungarini.smokeless": {
+  "name": "Smokeless",
+  "creator": "Pietro",
+  "tagline": "See it clearly. Change it slowly.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.vailble.sheetmusic": {
+  "name": "Sheet Music lollo",
+  "creator": "Lorenz Wetscher",
+  "tagline": "Your Music. Right in Sight.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.benilehel.g2notes": {
+  "name": "Simple Notes",
+  "creator": "Lehel Beni",
+  "tagline": "A simple notes app.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.bsimendic.lenstalk": {
+  "name": "LensTalk",
+  "creator": "Figger up, LLC",
+  "tagline": "Short Post On Glass & DM's",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.rinoova.oneline": {
+  "name": "One Line",
+  "creator": "Rinoova.com",
+  "tagline": "One short line for the moment you're in",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "world.slyos.glasses": {
+  "name": "SlyOS",
+  "creator": "Emil Shirokikh",
+  "tagline": "Send the reply with your ring.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kraken.glasschat": {
+  "name": "GlassChat",
+  "creator": "Noah",
+  "tagline": "An Even Reality Chat Plugin",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.pulse.social": {
+  "name": "Pulse",
+  "creator": "Robert Lee",
+  "tagline": "Speak to a friend, or to the whole room.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.loganscott.walkievoice": {
+  "name": "Omniscient",
+  "creator": "Logan T Scott",
+  "tagline": "Hold to talk: P-2-P Messaging Board for G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jg.shoplist": {
+  "name": "PasteList",
+  "creator": "Code Truck sp. z o.o.",
+  "tagline": "Got message with shopping list? Just copy paste it",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.joewypior.songbookproviewer": {
+  "name": "SongbookPro Viewer",
+  "creator": "Joel Wypior",
+  "tagline": "Displays imported sets and song libraries from SBP",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nanoclaw.chat": {
+  "name": "NanoClaw Chat",
+  "creator": "Phil J",
+  "tagline": "Chat channel/client for nanoclaw on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jurytan.twitchchat": {
+  "name": "Twitch Chat",
+  "creator": "jurytan",
+  "tagline": "Read your Twitch chat on your G2 glasses!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "tv.jaku.twitchchat": {
+  "name": "Twitch Chat",
+  "creator": "jaku",
+  "tagline": "Twitch chat viewer and moderation app for Even G2!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kaley.g2aichat": {
+  "name": "AI Chat",
+  "creator": "Luo Zhung",
+  "tagline": "Your own AI chat. Claude, OpenAI or any endpoint.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.fox.cheatsheetapp": {
+  "name": "IT Cheatsheet",
+  "creator": "Fox",
+  "tagline": "Small list of tools and their command syntax.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fpirpilidis.cryptoindex": {
+  "name": "Candles",
+  "creator": "Filippos Pirpilidis",
+  "tagline": "Live crypto charts and prices on your G2 glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.evenmarket.g2": {
+  "name": "ER Market",
+  "creator": "F3TCH",
+  "tagline": "Live stocks & charts on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.matrixchecker": {
+  "name": "Matrix Checker",
+  "creator": "MizuLab",
+  "tagline": "Check any matrix on your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.aktuna.locaichat": {
+  "name": "LocAI",
+  "creator": "ilker Aktuna",
+  "tagline": "Local AI on phone without internet , no accounts",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.doccam.app": {
+  "name": "DocCam",
+  "creator": "DocCam",
+  "tagline": "Read any document. See the answer in your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenhub.dailymotivation": {
+  "name": "Daily Motivation",
+  "creator": "SimonZ",
+  "tagline": "Your daily dose of motivation. Don't miss it.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kyla.gapletracker": {
+  "name": "Domino Tracker",
+  "creator": "sanchryze",
+  "tagline": "Prediksi Domino",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "ch.discovereveng2.demo": {
+  "name": "Optician G2 Demo",
+  "creator": "Teufeli",
+  "tagline": "App for Optics",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.bbqewatch.dynamicscore.hub": {
+  "name": "BBQE Dynamic Notatio",
+  "creator": "BBQE",
+  "tagline": "BBQE Dynamic Notation is an intelligent",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.bruceleroyjr.evengmail": {
+  "name": "Gmail Inbox",
+  "creator": "Hang Loose Games",
+  "tagline": "Read your Gmail emails on Even G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.patrickjosephdailey.passage": {
+  "name": "Passage Reader",
+  "creator": "Patrick Dailey",
+  "tagline": "Reading One Passage at a Time",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marklysze.mygithub": {
+  "name": "My GitHub",
+  "creator": "Mark Sze (AG2)",
+  "tagline": "Read GitHub Notifications, PRs, Review Requests",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.soundspotter": {
+  "name": "Sound Spotter",
+  "creator": "MizuLab",
+  "tagline": "Spot any sounds around you.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.glancecode.glasses": {
+  "name": "GlanceCode",
+  "creator": "Sousy LLC",
+  "tagline": "Watch and talk to Claude, Codex, & Gemini sessions",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "dev.kf.glazam": {
+  "name": "Glazam",
+  "creator": "K",
+  "tagline": "Live Karaoke Lyrics and Song Identification",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ryu.blendernotify": {
+  "name": "Blender Notify",
+  "creator": "Wagyu-Sensei",
+  "tagline": "Blender render progress & done on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.aktuna.spotifycontrol": {
+  "name": "Control Spotify",
+  "creator": "ilker Aktuna",
+  "tagline": "Control Spotify from Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.leevonabuan.notionvision": {
+  "name": "Notion Vision",
+  "creator": "AInnovator",
+  "tagline": "Notion knowledge right before your eyes.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "net.vollebekk.nootropic": {
+  "name": "Nootropic Tracker",
+  "creator": "vgrd",
+  "tagline": "Track your nootropics and mood from your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.fujiwara.g2.coffee.brew.timer": {
+  "name": "Coffee Brew Timer",
+  "creator": "Yuki Fujiwara",
+  "tagline": "Hands-free coffee brew timer for your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.simodigitalcoach.g2secureradio": {
+  "name": "G2Secure Radio",
+  "creator": "Demian",
+  "tagline": "Hands-free visual radio for security teams",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.redopamin.bocamaca.speed": {
+  "name": "Bocamaca",
+  "creator": "SUNGHYUB SON",
+  "tagline": "Neuro-HUD for Tesla/iOS & Bocamaca App Owners",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.antrec.translator": {
+  "name": "Bilingual Translator",
+  "creator": "antrec",
+  "tagline": "Live two-way speech translation on your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jg.creaturequest": {
+  "name": "Creature Quest",
+  "creator": "Code Truck",
+  "tagline": "Walk, battle, catch — adventure on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.openvide.g2": {
+  "name": "OpenVide",
+  "creator": "F3TCH",
+  "tagline": "AI workspace control for self-hosted agents",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "fr.lipnote.glasses": {
+  "name": "Lipnote",
+  "creator": "Lipper",
+  "tagline": "Enregistrez vos réunions, Lipnote fait la synthèse",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.karyzan.emberline": {
+  "name": "Emberline RPG",
+  "creator": "karYzan",
+  "tagline": "Emberline is a RPG game.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "fr.triangulate.walkingbible": {
+  "name": "WalkingBible",
+  "creator": "Sébastien Allié",
+  "tagline": "Lisez la Bible, le texte avance à votre pas",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.oneberg.lensfinder.app": {
+  "name": "LensFinder",
+  "creator": "oneberg",
+  "tagline": "Framing guide for photography and videography",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.cardcounting.trainer": {
+  "name": "Card Counting",
+  "creator": "Kamran",
+  "tagline": "Hi-Lo blackjack trainer for smart glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.unicco.g2posture": {
+  "name": "Posture Cat",
+  "creator": "Kansai Takako",
+  "tagline": "A cat that goes limp from poor posture.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "nl.backingtrackstudio.lyrics": {
+  "name": "BTS LYRICS",
+  "creator": "Wim Zech",
+  "tagline": "BackingtrackStudio",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.stocktrackerpro.korean": {
+  "name": "Korean Study",
+  "creator": "Dwayne Anius",
+  "tagline": "Learn korean",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.codrinrugina.fortunecookie": {
+  "name": "Fortune Cookie",
+  "creator": "Codrin",
+  "tagline": "Crack a cookie, catch a fortune.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.webscope.v2": {
+  "name": "Web Scope",
+  "creator": "cenote.tech",
+  "tagline": "Web Scope - visual web reader",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.merterdir.borderpatrol": {
+  "name": "Border Patrol",
+  "creator": "Mert Erdir",
+  "tagline": "Live wait times for land border crossings.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.osamu.rtmconnect": {
+  "name": "RTM Connect",
+  "creator": "ishigami_d",
+  "tagline": "View task of Remember the Milk",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.natealmanza.roadview": {
+  "name": "RoadView",
+  "creator": "Nate",
+  "tagline": "View live WSDOT traffic cams before your commute",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "org.pevra.flowhud": {
+  "name": "Flow HUD",
+  "creator": "PEVRA",
+  "tagline": "Your EUC battery, speed and next turn.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.g2soundradar": {
+  "name": "Aural Field",
+  "creator": "hydrogen",
+  "tagline": "See sound move toward you.  周囲の音が、自分へ近づいてくる。",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.atm.dinog2": {
+  "name": "DinoG2",
+  "creator": "ATM",
+  "tagline": "A fan-made tribute to T-Rex Runner.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.hiro.myhamsterlife": {
+  "name": "My Hamster Life",
+  "creator": "Hiro",
+  "tagline": "My Hamster Life is a relaxing hamster-raising game",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nightz.g2hud": {
+  "name": "Nightz",
+  "creator": "Rex",
+  "tagline": "Automate your nightclub experience",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "co.pailabs.recipescanner.g2": {
+  "name": "Recipe Scanner C",
+  "creator": "Pai Labs LLC",
+  "tagline": "View your recipes in your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.driprate": {
+  "name": "Drip Rate Calc",
+  "creator": "MizuLab",
+  "tagline": "Set the drip by sight.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jmdev.memor1input2": {
+  "name": "whats‑their‑face",
+  "creator": "enji0001",
+  "tagline": "Voiceprint recognition / Multilingual Ver. 1.9.6",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jameelmiller.studiorack": {
+  "name": "Studio Rack",
+  "creator": "Jameel Miller",
+  "tagline": "Your sound, organized.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marginalhacks.tiltracer": {
+  "name": "Tilt Racer",
+  "creator": "daveola",
+  "tagline": "Tilt Racer!  Race a car by tilting your head!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.hamada.g2voicerec": {
+  "name": "Local Voice Recorder",
+  "creator": "MichH",
+  "tagline": "Local voice recorder for Even G2.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.brandon.baseballscorekeeper": {
+  "name": "Baseball Scorekeeper",
+  "creator": "B.Page",
+  "tagline": "Keep score at a baseball/softball game!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.yoni.hebrewcue": {
+  "name": "Hebrew Teleprompter",
+  "creator": "Yoni Ferdman",
+  "tagline": "Hebrew support",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "jp.ne.alternative.planetarium": {
+  "name": "Planetarium",
+  "creator": "AE",
+  "tagline": "Anywhere becomes a planetarium",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "nl.lucvankuppenveld.tarotlens": {
+  "name": "Tarotbril",
+  "creator": "Luc Elson",
+  "tagline": "geeft de betekenis van elke speelkaart",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.howard.invoicedraw": {
+  "name": "TW Invoice Lottery",
+  "creator": "Howard Wu",
+  "tagline": "Taiwan's invoice lottery, both hands free",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.onieum.ge2knews": {
+  "name": "GE2K News",
+  "creator": "lucas",
+  "tagline": "IT Tech News on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.chat.app": {
+  "name": "Chat",
+  "creator": "Sufi",
+  "tagline": "Your fans. On your glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.hrdle.glasses": {
+  "name": "Hrdle",
+  "creator": "Makoto Abe",
+  "tagline": "Start and answer coding agents without a computer",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "tech.cenote.msslite.workbench": {
+  "name": "MetroStandardSupport",
+  "creator": "cenote.tech",
+  "tagline": "For better life in Tokyo, Weather, LineStatus, Map",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.koji.interviewtrainer": {
+  "name": "Interview Trainer",
+  "creator": "k.okazaki",
+  "tagline": "Practice interviews with eye contact, not screens.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "no.cubio.workflow": {
+  "name": "Workflow",
+  "creator": "Cubio",
+  "tagline": "Step-by-Step Work. Hands-Free. Fully Reported.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.usemagic.glappybird": {
+  "name": "Glappy Bird",
+  "creator": "Prudhvi Gadiraju",
+  "tagline": "Tap your glasses to flap between the pipes.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.dallasreign.hydrolens": {
+  "name": "HydroLens",
+  "creator": "Dallas On One",
+  "tagline": "Stay hydrated: Track your H2O",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "de.blitzview.g2": {
+  "name": "BlitzView",
+  "creator": "Christian Möller",
+  "tagline": "Speed cameras, limits & roadworks in your field of",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "ch.gafner.presentationnotes": {
+  "name": "Presentation Notes",
+  "creator": "mgafner",
+  "tagline": "Your speaker notes on the G2, slide by slide",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "company.takashi.greensky": {
+  "name": "Greensky",
+  "creator": "takashicompany",
+  "tagline": "Bluesky viewer and voice poster for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.altcore.g2jetstream": {
+  "name": "Social Jetstream",
+  "creator": "mas_sk",
+  "tagline": "Dive into Bluesky Jetstream on G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "how.raj.t3g2": {
+  "name": "t3code",
+  "creator": "Raj Sharma",
+  "tagline": "Pinned T3 threads, live, with voice replies",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "me.jaspr.evenv2ex": {
+  "name": "V2EX",
+  "creator": "JasprW",
+  "tagline": "Browse V2EX threads on smart glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.contextnexus.mixmaestro": {
+  "name": "mixMaestro",
+  "creator": "ContextNexus",
+  "tagline": "Eyes on the recipe, hands on the drink.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kishiyama.namefield": {
+  "name": "Name Field",
+  "creator": "ishigami_d",
+  "tagline": "Names the street you're on and the shops on it.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.contionmig.reddit": {
+  "name": "Reddit Browser",
+  "creator": "ContionMig",
+  "tagline": "Browse Reddit on your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.amy.benefitstracker": {
+  "name": "Credit Card Benefits",
+  "creator": "Stan",
+  "tagline": "Seemlesly track credit card benefits and usage",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenprojects.memefeed": {
+  "name": "Meme Stream",
+  "creator": "rigel-prime",
+  "tagline": "Read xkcd comics, reddit memes on the go",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.rakan.rediris": {
+  "name": "Red Iris",
+  "creator": "R.H",
+  "tagline": "Send Http Request to Node-Red or custom scripts",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.liyiyuian.g2sidian": {
+  "name": "Gbsidian",
+  "creator": "Ian Lee",
+  "tagline": "Obsidian reader, editor on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.personal.noseveng2": {
+  "name": "NOS (unofficial)",
+  "creator": "Sacha Epskamp",
+  "tagline": "Browse and read Dutch NOS news (unofficial)",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.newslake.g2demo": {
+  "name": "NewsLake G2",
+  "creator": "epiSphere LLC",
+  "tagline": "Even G2 interface to NewsLake social news platform",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.gcc3.lo": {
+  "name": "lo",
+  "creator": "Heyang Liu",
+  "tagline": "Where you are, right now.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.interwords.interwordsg2": {
+  "name": "PocketWords-G2",
+  "creator": "captainboat",
+  "tagline": "A quick guide to open up converstions",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.inzan.feedlens": {
+  "name": "FeedLens",
+  "creator": "Umberto Grando",
+  "tagline": "Turn your glasses into a personal RSS reader",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.j3tm0t0.smartfeed": {
+  "name": "SmartFeed",
+  "creator": "j3tm0t0",
+  "tagline": "AI-powered RSS reader for G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "tokyo.hummingbird.even.feedaglance": {
+  "name": "Feed a glance",
+  "creator": "humming-bird",
+  "tagline": "登録したRSSの新着記事を自動でスライド表示",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "sh.matic.kiosk": {
+  "name": "Kiosk",
+  "creator": "J Yu",
+  "tagline": "RSS feed reader for news and blogs, at a glance.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.soran.perfectepubreader": {
+  "name": "Perfect EPUB Reader",
+  "creator": "s0r4n",
+  "tagline": "Read your EPUBs on G2, with pictures. 11 languages",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.yuki.rssticker": {
+  "name": "RSS Ticker",
+  "creator": "Yuki",
+  "tagline": "Read RSS headlines seamlessly on your HUD.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.phipp.sacredtexts": {
+  "name": "Religious Scroll",
+  "creator": "Caleb Phipps",
+  "tagline": "Religious Scroll",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.harbl.g2replyassist": {
+  "name": "G2 Reply Assist",
+  "creator": "Harbl",
+  "tagline": "Real-time Japanese reply suggestions",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.codrinrugina.pixelrps": {
+  "name": "Rock Paper Scissors",
+  "creator": "Codrin",
+  "tagline": "Rock paper scissors on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.aurafriday.rsvpspeedreader": {
+  "name": "RSVP Speed Reader",
+  "creator": "Chris Drake",
+  "tagline": "Read any text one word at a time, at your speed",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.pvinis.crosshair": {
+  "name": "Crosshair",
+  "creator": "Pavlos Vinieratos",
+  "tagline": "A crosshair for real life.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nexvale.marketnews": {
+  "name": "Market News",
+  "creator": "Nexvale",
+  "tagline": "Live market news on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.hackernewsar": {
+  "name": "Hacker News HUD",
+  "creator": "Opin Sky",
+  "tagline": "a HackerNews reader for the G2 Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.atzingen.tabnews": {
+  "name": "TabNews",
+  "creator": "GUSTAVO VOLTANI VON ATZIN",
+  "tagline": "tabnews on even",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "co.jp.ediforce.nexora": {
+  "name": "NEXORA News",
+  "creator": "EDIFORCE Inc.",
+  "tagline": "世界の「今」をここに ― G2でチラ見、snapして後で読む",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.andrebadini.alemdospontos": {
+  "name": "Além dos Pontos",
+  "creator": "André Badini",
+  "tagline": "Brazil's news, beyond the headlines.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ownnewsgather.g2reader": {
+  "name": "AI Wire JP",
+  "creator": "Takumi Oda",
+  "tagline": "com.xiaotiantakumi.newswatch",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.ogerik.ooghoek": {
+  "name": "Ooghoek (NU.nl)",
+  "creator": "Ogerik",
+  "tagline": "De koppen van NU.nl in je ooghoek",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.hejitech.g2digest.glasses": {
+  "name": "G2 Digest",
+  "creator": "HEJI TECHNOLOGY LLC",
+  "tagline": "Your daily brief as glanceable cards and audio.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.lukeh.stool": {
+  "name": "Stool",
+  "creator": "Luke",
+  "tagline": "Log your Logs",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "glass.quiet.klipperglance": {
+  "name": "Klipper Glance",
+  "creator": "Alfred Aigner",
+  "tagline": "Your 3D printer's progress at a glance.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uk.g2road.signs": {
+  "name": "G2Road",
+  "creator": "Ian Holland",
+  "tagline": "Shows you the way safely",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jg.gesturecheck": {
+  "name": "Gesture Check",
+  "creator": "Code Truck",
+  "tagline": "Check if R1 properly sits on your finger.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "cablehips.arcaneye": {
+  "name": "ArcanEye",
+  "creator": "Caleb Phipps",
+  "tagline": "D&D in game assitant",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jlman.morningg2": {
+  "name": "Morning G2",
+  "creator": "Jorge Luis Silva",
+  "tagline": "Morning brief for G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tuxman.wikipidaa": {
+  "name": "Wikipedia Glass",
+  "creator": "TuxMan",
+  "tagline": "Browse Wikipedia with ease",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenhub.dcmetro": {
+  "name": "DC Metro Live",
+  "creator": "Jairo Mejia",
+  "tagline": "Get the platform board of arrivals before arriving",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kishiyama.podcast": {
+  "name": "Podcast Player",
+  "creator": "ishigami_d",
+  "tagline": "Simple Podcast Player",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.karyzan.podlens": {
+  "name": "PodLens",
+  "creator": "karYzan",
+  "tagline": "YouTube & PodCast Player with Ai.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.posepro.glasses": {
+  "name": "Pose Pro",
+  "creator": "Danny0la",
+  "tagline": "See the pose. Say the cue. Get the shot.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "sh.matic.sapling": {
+  "name": "Sapling",
+  "creator": "J Yu",
+  "tagline": "Pomodoro focus timer that grows a forest.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.vigilapp.g2": {
+  "name": "Vigil",
+  "creator": "Jameson Morrill",
+  "tagline": "Ambient AI for the way your brain actually works.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.windy.calendarg2": {
+  "name": "Calendar G2",
+  "creator": "Ho Quang Anh",
+  "tagline": "Minimalist calendar that connects with Google Cale",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.akkeylab.g2.danmaku": {
+  "name": "Vocalens",
+  "creator": "AkkeyLab, Inc.",
+  "tagline": "Real-time voice, flowing across your lenses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.gorilladoll.krcommunityreader": {
+  "name": "KR Community Reader",
+  "creator": "joj",
+  "tagline": "Korean communities, hands-free",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.staude.dorfkinog2": {
+  "name": "Dorfkino G2",
+  "creator": "Frank Neumann-Staude",
+  "tagline": "Dorfkino Neuendettelsau: Programm auf der Brille",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.metromind.app": {
+  "name": "MetroMind",
+  "creator": "Robert Lee",
+  "tagline": "乗る時間を、使う時間に。",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "fr.verifvoix.g2": {
+  "name": "VérifVoix",
+  "creator": "Will Groupe",
+  "tagline": "Le code anti deepfake, dans vos verres",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.baykaldi.tradingapp": {
+  "name": "Baykaldi Trading App",
+  "creator": "PS GROUP INC",
+  "tagline": "Live market HUD & AI copilot for day traders",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.rareba.conversateplus": {
+  "name": "Conversate ++",
+  "creator": "Giulio Vannini",
+  "tagline": "Live conversation cues grounded in your prep.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ignitevr.emberprotocol": {
+  "name": "EMBER PROTOCOL",
+  "creator": "Far",
+  "tagline": "A Poker inspired Action Roguelike",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.ollietyler.walkgarden": {
+  "name": "Walk Garden",
+  "creator": "Ollie Tyler",
+  "tagline": "A tiny garden that grows with your steps",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenrearity.gridguide.fixed2": {
+  "name": "Grid Guide",
+  "creator": "ATM",
+  "tagline": "\"Your Daily Baseline. Simple Grid. Better Life.\"",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fuschini.fushopping": {
+  "name": "Fushopping List",
+  "creator": "Fusca",
+  "tagline": "Simple shopping lists — by Fuscripts",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "fi.pihlapuro.hslstops": {
+  "name": "HSL Stop info",
+  "creator": "Juho-Pekka Pihlapuro",
+  "tagline": "Next arrivals at a glance for your favorite stops!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.brandonscott.translatereply": {
+  "name": "Translate + Reply",
+  "creator": "Brandon S",
+  "tagline": "Hear any language. Reply with confidence.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "local.manfr.everreplytranslator": {
+  "name": "EverReply Translator",
+  "creator": "Kiljae",
+  "tagline": "Speak first. Understand. Prepare your reply.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zero2one.orcaglass": {
+  "name": "Orca Glass",
+  "creator": "2ero20ne",
+  "tagline": "View and reply to Orca agent sessions",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.viceversawine.gmailalerts": {
+  "name": "Soveli Mail",
+  "creator": "Patrice Breton",
+  "tagline": "Read and reply to your Gmail on your G2 glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.example.evenaudiopipe": {
+  "name": "Agent Audio Pipe",
+  "creator": "Aaron Rau",
+  "tagline": "Streams glasses audio and live replies back.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ctannerdev.gitlabmrs": {
+  "name": "GitLab MRs",
+  "creator": "Chris Tanner",
+  "tagline": "Fetches your authored merge requests, pipelines, a",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "tech.limeng.joplinreader": {
+  "name": "Joplin Reader",
+  "creator": "LimLee",
+  "tagline": "Read Joplin notes on the G2: tree, pages, images",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jmbj2457.chessg2": {
+  "name": "Correspondence Chess",
+  "creator": "Martín Bogarín",
+  "tagline": "Play correspondence chess with a friend.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.monogatarilens.reader": {
+  "name": "Monogatari Reader",
+  "creator": "Tarone Koubou",
+  "tagline": "Display the story in sync with the narration.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.pulicar.swarmcheckin": {
+  "name": "Swarm Check-in",
+  "creator": "Ludek Pulicar",
+  "tagline": "One-press Swarm check-ins to the places around you",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.quranreader": {
+  "name": "E-Quran",
+  "creator": "sanchryze",
+  "tagline": "Quran Reader",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenrealities.docsreader4eh000301": {
+  "name": "Docs Reader",
+  "creator": "sYamcs",
+  "tagline": "Read Google Docs on your EvenHub",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.contionmig.trivia": {
+  "name": "Trivia",
+  "creator": "ContionMig",
+  "tagline": "Play trivia on your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.charliejupp.duovoci": {
+  "name": "Duovoci DualView+AI",
+  "creator": "CJ DevLab",
+  "tagline": "Translate, learn & practise languages with AI",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.solfello.g2": {
+  "name": "Solfello G2",
+  "creator": "Mattam0440",
+  "tagline": "Practice Music Theory, Sight Reading, and More!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.enigma.g2": {
+  "name": "Enigma",
+  "creator": "Fialli Labs",
+  "tagline": "One daily challenge. True or myth? Test your mind.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.takumi.openclawhud": {
+  "name": "OpenClaw HUD",
+  "creator": "Takumi Hayashi",
+  "tagline": "Talk to YOUR AI agent through your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "tech.cmdlab.bud": {
+  "name": "BUD for Grok Bot",
+  "creator": "CMDLAB",
+  "tagline": "Bots Up Display for Grok Bot",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jakub.bpmcounter": {
+  "name": "BPM Counter",
+  "creator": "Jakub Rene Kosik",
+  "tagline": "A perfect DJ companion - automatic BPM counter",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "events.ct.runofshow": {
+  "name": "Boxman Event Vision",
+  "creator": "Boxman Dynamics LLC",
+  "tagline": "A run of show, always in your line of sight",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.pitchboost.app": {
+  "name": "PitchBoost",
+  "creator": "Antonio Giarrusso",
+  "tagline": "Control Powerpoint, Keynote & Slides with your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.plungarini.birdie": {
+  "name": "Birdie",
+  "creator": "Pietro Lungarini",
+  "tagline": "Hear a bird? Know it instantly.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.liquidazir.holdem": {
+  "name": "Holdem Poker",
+  "creator": "Kevin Good",
+  "tagline": "Texas Hold'em vs intermediate bots",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.github.sakusaku3939.livecomment": {
+  "name": "LiveStream Comment",
+  "creator": "aokiti",
+  "tagline": "Display YouTube live comments on Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.saqsaq.danmaku": {
+  "name": "DANMAKU ダンマク",
+  "creator": "saqsaq",
+  "tagline": "Bring the buzz to YouTube and Twitch.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.lensworks.tipsplit": {
+  "name": "Tip & Split",
+  "creator": "Glassware Apps",
+  "tagline": "Tip & split the bill without touching your phone.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.secretcmk.ytcaptions": {
+  "name": "YT Captions",
+  "creator": "CMK",
+  "tagline": "YouTube captions, now in your line of sight.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.holoscope.app": {
+  "name": "HoloScope",
+  "creator": "Yuher Mitterrand",
+  "tagline": "Hololive streams, always in sight.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.dubllabs.dubltalk": {
+  "name": "dubltalk",
+  "creator": "dubllabs inc",
+  "tagline": "ai livestream",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.ondeck.mlb.poc": {
+  "name": "On Deck",
+  "creator": "Glance Foundry",
+  "tagline": "Follow the game without looking down",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.quiet.flashcards": {
+  "name": "Flashcards",
+  "creator": "Alfred Aigner",
+  "tagline": "Learn with flashcards. Anki and CSV import.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.eventag.eveng2": {
+  "name": "Filipino Translator",
+  "creator": "Daybreak Labs",
+  "tagline": "This is for Tagalog translation.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.lensbridgeai.plugin": {
+  "name": "LensBridgeAI",
+  "creator": "Rhys Marshall",
+  "tagline": "Connect G2 notes to your Open WebUI AI",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jerry.g2nav": {
+  "name": "Pocket Nav",
+  "creator": "Jerry Lin",
+  "tagline": "Heads-up navigation for Even G2 — OpenStreetMap-po",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "it.matteopiras.deepsky": {
+  "name": "DeepSky",
+  "creator": "Matteo Piras",
+  "tagline": "DeepSky brings tonight's sky to your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.teleport.teleportforlondon": {
+  "name": "TeleportForLondon",
+  "creator": "fuutott",
+  "tagline": "Live London underground, bus, train timetable.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.eventicker.crypto": {
+  "name": "Crypto Ticker",
+  "creator": "TonyNL",
+  "tagline": "Crypto in your eye.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.alphabuilderlab.cryptohud": {
+  "name": "Crypto HUD",
+  "creator": "alpphabuilderlab",
+  "tagline": "Crypto",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mo.mymarkets": {
+  "name": "My Markets",
+  "creator": "Mo RezaAli",
+  "tagline": "Track crypto and stock prices",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nurwears.market": {
+  "name": "Market Dashboard",
+  "creator": "magnificent",
+  "tagline": "Crypto, Futures, Stocks",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "ai.nexcore.g2.cryptoticker": {
+  "name": "Nexcore Markets",
+  "creator": "Teo | NEXCORE",
+  "tagline": "Live cryptocurrency and stocks ticker for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.freelancer.g2btclive": {
+  "name": "BTC Maxi",
+  "creator": "Fr33Lanc3r",
+  "tagline": "BTC spot prices across currencies & exchanges",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.diceketh.btcdemotrader": {
+  "name": "BTC Market Simulator",
+  "creator": "daisukenosuke",
+  "tagline": "Experience Bitcoin, risk-free.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uk.g2count.countdown": {
+  "name": "G2Countdown",
+  "creator": "Ian Holland",
+  "tagline": "Key countdown timer",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenapps.badminton": {
+  "name": "Badminton",
+  "creator": "Eduardo",
+  "tagline": "Never loose track of a badminton score again",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.oruka.taiwanbus": {
+  "name": "Taiwan Bus Tracker",
+  "creator": "Oruka Lab",
+  "tagline": "Taiwan Bus Tracker",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.junichi.bettercc": {
+  "name": "BetterCC",
+  "creator": "Nox",
+  "tagline": "Better Claude Code. No speech needed.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tyler.debtclock": {
+  "name": "Debt Clock",
+  "creator": "TEE-MAN",
+  "tagline": "Watch the U.S. national debt grow in real time",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kjrminutes.jpweather2": {
+  "name": "JP Weather",
+  "creator": "KJR Minutes",
+  "tagline": "Weather focust in Japan",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.genomiskdiagnostik.sendtog2.sharedinbox": {
+  "name": "Share with G2",
+  "creator": "Valmont",
+  "tagline": "Use the Android Share-With function & Screen share",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jcrosario.weatherradar": {
+  "name": "Weather Radar",
+  "creator": "Ario Media",
+  "tagline": "Satellite-powered precision weather radar",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dk.sandy.g2.arweatherbearing": {
+  "name": "AR Weather Bearing",
+  "creator": "DK-AR",
+  "tagline": "AR weather forecast",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.kuma0128.planetarium": {
+  "name": "G2 Planetarium",
+  "creator": "aeoux5",
+  "tagline": "Explore stars, constellations and planets on G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "it.guidogregori.spesatick": {
+  "name": "ShoppingTick",
+  "creator": "Guido Gregori",
+  "tagline": "Your shopping list, a glance and a tick.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.g2peripheral.challenge": {
+  "name": "Peripheral Challenge",
+  "creator": "KOKATO Labs",
+  "tagline": "Spot peripheral dots and aim for a high score.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jg.lookupvod": {
+  "name": "LookUpVOD",
+  "creator": "Code Truck sp. z o.o.",
+  "tagline": "Find where to watch. Save for later. Personalize.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.rogertang.g2translator": {
+  "name": "Swahili to Chinese",
+  "creator": "ruize tang",
+  "tagline": "translate Swahili to Chinese",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.theonlydoublee.tesla": {
+  "name": "Tesla Controls",
+  "creator": "TheOnlyDoubleE",
+  "tagline": "Free Tesla status and controls from your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.contionmig.notion": {
+  "name": "Notion",
+  "creator": "ContionMig",
+  "tagline": "Browse your Notion databases on your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "world.nenaro.life": {
+  "name": "TAICHOYANKEE'S LIFE",
+  "creator": "NENARO",
+  "tagline": "TaichoYankee's Life with You.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.tallycounter": {
+  "name": "Tally Counter",
+  "creator": "MizuLab",
+  "tagline": "Tally anything, hands-free — slide to count.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.redblue.todolens": {
+  "name": "TodoLens",
+  "creator": "@tanukichi248",
+  "tagline": "View and add Todoist tasks by voice on smart glass",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.d3hospitality.linguafranca": {
+  "name": "PolyGot",
+  "creator": "D3 Hospitality",
+  "tagline": "Live translation, Conversation & Language Learning",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.eventtc.ttcrealtimeapp": {
+  "name": "TTC Live",
+  "creator": "Sam Leung",
+  "tagline": "A Transit App for the Toronto Transit Commission.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kentaromatsui.recipeimporter": {
+  "name": "Recipe Importer",
+  "creator": "Kentaro Matsui",
+  "tagline": "Import recipes to your G2 for hands-free cooking.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.trainer.app": {
+  "name": "Trainer",
+  "creator": "Sufi",
+  "tagline": "AI workouts and nutrition coaching on your lens.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.velvetspeak.interviewlens": {
+  "name": "VelvetSpeak",
+  "creator": "FoxTheory",
+  "tagline": "Find your words. Stay in the moment.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "app.fonepulse.gtwo": {
+  "name": "Fone Protocol",
+  "creator": "Ivan Likov",
+  "tagline": "Live stats and wallet balance details tracker",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.luvolt.g2": {
+  "name": "Luvolt Move",
+  "creator": "Fialli Labs",
+  "tagline": "Run or walk smarter. Real-time stats on your lens",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.bombygames.lensle": {
+  "name": "Lensle",
+  "creator": "BombyGames",
+  "tagline": "Daily puzzles for your G2. Play anywhere.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.hejitech.fitloop.glasses": {
+  "name": "FitLoop",
+  "creator": "HEJI TECHNOLOGY LLC",
+  "tagline": "Your agent's workout and meal plan, mid-set",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.santorellic.moonphase": {
+  "name": "Moon Phase",
+  "creator": "Chris Santorelli",
+  "tagline": "The moon at a glance.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.g2photo.viewer": {
+  "name": "G2 Photo Viewer",
+  "creator": "KOKATO Labs",
+  "tagline": "View and customize photos on your Even G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.thomas.photos": {
+  "name": "Photos",
+  "creator": "ThomasHopstaken",
+  "tagline": "App to display your favorite photos and albums",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.d3hospitality.sophicon": {
+  "name": "enkiRIDION",
+  "creator": "D3 Hospitality",
+  "tagline": "Philosphy on Glass. Think / See / Know.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.quiet.starglass": {
+  "name": "Star Glass",
+  "creator": "Alfred Aigner",
+  "tagline": "Your N.I.N.A. imaging night at a glance.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ltrademark.muse": {
+  "name": "MuSe",
+  "creator": "Ltrademark",
+  "tagline": "Ambient music identification for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenhub.adsbrad": {
+  "name": "ADS-B Heads Up",
+  "creator": "Lou",
+  "tagline": "Display for ADS-B Receivers & Internet Traffic",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.matthart.dungeon": {
+  "name": "Dungeon",
+  "creator": "Matt Hart",
+  "tagline": "A dungeon crawler you wear on your face.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jacobviana.g2glucose": {
+  "name": "Dexlook",
+  "creator": "Yotar",
+  "tagline": "A tool to connect your Dexcom device to your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.karanda.hudex": {
+  "name": "HUDex",
+  "creator": "CatDadStudios",
+  "tagline": "HUDex puts the National Dex on G2s.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.jwdailytext": {
+  "name": "JW Daily Text",
+  "creator": "Anton Levin",
+  "tagline": "JW Daily Bible text for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.richard.g2pokedex": {
+  "name": "G2 Pokédex",
+  "creator": "Grim",
+  "tagline": "Complete National Dex",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uscabayaosj.daily.examen.app": {
+  "name": "Daily Examen",
+  "creator": "Ulysses Cabayao",
+  "tagline": "The Ignatian Examen on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.castech.pokedexg2": {
+  "name": "Pokedex Gen I",
+  "creator": "Adal",
+  "tagline": "The echo of your childhood. The fire of battle.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mrdorachan.tuneglance": {
+  "name": "Tune Glance",
+  "creator": "MrDorachan",
+  "tagline": "See what's playing on your phone, on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.reseed.bubbles": {
+  "name": "Bubbles",
+  "creator": "Reseed",
+  "tagline": "Swipe to aim, tap to shoot",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.atm.glasscaption": {
+  "name": "Glass Caption",
+  "creator": "ATM",
+  "tagline": "Turn hearing into sight with 5 caption sizes.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marcel.worldquiz": {
+  "name": "World Quiz",
+  "creator": "Marcel",
+  "tagline": "Daily puzzle: guess countries by their shape",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ryanadiaz.simplehub": {
+  "name": "Simple Hud",
+  "creator": "Ryan Diaz",
+  "tagline": "A simple heads-up display for your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.stocktrackerpro.glasses": {
+  "name": "Stock Tracker Pro",
+  "creator": "Dwayne Anius",
+  "tagline": "StockTracker Pro for Even Reality",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.timb.klipkommander": {
+  "name": "KlipKommander",
+  "creator": "Doomba",
+  "tagline": "Controls Klipper based 3D printers. On yo face.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "biz.abars.tdnetview": {
+  "name": "TDNetView",
+  "creator": "abars",
+  "tagline": "Viewer for disclosures of the Tokyo Stock Exchange",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.nettools.g2": {
+  "name": "Net Tools",
+  "creator": "AndreasB",
+  "tagline": "A toolbox for network engineers",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tarokenkoubou.quietscope": {
+  "name": "QuietScope",
+  "creator": "Taroken Koubou",
+  "tagline": "See the sound. Measure the silence.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.constella.glasses": {
+  "name": "AI Second Brain",
+  "creator": "Constella App, Inc.",
+  "tagline": "Agent mode + smart meeting cues from your brain",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.superspe.recipeglass": {
+  "name": "Cooking 一本書食譜",
+  "creator": "Kai",
+  "tagline": "Ai Recipes",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.taraweehcompanion.g2": {
+  "name": "Quran Companion",
+  "creator": "AB Nasim",
+  "tagline": "Real-time Quran verse translation for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uk.g2sky.stars": {
+  "name": "G2Sky",
+  "creator": "Ian Holland",
+  "tagline": "Constellations in your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fuschini.fusconverter": {
+  "name": "Fusconverter",
+  "creator": "Fusca",
+  "tagline": "Unit conversions on your G2 - no phone needed",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.alexwang.opencaption": {
+  "name": "Open Caption",
+  "creator": "Alex Wang",
+  "tagline": "Understand English conversations as they happen",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.timeln.glasses.recall": {
+  "name": "Timeln",
+  "creator": "Rahul Kumar",
+  "tagline": "Your second brain",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.contionmig.sunnie": {
+  "name": "Sunnie Pizza",
+  "creator": "ContionMig",
+  "tagline": "Build your pizza empire on the G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uk.dold.g2alexa": {
+  "name": "G2Echo Alexa",
+  "creator": "Ian Holland",
+  "tagline": "To access your alexa smart home via your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.reseed.snowforts": {
+  "name": "Snow Forts",
+  "creator": "Reseed",
+  "tagline": "Walk, pack snow, raid the fort",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.gael.intermittentfasting": {
+  "name": "Intermittent Fasting",
+  "creator": "Gael Abegg Gauthey",
+  "tagline": "an intermittent fasting monitor",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mintimer.necklift": {
+  "name": "Neck Lift",
+  "creator": "3mintimer",
+  "tagline": "Heads up.  Literally.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jeffxr.siggraph2026": {
+  "name": "Conference Confetti",
+  "creator": "Jeffrey Breugelmans",
+  "tagline": "All your event guides in one single app!",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jeffxr.festivalconfetti": {
+  "name": "Festival Confetti",
+  "creator": "Jeffrey Breugelmans",
+  "tagline": "Your universal music festival guide",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.seeingsystems.aiassistant": {
+  "name": "AI Assistant",
+  "creator": "Seeing Systems",
+  "tagline": "Temporary nudges and facts, at a glance, mid-convo",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marcelspringer.konaraceday": {
+  "name": "Ironman Kona 2026",
+  "creator": "Marcel",
+  "tagline": "Ironman Kona World Champs: countdown, news, Top 10",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.glasstransit.app": {
+  "name": "Glass Transit 511",
+  "creator": "Mark Fogle",
+  "tagline": "Provides transit directions for BART and SF Muni",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.plungarini.thevoid": {
+  "name": "The Void",
+  "creator": "Pietro",
+  "tagline": "Watch absence accumulate.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mattprice.pokerodds": {
+  "name": "Poker Odds",
+  "creator": "Matt Price",
+  "tagline": "Gives your hand odds when playing Texas Holdem",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uscabayaosj.ordo.sacerdotis.app": {
+  "name": "Ordo Sacerdotis",
+  "creator": "Ulysses Cabayao",
+  "tagline": "Order of Mass, Rites,  and your homily",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.philtullai.coach": {
+  "name": "Blackjack Coach",
+  "creator": "Phil Tullai",
+  "tagline": "Maximize your odds in Black Jack",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.razkom.wordlens": {
+  "name": "WordLens",
+  "creator": "RAZKOM",
+  "tagline": "Guess the 5 letter word, and earn your streak",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.bruceleroyjr.beastarena": {
+  "name": "Beast Arena",
+  "creator": "Hang Loose Games",
+  "tagline": "Become King of the Beasts",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.eric.g2hkbus": {
+  "name": "HK Bus ETA",
+  "creator": "Eric Cheung",
+  "tagline": "hk bus eta",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.triviahostg2.app": {
+  "name": "Trivia Host G2",
+  "creator": "Andrew Beattie",
+  "tagline": "Be The Host of Trivia Night with your G2 glasses!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.howard.evenlift": {
+  "name": "Set Rest Timer",
+  "creator": "Howard Wu",
+  "tagline": "Rest between sets without picking up your phone",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jameelmiller.perfectpartner": {
+  "name": "Perfect Partner",
+  "creator": "Jameel Miller",
+  "tagline": "Remember the important things",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.plungarini.phase": {
+  "name": "Phase",
+  "creator": "Pietro",
+  "tagline": "Read the hidden rhythm of your days.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "net.hitching.pickleball": {
+  "name": "Pickleball",
+  "creator": "Bob Hitching",
+  "tagline": "Pickleball scorer. No more forgetting the score!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tim.recipecook": {
+  "name": "Recipe View",
+  "creator": "Timur Levishchev",
+  "tagline": "See recipes whenever you need them",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.denverharris.bartender": {
+  "name": "Bartender",
+  "creator": "DenverSings",
+  "tagline": "Hands-free cocktails Step-by-step",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "app.wondereye": {
+  "name": "Wondereye",
+  "creator": "CMDLAB",
+  "tagline": "Look out, not down",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.pulicar.pidodjezdy": {
+  "name": "Prague Transport",
+  "creator": "Ludek Pulicar",
+  "tagline": "Live departure boards for Prague transportation.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.bnm.evendev.pourover": {
+  "name": "Pour-Over Helper",
+  "creator": "Zhenhao Li",
+  "tagline": "Offline recipe selection and timed pour guidance.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "solutions.stratifai.presenternotes": {
+  "name": "Presenter Notes",
+  "creator": "StratifAI Solutions",
+  "tagline": "Speaker notes from PowerPoint on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.coreydavis.alprscout": {
+  "name": "ALPR Scout",
+  "creator": "Blu Boy Lou",
+  "tagline": "Spot, browse, and report public ALPRs",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenreality.finick": {
+  "name": "Finick",
+  "creator": "ATM",
+  "tagline": "Your future milestones, always in view on Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.foxtheory.starwarsg2": {
+  "name": "Star Wars ASCII",
+  "creator": "FoxTheory",
+  "tagline": "The future of cinema—67 characters wide",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.rhys.jokepocket": {
+  "name": "Joke Pocket",
+  "creator": "Rhys Marshall",
+  "tagline": "Random jokes and favourites on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.avitracer.avihud": {
+  "name": "AviHUD",
+  "creator": "Ververelis Dimitris",
+  "tagline": "Your flight route live on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.chromesq.testify": {
+  "name": "Testify",
+  "creator": "Chromesque, LLC",
+  "tagline": "Testify puts the Bible on your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.footballhud.app": {
+  "name": "Football HUD",
+  "creator": "Exorc1st",
+  "tagline": "Live football scores & standings for your G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.thomas.f1": {
+  "name": "F1",
+  "creator": "ThomasHopstaken",
+  "tagline": "Formula 1 calendar, standings, results and more!",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.plateau.mvt.g2preview": {
+  "name": "PLATEAU MVT VIEW",
+  "creator": "Kurabara",
+  "tagline": "3D viewer for PLATEAU buildings and MVT zoning.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.learnifications.local.v1": {
+  "name": "Learnifications",
+  "creator": "Field Mode Labs",
+  "tagline": "Turn focused topics into hands-free learning",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.toothr.exercisesnacks": {
+  "name": "Exercise Snacks",
+  "creator": "toothR&D",
+  "tagline": "Short movement breaks, guided on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "it.guidogregori.cestinoqui": {
+  "name": "CestinoQui G2",
+  "creator": "Guido Greg",
+  "tagline": "Find nearby waste baskets with your Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.parallelogramist.candybox": {
+  "name": "Candy Box",
+  "creator": "Parallelogramist",
+  "tagline": "Idle candy, stacking up on your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.eventhoughts.thoughtlogger": {
+  "name": "Recall",
+  "creator": "Rajesh Kumar",
+  "tagline": "This application logs your thoughts",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.nickustinov.blocks": {
+  "name": "Blocks",
+  "creator": "Nick Ustinov",
+  "tagline": "Classic block-stacking game",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.yahya.edith": {
+  "name": "E.D.I.T.H",
+  "creator": "Tony Stark",
+  "tagline": "Tony Stark AI on your glasses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jameshouchin.latinrosary": {
+  "name": "Holy Rosary",
+  "creator": "James Houchin",
+  "tagline": "Pray the Rosary in English or Latin, bead by bead",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.miyata.filmmeter": {
+  "name": "Film Exposure Meter",
+  "creator": "MK",
+  "tagline": "Sunny-16 in your field of view.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.labapps.brewpal": {
+  "name": "BrewPal",
+  "creator": "Inka",
+  "tagline": "Your morning coffee, elevated",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.echodrop.app": {
+  "name": "EchoDrop",
+  "creator": "Robert Lee",
+  "tagline": "Leave a note. Find it again.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.evengotransit": {
+  "name": "GOTrain/UPX Schedule",
+  "creator": "Sam Leung",
+  "tagline": "A GO Transit & Union Pearson Express Schedule",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.genesislegacy.legalassist": {
+  "name": "Genesis Legal Assist",
+  "creator": "Genesis Legacy AI",
+  "tagline": "Legal Conversate notes",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uk.g2blast.game": {
+  "name": "G2Blast",
+  "creator": "Ian Holland",
+  "tagline": "Pew Pew",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.monkeyglass.game": {
+  "name": "Monkey Glass",
+  "creator": "Sergio Di Salvo",
+  "tagline": "A pirate adventure",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "io.github.liquidazir.glasscards": {
+  "name": "GlassCards",
+  "creator": "Kevin Good",
+  "tagline": "Speak a topic. Get 12 flashcards on your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.miyata.keydetector": {
+  "name": "Music Key Detector",
+  "creator": "MK",
+  "tagline": "Real-time musical key detection on your G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.takemotions.justdirection": {
+  "name": "Just Direction",
+  "creator": "TakeMotions",
+  "tagline": "Just an arrow to where you are heading.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jusagora.conversa": {
+  "name": "JusAgora Conversa",
+  "creator": "André Badini",
+  "tagline": "Jurisprudência com fontes durante a conversa",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.joewypior.volumemeter": {
+  "name": "Volume Meter",
+  "creator": "Joel Wypior",
+  "tagline": "Live Volume Meter based on the glasses' mic",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.glancelingo.app": {
+  "name": "GlanceLingo",
+  "creator": "Robert Lee",
+  "tagline": "Learn languages with daily smart-glasses practice",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.takemotions.cubenet": {
+  "name": "CubeNet",
+  "creator": "TakeMotions",
+  "tagline": "Solve a lightly scrambled cube on its unfolded net",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "br.com.ozprodutora.hygor.equilibrium": {
+  "name": "Equilibrium",
+  "creator": "Hygor Amorim",
+  "tagline": "How long can you stay balanced?",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.matt.g2upbank": {
+  "name": "G2 Up Bank (AU)",
+  "creator": "Matt Strachan",
+  "tagline": "Connect to the Up Banking API to load your balance",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.liyiyuian.transit": {
+  "name": "TransitReality",
+  "creator": "Ian Lee",
+  "tagline": "Your next bus or train, at a glance on your glasse",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "company.takashi.plugin.loader": {
+  "name": "Plugin Loader",
+  "creator": "takashicompany",
+  "tagline": "Launch any plugin by URL, right on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.g2shoppinglist": {
+  "name": "G2-Shopping-List",
+  "creator": "dorno",
+  "tagline": "Check off shopping list sorted by store.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.learnwithprism.jaen": {
+  "name": "Prism JA-EN Offline",
+  "creator": "Prism",
+  "tagline": "Japanese and English translator and transcriber.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.solavrc.openclaweveng2node": {
+  "name": "OpenClaw Node",
+  "creator": "sola",
+  "tagline": "OpenClaw sessions on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nbermudez.conversateplus": {
+  "name": "Conversate Plus",
+  "creator": "Nicolas Bermudez",
+  "tagline": "Conversate with a lower cognitive load",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "co.untann.ultradashboard": {
+  "name": "Ultra DashBoard",
+  "creator": "UnTann",
+  "tagline": "Always-on HUD: clock, weather, calendar & more",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.hxroh.spotifylyrics": {
+  "name": "Spotify Lyrics",
+  "creator": "Haroh",
+  "tagline": "Clean, synced lyrics for Spotify on Even Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.bsimendic.caltrack": {
+  "name": "Calorie Tracker",
+  "creator": "Figger up, LLC",
+  "tagline": "Tracks Meals, Calories and Weight not You",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.contionmig.firefly": {
+  "name": "Firefly III",
+  "creator": "ContionMig",
+  "tagline": "Firefly III finances on your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "nyc.wildcard.bikeshare": {
+  "name": "Bikeshare HUD",
+  "creator": "Chad Ozgur",
+  "tagline": "Nearest bikeshare stations, bikes and docks",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.chrissewell.pihole": {
+  "name": "Pi-hole Hub",
+  "creator": "wootroot",
+  "tagline": "Ad-blocking stats and control, at a glance.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.metz.g2bvg": {
+  "name": "Transit Nearby",
+  "creator": "Marco Metz",
+  "tagline": "Live nearby transit departures in many cities",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.tosya.clockcalendar": {
+  "name": "Calendar Clock Mix",
+  "creator": "tosya",
+  "tagline": "A five or six week calendar and the time.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.even.epubreader": {
+  "name": "EPUB Reader",
+  "creator": "kojiong",
+  "tagline": "EPUB/XHTML reader  JP and EN",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.omedrano.citibikemap": {
+  "name": "BikeShare Viewer",
+  "creator": "TheBigOh",
+  "tagline": "Check where your closest bikeshare station",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.wayfare.g2": {
+  "name": "Wayfare",
+  "creator": "Andrew Lim",
+  "tagline": "Find great places nearby. Get there by transit.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jaehwa.tazua": {
+  "name": "Tazua!! (한국 대중교통)",
+  "creator": "J.H. Cho",
+  "tagline": "Live Korean bus & subway arrivals in your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mune.koreanfood": {
+  "name": "Korean Food Recipes",
+  "creator": "KB",
+  "tagline": "Korean home cooking, step by step on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.merterdir.glance": {
+  "name": "Glance",
+  "creator": "Mert Erdir",
+  "tagline": "Tap to see, tap to hide minimal dash.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "nu.waco.reader": {
+  "name": "WacoReader",
+  "creator": "Johan Edlund",
+  "tagline": "An eBook and Audiobook reader for your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.arabicebook.reader": {
+  "name": "Arabic Reader",
+  "creator": "Majed Abu Trab",
+  "tagline": "Read Arabic ebooks on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kokyandrei.crumbs": {
+  "name": "Crumbs",
+  "creator": "Stefan Andrei Closca",
+  "tagline": "Tap. Bake. Rebirth. An idle bakery on your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.d3hospitality.tempo": {
+  "name": "Tempo",
+  "creator": "D3 Hospitality",
+  "tagline": "Never Break Rhythm — Workout Tracker on Glass",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kfood.recipe": {
+  "name": "K-Food Recipe",
+  "creator": "Jeen",
+  "tagline": "Step-by-step Korean cooking recipes for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kain.huilv": {
+  "name": "Exchange rate",
+  "creator": "Kain",
+  "tagline": "Tool",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ga4.currencyhud": {
+  "name": "Currency HUD",
+  "creator": "EvDE",
+  "tagline": "Convert any currency instantly — voice or keypad",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.exorcist.currencyconverter": {
+  "name": "Currency Converter",
+  "creator": "Exorc1st",
+  "tagline": "Fast currency conversion on your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.quiet.shiftclock": {
+  "name": "ShiftClock",
+  "creator": "Alfred Aigner",
+  "tagline": "One-tap time tracking for projects and shifts.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.scoffen.app": {
+  "name": "Schwarzes Café offen",
+  "creator": "Björn Birkholz",
+  "tagline": "Shows the next 5 opening times for Schwarzes Café",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.yuya.mobilens": {
+  "name": "MobiLens",
+  "creator": "Yuher Mitterrand",
+  "tagline": "HELLO & docomo bike-share, right on your lens",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "live.playthis.playthislive": {
+  "name": "Song Request Queue",
+  "creator": "Katazui",
+  "tagline": "Your DJ request queue, right in your line of sight",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.elsethenif.trickplayer": {
+  "name": "Trickplayer",
+  "creator": "Luke Meyer",
+  "tagline": "Plex/Jellyfin player as synced thumbnails + subs",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.darts.g2": {
+  "name": "Darts",
+  "creator": "Justinas Launikonis",
+  "tagline": "Darts counter wth multiple gamemodes",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.bcsw.marketglimpse": {
+  "name": "MarketGlimpse",
+  "creator": "Boulder County Skunkworks",
+  "tagline": "Displays market information on a timer",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kokyandrei.pokemoninfomarket": {
+  "name": "Pokemon InfoMarket",
+  "creator": "Stefan Andrei Closca",
+  "tagline": "Search your card, on display.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marcel.abfahrt": {
+  "name": "Train Departures",
+  "creator": "Marcel",
+  "tagline": "Live train departures and delays for any German",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.weirdrebel.trakside": {
+  "name": "Trakside",
+  "creator": "Weird Rebel",
+  "tagline": "SEQTRAK button combos on your glasses, with the co",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.lolomolinari31.drumsight": {
+  "name": "DrumSheetReader",
+  "creator": "Lolomolinari31",
+  "tagline": "Lecture de partitions de batterie",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.bigdra50.erarticlereader": {
+  "name": "ER Article Reader",
+  "creator": "bigdra",
+  "tagline": "ER Article Reader",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.perron.ns": {
+  "name": "Perron-NS",
+  "creator": "Justinas Launikonis",
+  "tagline": "NS (Dutch Railways) departures list",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "nl.g2transit.hud": {
+  "name": "G2 Transit NL",
+  "creator": "Nyobit",
+  "tagline": "Live public transport guidance in the Netherlands",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.quiet.nextstop": {
+  "name": "NextStop",
+  "creator": "Alfred Aigner",
+  "tagline": "Departures nearby and your next stop while riding.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.cycletracker": {
+  "name": "Cycle Tracker",
+  "creator": "Ines Hilz",
+  "tagline": "Keep track of your period and get useful infos ♥",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.howard.chordear": {
+  "name": "Chord Ear",
+  "creator": "Howard Wu",
+  "tagline": "Names the chord you just played, in your key.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.wingchan.voicerecorder": {
+  "name": "Voice Recorder",
+  "creator": "Wing chan",
+  "tagline": "Record microphone audio locally",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kokyandrei.ecommercedashboard": {
+  "name": "ECommerce Dashboard",
+  "creator": "Stefan Andrei Closca",
+  "tagline": "Shopify and WooCommerce sales at a glance",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.motherhud.app": {
+  "name": "MotherHUD",
+  "creator": "Cool HUD",
+  "tagline": "The order comes through. All of it.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jerry.photoeye": {
+  "name": "PhotoEye",
+  "creator": "Jerry Lin",
+  "tagline": "Focal length, framing, pose & sun at a glance",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.epigraph.app": {
+  "name": "Epigraph",
+  "creator": "Robert Lee",
+  "tagline": "Timeless quotes and poems, one glance at a time.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.stevenlao.wander": {
+  "name": "Wander",
+  "creator": "Steven Lao",
+  "tagline": "Points of Interest directly to your Glasses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.marcel.energytracker": {
+  "name": "Energy Prices",
+  "creator": "Marcel",
+  "tagline": "Live German electricity prices, and the cheapest",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fretcue.guitarpractice": {
+  "name": "FretCue",
+  "creator": "Good Software",
+  "tagline": "Guitar practice cues for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.keentune.review": {
+  "name": "Keentune Study",
+  "creator": "SportaApp LLC",
+  "tagline": "Master 170+ skills. Practice or read, hands-free.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.airalertsukraine": {
+  "name": "Air Alerts Ukraine",
+  "creator": "L_47",
+  "tagline": "A live Map of Alerts in Ukraine, with a side panel",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.lucvankuppenveld.magicblueprint": {
+  "name": "Magic Blueprint",
+  "creator": "Luc Elson",
+  "tagline": "krijg de betekenis van de naam en astrologie",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.labapps.lifepal": {
+  "name": "LifePal",
+  "creator": "Inka",
+  "tagline": "Calendar, task-managing, and habit-tracking",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.joonkihong.coverflow": {
+  "name": "Cover Flow",
+  "creator": "Joonki Hong",
+  "tagline": "Apple Music covers, floating on your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "project.echo": {
+  "name": "Echo",
+  "creator": "Min Kim",
+  "tagline": "Your glasses listen. Your next line appears.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.shoreresolutions.tidechart": {
+  "name": "TideChart",
+  "creator": "Shore Resolutions",
+  "tagline": "Tides, ocean temp & sun times at a glance",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.sixamo.fxlens": {
+  "name": "FX Lens",
+  "creator": "sixamo",
+  "tagline": "Live Charts on Even glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.even.g2chronicles": {
+  "name": "G2 Chronicles",
+  "creator": "Sergio Di Salvo",
+  "tagline": "The G2 Chronicles is a retro-inspired fantasy text",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.cicogna.checklist": {
+  "name": "Checklist",
+  "creator": "Thiago Cicogna",
+  "tagline": "Create and manage simple checklists",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.nearme.app": {
+  "name": "Near Me",
+  "creator": "Pavan N",
+  "tagline": "Find nearby food, transport, services and places.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "no.cubio.glideglass": {
+  "name": "GlideGlass",
+  "creator": "Cubio",
+  "tagline": "Fields, airspace and traffic in your line of sight",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "jp.ne.alternative.pocketreference": {
+  "name": "Pocket Reference",
+  "creator": "morik",
+  "tagline": "The tables from the back of your planner, in view",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.g2secplus.study": {
+  "name": "Sec+ Study for G2",
+  "creator": "Frank",
+  "tagline": "G2 App to help study for the CompTIA Sec+ Exam",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "de.jensewering.nextcloudnotes": {
+  "name": "Nextcloud Notes",
+  "creator": "BulletCatcher",
+  "tagline": "Notes App for NextCloud/WebDav.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fluxhud.app": {
+  "name": "FluxHUD",
+  "creator": "Cool HUD",
+  "tagline": "Three dates. One of them is now.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.demian.missionhud": {
+  "name": "Mission HUD",
+  "creator": "Demian",
+  "tagline": "Mission HUD: operational G2 heads-up display",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.adam.evatranslator": {
+  "name": "EVA Translator",
+  "creator": "EVA Translator",
+  "tagline": "Real-time bilingual translation for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "fm.kimizuka.windowrunner": {
+  "name": "Window Runner",
+  "creator": "kimizuka",
+  "tagline": "Turn your train window into a tiny adventure.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "made.jayjay.shadowboxer": {
+  "name": "Shadow Boxer",
+  "creator": "Jay-Jay",
+  "tagline": "Your shadow boxing coach, right in your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dakesan.mdviewer": {
+  "name": "Markdown Viewer",
+  "creator": "dakesan",
+  "tagline": "Upload .txt or .md file and read the content",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.shadowrank.app": {
+  "name": "Shadow Rank",
+  "creator": "Jesse Candido",
+  "tagline": "Secret RPG Life Mode",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.oggunderscore.honyaku": {
+  "name": "Honyaku",
+  "creator": "ogg_",
+  "tagline": "Japanese to English Bidirectional Translator",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.vlaevski.microlearning": {
+  "name": "Micro Learning",
+  "creator": "Ivan Vlaevski",
+  "tagline": "Micro Learning capture topics for research",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marcel.surfkite": {
+  "name": "Surf & Kite",
+  "creator": "Marcel",
+  "tagline": "Wind, waves, tides and kite size at a glance",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.drewnja.ruzplusplus": {
+  "name": "RUZ++",
+  "creator": "Drewnja",
+  "tagline": "Timetable for Financial University of Moscow",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.blue.paymeter": {
+  "name": "Pay Meter",
+  "creator": "6lue",
+  "tagline": "Watch your salary tick up in real time.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.er.bacpacer": {
+  "name": "Bacpacer",
+  "creator": "Ertehe",
+  "tagline": "Log your drinks and take control",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "net.tailstone.cityghost": {
+  "name": "OEC CITY GHOST",
+  "creator": "OEC",
+  "tagline": "The building ahead of you, as a wireframe ghost",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kishiyama.g2runhud": {
+  "name": "G2 Garmin HUD",
+  "creator": "ishigami_d",
+  "tagline": "Garmin Head Up Display",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mune.seoulbike": {
+  "name": "가까운 따릉이 Seoul Bike",
+  "creator": "KB",
+  "tagline": "가까운 따릉이 대여소로 걷기 안내 · Walk to the nearest bike",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.tailstone.raycast": {
+  "name": "RAY//CAST",
+  "creator": "OEC",
+  "tagline": "A scope in your sight. Tap the ring to fire a beam",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.codrinrugina.bricksteps": {
+  "name": "Brick Steps",
+  "creator": "Codrin Rugina",
+  "tagline": "Building instructions, one step at a time",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uk.london.g2tube": {
+  "name": "G2 Tube",
+  "creator": "Ian Holland",
+  "tagline": "UK tubemap",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.jintaohe.rootdeep": {
+  "name": "Rootdeep",
+  "creator": "LukeJT",
+  "tagline": "A glowworm's journey into the dark under the oak",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.plungarini.thisday": {
+  "name": "This Day",
+  "creator": "Pietro",
+  "tagline": "One addictive historical moment every day.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.yourname.bunbarrage": {
+  "name": "Bun Barrage",
+  "creator": "LukeJT",
+  "tagline": "Moonlit artillery duel: steamed bun vs. rice ball",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.johnsonpoh.refdeck": {
+  "name": "RefDeck",
+  "creator": "Agile Alpaca",
+  "tagline": "Tap through notes on your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenclock.g2v2": {
+  "name": "Alarm",
+  "creator": "Morfeus_Session",
+  "tagline": "Alarm, stopwatch and timer all in one app.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jackberry.ableshow": {
+  "name": "AbleShow",
+  "creator": "Etherplay",
+  "tagline": "Live Ableton cues on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.d3hospitality.redcambria.racingview": {
+  "name": "SimHUD by RedCambria",
+  "creator": "D3 Hospitality",
+  "tagline": "Live telemetry, maps, and driving insights.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.knowitall.g2.local.v1": {
+  "name": "Know-It-All G2",
+  "creator": "Field Mode Labs",
+  "tagline": "Smart facts, right in sight.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.heightspotter": {
+  "name": "Height Spotter",
+  "creator": "MizuLab",
+  "tagline": "Measure heights by eye.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "jp.ne.alternative.alarmtimer": {
+  "name": "Alarm & Timers",
+  "creator": "morik",
+  "tagline": "Alarm and 3-slot timers, right in your view.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.bluewhites.evenhubspotifyconsole": {
+  "name": "Spotify Console",
+  "creator": "Bluewhitep",
+  "tagline": "A self-hosted Spotify controller for Even Hub and",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.timvance.broncoticker": {
+  "name": "SportsScore",
+  "creator": "Vance Global Consulting",
+  "tagline": "Your games, one glance away.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.sportglance.cricket": {
+  "name": "SportGlance",
+  "creator": "Pavan N",
+  "tagline": "Live cricket & football scores for Even G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.veritaslens.app": {
+  "name": "VeritasLens",
+  "creator": "Mads Engel Lundt",
+  "tagline": "Silent intelligence for your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.labapps.labpal": {
+  "name": "LabPal",
+  "creator": "Inka",
+  "tagline": "LabUI for the G2 glasses with companion app",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ahmedalhammadi.jalees": {
+  "name": "Jalees",
+  "creator": "Dr. Ahmed Alhammadi",
+  "tagline": "Immesive Quran Experience",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.sergiods.system": {
+  "name": "G2 System",
+  "creator": "Sergio Di Salvo",
+  "tagline": "G2 System turns your day into an RPG experience.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.adam.subcue": {
+  "name": "SubCue",
+  "creator": "awincu",
+  "tagline": "Heads up subtitles",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.loreglasslabs.g2mentor": {
+  "name": "G2 Mentor",
+  "creator": "Loreglass Labs",
+  "tagline": "a heads-up copilot for building on the Even G2s",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.ondrejhlavac.metropraha": {
+  "name": "Prague Metro",
+  "creator": "Ondrej Hlavac",
+  "tagline": "Prague metro arrival for A,B,C lines",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "studios.maalik.ccg2": {
+  "name": "Claude Code G2",
+  "creator": "Maalik Noorzad",
+  "tagline": "Streams a Claude Code session from your Mac to you",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.comissar.clauderemote": {
+  "name": "Claude Code HUD",
+  "creator": "Comissario Software House",
+  "tagline": "Claude Code Remote Control on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.deltoslabs.clauderemoteko": {
+  "name": "Claude Remote KO",
+  "creator": "Deltoslabs",
+  "tagline": "안경으로 Claude Code 세션 승인·한국어 음성 지시 (비공식)",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.thatcrispytoast.clauderemote": {
+  "name": "Claude Remote",
+  "creator": "ThatCrispyToast",
+  "tagline": "Reverse-Engineered Claude /rc Controller",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.soran.kurokomonitor": {
+  "name": "Claude Code Remote",
+  "creator": "s0r4n",
+  "tagline": "グラスからPCのClaude Codeを監視・操作（非公式）",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.bruce.quotalens": {
+  "name": "QuotaLens",
+  "creator": "Dejavu",
+  "tagline": "Claude Code & Codex usage on G2, over Tailscale",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.tripsurf.dotlink": {
+  "name": "Dot Link",
+  "creator": "Yusuke Ito",
+  "tagline": "An ambient AI harness for your ChatGPT Dot",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.mark.evendotscloud": {
+  "name": "Dots Lens for G2",
+  "creator": "keenranger",
+  "tagline": "Your ChatGPT Dot on G2, connected through MCP",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.gotcos.glasses.apr3sdk": {
+  "name": "COS Glasses",
+  "creator": "Onwubiko",
+  "tagline": "AI heads-up display for your Agents",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.hao.morsegpt": {
+  "name": "Morse GPT",
+  "creator": "Cykoe",
+  "tagline": "AI chatbot with Morse input",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.ghostprotocol.game": {
+  "name": "Ghost Protocol",
+  "creator": "Robert Lee",
+  "tagline": "A cinematic spy mission game for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.takemotions.mynewshub": {
+  "name": "My News Hub",
+  "creator": "TakeMotions",
+  "tagline": "G2用RSSリーダー  GeminiによるAI要約で長文も読み切れる (BYOK)",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.echoai.app": {
+  "name": "echoAI",
+  "creator": "sactylang",
+  "tagline": "Use Gemini on your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.zacki.ollamag2": {
+  "name": "Ollama",
+  "creator": "Zackary Inman",
+  "tagline": "Ollama on g2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.alexc.localllm": {
+  "name": "Local LLM",
+  "creator": "Alex Christie",
+  "tagline": "Your models. Your server. Your glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "dev.mediato.tallinjamalta": {
+  "name": "Tallinja Malta",
+  "creator": "Matheus Hofstede",
+  "tagline": "Malta transport schedules on your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.spinai.aisvi": {
+  "name": "AISVI",
+  "creator": "SPINAI Inc.",
+  "tagline": "Ask by voice, read short answers on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.speechslide.g2script": {
+  "name": "SpeechSlide AI",
+  "creator": "ARNE Technologies, Inc.",
+  "tagline": "Speaker notes for SpeechSlide AI on your G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.vlaevski.articlepublisher": {
+  "name": "Article Publisher",
+  "creator": "Ivan Vlaevski",
+  "tagline": "Draft and publish AI-powered WordPress posts",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.skadoosh.flighthud": {
+  "name": "Flight Assistant",
+  "creator": "SK",
+  "tagline": "Shows a clean HUD of your next upcoming flight!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.micky.homeassistant": {
+  "name": "HA",
+  "creator": "Michael Ah Leung",
+  "tagline": "Home Assistant in your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.homebuddy.evenextension": {
+  "name": "HomeBuddy",
+  "creator": "Filippos Pirpilidis",
+  "tagline": "Control Home Assistant from your Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kingatoki.cursoragents": {
+  "name": "Cursor Agents",
+  "creator": "Atoki Company",
+  "tagline": "Cursor agents on G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.openclaw.g2client": {
+  "name": "Agent OC",
+  "creator": "AInnovator",
+  "tagline": "OpenClaw Voice Agent",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenrealities.agenthome": {
+  "name": "Agent Home",
+  "creator": "Abhinav Sharma",
+  "tagline": "Agent Home, Unified AI command center",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.demian.g2cameracontrol": {
+  "name": "G2 Agent Cam",
+  "creator": "Demian",
+  "tagline": "lightweight camera-to-glasses visual stream",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.leevonabuan.evenvision": {
+  "name": "Agent Vision",
+  "creator": "AInnovator",
+  "tagline": "Translation and Vision",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.castech.vozgram2": {
+  "name": "VozGram",
+  "creator": "Adal",
+  "tagline": "Friends or agents: say it, send it, keep walking.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mandalorian007.tideclock": {
+  "name": "Tide Clock",
+  "creator": "Agentic Engineer LLC",
+  "tagline": "Tide monitoring so you always know the water level",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mandalorian007.gridsudoku": {
+  "name": "Grid Sudoku",
+  "creator": "Agentic Engineer LLC",
+  "tagline": "Enjoy some relaxing Sudoku on your terms",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evencopilot.g2": {
+  "name": "ER Copilot",
+  "creator": "F3TCH",
+  "tagline": "Run your service queue from your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.easysocial.autotalk": {
+  "name": "AutoCue",
+  "creator": "TheBilpin",
+  "tagline": "Sell Smarter with AI on G2 Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "cz.prospirio.hub": {
+  "name": "Prospirio Hub",
+  "creator": "Prospirio, s.r.o.",
+  "tagline": "AI Sales & Managers copilot",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.mizulab.mountaincompass": {
+  "name": "Mountain Compass",
+  "creator": "MizuLab",
+  "tagline": "See the mountains you're looking at.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.takemotions.simplecompass": {
+  "name": "Simple Compass",
+  "creator": "TakeMotions",
+  "tagline": "Body-tracking compass for hands-free heading.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.leevonabuan.notiontalk": {
+  "name": "Notion Talk",
+  "creator": "AInnovator",
+  "tagline": "Talk to your Notion in your glasses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "dev.mediato.notionultimatebrain": {
+  "name": "Ultimate Brain (GTD)",
+  "creator": "Matheus Hofstede",
+  "tagline": "Notion's Ultimate Brain UI for Even Realities G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "it.minimac.agendag2": {
+  "name": "Agenda G2",
+  "creator": "Christian Pucci",
+  "tagline": "Google Calendar at a glance on G2 devices",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.reseed.focuscompanion": {
+  "name": "Focus Companion",
+  "creator": "Reseed",
+  "tagline": "Your Google Tasks, in view",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.yuzuru.g2keep": {
+  "name": "KeepGlass",
+  "creator": "yuzuru",
+  "tagline": "Display Google Keep on the Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.patungin.authenticator": {
+  "name": "Authenticator",
+  "creator": "sanchryze",
+  "tagline": "google Authentificator in Your Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "cc.machiavelli.clippings": {
+  "name": "Clippings",
+  "creator": "ellery",
+  "tagline": "Save articles. Read them on your glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jmdev.memor1input4": {
+  "name": "Note by R1 ring",
+  "creator": "enji0001",
+  "tagline": "R1 ring input (  STT,  Morse, Character )",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.lensmail.g2": {
+  "name": "LensMail",
+  "creator": "Eddie Rivera",
+  "tagline": "M365 Mail Access For Even Realities",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.shimadatetsuo.mountainmap": {
+  "name": "Mountain Trail",
+  "creator": "tetsuo",
+  "tagline": "View offline GPX hiking routes on Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ablaka.vox": {
+  "name": "VOX Asssitant",
+  "creator": "ABLAKA",
+  "tagline": "SMS and Emails from your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.karanda.scout": {
+  "name": "Scout",
+  "creator": "CatDadStudios",
+  "tagline": "What's nearby, without reaching for your phone.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "jp.ne.alternative.calendar": {
+  "name": "Calendar",
+  "creator": "mori",
+  "tagline": "The Calendar for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.matte.g2calendar": {
+  "name": "G2 Calendar",
+  "creator": "Tulip",
+  "tagline": "A minimal, localized calendar viewer for your Even",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.mizunoyuuta.icloudcalendar": {
+  "name": "Calendar for G2",
+  "creator": "WATER",
+  "tagline": "Your calendars, at a glance on Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ldrer.calendar": {
+  "name": "Glance Calendar",
+  "creator": "ldrer",
+  "tagline": "A simple monthly calendar for Even G2 Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tomtomatl.infocusnext.app": {
+  "name": "InFocusGlance",
+  "creator": "Tom Chow",
+  "tagline": "Countdown of current or next meeting from iCal",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.walm.connectg2": {
+  "name": "CF Connect 2026",
+  "creator": "Andreas Wålm",
+  "tagline": "Cloudflare Connect 2026 - All Sessions",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenrealities.talktrack": {
+  "name": "Talk Track",
+  "creator": "Mike Clemons",
+  "tagline": "Keep track of your talking points in a list format",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.tofubox.g2demo": {
+  "name": "Transit Switzerland",
+  "creator": "Tofubox",
+  "tagline": "Train schedule in Switzerland",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.labapps.paperpal": {
+  "name": "NotePal",
+  "creator": "Inka",
+  "tagline": "Review Notes on an SRS Schedule or just browse",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.kaq.eventtimer": {
+  "name": "ARC Event Timers",
+  "creator": "KrochmanSolutions | K(aq)",
+  "tagline": "ARC Event schedule on your G2 glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zer0ney.kangaroo": {
+  "name": "Kangaroo",
+  "creator": "zer0ney",
+  "tagline": "Live public transport schedules for Australians.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.weirdrebel.meetingmap": {
+  "name": "Meeting Map",
+  "creator": "Weird Rebel",
+  "tagline": "Turn a meeting into a map of subjects, decisions a",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "tech.limeng.meetingnotes": {
+  "name": "Meeting Notes",
+  "creator": "Lim0513",
+  "tagline": "Live captions + recording. Needs your Soniox key",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.okazakitomoki.logiclens": {
+  "name": "Logic Lens",
+  "creator": "TOMO",
+  "tagline": "Structure live conversations｜会話をリアルタイムに構造化",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.wichard.pogoraids": {
+  "name": "PoGO Event Calendar",
+  "creator": "W. Riezebos",
+  "tagline": "Live PoGO events & raids on your G2. Swipe to brow",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.eventures.g2": {
+  "name": "Eventures",
+  "creator": "DK-AR",
+  "tagline": "Catch 'em all!",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "pink.cub.eurofurencehud": {
+  "name": "Eurofurence",
+  "creator": "Marleen Fynn Haala",
+  "tagline": "Your favorited convention events right on your G2!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.gridironlive.scores": {
+  "name": "Gridiron Live",
+  "creator": "Katazui",
+  "tagline": "Live NFL and college football scores",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kusi.pdfreader": {
+  "name": "ReadDocs",
+  "creator": "Uhuru",
+  "tagline": "Read Documents on your Even G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "jp.studiocloto.musicscore": {
+  "name": "Sheet Music Viewer",
+  "creator": "Takuma Kawamura",
+  "tagline": "Band parts on your G2 glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.musiscore.hud": {
+  "name": "Musical Score HUD",
+  "creator": "Opin Sky",
+  "tagline": "Score on your eyes",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "de.janjaap.powerslides": {
+  "name": "Powerslides",
+  "creator": "JanJaap.de",
+  "tagline": "Hands-Free Presentations made easy",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.dxiv.gloss": {
+  "name": "Gloss",
+  "creator": "DX",
+  "tagline": "ASL slides on your eyes!",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.codrinrugina.stack": {
+  "name": "Stack",
+  "creator": "Codrin",
+  "tagline": "Slide, tap, stack. How high can you build?",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.gildror.sunsamatasks": {
+  "name": "Tasks for Sunsama",
+  "creator": "Gil Dror",
+  "tagline": "Today's Sunsama tasks on your glasses. Tap to chec",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenlocal.dailyroutine": {
+  "name": "Routine",
+  "creator": "Southan",
+  "tagline": "Manage daily routines and tasks",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.noether.shell": {
+  "name": "Noether",
+  "creator": "frodo2647",
+  "tagline": "Private tasks, sessions and updates at a glance.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.zer0ney.glassker": {
+  "name": "Glassker",
+  "creator": "zer0ney",
+  "tagline": "Trigger Tasker tasks directly from your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.jotodo": {
+  "name": "Jotodo",
+  "creator": "MizuLab",
+  "tagline": "Jot it. Check it. On your glasses.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.turbobeest.solonote": {
+  "name": "solo.note.1",
+  "creator": "turbobeest",
+  "tagline": "no frills to-do list always in your face",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.randy.pillsg2": {
+  "name": "PillsG2",
+  "creator": "Stanislav Oreshko",
+  "tagline": "Medication tracking with reminders",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "tech.limeng.jptrainhub": {
+  "name": "JP Train Hub",
+  "creator": "Lim0513",
+  "tagline": "Japanese trains: next stop, ETA, alight reminder",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.danielgermani.memovista": {
+  "name": "Memovista",
+  "creator": "Wolfox",
+  "tagline": "Promemoria",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "net.techdivision.eg2notes": {
+  "name": "EG2Notes",
+  "creator": "Rod",
+  "tagline": "Notes and checklists on your G2 glasses. Works off",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mike.memowall": {
+  "name": "Memo Wall",
+  "creator": "Mike Wong",
+  "tagline": "Memo in your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.omi.quickmemo": {
+  "name": "Quick Memo",
+  "creator": "omi",
+  "tagline": "シンプルなメモを G2 でチラ見表示するアプリ",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "jp.ne.alternative.memorymatch": {
+  "name": "Memory Game",
+  "creator": "morik",
+  "tagline": "Flip, match, remember — A classic memory game",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.cardlilt.memory": {
+  "name": "MemorizeGlass",
+  "creator": "Ronin",
+  "tagline": "いつでもどこでも暗記 Your flashcards, ready at a glance",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.proxmox": {
+  "name": "Proxmox Remote",
+  "creator": "JT-DEV",
+  "tagline": "Proxmox Server access control",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.stanley.whoopg2glance": {
+  "name": "WHOOP Glance",
+  "creator": "Stan",
+  "tagline": "Daily whoop data transcribed in even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.cnd.translateenja": {
+  "name": "Translate EN-JA",
+  "creator": "Chris Drake",
+  "tagline": "Live EN/JA translation with speaker labels",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.velvetspeak.velvetlingo": {
+  "name": "VelvetLingo",
+  "creator": "FoxTheory",
+  "tagline": "Understand their words. Find yours.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "glass.quiet.cueprompter": {
+  "name": "Cue Prompter",
+  "creator": "Alfred Aigner",
+  "tagline": "Teleprompter for talks: your script, at your pace.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "tech.limeng.hear": {
+  "name": "Hear",
+  "creator": "Lim0513",
+  "tagline": "Live captions + translation. Needs Soniox key",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.takemotions.japanesemapquiz": {
+  "name": "Japan Map Quiz",
+  "creator": "TakeMotions",
+  "tagline": "Guess Japan's prefectures and capitals by shape",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.thomas.g2.contextscout": {
+  "name": "Mr. Know-it-all",
+  "creator": "DK-AR",
+  "tagline": "Tab into a vault of spatial trival knowledge",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.leevonabuan.obsidianvision": {
+  "name": "Obsidian Vision",
+  "creator": "AInnovator",
+  "tagline": "Your Obsidian knowledge, directly in your vision.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.leevonabuan.evenbrain": {
+  "name": "Obsidian Brain",
+  "creator": "AInnovator",
+  "tagline": "Use Obsidian as your second brain",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.omnieven.dashboard": {
+  "name": "Omni Dashboard",
+  "creator": "Michael Manzi",
+  "tagline": "Server-driven, hot-reloadable G2 dashboard",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nous.velivert": {
+  "name": "Vélivert G2",
+  "creator": "Gael Abegg Gauthey",
+  "tagline": "trouver la station  Vélivert  la plus proche",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zeweifang.dailytarot": {
+  "name": "Daily Tarot",
+  "creator": "FZW",
+  "tagline": "Draw tarot cards for daily inspiration.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.engineernest.raindodge": {
+  "name": "Rain Dodge",
+  "creator": "EngineerNest-Satoshi",
+  "tagline": "Swipe to dodge raindrops and make it home dry.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.antonymike.tickticktask": {
+  "name": "TickTick For G2",
+  "creator": "Antony Chen",
+  "tagline": "Design by Antony Chen",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.weirdrebel.automationburst": {
+  "name": "Automation Burst",
+  "creator": "Weird Rebel",
+  "tagline": "Drills and thinking scenarios for data work",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.jiuappa.travelclock": {
+  "name": "Travel Clock",
+  "creator": "hsuhouse",
+  "tagline": "Time, weather and lunar date where you are",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kingatoki.atlassianviewer": {
+  "name": "Atlassian Viewer",
+  "creator": "Atoki Company",
+  "tagline": "View Jira and Confluence on G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "it.guidogregori.walkhud": {
+  "name": "Walk & Run Tracker",
+  "creator": "Guido Gregori",
+  "tagline": "Live pace, distance and time on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.am7.githubglass": {
+  "name": "github-glass",
+  "creator": "am7",
+  "tagline": "GitHub for Even G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenrealities.prlens": {
+  "name": "PR Lens",
+  "creator": "VTorres09",
+  "tagline": "Open GitHub pull requests on your lens",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.gistviewer": {
+  "name": "Gist Viewer",
+  "creator": "MizuLab",
+  "tagline": "View any GitHub Gist on your G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.evenlawyer.eveng2": {
+  "name": "Attorney-Assistance",
+  "creator": "Daybreak Labs",
+  "tagline": "Even-Attorney a litigation assistant.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.atm.terralocus.spike": {
+  "name": "Terra Locus",
+  "creator": "ATM",
+  "tagline": "Look Up and Feel Terra’s Now",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "info.kaatz.usclocks": {
+  "name": "US Clocks",
+  "creator": "Christian Kaatz",
+  "tagline": "Check current time on all US timezones at once",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tarumzu.mypomodoro": {
+  "name": "My Pomodoro",
+  "creator": "tarumzu",
+  "tagline": "Customizable Pomodoro timer for focused work.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.qmeprompter.g2": {
+  "name": "QMe Teleprompter",
+  "creator": "Decor Works LLC",
+  "tagline": "Hands-free lyrics & chords that follow your voice",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.alphabuilderlab.takashimadivination": {
+  "name": "Takashima I Ching",
+  "creator": "alpphabuilderlab",
+  "tagline": "A contemplative I Ching ritual designed for Even G",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "io.github.jpneagle.flightsimhud": {
+  "name": "FlightSim HMD",
+  "creator": "jpn_eagle",
+  "tagline": "It connects to a FlightSim and functionsas a HMD.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kishiyama.runningtracker": {
+  "name": "Running Tracker",
+  "creator": "ishigami_d",
+  "tagline": "Real TIme pace on your G2 - GPS plus motion sensor",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.sayvi": {
+  "name": "Sayvi",
+  "creator": "Dmytro Sergeyev",
+  "tagline": "Listens to conversation, suggests what to say",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.catofduty.azanotes": {
+  "name": "AZA Notes",
+  "creator": "Alexey Z",
+  "tagline": "Easy notes organization with import/export",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "dev.karanda.phosphor": {
+  "name": "Phosphor",
+  "creator": "CatDadStudios",
+  "tagline": "A wrist terminal for your face.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.sim.evenheavier": {
+  "name": "Lift Heavier",
+  "creator": "Sim",
+  "tagline": "Gym, workout, and setlist tracker for Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.fitcue.g2": {
+  "name": "Fitness Cue",
+  "creator": "TheBilpin",
+  "tagline": "Personalised workouts on Even Glasses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "net.cinemacc.g2": {
+  "name": "CinemaCC",
+  "creator": "Haiyi Mei",
+  "tagline": "Offline subtitles for films on any screen",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.dustin.headsortails": {
+  "name": "Heads or Tails",
+  "creator": "Dustin Harmon",
+  "tagline": "G2 coin flip & dice roll: Settle it with a swipe.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "ai.nexcore.g2.focus": {
+  "name": "NEXCORE Focus",
+  "creator": "Teo | NEXCORE",
+  "tagline": "Best focus and  Anti ADHD app for smart glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marcelo.pomodoro": {
+  "name": "Pomodoro",
+  "creator": "Marcelo Leda",
+  "tagline": "Focus timer with work/break cycles for Even G2.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.pinyalabs.pomodoro": {
+  "name": "G2 Pomodoro",
+  "creator": "Ivan Izquierdo",
+  "tagline": "Focus timer for G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "even.key.pomodoro": {
+  "name": "Pomodoro",
+  "creator": "Southan",
+  "tagline": "ポロドーモタイマー",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kraken.timerwatch": {
+  "name": "TimerWatch",
+  "creator": "Noah",
+  "tagline": "A timer and a stopwatch all in one.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ldrer.matchtimer": {
+  "name": "Match Timer",
+  "creator": "ldrer",
+  "tagline": "A match timer for coaches, parents, and players.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mk.routinetimer": {
+  "name": "Routine Timer",
+  "creator": "mkxultra",
+  "tagline": "routine timer",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.evenhubtimer": {
+  "name": "Simple Timer",
+  "creator": "tomoki",
+  "tagline": "Timer",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.dataminelab.translateglance": {
+  "name": "Two-Way Translate",
+  "creator": "Memplant",
+  "tagline": "Understand them. Answer in their language.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fzw.sonioxtranslate": {
+  "name": "Soniox Translate",
+  "creator": "FZW",
+  "tagline": "Real-time speech translation for EVEN G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.lesmerovingians.g2lumen": {
+  "name": "G2-Lumen Translate",
+  "creator": "Barry Duncan",
+  "tagline": "Realtime Camera Image Language translation",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.translateassist": {
+  "name": "Translate Assist",
+  "creator": "Darshan Aswathappa",
+  "tagline": "Hear everything. Miss nothing.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "net.techdivision.eg2presentation": {
+  "name": "EG2Presentation",
+  "creator": "Rod",
+  "tagline": "Your talk, topic by topic, on your G2 glasses.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.gorilladoll.voicebridge": {
+  "name": "Voice Bridge",
+  "creator": "https://jojingyu1994.gith",
+  "tagline": "Ask your own AI endpoint from your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.gafug.csvvoicesearch": {
+  "name": "CSV Voice Search",
+  "creator": "SUPER_TESLAKUN",
+  "tagline": "自分の CSV を声で検索して、メガネに表示",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.titancakee.hermesvoice": {
+  "name": "Hermes Voice",
+  "creator": "Eduard Röhrig",
+  "tagline": "Connect your G2 to your Hermes Agent",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kuramotokou.voicejump": {
+  "name": "Voice Jump",
+  "creator": "ko",
+  "tagline": "Shout to Jump, Speak to Survive.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.vitranslator": {
+  "name": "Trans VN Subtitles",
+  "creator": "LamKa Spatial XR Lab",
+  "tagline": "Dịch hội thoại tiếng Anh sang Việt thời gian thực",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.cmarl.aac": {
+  "name": "AAC - Text to Speech",
+  "creator": "C Marl",
+  "tagline": "G2 AAC TTS phrase catalogue + autocomplete typing",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.adam.cubetime": {
+  "name": "CubeTime",
+  "creator": "awincu",
+  "tagline": "Speedcubing timer with scrambles and averages",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.marcel.ridecoach": {
+  "name": "Ride Coach",
+  "creator": "Marcel",
+  "tagline": "The perfect coach for ride horses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.ojigicoach": {
+  "name": "Ojigi Coach",
+  "creator": "MizuLab",
+  "tagline": "Practice a beautiful bow.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.deanmachinedev.tennismode": {
+  "name": "Tennis Mode",
+  "creator": "DeanMachine",
+  "tagline": "Live Tennis Scores (ATP/WTA) and Match Tracker",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "je.canvas.lyrics": {
+  "name": "Stage Lyrics",
+  "creator": "Canvas.je",
+  "tagline": "Live lyrics from ProPresenter, right in your view.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.saleseye.universal": {
+  "name": "saleseye-universal",
+  "creator": "Caleb Phipps",
+  "tagline": "Your AI sales mentor",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.subwaylens.app": {
+  "name": "SubwayLens",
+  "creator": "Steven Lao",
+  "tagline": "NYC Subway arrivals on your Even Realities Glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.pitchlens.app": {
+  "name": "PitchLens",
+  "creator": "Robert Lee",
+  "tagline": "Glanceable sales lines, offline, on G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zijiechen.hengzhi": {
+  "name": "Everwise",
+  "creator": "Zijie",
+  "tagline": "Let passing moments leave a trace.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.example.lookiglance": {
+  "name": "Looki Glance",
+  "creator": "Steven",
+  "tagline": "Eyes-up HUD for Looki L1 memory on your G2s",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.j3llopancakes.ittoolkit": {
+  "name": "IT Toolkit",
+  "creator": "Highgard Studios",
+  "tagline": "Contains CLI References and a Subnet Calculator",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.liyiyuian.duit": {
+  "name": "Duit Reality",
+  "creator": "Ian Lee",
+  "tagline": "Your personalized research-paper feed",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.litas615.eveng2englishreview": {
+  "name": "Learn English TOEIC",
+  "creator": "Litas",
+  "tagline": "Memorize TOEIC vocabulary 、Study example sentences",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.stocktrackerpro.japanese": {
+  "name": "Japanese Study",
+  "creator": "Dwayne Anius",
+  "tagline": "Learn Japanese",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.nedavine.mojimojig2": {
+  "name": "MojiMoji",
+  "creator": "nedavine",
+  "tagline": "Japanese Kanji Learning App",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.kamran.erflashcards": {
+  "name": "Flashcards",
+  "creator": "Kamran",
+  "tagline": "Study flashcards on Even Realities.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tnks.spectrumlab": {
+  "name": "Spectrum Lab",
+  "creator": "TNKS1407",
+  "tagline": "Where sound becomes light.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.romanseemann.scriptureglance": {
+  "name": "Scripture Glance",
+  "creator": "Azariah07",
+  "tagline": "Bible reading, focused for your smart glasses",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.kentaromatsui.hakasenews": {
+  "name": "GEEK Radio",
+  "creator": "Kentaro Matsui",
+  "tagline": "News on your lens, told by a pixel anchor",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.bnm.evendev.liturgy": {
+  "name": "Liturgy of the Hours",
+  "creator": "Will",
+  "tagline": "Pray the ancient prayer of the Church in your G2s!",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.staka121.fightersimulator": {
+  "name": "Fighter simulator",
+  "creator": "1knco",
+  "tagline": "Walk like you fly.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.glancestudy.app": {
+  "name": "Glance Study",
+  "creator": "Robert Lee",
+  "tagline": "Study smarter with quick reviews on Even G2.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.stocktrackerpro.mandarin": {
+  "name": "Mandarin Study",
+  "creator": "Dwayne Anius",
+  "tagline": "Learn Mandarin",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.seika86.glancecards": {
+  "name": "GlanceCards",
+  "creator": "Seika",
+  "tagline": "Flashcards on your glasses - study with a ring!",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.fluent.app": {
+  "name": "Fluent",
+  "creator": "Sufi",
+  "tagline": "Flashcards and speaking practice on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "de.marcel.airportquiz": {
+  "name": "Aviation Quiz",
+  "creator": "Marcel",
+  "tagline": "Think you know your airports? Airport Quiz flashes",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.daisuke.evenvocabquiz": {
+  "name": "VocaTap Quiz",
+  "creator": "Daisuke Matsuoka",
+  "tagline": "English-Japanese vocab quiz / 英単語3択クイズ",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.howard.fretquiz": {
+  "name": "Fret Quiz",
+  "creator": "Howard Wu",
+  "tagline": "See a fret, name the note — on your lens",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.randy.millionaire": {
+  "name": "Millionaire",
+  "creator": "Stanislav Oreshko",
+  "tagline": "15-level quiz game",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mundivue.g2": {
+  "name": "MundiVue",
+  "creator": "Marius Necula",
+  "tagline": "Know what you are looking at, and why it matters.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.threemintimer.whydidyoulook": {
+  "name": "Why Did You Look",
+  "creator": "3mintimer",
+  "tagline": "気づきを声で残す / Give your curiosity a voice.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.saqsaq.singwithyou": {
+  "name": "Sing with You",
+  "creator": "saqsaq",
+  "tagline": "Look up. Sing along.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.naonari.inthezone": {
+  "name": "In the Zone",
+  "creator": "N. Tanimoto",
+  "tagline": "Use it when you want to be in the zone",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.promptlens.app": {
+  "name": "PromptLens",
+  "creator": "Robert Lee",
+  "tagline": "Better AI prompts, right when you need them.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "ai.breadstick.asphaltangler": {
+  "name": "Asphalt Angler",
+  "creator": "Daniel Gmys-Casiano",
+  "tagline": "Fish what you see, use your finger to reel in",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.quiet.fieldlog": {
+  "name": "FieldLog",
+  "creator": "Alfred Aigner",
+  "tagline": "Hands-free inspection notes with photos.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.ryanm.clearlist": {
+  "name": "Checklist",
+  "creator": "rmerc495",
+  "tagline": "Your checklists, right before your eyes.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.quiet.flowlist": {
+  "name": "FlowList",
+  "creator": "Alfred Aigner",
+  "tagline": "Step-by-step checklists, one step at a time.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.arkinos1.v1rotate": {
+  "name": "V1 Rotate",
+  "creator": "Yvain YE",
+  "tagline": "AR checklists & Navigraph plans.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.psychedluxuries.curvehero": {
+  "name": "PL CURVES HERO",
+  "creator": "maurrice mccann",
+  "tagline": "A drifting field of bezier curves.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.zacki.delve": {
+  "name": "Delve",
+  "creator": "Zackary Inman",
+  "tagline": "Endless D&D roguelike you play by voice, AI-run DM",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "sh.matic.seatback": {
+  "name": "Seatback",
+  "creator": "J Yu",
+  "tagline": "Flight progress, like a seatback map.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.oneberg.speedalt.app": {
+  "name": "SpeedAlt",
+  "creator": "oneberg",
+  "tagline": "Speed (km/h, mph) & Altitude (m, ft) with Weather",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "app.audiencecue.g2": {
+  "name": "Audience QA Cue",
+  "creator": "TheBilpin",
+  "tagline": "Live audience questions on your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "uscabayaosj.photo.lens.app": {
+  "name": "Photo Lens",
+  "creator": "Ulysses Cabayao",
+  "tagline": "Point your phone at it, read the answer on your G2",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.sommohapatra.g2chess": {
+  "name": "Chess Vision",
+  "creator": "Som Mohapatra",
+  "tagline": "Know every chessboard square by sight",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.minimalgolfscore.app": {
+  "name": "Minimal GolfScore",
+  "creator": "Mark MindWhisperer",
+  "tagline": "Simple, Minimal UI for Golf Score Keeping",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "pragmata.plyra": {
+  "name": "Plyra",
+  "creator": "pragmata",
+  "tagline": "document viewer for reading images and PDFs",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.takemotions.simplecalendar": {
+  "name": "Simple Calendar",
+  "creator": "TakeMotions",
+  "tagline": "R1-controlled month-view calendar.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.ldrer.sharemylocation": {
+  "name": "Share My Location",
+  "creator": "ldrer",
+  "tagline": "Shows the full Plus Code for your current location",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "glass.auge.even": {
+  "name": "Beyond Chorus",
+  "creator": "AUGE XR AG",
+  "tagline": "See live lyrics from the concerts",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.razkom.popcornucopia": {
+  "name": "Popcornucopia",
+  "creator": "RAZKOM",
+  "tagline": "Pop your popcorn! Keeps popping while you're away",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.theonlydoublee.lyrlens": {
+  "name": "Lyric Lens",
+  "creator": "TheOnlyDoubleE",
+  "tagline": "Identify songs and see synced lyrics live",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.t3code.g2": {
+  "name": "T3 Code",
+  "creator": "Caio Justo",
+  "tagline": "T3 Code",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "io.github.gerdums.t3glasses": {
+  "name": "T3 Glasses",
+  "creator": "Gareth Matson",
+  "tagline": "Connects to t3 Code",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "company.takashi.headlenss": {
+  "name": "HeadLenss",
+  "creator": "takashicompany",
+  "tagline": "Connected the AI on home PC to G2.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.atm.glyphguide": {
+  "name": "GlyphGuide",
+  "creator": "ATM",
+  "tagline": "Trace the form. Find your own.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.draw.app": {
+  "name": "DRAW",
+  "creator": "Gael Abegg Gauthey",
+  "tagline": "draw with glyphs",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.paulobayma.grokg2": {
+  "name": "teste G2",
+  "creator": "Paulo",
+  "tagline": "Ask questions by voice and read the answer on your",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "sh.matic.chromatic": {
+  "name": "Chromatic",
+  "creator": "J Yu",
+  "tagline": "AI agent for G2. Any model. Your tools. No server.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.fencefirst.paceshift": {
+  "name": "PaceShift",
+  "creator": "Field Mode Labs",
+  "tagline": "Interval walking on Even G2",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.evenrealities.metronome": {
+  "name": "Metronome",
+  "creator": "Sam Leung",
+  "tagline": "Simple metronome that keeps track of beats",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.tylergrieve.metronome": {
+  "name": "Metronome",
+  "creator": "Tyler Grieve",
+  "tagline": "A Metronome app",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.mizulab.metronome": {
+  "name": "Metronome",
+  "creator": "MizuLab",
+  "tagline": "Beat silently.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.santhisagar.aerodrome": {
+  "name": "Aerodrome",
+  "creator": "Santhi Sagar",
+  "tagline": "METAR and TAF, heads-up.",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.memplant.hnglance": {
+  "name": "HN Glance",
+  "creator": "Memplant",
+  "tagline": "Hacker News on your glasses",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.sysnetshield.cybernews": {
+  "name": "CyberNews",
+  "creator": "Patrik Zak",
+  "tagline": "Cybersecurity feeds",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.demian.g2home": {
+  "name": "G2Home",
+  "creator": "Demian",
+  "tagline": "Your smart home. In your sight.",
+  "foundBy": [
+   "keywords"
+  ]
+ },
+ "com.itsyhome.eveng2": {
+  "name": "Itsyhome",
+  "creator": "Nick Ustinov",
+  "tagline": "HomeKit – accessories, scenes, voice control",
+  "foundBy": [
+   "keywords",
+   "prefixes"
+  ]
+ },
+ "com.chromesq.evenboard.clock": {
+  "name": "EB Clock",
+  "creator": "Chromesque, LLC",
+  "tagline": "A clock widget for your dashboard",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "app.rideflow.dlr.waits": {
+  "name": "RideFlow DLR",
+  "creator": "Glance Foundry",
+  "tagline": "Disneyland wait times at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "ca.dielectriccoder.cwg2": {
+  "name": "CW Decoder",
+  "creator": "dielectric-coder",
+  "tagline": "HAM radio,  short wave listener , morse decoder",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.castech.soladosis": {
+  "name": "Sola Dosis",
+  "creator": "Adal",
+  "tagline": "Survival horror on a derelict starship. G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.samgijsbers.arcanedice": {
+  "name": "Arcane Dice",
+  "creator": "Sam Gijsbers",
+  "tagline": "DnD dice simulator",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kokyandrei.liveflighttracker": {
+  "name": "Live Flight Tracker",
+  "creator": "Stefan Andrei Closca",
+  "tagline": "Find your flight details",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.g2oom.app": {
+  "name": "G2oom - Loot & Shoot",
+  "creator": "Antonio Giarrusso",
+  "tagline": "Turn-based FPS dungeon crawler for your G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.github.bruceleroyjr.hangman": {
+  "name": "Hangman",
+  "creator": "Hang Loose Games",
+  "tagline": "Classic hangman game",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.swarm.cs2hud": {
+  "name": "CS2 HUD",
+  "creator": "Hampton Design",
+  "tagline": "HUD for Counter-Strike: 2 showing health, ammo etc",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.beriscope.hyundairemote": {
+  "name": "Hyundai Remote",
+  "creator": "Etherplay",
+  "tagline": "Remote status + control for Hyundai cars",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jmdev.interpreter": {
+  "name": "EZ Interpreter",
+  "creator": "enji0001",
+  "tagline": "Interpreter",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kokyandrei.jokeapp": {
+  "name": "JokeApp",
+  "creator": "Stefan Andrei Closca",
+  "tagline": "Spanish and English jokes",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.contionmig.jellyfin": {
+  "name": "Jellyfin",
+  "creator": "ContionMig",
+  "tagline": "Jellyfin media control and eBooks on G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.rikuraka.keymaplens": {
+  "name": "Keymap Lens",
+  "creator": "Rikuraka",
+  "tagline": "Your keymap, at a glance.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kvtech.kvach.glasses": {
+  "name": "KVACH Glasses",
+  "creator": "Kvach",
+  "tagline": "Kvtech glass",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "fun.yorkie.moiwakannon": {
+  "name": "藻岩山の観音様/Moiwa Kannon",
+  "creator": "Kei Ishida",
+  "tagline": "観音様の番号・距離と地図 / Kannon numbers, distances & map",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.topcs.ytmlyrics": {
+  "name": "YTM Lyrics",
+  "creator": "lele",
+  "tagline": "YTM Lyrics sync",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.catofduty.g2lyrics": {
+  "name": "G2 Lyrics",
+  "creator": "Alexey Z",
+  "tagline": "G2 lyrics reader (LRCLIB)",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mediacontrol.mediaplugin": {
+  "name": "Glance Media",
+  "creator": "Munkhu",
+  "tagline": "A sleek media controller for your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.glanceworks.parkpilot": {
+  "name": "ParkPilot",
+  "creator": "part_time_guru",
+  "tagline": "Glanceable Disney Park Help",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.noor.quran": {
+  "name": "Noor Quran",
+  "creator": "Dr. Al Husari",
+  "tagline": "Noor Quran",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.marcel.rainforecast": {
+  "name": "Rain Forecast",
+  "creator": "Marcel",
+  "tagline": "Minute-by-minute rain windows: when rain starts",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.niwri.novelreaderofficial": {
+  "name": "Webnovel Reader",
+  "creator": "Niwri",
+  "tagline": "EPUB Reader for web novel readers",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.brandonstevens.sentinelops": {
+  "name": "Sentinel Ops",
+  "creator": "Brandon Stevens",
+  "tagline": "Offline IT security toolkit for G2 & R1",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.trexoft.praytimes": {
+  "name": "Pray Times",
+  "creator": "Trexoft",
+  "tagline": "Pray times on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.marcoschwaer.unifi4g2": {
+  "name": "UniFi4G2",
+  "creator": "Marco Schwaer",
+  "tagline": "UniFi status & network controls for Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.seanmorphet.g2player": {
+  "name": "G2 Video Player",
+  "creator": "DocCam",
+  "tagline": "Watch your phone's videos on G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.sommohapatra.g2twitter": {
+  "name": "X",
+  "creator": "Som Mohapatra",
+  "tagline": "Scroll your X feed on G2 (unaffiliated with X)",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.xogame.glasses": {
+  "name": "XO Game",
+  "creator": "Pavan N",
+  "tagline": "Classic Tic-Tac-Toe for Even Realities G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.xenohud.app": {
+  "name": "XenoHUD",
+  "creator": "Cool HUD",
+  "tagline": "Something is moving. Good luck.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.vsx.pickleballscore": {
+  "name": "vs.X Pickleball",
+  "creator": "KOKATO Labs",
+  "tagline": "Pickleball scores, serves and timers at a glance.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.vsx.matchclock4v4": {
+  "name": "vs.X 4v4 Match Clock",
+  "creator": "KOKATO Labs",
+  "tagline": "4v4 match timer and scoreboard for Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.xuyaowen.leveleye": {
+  "name": "Level Eye",
+  "creator": "Yaowen Xu",
+  "tagline": "Your eyes are the level.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.github.jstevens23.hevyglasses": {
+  "name": "SetSight for Hevy",
+  "creator": "Jay",
+  "tagline": "Your Hevy workout, in sight.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.simplezametki.g2notes": {
+  "name": "SimpleZam",
+  "creator": "Stanislav Oreshko",
+  "tagline": "SimpleZam",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hiro.breathg2": {
+  "name": "ZEN Breath",
+  "creator": "Hiro",
+  "tagline": "It’s an app that guides your breathing to help you",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.zodiacranking.app": {
+  "name": "Zodiac Ranking",
+  "creator": "osuke",
+  "tagline": "Today's fortune at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.strikezone.app": {
+  "name": "StrikeZone",
+  "creator": "Steven Lao",
+  "tagline": "Broadcast quality pitch data while at the game!",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.badcaddie.g2": {
+  "name": "Bad Caddie",
+  "creator": "AcornWolf",
+  "tagline": "Live golf yardages and honest caddie banter",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.a1c.glance": {
+  "name": "A1C Glance",
+  "creator": "A1C PTE. LTD.",
+  "tagline": "Your A1C energy, readiness and glucose at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.pulicar.alcoholmeter": {
+  "name": "Alcohol Meter",
+  "creator": "Ludek Pulicar",
+  "tagline": "Count your beers and see the estimate the alcohol.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "me.proton.evendev.epubreader": {
+  "name": "ePub Book Reader",
+  "creator": "Andriy",
+  "tagline": "Read ePub books on your Even G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jeffxr.awe2026": {
+  "name": "AWE 2026 Guide",
+  "creator": "jbreugelmans",
+  "tagline": "AWE 2026: sessions, expo, and speakers info",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.howaileung.askfate": {
+  "name": "Ask Fate",
+  "creator": "bounluy",
+  "tagline": "Ask a question. Scroll to reveal fate’s answer.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "uk.g2ball.football": {
+  "name": "G2Ball Football",
+  "creator": "Ian Holland",
+  "tagline": "Just all the football you need",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "uk.g2matchtag.tagger": {
+  "name": "MatchTag",
+  "creator": "Ian Holland",
+  "tagline": "MatchTag, a hands-free match logger",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tmiyagawa.mahjong": {
+  "name": "麻雀-MAHJONG-",
+  "creator": "TM",
+  "tagline": "麻雀 ゲーム MAHJONG GAME",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.philtullai.blackjack": {
+  "name": "Blackjack",
+  "creator": "Phil Tullai",
+  "tagline": "21.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.noor.azkar": {
+  "name": "Noor Azkar",
+  "creator": "Dr. Al Husari",
+  "tagline": "Morning & Evening Azkars",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.neocity.medspeak": {
+  "name": "MedSpeak G2",
+  "creator": "MedSpeak",
+  "tagline": "Speak clearer clinical English.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.nickustinov.snake": {
+  "name": "Snake",
+  "creator": "Nick Ustinov",
+  "tagline": "Classic snake game",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.azmisimms.asmallworld": {
+  "name": "A Small World",
+  "creator": "azmosis25",
+  "tagline": "Tiny daily comics with Nova and Pebble",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.markhartwich.g2astroapp": {
+  "name": "Astro Planer",
+  "creator": "Niewinter",
+  "tagline": "Sonnenzeiten, Wolken & beste Astro-Objekte",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.deforu.badapple": {
+  "name": "Bad Apple !!",
+  "creator": "kagamimoti",
+  "tagline": "Bad Apple Player",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.yuki.apitrigger": {
+  "name": "APITrigger",
+  "creator": "Yuki",
+  "tagline": "Trigger any REST API directly from your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.esteban.numerictracker": {
+  "name": "API Numeric Tracker",
+  "creator": "Anh Nguyen",
+  "tagline": "Track API data",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.atm.isharatwaqt.local": {
+  "name": "ISHARAT WAQT",
+  "creator": "ATM",
+  "tagline": "Prayer times and Qibla on G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "ca.kuroneko.aura.g2": {
+  "name": "AURA for G2",
+  "creator": "Cross Arc",
+  "tagline": "AURA G2用 プラグイン",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "no.lars.avganger": {
+  "name": "Neste avgang",
+  "creator": "larsask",
+  "tagline": "Sanntidsavganger fra nærmeste holdeplass",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "ai.crewnova.subwaykr": {
+  "name": "Seoul subway",
+  "creator": "jongwook kim",
+  "tagline": "Seoul subway arrivals on your G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hazewatchsg.g2": {
+  "name": "Haze Watch SG",
+  "creator": "Eddie Azron",
+  "tagline": "Haze and lightning risk for your area, at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jaehwa.gazua": {
+  "name": "Gazua!! (한국주식)",
+  "creator": "J.H. Cho",
+  "tagline": "K-stocks",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.sacqu.bartgo": {
+  "name": "BART Go",
+  "creator": "Solomon Acquah",
+  "tagline": "Live Bart Updates",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.bbqewatch.calendar.hub": {
+  "name": "BBQE--万年历",
+  "creator": "BBQE",
+  "tagline": "Calendar, Huangli,日历,黄历,农历查询工具",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.nickustinov.bricks": {
+  "name": "Bricks",
+  "creator": "Nick Ustinov",
+  "tagline": "Classic brick-braking game",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jaketran.breathe": {
+  "name": "Breathe",
+  "creator": "Winter",
+  "tagline": "Breathing techniques, ranked by evidence",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.matthewspokes.cyberpunkhud": {
+  "name": "Cyberpunk HUD",
+  "creator": "SPOKES",
+  "tagline": "A cyberpunk style HUD with essential info.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.plungarini.blackjack": {
+  "name": "Blackjack",
+  "creator": "Pietro Lungarini",
+  "tagline": "See the count. Know the play. Own the table.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "jp.vvil.transitnavi": {
+  "name": "乗り換え検索",
+  "creator": "R",
+  "tagline": "日本の交通機関用。今いる場所から目的地までの公共交通ルートの乗り換え検索を行います",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kingatoki.hyundai": {
+  "name": "Hyundai Bluelink",
+  "creator": "Atoki Company",
+  "tagline": "Hyundai controls on G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.bombarder.app": {
+  "name": "Bombarder",
+  "creator": "Even G Apps",
+  "tagline": "One plane. Every shot counts.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tsthagoat.netrunner": {
+  "name": "Netrunner",
+  "creator": "tanostark",
+  "tagline": "a gimmick inspired by the quick hack vision",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenbrowser.g2": {
+  "name": "ER Browser",
+  "creator": "F3TCH",
+  "tagline": "Read the web on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.contionmig.ltabus": {
+  "name": "LTA Buses",
+  "creator": "ContionMig",
+  "tagline": "View real-time Singapore bus arrival timings",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.andee.hknextbus": {
+  "name": "HK Next Bus",
+  "creator": "SHIN Andee",
+  "tagline": "Your Hong Kong bus times, on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.vyw00741.tokyotransithud": {
+  "name": "Tokyo Subway HUD",
+  "creator": "vyw00741",
+  "tagline": "Tokyo Subway info",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "cl.icodeart.bible": {
+  "name": "Biblia español",
+  "creator": "Matías Baeza",
+  "tagline": "Biblia en español — RV1960 y NTV",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "fr.freepower.chordsight": {
+  "name": "ChordSight",
+  "creator": "Fr33Lanc3r",
+  "tagline": "Learn piano chords hands-free on Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "dev.typester.checkin": {
+  "name": "Checkin",
+  "creator": "Daisuke Murase",
+  "tagline": "Check in to Swarm, hands-free.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenforge.cinderpath": {
+  "name": "Cinderpath",
+  "creator": "Micah Longmire",
+  "tagline": "Dungeon diver, Spire-like, procedural deckbuilder",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.pause.craps": {
+  "name": "Craps",
+  "creator": "Pierce B. & Anthony R.",
+  "tagline": "Craps for fun on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kokyandrei.bullseye": {
+  "name": "Bullseye Crosshair",
+  "creator": "Stefan Andrei Closca",
+  "tagline": "Precision Sight for your Even Glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.j3tm0t0.glasscrawler": {
+  "name": "GlassCrawler",
+  "creator": "j3tm0t0",
+  "tagline": "First-person roguelike dungeon crawler for G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.liyiyuian.tmuxor": {
+  "name": "G2C",
+  "creator": "Ian Lee",
+  "tagline": "Your Claude Code & Codex sessions, hands-free",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.johan.svttext": {
+  "name": "WacoTextTV - SVT",
+  "creator": "johanedlund",
+  "tagline": "Swedish Text-TV",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.colli.even.g2dashboard": {
+  "name": "My G2 Dashboard",
+  "creator": "ColPar28",
+  "tagline": "New dashboard",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.digidevs.glance": {
+  "name": "BetterDashboard",
+  "creator": "Digidevs",
+  "tagline": "Your personal dashboard for smart glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.ummahdevelopment.deen": {
+  "name": "Deen",
+  "creator": "Ummah Development",
+  "tagline": "Your deen, right when needed.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "tech.cenote.pdfscope": {
+  "name": "PDF Scope",
+  "creator": "cenote",
+  "tagline": "PDF Direcr Reader or  Rebuilt PDF for Even G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenrearity.gridguide.lite": {
+  "name": "Grid guide Lite",
+  "creator": "ATM",
+  "tagline": "A lightweight adjustable grid for Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.contionmig.condash": {
+  "name": "ConDash",
+  "creator": "ContionMig",
+  "tagline": "Your customizable G2 dashboard for daily life use.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.van777.dailyhud": {
+  "name": "Daily HUD",
+  "creator": "Van",
+  "tagline": "Time, battery, weather, and heading at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.weirdrebel.hermesdash": {
+  "name": "Hermes Dash",
+  "creator": "Weird Rebel",
+  "tagline": "A heads-up dashboard for your own server:",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.picillo.diretta": {
+  "name": "Picillo Diretta",
+  "creator": "Picillo00",
+  "tagline": "View the sports scores, standings and other!",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.episotech.dive": {
+  "name": "Dive",
+  "creator": "Episotech Ltd.",
+  "tagline": "Step-by-step Dive SOPs on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.ed1868.dostoevsky": {
+  "name": "Dostoevsky",
+  "creator": "hwek",
+  "tagline": "Quotes, summaries, and conversation points for fiv",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.lazruby.oldglasses": {
+  "name": "Grandpas Old Glasses",
+  "creator": "LazRuby",
+  "tagline": "A Simple Visual Novel (한국어 · English · 日本語)",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.sergiods.systemhealth": {
+  "name": "G2 System Health",
+  "creator": "Sergio Di Salvo",
+  "tagline": "Apple Health data as daily quests on your lenses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.d3hospitality.sandman": {
+  "name": "Dream Catcher",
+  "creator": "D3 Hospitality",
+  "tagline": "Your dreams are speaking. Start listening.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kjrminutes.mdviewer": {
+  "name": "MD Viewer",
+  "creator": "KJR Minutes",
+  "tagline": "Markdown document viewer",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.cnd.hardwarecheck": {
+  "name": "Hardware Check",
+  "creator": "Chris Drake",
+  "tagline": "Test your G2 sensors, ring and temple scrolling",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.takemotions.slidingpuzzle": {
+  "name": "Sliding Puzzle",
+  "creator": "TakeMotions",
+  "tagline": "Classic sliding puzzle",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mannandmachine.glint5": {
+  "name": "Glint5",
+  "creator": "Mann & Machine",
+  "tagline": "A daily five-letter puzzle in your line of sight.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.chehu.evenstopwatch": {
+  "name": "Easy StopWatch",
+  "creator": "ChehuiLiao",
+  "tagline": "a easy StopWatch",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "de.davidkim.livetexteditor": {
+  "name": "Live Text Editor",
+  "creator": "David Kim",
+  "tagline": "Simple text editor for keyboard typing on glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.example.eyeagegacha": {
+  "name": "EyeQ Test",
+  "creator": "Yudai Koyama",
+  "tagline": "Eye tests are basically a guessing game　(視力検査は運ゲー)",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.danishi.evenglish": {
+  "name": "Glance English",
+  "creator": "danishi",
+  "tagline": "Bite-size English vocab, phrases & grammar for G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "net.arigato.g2.english": {
+  "name": "English 例文読んで定着",
+  "creator": "foogeet",
+  "tagline": "役立つ英語例文を1分ごとに自動切り替え（560例文）",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.philtullai.euchre": {
+  "name": "Euchre",
+  "creator": "Phil Tullai",
+  "tagline": "Your classic game of Euchre!",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.eigostride.app": {
+  "name": "EigoStride",
+  "creator": "Robert Lee",
+  "tagline": "通勤時間に、スマートグラスで英語力を伸ばす。",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.eastonsuo.evenhubjump": {
+  "name": "Lens Jump",
+  "creator": "eastonsuo",
+  "tagline": "A platform-jumping game for your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.glen.scorekeeper": {
+  "name": "Scorekeeper",
+  "creator": "GlenT",
+  "tagline": "Fast and simple scorekeeping in your G2 glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "xyz.shibomb.elapsedtime": {
+  "name": "Elapsed Time",
+  "creator": "shibomb",
+  "tagline": "Simple Elapsed Time Tracker",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.idemian.g2commerce": {
+  "name": "G2Commerce Monitor",
+  "creator": "Demian",
+  "tagline": "Your store. In your sight.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "app.stepcue.g2": {
+  "name": "StepCue",
+  "creator": "TheBilpin",
+  "tagline": "Hands-free step-by-step cues on Even Realities G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.er.clock": {
+  "name": "ER Clock",
+  "creator": "Ertehe",
+  "tagline": "Displays the current time in a corner",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hibbco.aside": {
+  "name": "EyeCues",
+  "creator": "Nivek Nella",
+  "tagline": "Clarity in plain sight.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.thedustyfeet.ezracheck": {
+  "name": "Ezra Chat",
+  "creator": "TheDustyFeet",
+  "tagline": "Checks G2 microphone, controls, and reopening.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "uk.egkhserver.factcheck": {
+  "name": "G2 Fact Check",
+  "creator": "Elie",
+  "tagline": "Catch a wrong claim before it sticks.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.fronius.solar": {
+  "name": "Fronius solar.web",
+  "creator": "manuelwilhelmer",
+  "tagline": "Monitor your pv-production directly in the glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.oneberg.footclock.app": {
+  "name": "FootClock",
+  "creator": "oneberg",
+  "tagline": "Football (soccer) match clock for stadium viewing",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.catechinstudio.fidgettoys": {
+  "name": "Fidget Toys",
+  "creator": "Catechin Studio",
+  "tagline": "Tiny toys for restless fingers and focused minds.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.gridguide.lite.firefly": {
+  "name": "Firefly",
+  "creator": "ATM",
+  "tagline": "Fireflies glow softly on the glass",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.karyzan.flight": {
+  "name": "Flight",
+  "creator": "karYzan",
+  "tagline": "Offline Flight Tracking with API",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.chrissewell.flightaware": {
+  "name": "FlightAware",
+  "creator": "wootroot",
+  "tagline": "Every flight overhead, right on your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.zacki.cageside": {
+  "name": "FightNight",
+  "creator": "Zackary Inman",
+  "tagline": "Live UFC cards, fighter photos & AI fight picks",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.panspermia.app": {
+  "name": "Panspermia",
+  "creator": "Anton Fjodorov",
+  "tagline": "The first multiplayer RPG built for smart glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jay.g2sajutoday": {
+  "name": "오늘의 운세",
+  "creator": "FourJAY",
+  "tagline": "오늘의 일진·운세점수, 행운의 시간·색, 투자지수를 안경에서",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jay.g2nihongo": {
+  "name": "일본어 기초",
+  "creator": "FourJAY",
+  "tagline": "히라가나·가타카나부터 기초 단어까지 — 플래시카드와 4지선다",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mizulab.japanesetenki": {
+  "name": "Japanese TENKI",
+  "creator": "MizuLab",
+  "tagline": "Japan's weather, on your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.heyhuy.flighttracker": {
+  "name": "Flight Tracker",
+  "creator": "Huy Le",
+  "tagline": "Track departures, arrivals, gates, and delays",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.johannboehme.footylive": {
+  "name": "Footy Live",
+  "creator": "Johann Boehme",
+  "tagline": "Live AFL scores, fixtures & ladder on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.troyhua.flappy": {
+  "name": "Flappy Wings",
+  "creator": "Troy Hua",
+  "tagline": "Simple Flappy Bird on Glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "de.rasche.g2go": {
+  "name": "Go,, Weiqi, Baduk",
+  "creator": "Florian Rasche",
+  "tagline": "Play Go on your Glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.metz.g2geocache": {
+  "name": "Geocaching",
+  "creator": "Marco Metz",
+  "tagline": "Nearby geocaches on your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.junichi.glaucus": {
+  "name": "Glaucus",
+  "creator": "Junichi",
+  "tagline": "Live fly-fishing helper, at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.beriscope.genesisremote": {
+  "name": "Genesis Remote",
+  "creator": "Beriscope",
+  "tagline": "Remote status + control for Genesis cars",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.sergiods.glucose": {
+  "name": "G2 Glucose Monitor",
+  "creator": "Sergio Di Salvo",
+  "tagline": "G2 Glucose Monitor displays your FreeStyle Libre",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.feildmodelabs.stepguideg2": {
+  "name": "Step Guide G2",
+  "creator": "Field Mode Labs",
+  "tagline": "Create Step By step guides displayed on G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.camino.g2guide": {
+  "name": "Camino G2 Guide",
+  "creator": "Ray Swanson",
+  "tagline": "Hiking HUD for geo-tagged trails",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.ulrich.g2train": {
+  "name": "g2-train-jp",
+  "creator": "Ulrich093",
+  "tagline": "japan train",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hirototerada.kotobacatch": {
+  "name": "KOTOBA CATCH",
+  "creator": "Hiroto Terada",
+  "tagline": "Catch falling kanji and work out the hidden idiom",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.g2caduceus.app": {
+  "name": "Caduceus",
+  "creator": "Qu4ndo",
+  "tagline": "AI on your glasses. Just speak.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.gymg2.workout": {
+  "name": "Pro-Gym-G2",
+  "creator": "captainboat",
+  "tagline": "workout, Gym",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.sergiodisalvo.g2maps": {
+  "name": "G2 Maps",
+  "creator": "Sergio Di Salvo",
+  "tagline": "Navigation App for G2 Smart Glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.g2topo.map": {
+  "name": "G2 Topo Map",
+  "creator": "wHuZ",
+  "tagline": "Topo Maps",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.samdavila.aside": {
+  "name": "Aside",
+  "creator": "SamX",
+  "tagline": "Know everything. Quietly.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kokatolabs.gravityroll": {
+  "name": "Gravity Roll",
+  "creator": "KOKATO Labs",
+  "tagline": "Guide the falling ball and survive!",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.pizza.guide": {
+  "name": "Pizza Guide",
+  "creator": "antrec",
+  "tagline": "Guide for cutting a pizza into equal slices",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.studio.g2videopoker": {
+  "name": "G2 Video Poker",
+  "creator": "朝日南",
+  "tagline": "Play five-card draw on G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.masahiroiinuma.g2skyview": {
+  "name": "G2 Sky View",
+  "creator": "iinuma",
+  "tagline": "羽田で空を見れば、あの飛行機の便名と行き先が分かる",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.thomas.g2writerpro": {
+  "name": "G2 Writer Pro",
+  "creator": "DK-AR",
+  "tagline": "A fully fledged text editor / writers program.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "world.g2rail.trains": {
+  "name": "G2Rail World Trains",
+  "creator": "Ian Holland",
+  "tagline": "Every Railway Journey you could want",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.eurog33k.gazebible": {
+  "name": "GazeBible",
+  "creator": "Dirk",
+  "tagline": "God's Word for the world.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "jp.ne.alternative.habittrainer": {
+  "name": "Habit Trainer",
+  "creator": "morik",
+  "tagline": "Track daily habits",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hackr.app": {
+  "name": "Hackr",
+  "creator": "Paul",
+  "tagline": "Crack the terminal.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.reck1355.hermes00": {
+  "name": "Hermes 00",
+  "creator": "Reck1355",
+  "tagline": "Hermes companion app",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.pb208.evenhermes": {
+  "name": "Hermes Lens",
+  "creator": "Pb-208",
+  "tagline": "Control Your Hermes via Glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.quaklab.phonefinder": {
+  "name": "Phone Finder",
+  "creator": "QUAK INDUSTRIES",
+  "tagline": "G2から音を鳴らして、近くのスマホを探す",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.yourname.hikeg2": {
+  "name": "HikeG2",
+  "creator": "captainboat",
+  "tagline": "hiking",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hsuhouse.hikeg2": {
+  "name": "산행 도우미 Hike Helper",
+  "creator": "hsuhouse",
+  "tagline": "산행 기록, 정상 방향 안내, 일몰 전 하산 알림",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.addycheung.hkweather": {
+  "name": "HK Weather",
+  "creator": "Addy",
+  "tagline": "Hong Kong Weather and Forecast",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.yokomachi.angermanagement": {
+  "name": "Anger Management",
+  "creator": "yoko",
+  "tagline": "Count your anger away.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hejitech.headway.glasses": {
+  "name": "Headway",
+  "creator": "HEJI TECHNOLOGY LLC",
+  "tagline": "Your next Caltrain, at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.thina.headposture": {
+  "name": "HeadPosture",
+  "creator": "thina",
+  "tagline": "頭の前傾・傾きを検知してスコア表示 / Posture monitor for G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.harmon.hoppyroads": {
+  "name": "HoppyRoads",
+  "creator": "Dustin Harmon",
+  "tagline": "A Crossy Road / Frogger-style game for the G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.philtullai.hearts": {
+  "name": "Hearts",
+  "creator": "Phil Tullai",
+  "tagline": "Classic Hearts on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.naotake.humtune": {
+  "name": "HumTune",
+  "creator": "naotakegymnasium",
+  "tagline": "Absolute-pitch note & chord HUD for any sound",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tvremote.hud": {
+  "name": "TV Remote_HUD",
+  "creator": "SK",
+  "tagline": "Controlling your Sony Bravia TV with your G2's",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hardwoodlive.scores": {
+  "name": "Hardwood Live",
+  "creator": "Katazui",
+  "tagline": "Live NBA, WNBA & college games",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kimori.chevoletcontrol": {
+  "name": "Chevrolet Control",
+  "creator": "Kim Ori",
+  "tagline": "쉐보레 멀티팩 커넥티드를 통해 G2에서 차량을 제어합니다.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "local.ido.hebrewnews": {
+  "name": "Hebrew News",
+  "creator": "Ido Shimoni",
+  "tagline": "N12 news and sports in Hebrew, on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenhub.hydronudge": {
+  "name": "Hydro Nudge",
+  "creator": "Darshan Aswathappa",
+  "tagline": "Simple water intake tracker",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mintimer.horizon": {
+  "name": "Horizon",
+  "creator": "3mintimer",
+  "tagline": "A responsive level reference for Even G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mistific.oracles": {
+  "name": "Mistific",
+  "creator": "Aladdn Tech",
+  "tagline": "Daily rune, I Ching and moon, in light",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.gcc3.timer": {
+  "name": "timer †",
+  "creator": "Heyang Liu",
+  "tagline": "Timer, improved.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.contionmig.merliontravel": {
+  "name": "Merlion Travel",
+  "creator": "ContionMig",
+  "tagline": "Singapore LTA transit on your G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "nl.oogop.nieuws": {
+  "name": "Oogop Nieuws",
+  "creator": "Sudesh Roman",
+  "tagline": "Nederlands en Vlaams nieuws op je bril",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.adamwincu.justspeed": {
+  "name": "JustSpeed",
+  "creator": "awincu",
+  "tagline": "Live heads-up speed",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jfsit.osbrille": {
+  "name": "JFS OS",
+  "creator": "Johannes Hermes",
+  "tagline": "Connecting your Even G2 with our IT MSP AiO Tool!",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.raymond.nihongocards": {
+  "name": "Nihongo Cards",
+  "creator": "Raymond",
+  "tagline": "Study Japanese words and conjugations, hands-free",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.ilevin.nwtbible": {
+  "name": "JW NWT",
+  "creator": "Anton Levin",
+  "tagline": "NWT Bible",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.liyiyuian.script2g": {
+  "name": "Script2G",
+  "creator": "Ian Lee",
+  "tagline": "Run your own JavaScript scripts on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.bigdra50.koyomi": {
+  "name": "暦 - koyomi -",
+  "creator": "bigdra",
+  "tagline": "Japanese calendar, weather & zodiac at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.thina.kashimiru": {
+  "name": "Kashimiru",
+  "creator": "thina",
+  "tagline": "歌詞をG2グラスに表示 / Lyrics on G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.beriscope.kiaremote": {
+  "name": "Kia Remote",
+  "creator": "Etherplay",
+  "tagline": "Remote status + control for Kia cars",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kvtech.newsapp": {
+  "name": "KvTech News",
+  "creator": "Kvach",
+  "tagline": "KvachTech",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.babasan.g2kasen": {
+  "name": "Kasen G2",
+  "creator": "vavu",
+  "tagline": "河川の現況表示",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kentasato.kikotsu": {
+  "name": "気骨 KIKOTSU",
+  "creator": "MedSpeak",
+  "tagline": "覚悟・行動・自律・矜持。短い言葉を、毎日の行動に。",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kingatoki.roku": {
+  "name": "Roku Remote",
+  "creator": "Atoki Company",
+  "tagline": "Control Roku TVs from glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.sqound.kotolens": {
+  "name": "Kotolens",
+  "creator": "Sqound",
+  "tagline": "Only the words you don't know",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.masahiroiinuma.g2peakview": {
+  "name": "G2 Peak View",
+  "creator": "iinuma",
+  "tagline": "景色から目を離さず、眼前の山を知る。",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.thomas.g2launcher": {
+  "name": "G2 Launcher",
+  "creator": "DK-AR",
+  "tagline": "A better launcher for the G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.fencefirst.voidlancer": {
+  "name": "Void Lancer LCD",
+  "creator": "Field Mode Labs",
+  "tagline": "Classic LCD arcade shooter on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.yl21.londontransit": {
+  "name": "London Transit",
+  "creator": "Wael Khafagi",
+  "tagline": "Live London Tube and bus times on your G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.nickustinov.level": {
+  "name": "Level",
+  "creator": "Nick Ustinov",
+  "tagline": "Bubble level in glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.diamondlive.scores": {
+  "name": "Diamond Live",
+  "creator": "Katazui",
+  "tagline": "Live MLB and college baseball scores",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenrealities.mlbscores": {
+  "name": "MLB Live Scores",
+  "creator": "B.Page",
+  "tagline": "Live MLB Scoreboard",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.example.mcatg2": {
+  "name": "MCAT Lens",
+  "creator": "Asubi",
+  "tagline": "Reference notes for MCAT study on the go",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.example.mindnode": {
+  "name": "Mind-Node",
+  "creator": "Lehel Beni",
+  "tagline": "A place for your mind",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.alish.codecg2": {
+  "name": "MGS Codec",
+  "creator": "Alisher Ashimov",
+  "tagline": "Metal Gear Solid",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.hampton.glasses": {
+  "name": "Swarm Mirror",
+  "creator": "Hampton Design",
+  "tagline": "Mirrored tmux sessions",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.atm.watokei": {
+  "name": "Watokei",
+  "creator": "ATM",
+  "tagline": "Modern time meets Japan’s seasonal hours on G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "se.sbra.mike": {
+  "name": "Mike",
+  "creator": "Robin Andersson",
+  "tagline": "Say it. Mike does it.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.landsnake.g2nav": {
+  "name": "G2 かんたんマップ（Easy Map）",
+  "creator": "Keiichi",
+  "tagline": "グラスに地図を常時表示／Always-on map, freer than nav",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.ltrademark.wmatatracker": {
+  "name": "MetroTracker",
+  "creator": "Ltrademark",
+  "tagline": "Real-time DC Metro arrival board for the Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.jam.minesweeper": {
+  "name": "Minesweeper",
+  "creator": "Jam",
+  "tagline": "Play Minesweeper on your Even G2 glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "fr.freepower.myweather": {
+  "name": "myWeather",
+  "creator": "Fr33Lanc3r",
+  "tagline": "Local weather now and five hours ahead on G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.cman.app": {
+  "name": "C-Man",
+  "creator": "Even G Apps",
+  "tagline": "maze-chase game",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenmaps.nav": {
+  "name": "MapNavi",
+  "creator": "jpn_eagle",
+  "tagline": "Walking and transit navigation for your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.necobit.necosanpo": {
+  "name": "neco Sanpo — ねこさんぽ",
+  "creator": "necobit",
+  "tagline": "A tiny cat lives in your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.xuyaowen.nodrunner": {
+  "name": "Nod Runner",
+  "creator": "Yaowen Xu",
+  "tagline": "Nod to run.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "ch.rogerzutter.unifiglance": {
+  "name": "NetGlance",
+  "creator": "Teufeli",
+  "tagline": "UniFi status at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.g2nav.navigation": {
+  "name": "Nav G2",
+  "creator": "B.Page",
+  "tagline": "A navigation app that will always be free.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.nexpilot.g2": {
+  "name": "NexPilot",
+  "creator": "Rain Lin",
+  "tagline": "Voice-first coding control for Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.noor.prayer": {
+  "name": "Noor Prayer",
+  "creator": "Dr. Al Husari",
+  "tagline": "Noor Prayer",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.arkinos1.nextstopparis": {
+  "name": "NextStop Paris",
+  "creator": "Yvain YE",
+  "tagline": "All your transport in Paris, in one place.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.creep.evenmusic": {
+  "name": "NowPlaying",
+  "creator": "kokua",
+  "tagline": "再生中の曲・歌詞・ジャケットをG2に表示",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.morita.noricountdown": {
+  "name": "NextStop",
+  "creator": "NextStop",
+  "tagline": "発車カウントダウンとGPS現在駅案内",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tohoyusha.app": {
+  "name": "Town QUEST",
+  "creator": "Takamaru",
+  "tagline": "歩いて遊べるRPG。",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mune.txtreader": {
+  "name": "Web novel Reader",
+  "creator": "KB",
+  "tagline": "Read your own TXT books on G2, hands-free",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.brnews.app": {
+  "name": "BR News",
+  "creator": "Joao Santos",
+  "tagline": "Feed de noticias com fontes brasileiras",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.pitcha.notewriter": {
+  "name": "NoteWriter",
+  "creator": "Alex Lazarev",
+  "tagline": "NoteWriter",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.busseven.transit": {
+  "name": "Norway Transit",
+  "creator": "Shaq",
+  "tagline": "Real-time bus, tram, metro, train, and ferry",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.takemotions.nowplaying": {
+  "name": "Now Playing",
+  "creator": "TakeMotions",
+  "tagline": "Glasses remote for what's playing. Android only.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tylermsellers.ouraglanceg2": {
+  "name": "Oura Glance",
+  "creator": "Tyler Sellers",
+  "tagline": "Get insights to your key Oura metrics on your G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "net.tailstone.oectokyoscouter": {
+  "name": "OEC東京スカウター",
+  "creator": "OEC",
+  "tagline": "Japan,tokyo,train,bus,gtfs",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.keentune.swoop": {
+  "name": "Word Swoop",
+  "creator": "SportaApp LLC",
+  "tagline": "Same meaning or opposite? Swipe to pick",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mune.classcaption": {
+  "name": "함께 보는 자막, 수업 Our STT",
+  "creator": "KB",
+  "tagline": "선생님 말을 받아 쓴 자막을 학생 글래스 모두에 똑같이",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.onieum.translator": {
+  "name": "Overhear",
+  "creator": "lucas",
+  "tagline": "Hear any language, read it on your lenses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.leosapps.pawguardglasses": {
+  "name": "PawGuard",
+  "creator": "wootroot",
+  "tagline": "Is the pavement too hot for your dog's paws?",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "de.rasche.practica2026": {
+  "name": "Practica  2026",
+  "creator": "Florian Rasche",
+  "tagline": "Organisation der Practica-Vorträge",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.axel.g2pdfviewer": {
+  "name": "Visor PDF",
+  "creator": "Axl",
+  "tagline": "Your PDFs and tables, right on your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.acatsday.app": {
+  "name": "A Cat's Day",
+  "creator": "Robert Lee",
+  "tagline": "猫の一日。めがねの中の、小さな相棒。",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kingatoki.plaudviewer": {
+  "name": "PLAUD Viewer",
+  "creator": "Atoki Company",
+  "tagline": "Read PLAUD notes on G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.clawdey.timerlens": {
+  "name": "StopWatch",
+  "creator": "Clawdey",
+  "tagline": "A simple stopwatch for the G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.example.simpleroulette": {
+  "name": "Simple Roulette",
+  "creator": "Tomoya Dev Lab",
+  "tagline": "Quick decisions, right on your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.frankmendel.sahihcompanion": {
+  "name": "MunibLens",
+  "creator": "go4io",
+  "tagline": "Quran, hadith & visual adhan",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.quaklab.dragonscouter": {
+  "name": "DRAGON Scouter",
+  "creator": "QUAK INDUSTRIES",
+  "tagline": "A playful voice power scanner for Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.weirdrebel.burst107": {
+  "name": "107 Burst",
+  "creator": "Weird Rebel",
+  "tagline": "Quick Part 107 drone exam practice on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "glass.quiet.rainlens": {
+  "name": "RainLens",
+  "creator": "Alfred Aigner",
+  "tagline": "Rain chance, forecast and wind at a glance.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.kishiyama.peakradar": {
+  "name": "Peak Radar",
+  "creator": "ishigami_d",
+  "tagline": "Nearby mountain summits on Even Realities G1/G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.evenrun.g2v2": {
+  "name": "RunG2",
+  "creator": "Morfeus_Session",
+  "tagline": "Track, share, and run on G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.robohud.app": {
+  "name": "RoboHUD",
+  "creator": "Cool HUD",
+  "tagline": "Four directives. You get three.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tstudio.railhudnaha": {
+  "name": "Rail HUD Naha",
+  "creator": "T-STUDIO",
+  "tagline": "歩いて間に合う?がわかるゆいレールHUD",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.runningstory.ghostrunner": {
+  "name": "Ghost Runner",
+  "creator": "Atlas Codes LTD",
+  "tagline": "race yourself",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "cc.machiavelli.scorebug": {
+  "name": "ScoreBug",
+  "creator": "ellery",
+  "tagline": "Live sports scores at a glance",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.scoreboard.sports": {
+  "name": "Scoreboard",
+  "creator": "TEE-MAN",
+  "tagline": "Live Sports Scores for your Eyes",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.blizdliz.shoppinglist": {
+  "name": "Shopping List",
+  "creator": "blizdliz",
+  "tagline": "Manage your shopping list on your phone and G2.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.harmon.solitaire": {
+  "name": "Solitaire",
+  "creator": "Dustin Harmon",
+  "tagline": "Klondike Solitaire for Even Realities G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.azmi.stillness": {
+  "name": "Stillness",
+  "creator": "azmosis25",
+  "tagline": "A calm system interface for Even G2",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.samdavila.tunesspike": {
+  "name": "Vinyl",
+  "creator": "SamX",
+  "tagline": "Your Apple Music, on your glasses",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.billliao.pulltab": {
+  "name": "Pull Tab",
+  "creator": "Bill Liao",
+  "tagline": "Ask your Tab anything from your G2 glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "io.github.antigenius0910.tempohud": {
+  "name": "Tempo HUD",
+  "creator": "antigenius",
+  "tagline": "Live tempo and drift for drummers",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.agoodbear.slidecue": {
+  "name": "SlideCue",
+  "creator": "Tsao Jian-hsiung",
+  "tagline": "Keynote 講稿同步到鏡片，翻頁自動換稿",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.takemotions.simpletimer": {
+  "name": "Simple Timer",
+  "creator": "TakeMotions",
+  "tagline": "R1-controlled countdown timer.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.mizulab.tuner": {
+  "name": "Tuner",
+  "creator": "MizuLab",
+  "tagline": "Tune with your glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.fencetally.quote": {
+  "name": "Tap Tally",
+  "creator": "Andrew Beattie",
+  "tagline": "Fully editable tally/quote system using G2 and R1",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.tylergrieve.tuner": {
+  "name": "Tuner",
+  "creator": "Tyler Grieve",
+  "tagline": "Musical Instrument Tuner",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.laivdata.g2tuner": {
+  "name": "G2 Tuner",
+  "creator": "jinhyeong choi",
+  "tagline": "Hear a note, see the pitch",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.example.guitartuner": {
+  "name": "Tuner G2",
+  "creator": "Asubi",
+  "tagline": "Guitar/instrument tuning app for G2 glasses.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.necobit.nextstation": {
+  "name": "Next Station",
+  "creator": "necobit",
+  "tagline": "乗ってる電車の\"次の駅\"を自動表示",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "com.ga4.unwind": {
+  "name": "Unwind",
+  "creator": "EvDE",
+  "tagline": "A breather for your neck.",
+  "foundBy": [
+   "prefixes"
+  ]
+ },
+ "co.jp.ediforce.utaora": {
+  "name": "UTAORA",
+  "creator": "EDIFORCE Inc.",
+  "tagline": "It shows Lyrcs & chord  for your own songs",
+  "foundBy": [
+   "prefixes"
+  ]
+ }
+}

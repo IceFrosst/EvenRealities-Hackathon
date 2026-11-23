@@ -22,6 +22,14 @@ _Last updated: 2026-11-24_
 - Messaging & News 14, Crypto & DeFi 12, AI Assistants & Work 4, Exchanges & Stocks 2 (two-track builds counted twice).
 - 14 builds use Telegram; 5 Hyperliquid; 4 Polymarket; 2 Binance. No build mentions Discord, Slack, TON, Trust Wallet, OKX, Bybit, Coinbase, Interactive Brokers, Claude, ChatGPT, OpenRouter, Notion, Gmail, Calendar or Drive.
 
+## In progress: wider catalogue scan (paused 2026-11-24 00:45, PC switched off)
+- `tools/catalogue-scan/scan.mjs` unions many catalogue searches (the search caps at 6 results, no paging). It is resumable.
+- Done: 341 track keywords and 560 of 702 letter-prefix queries. 960 distinct apps in `docs/catalogue/apps.json`. Two-sample estimate of the whole catalogue: about 1,000 or more.
+- Not done: the remaining 142 prefix queries; descriptions, categories and tags for all apps (0 of 960 fetched); the rewrite of `docs/EVEN_HUB_CATALOGUE.md` from this data. Until then that file is still the old 42-keyword sample.
+- Not done: the owner asked for the analysis to be run with Gemini 4 Neon at high thinking (`antigravity-acp/gemini-4-neon`). No Gemini run has happened yet.
+- Resume: `SCAN_SPACING_MS=1300 SCAN_BACKOFF_MS=20000 node tools/catalogue-scan/scan.mjs prefixes details` (about 40 minutes, the API rate-limits at roughly 30 requests a minute), then `node tools/catalogue-scan/stats.mjs --compact /tmp/catalogue.jsonl` and hand that file to the Gemini reviewer.
+- Open question from the owner: can WonderWhy (Junction 2026, Meta Ray-Ban Display) or playground/FieldSight be adapted to a track. First answer given in chat from their READMEs only; not yet written up or checked against their code.
+
 ## Blockers / risks
 - **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).**
 - Project idea and track are not chosen.
