@@ -1,27 +1,40 @@
 # Project status
 
-_Last updated: 2026-11-23_
+_Last updated: 2026-11-24_
 
 ## Implemented
 - Repository scaffold (README, status file, `.gitignore`, pending architecture-council record). No application code yet.
 - Hackathon brief documented from the DoraHacks page (retrieved 2026-11-23 23:40 EET):
-  - `docs/HACKATHON_BRIEF.md`: tracks, prizes, schedule, judging weights, submission requirements, rules, G2 platform constraints, setup steps, snapshot of builds already submitted.
+  - `docs/HACKATHON_BRIEF.md`: tracks, prizes, schedule, judging weights, submission requirements, rules, G2 platform constraints, setup steps.
   - `docs/HACKATHON_QA.md`: organizer answers from all 17 Q&A threads, plus the questions still unanswered.
+- `docs/EVEN_HUB_CATALOGUE.md`: apps already published for G2, by track (front page plus 42 keyword searches; the search caps at 6 results, so it is a sample).
+- Field watch (`tools/field-watch/`): reads the DoraHacks builds list, writes `docs/FIELD_WATCH.md` (track, app and theme concentration, new builds, overlap with our idea, trend) and `docs/field/*.json`, commits and pushes on `main`.
+  - Scheduled on the main PC as systemd user timer `er-field-watch.timer`, daily at 09:00 Vilnius time. Stops doing anything after Dec 1 (end of judging).
+  - It uses the pi agent's visible Chrome. If DoraHacks shows a human check it waits 3 minutes for someone to solve it, then gives up for that run and marks the report as failed. It never solves the check itself.
 
 ## Validation
-- Docs only; no code, tests, lint, or build exist.
-- Brief cross-checked within the page: prize rows sum to $10,000; the sidebar deadline (Nov 29, 21:59 UTC+2) matches the schedule (Nov 29, 23:59 Dubai).
+- `node --test tools/field-watch/lib.test.mjs`: 9 of 9 pass (classification, snapshot merge, history, markup escaping, report).
+- Live run on 2026-11-23: 26 builds read, matching the page counter of 26; two-track builds captured.
+- Timer service run end to end through systemd (browser start, scrape, commit, push); see the `Field watch:` commit.
+- No lint, typecheck or build exists yet in this repo.
+
+## Field at a glance (2026-11-23, 26 builds)
+- Messaging & News 14, Crypto & DeFi 12, AI Assistants & Work 4, Exchanges & Stocks 2 (two-track builds counted twice).
+- 14 builds use Telegram; 5 Hyperliquid; 4 Polymarket; 2 Binance. No build mentions Discord, Slack, TON, Trust Wallet, OKX, Bybit, Coinbase, Interactive Brokers, Claude, ChatGPT, OpenRouter, Notion, Gmail, Calendar or Drive.
 
 ## Blockers / risks
-- **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).** Six days from today.
+- **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).**
 - Project idea and track are not chosen.
 - Architecture council (`.pi/architecture-council.json`) is pending: no requirements brief, no seats run.
 - Not confirmed here whether the owner has registered for the hackathon on DoraHacks.
-- The DoraHacks page can change (more sponsor prizes, Q&A answers). The docs are a snapshot; re-check before submitting.
-- Field is crowded in Telegram triage and crypto tickers (see the snapshot in the brief); no Track 04 build was visible.
+- The submission repo must be public. This repo is private and now holds notes on competitors (`docs/FIELD_WATCH.md`, `docs/field/`). Decide before publishing whether to submit from a fresh public repo or remove those files (they stay in git history).
+- The field watch only runs while the main PC and WSL are up; a missed 09:00 run happens at the next start.
+- App and theme detection reads only each build's title, short description and tags, so it undercounts. Open a build's page before ruling out overlap.
+- The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.
 
 ## Next
-1. Owner: confirm DoraHacks registration; choose the idea and main track.
-2. Write the requirements brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md`.
-3. Install the Even Hub CLI and simulator, start from the official minimal template, and prove one line of text and one input work.
-4. Re-check the Q&A tab for the unanswered items (simulator mic input, kickoff recording, community channel).
+1. Owner: confirm DoraHacks registration; choose the idea and main track, using `docs/FIELD_WATCH.md` and `docs/EVEN_HUB_CATALOGUE.md`.
+2. Put the idea's keywords in `tools/field-watch/our-idea.json` so the daily report flags similar builds.
+3. Write the requirements brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md`.
+4. Install the Even Hub CLI and simulator, start from the official minimal template, and prove one line of text and one input work.
+5. Re-check the Q&A tab for the unanswered items (simulator mic input, kickoff recording, community channel).

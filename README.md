@@ -10,7 +10,18 @@ Project for **Heads Up: Even Realities Hackathon** (Even Realities × TVM Ventur
 
 - [docs/HACKATHON_BRIEF.md](docs/HACKATHON_BRIEF.md): tracks, prizes, schedule, judging, rules, G2 platform constraints, setup steps
 - [docs/HACKATHON_QA.md](docs/HACKATHON_QA.md): organizer clarifications from the Q&A tab
+- [docs/FIELD_WATCH.md](docs/FIELD_WATCH.md): builds other teams have submitted and how crowded each track is (generated daily)
+- [docs/EVEN_HUB_CATALOGUE.md](docs/EVEN_HUB_CATALOGUE.md): apps already published for G2, by track
 - [PROJECT_STATUS.md](PROJECT_STATUS.md): current state and next steps
+
+## Field watch
+
+`tools/field-watch/` reads the public builds list on DoraHacks once a day and rewrites `docs/FIELD_WATCH.md` and `docs/field/*.json`, then commits and pushes them.
+
+- Run now: `node tools/field-watch/field-watch.mjs` (add `--no-git` to skip the commit)
+- Daily timer (main PC only): `tools/field-watch/install.sh`, remove with `tools/field-watch/install.sh --remove`
+- Flag builds close to our idea: put keywords in `tools/field-watch/our-idea.json`
+- Tests: `node --test tools/field-watch/lib.test.mjs`
 
 ## What existed before Nov 23
 

@@ -146,15 +146,7 @@ Setup steps from the page:
 
 Questions go to the Q&A tab on the hackathon page, or the community channel announced at kickoff (link not on the page at retrieval).
 
-## Field snapshot: builds already submitted
+## What already exists
 
-24 of the 26 listed builds loaded at retrieval. They are almost all Telegram triage/digest apps or crypto price and position viewers:
-
-| Area | Builds |
-|---|---|
-| Telegram triage, digest, reply | Glance, HeadsUp Pulse, TapBack, GlanceReply, Glance Desk, Heads Up, OpticSentry OS, Balas Kilat, TG Glance, Heads-Up Digest, Kerbcue (delivery jobs via Telegram) |
-| Crypto prices, wallets, DeFi | Glass Wallet, GlanceAlert (Solana), GlanceDesk (candlestick HUD), GlanceFi G2 (Hyperliquid, Polymarket), CoinGlance, PerpWatch (Hyperliquid liquidation risk), TickGlance, CryptoGlance, LensFi |
-| Prediction markets | GlanceMarkets, PolyGlance, PaperPoly |
-| Exchanges | Binance Session |
-
-No Track 04 (AI Assistants & Work) build was visible in that list. List: <https://dorahacks.io/hackathon/even-realities/build>.
+- Builds other teams have submitted, with track and app concentration, refreshed daily: [FIELD_WATCH.md](FIELD_WATCH.md)
+- Apps already published in the Even Hub catalogue, by track: [EVEN_HUB_CATALOGUE.md](EVEN_HUB_CATALOGUE.md)
