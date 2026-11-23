@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "requirementsDigest": "PENDING",
+  "status": "pending",
+  "seats": [
+    {"seat":"claude","family":"anthropic","provider":"anthropic","model":"PENDING","runId":"PENDING","status":"pending","artifact":"PENDING"},
+    {"seat":"openai","family":"openai","provider":"openai-codex","model":"PENDING","runId":"PENDING","status":"pending","artifact":"PENDING"},
+    {"seat":"gemini","family":"google","provider":"PENDING","model":"PENDING","runId":"PENDING","status":"pending","artifact":"PENDING"}
+  ],
+  "ownerWaiver": null,
+  "acceptance": {"critiquesReviewed": false, "designPreflight": [], "implementationAssertions": [{"id":"PENDING", "command":"PENDING", "status":"pending", "evidence":null}], "acceptedAt": null}
+}
