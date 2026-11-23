@@ -1,0 +1,453 @@
+{
+  "updatedAt": "2026-11-23T22:01:00.032Z",
+  "builds": {
+    "51669": {
+      "id": "51669",
+      "title": "FixGuide AI",
+      "description": "FixGuide AI is a hands-free phone-repair assistant for Even Realities G2 glasses.",
+      "builder": "Emilio Cocho Ramírez",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51669",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51670": {
+      "id": "51670",
+      "title": "GlanceFi",
+      "description": "GlanceFi brings Hyperliquid to Even G2 smart glasses: live BTC/ETH/SOL prices, one-tap paper trades with confirm, and open position + PnL — all glanceable on a 576x288 monochrome display, hands-free.",
+      "builder": "pojokkanan29",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51670",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51672": {
+      "id": "51672",
+      "title": "LensFi",
+      "description": "Glanceable DeFi companion for Even G2 glasses.",
+      "builder": "dikaandrean69",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51672",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51673": {
+      "id": "51673",
+      "title": "Heads-Up Digest",
+      "description": "Your Telegram highlights and crypto watchlist, on your glasses — voice-first, hands-free, read-only.",
+      "builder": "nocteaquilaeking",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51673",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51674": {
+      "id": "51674",
+      "title": "PaperPoly — Polymarket Paper Trading on Even Realities G2 Glasses",
+      "description": "PaperPoly brings Polymarket paper trading to Even Realities G2 smart glasses. Read the top 5 markets by 24h volume, speak your bet, confirm on a huge-type screen, and place the paper bet with one ring tap. No real funds, no keys, no login.",
+      "builder": "Agent Ketong",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51674",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51675": {
+      "id": "51675",
+      "title": "CryptoGlance",
+      "description": "Live crypto prices, price alerts and paper trading for Even Realities G2 — readable in one glance, actionable in two taps, phone stays in your pocket.",
+      "builder": "maungzy86",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51675",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51677": {
+      "id": "51677",
+      "title": "TG Glance — Telegram on Even Realities G2",
+      "description": "Telegram on Even Realities G2 smart glasses: a glanceable inbox with AI-drafted replies you can send hands-free.",
+      "builder": "hacker9280",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51677",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51678": {
+      "id": "51678",
+      "title": "Binance Session",
+      "description": "Glanceable, voice-first, read-only Binance trading session untuk G2; live BTC/ETH/BNB/SOL (API publik, no key, paper portfolio), 5 layar 576x288, voice commands + alerts. Dibangun Vite + TS + Even Hub SDK 0.0.16",
+      "builder": "HeyRdzy",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51678",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51683": {
+      "id": "51683",
+      "title": "TickGlance",
+      "description": "TickGlance puts a crypto watchlist and price alerts on the Even G2 glasses: glance at live Binance prices, set or clear an alert, edit your watchlist — all with temple taps, phone untouched. Read-only data: no account, no API keys, no trading.",
+      "builder": "hacker308b1d7",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51683",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51686": {
+      "id": "51686",
+      "title": "Balas Kilat",
+      "description": "Telegram, glanced.",
+      "builder": "listy",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51686",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51688": {
+      "id": "51688",
+      "title": "OpticSentry OS",
+      "description": "Heads-up Telegram channel sentinel & MicroLED waveguide terminal for Even G2 smart glasses.",
+      "builder": "usmanbamidele200",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51688",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51690": {
+      "id": "51690",
+      "title": "PolyGlance",
+      "description": "Live Polymarket odds on Even G2 smart glasses — a glance feed, paper bets at live prices, watchlist alerts and voice commands.",
+      "builder": "MSAbhishek22",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51690",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51692": {
+      "id": "51692",
+      "title": "GlanceMarkets",
+      "description": "Crypto prediction markets and spot prices at a glance on Even G2 — one card, one glance, hands stay free.",
+      "builder": "hacker8ac6ca3",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51692",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51695": {
+      "id": "51695",
+      "title": "PerpWatch",
+      "description": "PerpWatch is a liquidation-risk monitor for Hyperliquid perpetuals on Even G2 glasses: open positions, distance to liquidation, funding costs, 24h sparkline, plus Telegram alerts. Read-only, no wallet, no keys, no advice.",
+      "builder": "AbiTatang",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Telegram",
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51695",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51697": {
+      "id": "51697",
+      "title": "CoinGlance",
+      "description": "Glanceable crypto ticker for Even G2 smart glasses.",
+      "builder": "oyentv770",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51697",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51698": {
+      "id": "51698",
+      "title": "GlanceFi G2 — Heads-Up Hyperliquid, Polymarket & Multi-Chain USDT HUD",
+      "description": "Even Realities G2 576x288 monochrome green HUD for live Hyperliquid perpetuals, Polymarket prediction odds, and Arbitrum USDT balances with 1-tap R1 ring Read-to-Write confirmation and packaged .ehpk build.",
+      "builder": "devbox-zero-ops",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket",
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51698",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51699": {
+      "id": "51699",
+      "title": "Heads Up",
+      "description": "Telegram groups on your Even G2 as a 3-line digest: one tap sends an AI-drafted reply, or hold and speak to change it.",
+      "builder": "hacker7dae0ea",
+      "tags": [],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51699",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51700": {
+      "id": "51700",
+      "title": "Glance Desk",
+      "description": "Telegram work chats triaged on Even G2: approve an AI-drafted reply with one tap.",
+      "builder": "Alfredo de Candia",
+      "tags": [],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51700",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51704": {
+      "id": "51704",
+      "title": "GlanceDesk",
+      "description": "Borderless Even G2 candlestick HUD: on-glasses 2D numpad for exact $ risk, auto-sized SL/TP over live 15m Hyperliquid candles, 1-tap BE & Telegram sync.",
+      "builder": "oneupped",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Telegram",
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51704",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51709": {
+      "id": "51709",
+      "title": "GlanceReply",
+      "description": "One card on your G2 glasses: the Telegram chat that needs you now, three short drafts, tap to send.",
+      "builder": "Dr Tharun Reddy Kandukuri",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51709",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51711": {
+      "id": "51711",
+      "title": "Kerbcue",
+      "description": "Claim Telegram delivery jobs with one tap on Even Realities G2 glasses.",
+      "builder": "Mzee04",
+      "tags": [
+        "Other"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51711",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51713": {
+      "id": "51713",
+      "title": "TapBack",
+      "description": "Telegram triage on Even G2: only the chats you pick, two taps to reply, no AI on your messages.",
+      "builder": "samizdatproject",
+      "tags": [
+        "Other"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51713",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51715": {
+      "id": "51715",
+      "title": "GlanceAlert",
+      "description": "Your glasses watch Solana so your phone doesn't have to: the one alert that matters, one gesture to act, one tap to send it to Telegram.",
+      "builder": "hacker3df4e1e",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51715",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51716": {
+      "id": "51716",
+      "title": "HeadsUp Pulse",
+      "description": "Glanceable 576x288 Telegram priority digest and 1-tap Hyperliquid + Polymarket paper companion for Even G2.",
+      "builder": "zerbytheboss",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram",
+        "Polymarket",
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51716",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51718": {
+      "id": "51718",
+      "title": "Glance",
+      "description": "Telegram triage on your glasses. Reply or park it.",
+      "builder": "Godson-droid",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51718",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    },
+    "51720": {
+      "id": "51720",
+      "title": "Glass Wallet",
+      "description": "A crypto wallet that lives on your glasses, check your balance, send, and confirm with a temple tap. Your phone stays in your pocket.",
+      "builder": "𝙉Ξst⁠",
+      "tags": [
+        "Crypto / Web3",
+        "Wallet",
+        "BNB Chain"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "Crypto & DeFi"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51720",
+      "firstSeen": "2026-11-23T21:59:21.871Z",
+      "lastSeen": "2026-11-23T22:01:00.032Z"
+    }
+  },
+  "hackathon": "https://dorahacks.io/hackathon/even-realities/build",
+  "listedBuilds": 26,
+  "hackers": 442
+}
