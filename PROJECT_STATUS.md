@@ -57,9 +57,9 @@ _Last updated: 2026-11-24_
 - The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.
 
 ## Next
-1. Confirm DoraHacks registration and Track 04 rules for Sheets, open-banking import and goal-based purchase coaching; the question is drafted, not sent.
+1. Confirm DoraHacks registration and Track 04 rules for live Claude, synthetic demo data, read-only banking and user-set goal checks. [Submission plan and decision list](docs/research/POCKETCAP_SUBMISSION_PLAN.md); the organizer question is drafted, not sent. Even Realities live Q&A: Nov 25, 18:00 Vilnius.
 2. Approve the PocketCap product brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md` before coding.
 3. With separate owner authorization, prove the read-only Revolut consent/import path privately; measure pending visibility, settlement lag, and deduplication. Resolve key storage and approve retained fields first.
 4. Prove the simulator decision and cash-confirmation loop with synthetic data; test language accuracy/latency and compare chart variants.
 5. Add PocketCap overlap terms to `tools/field-watch/our-idea.json` when the scope is accepted.
-6. Q&A tab re-checked 2026-11-24 07:50: no new answers. Still open there: kickoff recording, community channel. Simulator mic input is answered by the Even Hub docs (supported).
+6. DoraHacks Details, Tracks, Announcements, Builds and Q&A re-checked Nov 24 evening. No PocketCap ruling found. The Nov 29 deadline is unchanged. Simulator mic input is supported per Even Hub docs.

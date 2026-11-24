@@ -5,6 +5,8 @@
 
 Organizer clarifications from the Q&A tab are in [HACKATHON_QA.md](HACKATHON_QA.md).
 
+**Live re-check, Nov 24 evening (Vilnius):** Details and Tracks still show the rules below. The organizer added a [live Even Realities Q&A](https://dorahacks.io/hackathon/even-realities/announcements) on **Nov 25, 18:00 Vilnius / 16:00 UTC** in [Even Discord](https://discord.gg/even-realities-1301124787740868620?event=1574839566979043338). The same announcement feed describes AI Assistants and Exchanges as less crowded than Messaging and Crypto on Day 1. The page counter on this re-check showed 54 builds and 488 hackers.
+
 ## At a glance
 
 | | |
