@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
-  "requirementsDigest": "PENDING",
+  "requirementsDigest": "sha256:4bf94ed72d9953fb4c922e79953b708e7668f4142d01f118b0c7233e777c070a",
+  "briefPath": "docs/research/POCKETCAP_COUNCIL_BRIEF.md",
+  "launchBlockers": ["Claude usage unavailable per owner", "Dedicated council-gemini profile disabled pending verified safe activation"],
   "status": "pending",
   "seats": [
-    {"seat":"claude","family":"anthropic","provider":"anthropic","model":"PENDING","runId":"PENDING","status":"pending","artifact":"PENDING"},
-    {"seat":"openai","family":"openai","provider":"openai-codex","model":"PENDING","runId":"PENDING","status":"pending","artifact":"PENDING"},
-    {"seat":"gemini","family":"google","provider":"PENDING","model":"PENDING","runId":"PENDING","status":"pending","artifact":"PENDING"}
+    {"seat":"claude","family":"anthropic","provider":"anthropic","model":"claude-fable-5-2","runId":"PENDING","status":"pending","artifact":"PENDING"},
+    {"seat":"openai","family":"openai","provider":"openai-codex","model":"gpt-6.1-sol","runId":"PENDING","status":"pending","artifact":"PENDING"},
+    {"seat":"gemini","family":"google","provider":"antigravity-acp","model":"gemini-4-neon:high","runId":"PENDING","status":"pending","artifact":"PENDING"}
   ],
   "ownerWaiver": null,
   "acceptance": {"critiquesReviewed": false, "designPreflight": [], "implementationAssertions": [{"id":"PENDING", "command":"PENDING", "status":"pending", "evidence":null}], "acceptedAt": null}

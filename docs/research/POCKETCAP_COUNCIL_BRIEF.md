@@ -1,0 +1,22 @@
+# PocketCap — blind architecture council brief
+
+Pass only this brief and each seat's own focus prompt. Do not include project history, peer reviews, or implementation assumptions.
+
+## Outcome and constraints
+
+PocketCap is a standalone foreground Even Hub app for Even G2, with phone-sized setup and review. At checkout, the wearer launches it, speaks a price, sees whether the proposed purchase fits their own rules, and can save a declined item in one tap. A separate cash-entry flow previews the interpreted amount and category before an explicit, idempotent confirm; provide undo. A proposed purchase and a wishlist save never count as spend. No spreadsheet, Telegram, background HUD alerts, payments, investment advice, or trading.
+
+The contest build uses clearly labeled synthetic EUR bank data and a real user-selectable explanation provider: Claude by default, ChatGPT via the OpenAI API, or OpenRouter. The app must not silently change providers. Offline/fixture mode must be reproducible without secrets. Target Thursday Nov 26, with Friday Nov 27 end of day Vilnius as the internal submission deadline; deadline pressure does not waive the design or safety gates. The official simulator is eligible; distinguish its results from physical G2 tests.
+
+## Functional requirements
+
+- Parse the exact amount and currency. Suggest a category from prior corrections or lightweight multilingual semantic matching. If an unresolved amount, category, or data-quality issue can change the result, clarify or refresh before giving a verdict. A valid completed check shows YES or NO and one short reason. Deterministic code owns money math and writes. A proposed purchase that puts a goal at risk is NO, even if balance and caps would allow it. No silent reallocation; distinguish preexisting shortfalls from new or worse ones.
+- Use balances, committed holds and bills, payday, spending caps and goal obligations without counting the same commitment twice. Exclude own-account transfers from spend, not from actual account liquidity. Confirm suggested recurring bills before reserving them. A matched debit retires its corresponding reserve. Do not assume the bank exposes holds or gives stable transaction IDs.
+- The selected provider reasons from minimal verified facts and explains the trade-off in the user's language. It cannot change the verdict, amounts or ledger. Show verified facts if the explanation is late or unusable. Never send raw bank history to a model. Keep API keys out of the client; disclose data sent to speech and model services. Validate cancellation and retry behavior.
+- Contest requirement: at least seven widely spoken languages, excluding Lithuanian. Candidate set: English, Mandarin, Hindi, Spanish, Arabic, French, Bengali. Verify speech recognition, exact currency/decimal parsing and legible localized output (including Arabic direction/shaping and non-Latin glyphs). Don't market unsupported dialects or renderer paths. A monthly category summary and bars-vs-pie test must not hold up the checkout loop.
+- Performance targets: p95 ≤1 s from G2 menu selection to ready-to-speak (proposed), p95 ≤5 s from end of speech to usable card. Measure model explanation latency and fallback rate separately. Compare cold start to correct verdict on the same task against the phone; measure launch rather than testing only a warm device. Keep launch independent of provider calls, bank refresh, and charts.
+- Revolut is the first planned live source: separately authorized, read-only, automatic after consent, EUR initially. No real account access in this prototype. No retained raw bank statements, names or IBANs. Encrypt approved retained fields at rest; prove secure key storage, retention and deletion before a live pilot. No silent cloud fallback. Synthetic development can use an explicitly labeled session-only mode if secure persistence is not proven; that mode is not the live product's storage policy.
+
+## What the council should return
+
+Recommend the smallest coherent architecture and deployment for a judge-reproducible demo, identify unknowns that could change the design, and provide falsifiable preflight and implementation checks. Separate synthetic demo blockers from live-bank blockers. Explain what to cut first if a dependency fails; do not waive the seven-language requirement, invent a hardware result, or assume external eligibility beyond the published track/simulator rules. No account or provider actions, edits, implementation, or delegation.
