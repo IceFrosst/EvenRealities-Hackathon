@@ -6,6 +6,8 @@ Two reviewers worked independently, read-only, without seeing each other's answe
 - Claude Fable 5.2, high thinking (run `264141d4-c20f-4f89-8fc2-00df93705d03`)
 - Gemini 4 Neon, high thinking (run `8b1f7784-67e1-4958-b383-f853484838bb`)
 
+Note added 2026-11-24: the second run requested `antigravity-acp/gemini-4-neon` at high thinking, and its run record says so, but the proxy log that shows which model actually served it was lost when the PC restarted. Treat "Gemini 4 Neon" for that run as requested, not confirmed. The later catalogue review runs were confirmed as `gemini-4-neon-high`.
+
 ## Outcome
 
 | | Fable 5.2 | Gemini 4 Neon |
