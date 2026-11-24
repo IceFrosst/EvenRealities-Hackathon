@@ -6,7 +6,7 @@
   "status": "pending",
   "seats": [
     {"seat":"claude","family":"anthropic","provider":"anthropic","model":"claude-fable-5-2","runId":"PENDING","status":"pending","artifact":"PENDING"},
-    {"seat":"openai","family":"openai","provider":"openai-codex","model":"gpt-6.1-sol","runId":"PENDING","status":"pending","artifact":"PENDING"},
+    {"seat":"openai","family":"openai","provider":"openai-codex","model":"gpt-6.1-sol","runId":"c4d65beb-263c-4d41-aeda-0b95a3ae2c4b","status":"completed","artifact":"docs/research/POCKETCAP_COUNCIL_OPENAI.md"},
     {"seat":"gemini","family":"google","provider":"antigravity-acp","model":"gemini-4-neon:high","runId":"PENDING","status":"pending","artifact":"PENDING"}
   ],
   "ownerWaiver": null,
