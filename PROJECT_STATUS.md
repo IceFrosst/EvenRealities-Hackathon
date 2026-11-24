@@ -58,7 +58,7 @@ _Last updated: 2026-11-24_
 
 ## Next
 1. Proceed with the owner-selected Track 04 submission plan. [Track fit and G2 checkout value](docs/research/POCKETCAP_SUBMISSION_PLAN.md) are documented; no PocketCap-specific organizer ruling recorded. Confirm DoraHacks registration and keep the demo focused on the listed AI providers, user-set budget rules and confirmed writes. The organizer draft is unsent; Even Realities live Q&A: Nov 25, 18:00 Vilnius.
-2. Approve the PocketCap product brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md` before coding.
+2. [Verified Gemini first-principles check](docs/research/POCKETCAP_SUBMISSION_PLAN.md#first-principles-readiness-check--nov-24): synthetic prototype scope is ready; contest claims still need evidence and the live-bank pilot is on hold. Full architecture council is not complete. Run it (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md` before coding.
 3. With separate owner authorization, prove the read-only Revolut consent/import path privately; measure pending visibility, settlement lag, and deduplication. Resolve key storage and approve retained fields first.
 4. Prove the simulator decision and cash-confirmation loop with synthetic data; test language accuracy/latency and compare chart variants.
 5. Add PocketCap overlap terms to `tools/field-watch/our-idea.json` when the scope is accepted.
