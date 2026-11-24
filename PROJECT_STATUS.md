@@ -35,6 +35,7 @@ _Last updated: 2026-11-24_
 - `docs/research/BRAINSTORM_WILD.md` (2026-11-24 late): six more Gemini 4 Neon generators with wild provocations, 30 ideas, checked against all 980 apps. Recurring ground: a hidden second channel in a face-to-face negotiation, the room playing against the wearer through Telegram, and an exchange app that refuses its owner's impulsive trades.
 - Same file, seventh generator (waiting windows such as queues and commutes): cancel forgotten subscriptions from receipts, chase threads where you are the one waiting, finish a document by answering questions on a walk, estimate a Polymarket question before seeing the odds. None of these exists in the catalogue.
 - Platform facts found while checking (Even Hub docs): the simulator accepts microphone input (`--aid <device>`), which the organizers had not answered; the simulator has no IMU or ring-versus-temple input, so head-gesture ideas cannot be shown without glasses.
+- `docs/research/BRAINSTORM_R3.md` (2026-11-25): third round, three Gemini 4 Neon generators (a daily habit, what earlier rounds missed, people who are not founders or traders). Twelve final ideas and eighteen dropped contenders, plus one list of the strong round 1 and 2 ideas that earlier summaries left out, with reasons. Generators' picks: Knock (urgent-only messaging gate), SignSight (Trust Wallet transaction check), DoseGuard (shared medication log for carers).
 - No idea is chosen yet.
 
 ## Blockers / risks
