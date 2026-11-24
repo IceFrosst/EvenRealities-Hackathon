@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PocketCap — Even G2 Foreground Shell (M1)</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        background: #0b0f0c;
+        color: #d7f5dc;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        display: flex;
+        justify-content: center;
+      }
+      main {
+        width: 100%;
+        max-width: 620px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .g2-lens {
+        width: 576px;
+        max-width: 100%;
+        min-height: 288px;
+        box-sizing: border-box;
+        background: #041106;
+        border: 1px solid #2c6e38;
+        border-radius: 10px;
+        padding: 16px;
+        color: #7dff9b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .g2-banner {
+        font-size: 13px;
+        letter-spacing: 0.06em;
+        color: #49b864;
+      }
+      .g2-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .g2-headline {
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .g2-reason {
+        font-size: 16px;
+      }
+      .g2-hint {
+        font-size: 13px;
+        color: #59c973;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      button {
+        background: #142819;
+        color: #b8f2c2;
+        border: 1px solid #2d6a3e;
+        border-radius: 6px;
+        padding: 8px 12px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button:hover {
+        background: #1c3923;
+      }
+      .meta {
+        font-size: 12px;
+        color: #8db896;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

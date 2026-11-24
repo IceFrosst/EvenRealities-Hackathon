@@ -24,7 +24,7 @@
       {"id":"DP-2","command":"test -s SPEC.md && test -s .pi/INVARIANTS.md && grep -q \"M8 —\" docs/research/POCKETCAP_SUBMISSION_PLAN.md && git diff --check && echo \"DP-2 OK\"","status":"passed","exitCode":0,"evidence":"DP-2 OK"}
     ],
     "implementationAssertions": [
-      {"id":"IA-01","milestone":"M1","command":"npm --prefix pocketcap run typecheck && npm --prefix pocketcap run build && npm --prefix pocketcap run test:m1","status":"pending","evidence":null},
+      {"id":"IA-01","milestone":"M1","command":"npm --prefix pocketcap run typecheck && npm --prefix pocketcap run build && npm --prefix pocketcap run test:m1","status":"passed","evidence":"typecheck PASS; vite build PASS; vitest M1 4 files / 18 tests PASS; Gemini 4 Neon High re-review b93ddd7e PASS (proxy-verified gemini-4-neon-high)"},
       {"id":"IA-02","milestone":"M2","command":"npm --prefix pocketcap run test:engine","status":"pending","evidence":null},
       {"id":"IA-03","milestone":"M3","command":"npm --prefix pocketcap run test:checkout","status":"pending","evidence":null},
       {"id":"IA-04","milestone":"M4","command":"npm --prefix pocketcap run test:cash","status":"pending","evidence":null},

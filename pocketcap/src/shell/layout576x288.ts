@@ -1,0 +1,286 @@
+import {
+  CreateStartUpPageContainer,
+  RebuildPageContainer,
+  TextContainerProperty,
+  TextContainerUpgrade,
+  formatEvenHubPageContainerValidationError,
+  utf8ByteLength,
+  validateEvenHubPageContainer,
+} from '@evenrealities/even_hub_sdk';
+import type { DataMode, SupportedLocale, VerdictDecision } from '../contracts/index.ts';
+import {
+  LOCALE_METADATA,
+  formatLocalizedEurAmount,
+  formatRtlSafeText,
+  getDataModeBanner,
+  sanitizeUntrustedText,
+} from '../i18n/index.ts';
+import {
+  BANNER_CONTAINER_ID,
+  BANNER_CONTAINER_NAME,
+  BODY_CONTAINER_ID,
+  BODY_CONTAINER_NAME,
+  G2_DISPLAY_HEIGHT,
+  G2_DISPLAY_WIDTH,
+  MAX_LINE_DISPLAY_UNITS,
+  MAX_TEXT_CONTAINER_BYTES,
+} from './constants.ts';
+
+export interface G2CardInput {
+  readonly locale: SupportedLocale;
+  readonly dataMode: DataMode;
+  readonly verdict?: VerdictDecision;
+  readonly amountCents?: number;
+  readonly categoryLabel?: string;
+  readonly reasonLine: string;
+  readonly actionHint?: string;
+}
+
+export interface G2CardViewModel {
+  readonly locale: SupportedLocale;
+  readonly direction: 'ltr' | 'rtl';
+  readonly bannerLine: string;
+  readonly headlineLine: string;
+  readonly reasonLine: string;
+  readonly actionHintLine: string;
+  readonly bodyText: string;
+  readonly totalUtf8Bytes: number;
+}
+
+function isCombiningOrZeroWidth(cp: number): boolean {
+  return (
+    (cp >= 0x0300 && cp <= 0x036f) || // Combining Diacritical Marks
+    (cp >= 0x064b && cp <= 0x065f) || // Arabic harakat
+    cp === 0x0670 ||
+    (cp >= 0x0900 && cp <= 0x0903) || // Devanagari signs
+    (cp >= 0x093a && cp <= 0x094f) || // Devanagari matras
+    (cp >= 0x0951 && cp <= 0x0957) ||
+    (cp >= 0x0962 && cp <= 0x0963) ||
+    (cp >= 0x0981 && cp <= 0x0983) || // Bengali signs
+    (cp >= 0x09bc && cp <= 0x09cd) || // Bengali matras/virama
+    (cp >= 0x09e2 && cp <= 0x09e3) ||
+    cp === 0x200c ||
+    cp === 0x200d ||
+    cp === 0x2066 ||
+    cp === 0x2069
+  );
+}
+
+function isWideCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe10 && cp <= 0xfe6f) ||
+    (cp >= 0xff01 && cp <= 0xff60) ||
+    (cp >= 0x20000 && cp <= 0x2fffd)
+  );
+}
+
+export function measureDisplayUnits(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined || isCombiningOrZeroWidth(cp)) {
+      continue;
+    }
+    units += isWideCodePoint(cp) ? 2 : 1;
+  }
+  return units;
+}
+
+/**
+ * Clips a line to fit within maxUnits while preserving balanced LRI/PDI isolates
+ * and avoiding splitting surrogate pairs or combining marks.
+ */
+export function clipLineToDisplayUnits(
+  rawLine: string,
+  maxUnits: number = MAX_LINE_DISPLAY_UNITS,
+): string {
+  const chars = Array.from(rawLine);
+  if (measureDisplayUnits(rawLine) <= maxUnits) {
+    return rawLine;
+  }
+
+  let units = 0;
+  let cutIndex = 0;
+  const reserve = maxUnits >= 2 ? 1 : 0; // reserve 1 unit for ellipsis
+
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i]!;
+    const cp = ch.codePointAt(0)!;
+    const width = isCombiningOrZeroWidth(cp) ? 0 : isWideCodePoint(cp) ? 2 : 1;
+    if (units + width > maxUnits - reserve) {
+      break;
+    }
+    units += width;
+    cutIndex = i + 1;
+  }
+
+  let clipped = chars.slice(0, cutIndex).join('').trimEnd();
+  // Keep Unicode LRI/PDI isolates balanced if truncation cut after \u2066
+  const lriCount = (clipped.match(/\u2066/g) ?? []).length;
+  const pdiCount = (clipped.match(/\u2069/g) ?? []).length;
+  if (lriCount > pdiCount) {
+    clipped += '\u2069'.repeat(lriCount - pdiCount);
+  }
+  return `${clipped}…`;
+}
+
+export function clipUtf8Bytes(text: string, maxBytes: number): string {
+  if (utf8ByteLength(text) <= maxBytes) {
+    return text;
+  }
+  const chars = Array.from(text);
+  let out = '';
+  for (const ch of chars) {
+    const candidate = out + ch;
+    if (utf8ByteLength(candidate) + 3 > maxBytes) {
+      break;
+    }
+    out = candidate;
+  }
+  return `${out}…`;
+}
+
+export function buildG2CardViewModel(input: G2CardInput): G2CardViewModel {
+  const meta = LOCALE_METADATA[input.locale];
+  const bannerLine = clipLineToDisplayUnits(getDataModeBanner(input.dataMode), MAX_LINE_DISPLAY_UNITS);
+
+  let headlineRaw: string;
+  if (input.verdict && input.amountCents !== undefined) {
+    const verdictLabel = meta.verdictLabels[input.verdict];
+    const amountText = formatLocalizedEurAmount(input.amountCents, input.locale);
+    const categoryClean = input.categoryLabel
+      ? sanitizeUntrustedText(input.categoryLabel, 24)
+      : '';
+    headlineRaw = categoryClean
+      ? `${verdictLabel} · ${amountText} · ${categoryClean}`
+      : `${verdictLabel} · ${amountText}`;
+  } else {
+    headlineRaw = sanitizeUntrustedText(input.categoryLabel ?? 'PocketCap', 36);
+  }
+
+  const headlineLine = clipLineToDisplayUnits(headlineRaw, MAX_LINE_DISPLAY_UNITS);
+  const safeReason = formatRtlSafeText(input.reasonLine, input.locale, 96);
+  const reasonLine = clipLineToDisplayUnits(safeReason, MAX_LINE_DISPLAY_UNITS);
+  const actionRaw = input.actionHint ? formatRtlSafeText(input.actionHint, input.locale, 48) : '';
+  const actionHintLine = actionRaw ? clipLineToDisplayUnits(actionRaw, MAX_LINE_DISPLAY_UNITS) : '';
+
+  const bodyLines = actionHintLine ? [headlineLine, reasonLine, actionHintLine] : [headlineLine, reasonLine];
+  const bodyText = clipUtf8Bytes(bodyLines.join('\n'), MAX_TEXT_CONTAINER_BYTES);
+
+  return {
+    locale: input.locale,
+    direction: meta.direction,
+    bannerLine,
+    headlineLine,
+    reasonLine,
+    actionHintLine,
+    bodyText,
+    totalUtf8Bytes: utf8ByteLength(bannerLine) + utf8ByteLength(bodyText),
+  };
+}
+
+function createContainersForCard(card: G2CardViewModel): TextContainerProperty[] {
+  const banner = new TextContainerProperty({
+    xPosition: 16,
+    yPosition: 8,
+    width: 544,
+    height: 44,
+    borderWidth: 0,
+    borderColor: 0,
+    paddingLength: 2,
+    containerID: BANNER_CONTAINER_ID,
+    containerName: BANNER_CONTAINER_NAME,
+    isEventCapture: 0,
+    content: clipUtf8Bytes(card.bannerLine, MAX_TEXT_CONTAINER_BYTES),
+    textColor: 2,
+  });
+
+  const body = new TextContainerProperty({
+    xPosition: 16,
+    yPosition: 60,
+    width: 544,
+    height: 212,
+    borderWidth: 0,
+    borderColor: 0,
+    paddingLength: 4,
+    containerID: BODY_CONTAINER_ID,
+    containerName: BODY_CONTAINER_NAME,
+    isEventCapture: 1,
+    content: card.bodyText,
+    textColor: 4,
+  });
+
+  assertContainersWithin576x288([banner, body]);
+  return [banner, body];
+}
+
+export function assertContainersWithin576x288(containers: readonly TextContainerProperty[]): void {
+  let eventCaptureCount = 0;
+  for (const c of containers) {
+    const x = c.xPosition ?? 0;
+    const y = c.yPosition ?? 0;
+    const w = c.width ?? 0;
+    const h = c.height ?? 0;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0) {
+      throw new Error(`Invalid container geometry: (${x},${y},${w},${h})`);
+    }
+    if (x + w > G2_DISPLAY_WIDTH || y + h > G2_DISPLAY_HEIGHT) {
+      throw new Error(
+        `Container "${c.containerName ?? c.containerID}" exceeds ${G2_DISPLAY_WIDTH}x${G2_DISPLAY_HEIGHT}: (${x}+${w}, ${y}+${h})`,
+      );
+    }
+    if (utf8ByteLength(c.content ?? '') > MAX_TEXT_CONTAINER_BYTES) {
+      throw new Error(
+        `Container "${c.containerName ?? c.containerID}" exceeds ${MAX_TEXT_CONTAINER_BYTES} UTF-8 bytes`,
+      );
+    }
+    if (c.isEventCapture === 1) {
+      eventCaptureCount += 1;
+    }
+  }
+  if (eventCaptureCount > 1) {
+    throw new Error('EvenHub allows at most one container with isEventCapture: 1');
+  }
+}
+
+export function buildG2StartupPageContainer(card: G2CardViewModel): CreateStartUpPageContainer {
+  const textObject = createContainersForCard(card);
+  const container = new CreateStartUpPageContainer({
+    containerTotalNum: textObject.length,
+    textObject,
+  });
+  const validation = validateEvenHubPageContainer(container);
+  if (!validation.valid) {
+    throw new Error(formatEvenHubPageContainerValidationError(validation));
+  }
+  return container;
+}
+
+export function buildG2RebuildPageContainer(card: G2CardViewModel): RebuildPageContainer {
+  const textObject = createContainersForCard(card);
+  const container = new RebuildPageContainer({
+    containerTotalNum: textObject.length,
+    textObject,
+  });
+  const validation = validateEvenHubPageContainer(container);
+  if (!validation.valid) {
+    throw new Error(formatEvenHubPageContainerValidationError(validation));
+  }
+  return container;
+}
+
+export function buildG2BodyTextUpgrade(card: G2CardViewModel): TextContainerUpgrade {
+  const content = clipUtf8Bytes(card.bodyText, MAX_TEXT_CONTAINER_BYTES);
+  return new TextContainerUpgrade({
+    containerID: BODY_CONTAINER_ID,
+    containerName: BODY_CONTAINER_NAME,
+    contentOffset: 0,
+    contentLength: utf8ByteLength(content),
+    content,
+    textColor: 4,
+  });
+}
