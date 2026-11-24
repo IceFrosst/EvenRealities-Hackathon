@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "requirementsDigest": "sha256:4bf94ed72d9953fb4c922e79953b708e7668f4142d01f118b0c7233e777c070a",
   "briefPath": "docs/research/POCKETCAP_COUNCIL_BRIEF.md",
-  "launchBlockers": ["Claude usage unavailable per owner", "Dedicated council-gemini profile disabled pending verified safe activation"],
+  "launchBlockers": ["Claude usage unavailable per owner"],
   "status": "pending",
   "seats": [
     {"seat":"claude","family":"anthropic","provider":"anthropic","model":"claude-fable-5-2","runId":"PENDING","status":"pending","artifact":"PENDING"},
     {"seat":"openai","family":"openai","provider":"openai-codex","model":"gpt-6.1-sol","runId":"c4d65beb-263c-4d41-aeda-0b95a3ae2c4b","status":"completed","artifact":"docs/research/POCKETCAP_COUNCIL_OPENAI.md"},
-    {"seat":"gemini","family":"google","provider":"antigravity-acp","model":"gemini-4-neon:high","runId":"PENDING","status":"pending","artifact":"PENDING"}
+    {"seat":"gemini","family":"google","provider":"antigravity-acp","model":"gemini-4-neon:high","runId":"125b2688-09d1-47a4-ae4f-751c19698f92","status":"completed","artifact":"docs/research/POCKETCAP_COUNCIL_GEMINI.md"}
   ],
   "ownerWaiver": null,
   "acceptance": {"critiquesReviewed": false, "designPreflight": [], "implementationAssertions": [{"id":"PENDING", "command":"PENDING", "status":"pending", "evidence":null}], "acceptedAt": null}
