@@ -32,6 +32,8 @@ _Last updated: 2026-11-24_
 - `docs/research/attention-desk-review.md`: two independent reviews (Claude Fable 5.2, and a run that requested Gemini 4 Neon; the serving model for that run could not be confirmed because the log was lost in a restart) of the proactive agents-and-mail queue idea. Both: go with changes, about 6.6 of 10 as pitched. A follow-up check of full catalogue descriptions found the product largely exists already (AI Second Brain; agent approvals in COS Glasses, GlanceCode, BetterCC), so it is not recommended as pitched.
 - `docs/research/COMPETITOR_GLASSES.md`: apps on Meta and other glasses, and hackathon winners elsewhere, cross-checked against the Even Hub scan. Coverage is partial and many hackathon rows are unverified.
 - `docs/research/BRAINSTORM.md` (2026-11-24 evening): six independent idea generators (3 Gemini 4 Neon, 3 Claude Opus 5.5), 30 ideas in nine groups, with the leading ones re-checked against all 980 app descriptions. Convergence: calendar late/move/offer-slots (all six, picked by three), margin rescue on an exchange demo account (five), scam-raid moderation on Telegram and Discord (four), Google Docs comment sign-off (four), ambient speech-to-Polymarket match (two).
+- `docs/research/BRAINSTORM_WILD.md` (2026-11-24 late): six more Gemini 4 Neon generators with wild provocations, 30 ideas, checked against all 980 apps. Recurring ground: a hidden second channel in a face-to-face negotiation, the room playing against the wearer through Telegram, and an exchange app that refuses its owner's impulsive trades.
+- Platform facts found while checking (Even Hub docs): the simulator accepts microphone input (`--aid <device>`), which the organizers had not answered; the simulator has no IMU or ring-versus-temple input, so head-gesture ideas cannot be shown without glasses.
 - No idea is chosen yet.
 
 ## Blockers / risks
@@ -50,4 +52,4 @@ _Last updated: 2026-11-24_
 3. Put the idea's keywords in `tools/field-watch/our-idea.json` so the daily report flags similar builds.
 4. Write the requirements brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md`.
 5. Install the Even Hub CLI and simulator, start from the official minimal template, and prove one line of text and one input work.
-6. Q&A tab re-checked 2026-11-24 07:50: no new answers. Still open: simulator mic input, kickoff recording, community channel.
+6. Q&A tab re-checked 2026-11-24 07:50: no new answers. Still open there: kickoff recording, community channel. Simulator mic input is answered by the Even Hub docs (supported).
