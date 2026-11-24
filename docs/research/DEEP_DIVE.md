@@ -192,3 +192,57 @@ Two details from existing safety products are worth copying. Noonlight uses exac
 | Safety or liability exposure | Low | Low | High |
 
 A team may submit two projects, though the organizers advise focusing on one.
+
+---
+
+## Follow-up questions (2026-11-24, later the same evening)
+
+### Can PocketCap read the bank balance automatically?
+
+Yes, through the backend, not through the glasses. The glasses app cannot see bank notifications, but European banks must offer account access to licensed providers, and a provider's API returns balances and transactions.
+
+- **Enable Banking** says you can register an app, link your own accounts and get free access to those linked accounts "for evaluation or private personal use". It returns balances and transactions, documents Revolut's flow for Lithuania, and consent usually lasts up to 180 days. **[search]**
+- **GoCardless Bank Account Data** (formerly Nordigen), the usual free choice, stopped accepting new accounts in July 2025. **[search]** Its coverage lists did include Swedbank and SEB in Lithuania.
+- What this changes: purchases made by card fill the ledger on their own, so the whisper is only needed for cash and for adding a note or a split. That removes the main weakness listed above.
+- Limits:
+  - A balance is not a budget. "Safe to spend today" still needs the fixed costs and the savings goal from the sheet; the bank feed supplies the spending.
+  - Free access covers only the owner's own linked accounts. Offering it to other users would need a commercial agreement with a provider.
+  - Card payments can take time to appear, so the number may lag a purchase by minutes or longer. Not measured.
+  - A demo would show real account data. A secondary account with small amounts avoids exposing the main one.
+  - The bank is not an app the hackathon lists. That is allowed on top of a listed core, so Google Sheets and Claude must remain the centre of the app.
+- An alternative closer to the judges' world: read a TON wallet balance instead of, or as well as, a bank. Read-only wallet data is allowed by the rules, the prize itself is paid in USDT on TON, and it would connect the idea to Track 02. Not investigated.
+- Not tested: no account has been linked and no API called.
+
+### Who are the judges?
+
+No judge has been named anywhere. Checked today: the DoraHacks page, the organizer's DoraHacks profile, the Luma page for Demo Day, the Eventbrite page, the TVM Ventures and Daos Hub websites, and a web search.
+
+What is published:
+- The hackathon page: "Judges come from Even Realities, TVM Ventures, partner venture funds, sponsors and Daos Hub."
+- **TVM Ventures** runs the hackathon on DoraHacks. Its profile there says it is "led by Steve Yun, former President of the TON Foundation". Its website describes a $100 million fund for the TON ecosystem launched in 2025, investments in Telegram mini apps and in Blackrock Neurotech (brain-computer interfaces), and names one advisor, Anatoly Makosov, lead developer of TON Core. Its stated principles are "Empower over Control", "Privacy over Extraction" and "Freedom over Limit". The Luma page describes it as "investing in the Telegram ecosystem".
+- **Daos Hub** is a co-working and events space for Web3 builders in Dubai and hosts Demo Day. The Luma page lists the hosts as Daos hub and Danel Guz. An organizer account named "danel" answers the Q&A on DoraHacks.
+- **Even Realities** makes the glasses. No person from Even Realities is named.
+- Demo Day agenda (Dubai time, Dec 3): 15:00 finalists present on site and online, 16:00 awards.
+
+What follows from that, as inference: the people scoring are most likely investors and operators from the Telegram and TON world plus the glasses maker. TVM's own principles favour products that are private by default and put the user in control, which suits a private money display and a personal safety tool, and argues for mentioning Telegram and TON where they are genuinely used.
+
+### Dead Man's Ring: how long can the hold be, and can it work in the background?
+
+**The hold.** The app receives one event when a press starts and one when the finger lifts, and measures the time between them itself. **[docs]** So every duration is ours to choose: how long counts as "armed", how long after release before the alarm, how long a cancel pattern is accepted. Two unknowns: the docs give no maximum press length, so whether the glasses end a very long press by themselves needs a test on real hardware; and the system keeps "tap, then long press" for its own menu, so the hold must start as a plain long press. **[docs]** The simulator can hold and release a press. **[docs]** A practical point: holding a ring pad for a fifteen-minute walk is tiring, so a squeeze every 30 seconds as a heartbeat is the realistic alternative.
+
+**The background.** The app itself cannot run there. The FAQ is explicit: foreground-only, no push notifications, no network calls while backgrounded. **[docs]** Nothing in the public SDK starts an app automatically, listens while it is closed, or delivers ring presses to a closed app. These workarounds move the background part off the app:
+
+1. **Put the timer on the server, so silence is the alarm.** While open, the app sends "I am fine" every few seconds. The server, not the app, decides. If the heartbeats stop for any reason (the app is suspended, the phone is taken or broken, the battery dies, the signal drops) and no check-in arrives, the server raises the alarm. The platform's weakness becomes the mechanism: the app going dark is treated as a trigger instead of going unnoticed. It needs a short grace period and a way to say "false alarm" from Telegram on the phone.
+2. **Let Telegram carry the location.** Telegram's own live location works "including when the app is closed" and has an "until I turn it off" option, and a bot receives the updates. **[search]** The wearer shares live location with the guardian bot once when arming; from then on the location reaches the server whether or not the glasses app is alive.
+3. **Use the glasses' built-in notifications for messages back.** G2 shows phone notifications from apps the owner selects in the Even Realities app. **[search]** A message from the Telegram bot ("Anna is calling you", or "Are you home? Reply OK") can therefore appear on the lens with our app closed. Whether a notification can be answered from the glasses was not checked; assume it can only be read.
+4. **Arm and check in from Telegram.** A session can be started by a bot command or on a schedule ("weekdays at 23:00"), with the missed check-in handled entirely by the server and the bot. That part needs no glasses app at all.
+5. **iPhone behaves better than Android.** With the app left open and the phone locked in a pocket, iOS keeps it running; Android may suspend it under memory pressure. **[docs]**
+
+Put together, the honest shape of the product is two layers:
+- **A Telegram guardian that always works**: arming, live location, missed check-in, alerting the group, false-alarm cancel. It runs on the server and in Telegram and does not depend on the glasses app.
+- **The glasses as the covert layer while the app is open**: hold and release, the silent press pattern, the innocent code phrase, the running transcript, and replies from your contacts on a dim lens.
+
+What no workaround fixes: an emergency that begins when nothing was armed. Nothing on the glasses can notice it. For that case the phone's own emergency feature is the right tool, and the app should say so.
+
+Looking ahead: the Even Hub docs say three more surfaces are coming (dashboard widgets, dashboard layouts, AI skills) and invite enterprise partners to ask for deeper hardware access. **[docs]** Either could change this later; neither is available now.
+

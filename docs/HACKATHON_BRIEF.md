@@ -144,6 +144,8 @@ Setup steps from the page:
 - TVM Ventures, venture fund (hackathon host on DoraHacks): <https://www.tvm.ventures/>
 - Daos Hub, Web3 community hub and venue in Dubai Internet City: <https://daoshub.xyz/>
 
+Judges: none named as of 2026-11-24 on DoraHacks, Luma, Eventbrite or the organizers' sites. The page says only that they come from Even Realities, TVM Ventures, partner venture funds, sponsors and Daos Hub. TVM Ventures' DoraHacks profile says it is led by Steve Yun, former President of the TON Foundation; its site states the principles "Empower over Control", "Privacy over Extraction", "Freedom over Limit". The Luma page for Demo Day lists the hosts as Daos hub and Danel Guz.
+
 Questions go to the Q&A tab on the hackathon page, or the community channel announced at kickoff (link not on the page at retrieval).
 
 ## What already exists
