@@ -36,7 +36,9 @@ _Last updated: 2026-11-24_
 - Same file, seventh generator (waiting windows such as queues and commutes): cancel forgotten subscriptions from receipts, chase threads where you are the one waiting, finish a document by answering questions on a walk, estimate a Polymarket question before seeing the odds. None of these exists in the catalogue.
 - Platform facts found while checking (Even Hub docs): the simulator accepts microphone input (`--aid <device>`), which the organizers had not answered; the simulator has no IMU or ring-versus-temple input, so head-gesture ideas cannot be shown without glasses.
 - `docs/research/BRAINSTORM_R3.md` (2026-11-24 evening): third round, three Gemini 4 Neon generators (a daily habit, what earlier rounds missed, people who are not founders or traders). Twelve final ideas and eighteen dropped contenders, plus one list of the strong round 1 and 2 ideas that earlier summaries left out, with reasons. Generators' picks: Knock (urgent-only messaging gate), SignSight (Trust Wallet transaction check), DoseGuard (shared medication log for carers).
-- No idea is chosen yet.
+- `docs/research/DEEP_DIVE.md` (2026-11-24 evening): the owner's three candidates examined against the platform docs. PocketCap (daily spend number, whisper to log, "can I afford it?") is the most buildable and the least affected by the foreground-only rule. Knock's core already exists in Slack and Apple Focus; Telegram business bots make it possible without Premium. Dead Man's Ring cannot use hand movement (the ring exposes only its touchpad); usable triggers are hold-and-release, a press pattern, a code phrase and a missed check-in.
+- Platform fact confirmed in the Even Hub FAQ: apps are foreground-only, get no push notifications and make no network calls in the background.
+- No idea is chosen yet. Owner's current shortlist: PocketCap, Knock, Dead Man's Ring.
 
 ## Blockers / risks
 - **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).**
