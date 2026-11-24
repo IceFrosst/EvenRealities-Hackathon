@@ -1,6 +1,6 @@
 # Brainstorm, round 3: habit, gaps and people outside the bubble
 
-Date: 2026-11-25 (early hours). Three independent Gemini 4 Neon generators at high thinking. Each returned four final ideas and five or six strong ideas it was reluctant to cut.
+Date: 2026-11-24 (evening). Three independent Gemini 4 Neon generators at high thinking. Each returned four final ideas and five or six strong ideas it was reluctant to cut.
 
 - Task: [brainstorm-r3-task.md](brainstorm-r3-task.md). Both earlier rounds were banned ([BRAINSTORM.md](BRAINSTORM.md), [BRAINSTORM_WILD.md](BRAINSTORM_WILD.md)). Ideas had to be showable in the simulator (microphone yes, head motion no) and could not depend on secretly recording anyone.
 - Model check: the Antigravity proxy log shows 212 requests today, all `gemini-4-neon-high`.

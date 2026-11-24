@@ -1,6 +1,6 @@
 # Brainstorm, round 2: wild ideas
 
-Date: 2026-11-24 (late evening). Seven independent Gemini 4 Neon generators at high thinking, each with a different provocation. Six were asked for wild ideas; the seventh was asked for useful things to do in the unskippable waiting windows of a day (queues, the bus, a commute) and is reported in its own section below.
+Date: 2026-11-24 (evening). Seven independent Gemini 4 Neon generators at high thinking, each with a different provocation. Six were asked for wild ideas; the seventh was asked for useful things to do in the unskippable waiting windows of a day (queues, the bus, a commute) and is reported in its own section below.
 
 - Task given to all: [brainstorm-wild-task.md](brainstorm-wild-task.md). The first round's ideas ([BRAINSTORM.md](BRAINSTORM.md)) and generic patterns (viewers, tickers, digests, triage, dashboards, remotes) were banned.
 - Model check: the Antigravity proxy log shows every Gemini request today served by `gemini-4-neon-high` (155 lines in total after all seven runs, and no other model).
