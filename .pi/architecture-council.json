@@ -2,13 +2,37 @@
   "schemaVersion": 1,
   "requirementsDigest": "sha256:4bf94ed72d9953fb4c922e79953b708e7668f4142d01f118b0c7233e777c070a",
   "briefPath": "docs/research/POCKETCAP_COUNCIL_BRIEF.md",
-  "launchBlockers": ["Claude usage unavailable per owner"],
-  "status": "pending",
+  "launchBlockers": [],
+  "status": "accepted_with_waiver",
   "seats": [
     {"seat":"claude","family":"anthropic","provider":"anthropic","model":"claude-fable-5-2","runId":"PENDING","status":"pending","artifact":"PENDING"},
     {"seat":"openai","family":"openai","provider":"openai-codex","model":"gpt-6.1-sol","runId":"c4d65beb-263c-4d41-aeda-0b95a3ae2c4b","status":"completed","artifact":"docs/research/POCKETCAP_COUNCIL_OPENAI.md"},
     {"seat":"gemini","family":"google","provider":"antigravity-acp","model":"gemini-4-neon:high","runId":"125b2688-09d1-47a4-ae4f-751c19698f92","status":"completed","artifact":"docs/research/POCKETCAP_COUNCIL_GEMINI.md"}
   ],
-  "ownerWaiver": null,
-  "acceptance": {"critiquesReviewed": false, "designPreflight": [], "implementationAssertions": [{"id":"PENDING", "command":"PENDING", "status":"pending", "evidence":null}], "acceptedAt": null}
+  "ownerWaiver": {
+    "waivedBy": "owner",
+    "scope": "claude (claude-fable-5-2) architecture council seat",
+    "reason": "Owner explicitly instructed not to wait for Claude Fable while Claude usage is unavailable and to proceed to building with milestones (2026-11-24).",
+    "timestamp": "2026-11-24T23:38:33+02:00"
+  },
+  "acceptance": {
+    "critiquesReviewed": true,
+    "specPath": "SPEC.md",
+    "invariantsPath": ".pi/INVARIANTS.md",
+    "designPreflight": [
+      {"id":"DP-1","command":"node -e 'const fs=require(\"fs\"),c=require(\"crypto\");const j=JSON.parse(fs.readFileSync(\".pi/architecture-council.json\",\"utf8\"));const d=\"sha256:\"+c.createHash(\"sha256\").update(fs.readFileSync(j.briefPath)).digest(\"hex\");if(j.requirementsDigest!==d)throw new Error(\"digest mismatch\");const by=Object.fromEntries(j.seats.map(s=>[s.seat,s]));if(by.openai.status!==\"completed\"||by.gemini.status!==\"completed\")throw new Error(\"missing completed seats\");if(by.claude.status!==\"pending\")throw new Error(\"claude must remain pending\");if(!j.ownerWaiver||!j.ownerWaiver.waivedBy||!j.ownerWaiver.timestamp)throw new Error(\"missing ownerWaiver\");console.log(\"DP-1 OK\",d);'","status":"passed","exitCode":0,"evidence":"DP-1 OK sha256:4bf94ed72d9953fb4c922e79953b708e7668f4142d01f118b0c7233e777c070a"},
+      {"id":"DP-2","command":"test -s SPEC.md && test -s .pi/INVARIANTS.md && grep -q \"M8 —\" docs/research/POCKETCAP_SUBMISSION_PLAN.md && git diff --check && echo \"DP-2 OK\"","status":"passed","exitCode":0,"evidence":"DP-2 OK"}
+    ],
+    "implementationAssertions": [
+      {"id":"IA-01","milestone":"M1","command":"npm --prefix pocketcap run typecheck && npm --prefix pocketcap run build && npm --prefix pocketcap run test:m1","status":"pending","evidence":null},
+      {"id":"IA-02","milestone":"M2","command":"npm --prefix pocketcap run test:engine","status":"pending","evidence":null},
+      {"id":"IA-03","milestone":"M3","command":"npm --prefix pocketcap run test:checkout","status":"pending","evidence":null},
+      {"id":"IA-04","milestone":"M4","command":"npm --prefix pocketcap run test:cash","status":"pending","evidence":null},
+      {"id":"IA-05","milestone":"M5","command":"npm --prefix pocketcap run test:privacy","status":"pending","evidence":null},
+      {"id":"IA-06","milestone":"M6","command":"npm --prefix pocketcap run test:i18n","status":"pending","evidence":null},
+      {"id":"IA-07","milestone":"M7","command":"npm --prefix pocketcap run test:bench","status":"pending","evidence":null},
+      {"id":"IA-08","milestone":"M8","command":"npm --prefix pocketcap run test:submission","status":"pending","evidence":null}
+    ],
+    "acceptedAt": "2026-11-24T23:40:00+02:00"
+  }
 }
