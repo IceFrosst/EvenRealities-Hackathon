@@ -1,9 +1,9 @@
 # Brainstorm, round 2: wild ideas
 
-Date: 2026-11-24 (late evening). Six independent Gemini 4 Neon generators at high thinking, each with a different provocation. A seventh, on using the unskippable waiting windows of a day, was still running when this was written and will be added.
+Date: 2026-11-24 (late evening). Seven independent Gemini 4 Neon generators at high thinking, each with a different provocation. Six were asked for wild ideas; the seventh was asked for useful things to do in the unskippable waiting windows of a day (queues, the bus, a commute) and is reported in its own section below.
 
 - Task given to all: [brainstorm-wild-task.md](brainstorm-wild-task.md). The first round's ideas ([BRAINSTORM.md](BRAINSTORM.md)) and generic patterns (viewers, tickers, digests, triage, dashboards, remotes) were banned.
-- Model check: the Antigravity proxy log shows every Gemini request today served by `gemini-4-neon-high` (151 lines in total).
+- Model check: the Antigravity proxy log shows every Gemini request today served by `gemini-4-neon-high` (checked after the first six; the seventh run was requested with the same model and settings).
 - None of the six had web search, so API claims in their answers are from model knowledge.
 - Afterwards the orchestrator checked the ideas against the full descriptions of all 980 published apps and read two Even Hub documentation pages (Device APIs and Simulator) to see which ideas can be shown in the simulator.
 
@@ -87,6 +87,33 @@ Ideas that are striking but carry a problem worth naming:
 - **DecoyGlass and Dead Man's Ring** are safety features. A false sense of protection is a real harm, and neither can be shown without glasses.
 - **SilentPanel, Bailout and SlipWord** work by hiding something from the person in front of you. That is the point of them, and also why a judge may dislike them.
 - **Phantom Floor**, the hardware generator's pick, cannot be demonstrated without glasses.
+
+## Seventh generator: the unskippable waiting windows
+
+Brief: windows of 20 seconds to 20 minutes with hands busy and eyes free. Each idea had to be useful after 20 seconds, leave something finished if the window ends early, and resume later. "Learn or read while you wait" was banned as saturated. Usefulness was ranked above wildness.
+
+| Idea | One line | Track and core apps | Sim | Self-score (value / wildness) |
+|---|---|---|---|---|
+| **BleedStop** (pick) | One forgotten subscription per card, found from your receipts: tap to send the cancellation or refund email | 04 Gmail, Calendar, Claude + Telegram | Yes | 9 / 7 |
+| Owed | The reverse of an inbox: threads where you are the one waiting. Dial the tone and send a follow-up on an unpaid invoice or an unanswered message | 04 Gmail, Claude + 01 Telegram | Yes | 9 / 7 |
+| StrideShip | Finish a dreaded document on a walk: the lens asks one sharp question at a time, you answer aloud, and each answer becomes a section in Google Docs | 04 Claude, Google Docs, Gmail, Notion | Yes (mic; walking speed would be simulated) | 9 / 8 |
+| BlindBook | A live Polymarket question with the odds hidden: dial your own estimate first, then see the market and place a paper order only if you have an edge | 02 Polymarket, Claude | Yes | 8 / 9 |
+| QueueEarn | Paid 12-second verification tasks from a Telegram group, settled on TON testnet | 02 TON + 01 Telegram | Yes | 8 / 9 |
+
+Checked against all 980 full descriptions:
+- Subscriptions, cancellations, refunds, renewals: no app mentions any of them.
+- Chasing unanswered or unpaid threads: none. Every mail and messaging app handles incoming messages. SlyOS shows "the few people waiting on you", which is the opposite direction.
+- Drafting a document through questions: none. Sensemaker mentions drafting docs in its web portal.
+- Paid micro-tasks or bounties: none.
+- Apps that describe themselves as being for spare moments are language lessons, exam drills, small games and a news feed. Nothing uses a waiting window to get an errand done.
+
+Orchestrator's read:
+- **Owed** is the simplest to build well and the difference from existing apps is easy to state: everyone has built the inbox, nobody has built the outbox that is waiting on other people. It needs Gmail read and send, which is the same Google sign-in work as the calendar idea from round 1.
+- **BleedStop** has the clearest value statement ("saved $360 a year while waiting for coffee"). Its generator named the main weakness itself: many large consumer subscriptions do not accept cancellation by email, so for those it can only set a reminder and hand over a link.
+- **BlindBook** is small, needs no microphone, and pairs naturally with PIT above: the same Polymarket feed, played alone in a queue instead of against a room.
+- **StrideShip** is the most ambitious. It depends on speech recognition quality and on the Google Docs write permission.
+- **QueueEarn** needs somebody supplying paid tasks, which a hackathon demo would have to stage.
+- The window rule itself (useful in 20 seconds, something finished if interrupted, resumes where it stopped) is a good design test for whichever idea is chosen.
 
 ---
 
@@ -598,3 +625,88 @@ Bid in a live charity auction, art drop, or fantasy-sports draft via a subtle he
 
 ---
 
+# Appendix W7 The unskippable waiting windows (Gemini 4 Neon; as returned, only heading levels and file links adjusted; run `da54b116-d83c-4fd8-a5f7-607c5f8da5b8`)
+
+##### 1. Files read
+
+Read in full: `0_TASK.md`, `1_HACKATHON_BRIEF.md`, `2_ORGANIZER_QA.md`, `3_G2_PLATFORM_LIMITS.md`, `4_CATALOGUE_REPORT_AND_FINDINGS.md`, `5_HACKATHON_BUILDS_SO_FAR.md`, `6_ALL_980_PUBLISHED_APPS.tsv`, `7_OTHER_GLASSES_SUMMARY.md`, `8_IDEAS_ALREADY_PROPOSED.md`; checked `all-apps-short.jsonl`, `messaging-news.jsonl`, `crypto-defi.jsonl`, `exchanges-stocks.jsonl`, and `ai-assistants-work.jsonl`.
+
+---
+
+##### 2. Five ideas (highest Real value first, then wildest-that-still-works)
+
+###### 1. BleedStop — Kill forgotten subscriptions and file refund emails while waiting for coffee
+- **Window:** Launches straight onto your largest active money leak (auto-filtering to 1-tap items when GPS speed is 0); one cancellation/refund email or calendar renewal trap completes in 15s; `localStorage` and Gmail labels resume at the next leak.
+- **The "wait, what?" moment:** Holding a coffee cup on stage, the lens shows `CloudStock $29.99/mo ($360/yr) · 4 renewals, 0 login mails in 90d`. One ring swipe selects `Cancel/Refund`, one tap sends a real Gmail cancellation email with the extracted invoice ID into a live billing inbox, and the header ticks up to `SAVED: $360/yr`.
+- **Track & core apps:** Track 04 (`Gmail`, `Google Calendar`, `Claude`) + Best Telegram (`Telegram`). Gmail mines recurring receipts, price-hike notices, and expiring trials and sends real cancellation/dispute emails; Claude extracts invoice IDs and terms; Calendar sets 48h pre-renewal traps and Telegram Saved Messages receives deep cancel links for portal-only vendors.
+- **Who wants this / real value:** Anyone hemorrhaging \$50–\$300/month on forgotten SaaS, trials, and silent price hikes who never sits down to audit receipts.
+- **On the lens / in the hand:** 4-line card (vendor, annual cost, inactivity proof, `$ Saved/yr`); ring swipes `Keep 6m | Cancel/Refund Mail | Portal Trap`; tap commits, long-press speaks a custom reason.
+- **Why glasses:** Hands hold a bag or coffee in line; pulling out a phone turns a queue into scrolling instead of tedious billing admin; private lens hides personal finances.
+- **Existing-app check:** Closest published: `Credit Card Benefits` (manual card-perk tracker), `Firefly III` and `G2 Up Bank (AU)` (read-only finance), `Soveli Mail` and `LensMail` (general incoming mail), `Calendar G2` and `Agenda G2` (read-only Calendar). Hackathon builds: zero Gmail/Calendar builds. Difference: audits receipts for leaks and executes cancellations, disputes, and renewal traps.
+- **Smallest 5-day slice / likely break:** Pre-seeded Gmail test inbox + Claude receipt/leak extractor + live `gmail.send`, Calendar event, and Telegram Saved Messages bot. Most likely break: noisy receipt heuristics flagging active tools (show inactivity proof + require confirm tap).
+- **Risk:** Accidentally cancelling a shared/needed service; billing emails sent to Claude (mitigate with explicit confirm and PII redaction).
+- **Scores:** Real value 9/10, Wildness 7/10.
+
+###### 2. Owed — Collect unpaid invoices and chase ghosted threads in 20-second queues
+- **Window:** Opens immediately onto the highest-value silent outbound thread (optional Calendar-gap sizing); one follow-up lands in-thread in 15s; `localStorage` persists cursor and 72h snoozes across Android suspend.
+- **The "wait, what?" moment:** Lens displays `Invoice #1042 ($1,800) · Acme silent 9d`. Rolling the R1 ring dials pressure from `1: Warm bump` to `3: Closing file Friday`, visibly sharpening the 2-line draft across brightness levels; one tap drops the live follow-up directly into the original Gmail or Telegram thread on screen.
+- **Track & core apps:** Track 04 (`Gmail`, `Claude`) + Track 01 / Best Telegram (`Telegram`). Scans *Sent* Gmail and outbound Telegram threads (via Bot/Business-connected chat or Beeper bridge; user-account MTProto scope needs check) for zero-reply loops, then posts real in-thread follow-ups drafted by Claude.
+- **Who wants this / real value:** Freelancers, founders, sales reps, and anyone losing money or momentum because hunting through Sent folders to nudge ghosters feels miserable.
+- **On the lens / in the hand:** Recipient, owed item/amount, days silent, 2-line draft; ring twists escalation `1–3`, hold temple to speak a custom deadline, tap sends, swipe snoozes.
+- **Why glasses:** Opening phone mail/chat drags you into *incoming* noise; private lens keeps unpaid invoices hidden on a crowded train while holding a handrail.
+- **Existing-app check:** Published: `Soveli Mail`, `LensMail`, `SlyOS`, `G2 Telegram Viewer`, `G2Telegram`, `Elegram`, `G2gram`, `VozGram`, `TeleGlance`, `Chesly: All Messages`. Hackathon builds: `Glance`, `TapBack`, `GlanceReply`, `Glance Desk`, `Heads Up`, `TG Glance`. Difference: all handle *incoming* messages waiting on you; none detects *outbound* debts/ghosting with a ring-dialed escalation slider.
+- **Smallest 5-day slice / likely break:** Gmail Sent-thread detector + Telegram bridge/bot thread + 3-level Claude pressure dial + live in-thread send. Likely break: false positives when someone replied via another channel (require confirm tap).
+- **Risk:** Sending an overly sharp level-3 note to a VIP (always default to level 1; require deliberate ring twist).
+- **Scores:** Real value 9/10, Wildness 7/10.
+
+###### 3. StrideShip — Walk-to-finish Google Docs and Gmail drafts via speed-aware Socratic slots
+- **Window:** Starts on your top queued dreaded draft in 10s (GPS `3–6 km/h` prompts spoken answers; stopping to `0 km/h` at a red light flashes paragraph approval); each 20s slot writes one formatted section; `localStorage` + Drive/Notion revision resume at the next slot.
+- **The "wait, what?" moment:** Walking on stage hands-free, presenter answers two 1-line lens prompts (`2/4: Hard boundary on Q3 scope?`), stops walking so the synthesized paragraph flashes (`Tap=Write to Doc`), taps—and a formatted client proposal section materializes live in Google Docs.
+- **Track & core apps:** Track 04 (`Claude`, `Google Drive/Docs`, `Gmail`, `Notion`). Notion/Gmail Drafts queue unfinished writing; Claude runs a stateful slot-filling interview; Google Docs API (`batchUpdate`, Testing-mode scope needs check) and Gmail Drafts API write finished sections live.
+- **Who wants this / real value:** Anyone procrastinating on thorny proposals, reviews, specs, or hard emails who walks 10–20 minutes daily with a pram, dog, or bag.
+- **On the lens / in the hand:** Header `2/4 · WALK`, 1-line sharp question; hold temple/ring to answer aloud; at pause, tap commits paragraph, swipe re-asks.
+- **Why glasses:** Hands are occupied walking; eyes stay up for traffic; GPS speed drop at crosswalks turns dead pauses into instant 1-tap edits.
+- **Existing-app check:** Published: `Notes`, `Jot`, `Recall`, `Sensemaker`, `Memo Wall`, `Why Did You Look` (passive voice notes/reflections), `Docs Reader` (read-only Docs), `Notion Talk` and `Ultimate Brain (GTD)` (Q&A/GTD tasks), `Article Publisher` (WordPress posts), `WalkingBible` (pace-synced reading). Hackathon builds: 0 Docs/Notion builds. Difference: structured slot-filling interview writing finished deliverables directly into Docs/Drafts, gated by walking speed.
+- **Smallest 5-day slice / likely break:** 4-slot state machine + STT/Claude writer + live Google Docs/Gmail Draft write + simulated GPS speed toggle. Likely break: simulator mic support (unanswered in Q&A; include recorded-clip fallback).
+- **Risk:** Reading while walking near traffic (cap moving display to ≤1 short question; show prose only when stopped).
+- **Scores:** Real value 9/10, Wildness 8/10.
+
+###### 4. BlindBook — Unanchored Polymarket pricing and edge-gated paper limit orders in queues
+- **Window:** Loads one wide-spread live market in 5s; 1 blind estimate + paper limit bid completes in 20s; `localStorage` keeps skipped markets, paper book, and Brier calibration log across interruptions.
+- **The "wait, what?" moment:** A live Polymarket market appears with odds hidden; presenter (or a judge) spins the R1 ring to `68%` and clicks—the live order book snaps onto the lens (`MKT 51¢ · EDGE +17¢`), and one tap places a paper limit bid at `56¢`.
+- **Track & core apps:** Track 02 (`Polymarket`) + optional Track 04 (`Claude`). Polymarket Gamma/CLOB APIs pull live spreads, books, and rules (paper limit engine runs on backend); Claude condenses resolution criteria plus one fresh fact.
+- **Who wants this / real value:** Prediction-market traders and analysts fighting anchoring bias, building a calibrated Brier track record, and spotting mispriced spreads instead of scrolling.
+- **On the lens / in the hand:** Question, cutoff date, 1-line fact, large `EST: 50%`; ring dials `1%` steps, click reveals book & edge, tap places edge-gated paper bid, swipe skips.
+- **Why glasses:** Phone apps expose odds on every card, poisoning independent pricing; silent ring spinning works one-handed in any queue.
+- **Existing-app check:** Published: `Poker Odds`, `Blackjack Coach`, `BTC Market Simulator`, `Flashcards`, `GlanceCards`, `Enigma`, `Word Swoop`. Hackathon builds: `PaperPoly`, `PolyGlance`, `GlanceFi G2`, `HeadsUp Pulse`, `GlanceMarkets`. Difference: every build displays odds first; none enforces blind fair-value pricing, edge-gated limit orders, and Brier scoring.
+- **Smallest 5-day slice / likely break:** Live Polymarket CLOB pull + Claude rule condenser + blind ring dial + paper limit ledger + Brier tracker. Likely break: ambiguous market resolution rules (always show cutoff/key clause).
+- **Risk:** Paper-only per rules; never recommend a side or give financial advice.
+- **Scores:** Real value 8/10, Wildness 9/10.
+
+###### 5. QueueEarn — Paid Telegram micro-verification bounties settled on TON in 20-second waits
+- **Window:** Opens onto the next live micro-bounty in 5s; one 12s verification credits testnet TON immediately; `localStorage` and bot session resume cleanly when the lift or train arrives.
+- **The "wait, what?" moment:** A judge posts a verification task into the live Telegram bounty group; holding a coffee cup, presenter completes two checks in 18s with only the R1 ring and claims a live TON testnet payout via TON Connect.
+- **Track & core apps:** Track 02 (`Gram Wallet / TON` testnet) + Track 01 / Best Telegram (`Telegram`). Telegram bot/channel dispatches micro-bounties (Mini App localization QA, DAO milestone checks, phish labels) and tallies consensus; TON testnet via TON Connect / Gram Wallet settles payouts (exact Gram Wallet TON Connect deep-link needs check).
+- **Who wants this / real value:** TON/Web3 community members earning micro-payouts in dead time, and DAO/Mini App teams needing fast human QA nobody opens a laptop for.
+- **On the lens / in the hand:** 4-line task + reward (`+0.15 TON`); ring swipes `Pass | Flag | Fix`, tap submits, long-press speaks a 3-word fix; menu claims batched testnet payout.
+- **Why glasses:** Hands hold a bag or handrail; private display hides paid moderation/QA; ring speed beats unlocking a phone for \$0.30 tasks.
+- **Existing-app check:** Published: `Pay Meter` (passive salary timer), `Fone Protocol` (watch-only wallet), `G2Telegram`, `Elegram`, `G2gram`. Hackathon builds: `Kerbcue` (claims physical Telegram delivery jobs), `Glass Wallet` (BNB send/balance). Difference: `Kerbcue` dispatches couriers; QueueEarn finishes digital verification *inside* the wait and pays on TON.
+- **Smallest 5-day slice / likely break:** Telegram bounty bot + 2-of-3 consensus queue + G2 ring deck + TON testnet faucet/TON Connect claim. Likely break: phone wallet-signing friction per payout (batch rewards to one end-of-session claim).
+- **Risk:** Testnet only, non-custodial; real-money deployment would require anti-spam consensus staking.
+- **Scores:** Real value 8/10, Wildness 9/10.
+
+---
+
+##### 3. Single pick and strongest objection
+
+**Pick: BleedStop.** It wins on immediate, universal "I want that" value (saving real money in a 20-second coffee line), enters empty ground in Track 04 (0 Gmail/Calendar builds) while qualifying for Best Telegram, cannot be confused with inbox triage, and runs 100% silently via ring controls in the simulator.
+
+**Strongest objection:** Major consumer subscriptions (streaming, Adobe, gyms) often reject email cancellation and force dark-pattern web portals, reducing one-tap execution to a Telegram portal link plus Calendar trap for those vendors.
+
+---
+
+##### 4. Three ideas killed
+
+1. **CommuteDrill (queue-time Notion micro-lessons)** — Killed under Adjustment 2: `EigoStride`, `MetroMind`, `Micro Learning`, `Learnifications`, `NotePal`, and 19 flashcard apps saturate wait-time learning without changing the core mechanic.
+2. **RevokeWalk (stale token-approval revoker on Trust Wallet/TON)** — Killed because wallet hygiene is a quarterly chore rather than a daily cutscene habit, and per-tx phone signing breaks hands-free flow.
+3. **Unblock (Slack blocking-decision cards logged to Notion)** — Killed because it sits too close to banned message triage/summaries and overlaps `Slack Lens` and `SlyOS`.
