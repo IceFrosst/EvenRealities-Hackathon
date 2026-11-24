@@ -246,3 +246,42 @@ What no workaround fixes: an emergency that begins when nothing was armed. Nothi
 
 Looking ahead: the Even Hub docs say three more surfaces are coming (dashboard widgets, dashboard layouts, AI skills) and invite enterprise partners to ask for deeper hardware access. **[docs]** Either could change this later; neither is available now.
 
+---
+
+## Decisions and direction (2026-11-24, end of day)
+
+**Dead Man's Ring is dropped for this hackathon.** The owner's view: a good idea, better suited to a setting where an app can run in the background. The analysis above stays here for reuse. The two-layer design (a Telegram guardian that always works, plus the glasses as the covert layer) is the part worth keeping.
+
+**Knock** is not being pursued now. It stays as written above.
+
+**PocketCap is the working direction, widened by the owner:**
+
+- Money sources: the Google Sheet (budget and ledger), a bank feed, and crypto wallets. The demo should show TON.
+- A second kind of question next to "can I afford it?": **"can I take this trade?"**, answered against rules the person set for themselves.
+
+### How the two halves become one product
+
+They share one mechanic: say what you are about to do, and see it checked against rules you set when you were calm.
+
+- "Shoes, eighty" → `€80 = 3 days of budget` → Buy and log, or Skip and save.
+- "Buy two hundred TON of X" → `8% of wallet, your limit is 5%` or `uses €120 of rent money` → Stop, or log it anyway as an override.
+
+The link that makes it more than two features side by side: **money already spoken for**. The sheet knows what this month still has to cover (rent, bills, the savings goal). A purchase is checked against what is left for the day; a trade is checked against what is left after those obligations. "This trade would dip into rent money" is a statement only an app that sees both the budget and the wallet can make.
+
+Rules a person might set: no more than 5% of the wallet in one trade; at most two trades a day; stop for the day after a 3% loss; nothing after 23:00; never go below the amount needed for this month's fixed costs.
+
+This is the same ground as Devil's Desk and TiltBrake from round 2 (an app that says no to its owner's trades), reached from the budget side.
+
+### What was checked today
+
+- A TON wallet balance can be read with no key and no account. A call to `toncenter.com/api/v2/getAddressBalance` for a public address returned a balance on mainnet and on testnet, and `tonapi.io/v2/accounts/<address>/jettons?currencies=usd` returned token balances with dollar prices. These were single read-only requests made from this machine. Rate limits were not tested.
+- The hackathon's money rule allows "testnet, paper trading or read-only data", so showing a real wallet balance read-only is inside the rule, and any signing would be shown on testnet.
+
+### Risks of the wider version
+
+- **Scope.** Sheets, voice logging, a bank feed, a wallet, a trade check and a Telegram household is too much for one person in five days. A slice that still tells the whole story: the sheet with today's number, voice logging, a TON balance, and one spoken check each for a purchase and a trade. The bank feed and the Telegram household are the first things to cut.
+- **One thing on screen.** The organizers ask for one thing and a few words. The app must stay one question and one verdict, not a money dashboard.
+- **Where a trade happens.** The simplest honest version checks and logs the trade without placing it. Placing it would need a TON exchange integration on testnet, which was not investigated.
+- **"No financial advice."** A check against the person's own limits is not a recommendation, but the wording on the lens has to state facts ("8% of wallet, your limit is 5%"), never "don't buy". A question to the organizers is drafted in [ORGANIZER_QUESTION_DRAFT.md](ORGANIZER_QUESTION_DRAFT.md).
+- **Track.** Core in Track 04 (Sheets and Claude). A second track (02, through the TON wallet) is allowed only if the app "genuinely connects" both; the rent-money check is the argument that it does.
+

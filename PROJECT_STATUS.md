@@ -39,7 +39,10 @@ _Last updated: 2026-11-24_
 - `docs/research/DEEP_DIVE.md` (2026-11-24 evening): the owner's three candidates examined against the platform docs. PocketCap (daily spend number, whisper to log, "can I afford it?") is the most buildable and the least affected by the foreground-only rule. Knock's core already exists in Slack and Apple Focus; Telegram business bots make it possible without Premium. Dead Man's Ring cannot use hand movement (the ring exposes only its touchpad); usable triggers are hold-and-release, a press pattern, a code phrase and a missed check-in.
 - Platform fact confirmed in the Even Hub FAQ: apps are foreground-only, get no push notifications and make no network calls in the background.
 - Follow-ups added to `docs/research/DEEP_DIVE.md`: a bank feed for PocketCap is possible through an account-information provider (Enable Banking offers free access to your own linked accounts; GoCardless closed to new accounts in July 2025); no judges are named anywhere; Dead Man's Ring cannot run in the background, and the workaround is a server-side timer plus Telegram's own live location and the glasses' built-in notification display.
-- No idea is chosen yet. Owner's current shortlist: PocketCap, Knock, Dead Man's Ring.
+- **Direction (owner, 2026-11-24 end of day): PocketCap, widened.** Budget in Google Sheets with Claude, plus bank and crypto wallets as money sources (the demo should show TON), plus a "can I take this trade?" check against rules the person set. Not yet confirmed as the final choice; no code written.
+- Dead Man's Ring dropped for this hackathon (needs background running); its analysis is kept in `docs/research/DEEP_DIVE.md` for a later event. Knock is not being pursued now.
+- `docs/research/ORGANIZER_QUESTION_DRAFT.md`: a question for the organizers about Sheets as the Track 04 core, read-only bank and TON wallet data, and whether a limit check counts as financial advice. Drafted, not sent.
+- Verified by a direct read-only call: TON wallet balances and token balances with prices can be read without a key (toncenter, tonapi).
 
 ## Blockers / risks
 - **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).**
