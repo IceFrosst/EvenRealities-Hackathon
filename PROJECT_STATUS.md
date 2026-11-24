@@ -18,7 +18,7 @@ _Last updated: 2026-11-24_
 - Catalogue report: generated from data, with pattern tests for look-alike words. Counts in its tables are keyword matches and are labelled as such.
 - No lint, typecheck or build exists yet in this repo.
 
-## Field at a glance (2026-11-24 07:56, 26 builds, unchanged overnight)
+## Field at a glance (2026-11-24 09:00, 26 builds, 460 registered)
 - Messaging & News 14, Crypto & DeFi 12, AI Assistants & Work 4, Exchanges & Stocks 2 (two-track builds counted twice).
 - 14 builds use Telegram; 5 Hyperliquid; 4 Polymarket; 2 Binance. No build mentions Discord, Slack, TON, Trust Wallet, OKX, Bybit, Coinbase, Interactive Brokers, Claude, ChatGPT, OpenRouter, Notion, Gmail, Calendar or Drive.
 
@@ -31,6 +31,7 @@ _Last updated: 2026-11-24_
 ## Idea research (2026-11-24)
 - `docs/research/attention-desk-review.md`: two independent reviews (Claude Fable 5.2, and a run that requested Gemini 4 Neon; the serving model for that run could not be confirmed because the log was lost in a restart) of the proactive agents-and-mail queue idea. Both: go with changes, about 6.6 of 10 as pitched. A follow-up check of full catalogue descriptions found the product largely exists already (AI Second Brain; agent approvals in COS Glasses, GlanceCode, BetterCC), so it is not recommended as pitched.
 - `docs/research/COMPETITOR_GLASSES.md`: apps on Meta and other glasses, and hackathon winners elsewhere, cross-checked against the Even Hub scan. Coverage is partial and many hackathon rows are unverified.
+- `docs/research/BRAINSTORM.md` (2026-11-24 evening): six independent idea generators (3 Gemini 4 Neon, 3 Claude Opus 5.5), 30 ideas in nine groups, with the leading ones re-checked against all 980 app descriptions. Convergence: calendar late/move/offer-slots (all six, picked by three), margin rescue on an exchange demo account (five), scam-raid moderation on Telegram and Discord (four), Google Docs comment sign-off (four), ambient speech-to-Polymarket match (two).
 - No idea is chosen yet.
 
 ## Blockers / risks
@@ -44,8 +45,8 @@ _Last updated: 2026-11-24_
 - The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.
 
 ## Next
-1. Owner: confirm DoraHacks registration; choose the idea and main track. Inputs: the Findings in `docs/EVEN_HUB_CATALOGUE.md`, `docs/FIELD_WATCH.md`, `docs/research/`.
-2. Before committing to an exchange or calendar idea, check feasibility: which exchanges offer a testnet or paper API; whether Google Calendar OAuth works through a pairing page in six days.
+1. Owner: confirm DoraHacks registration; choose the idea and main track from the shortlist in `docs/research/BRAINSTORM.md`.
+2. For the chosen idea, prove the risky API call first (Google sign-in through a pairing page and one Calendar write; or one Bybit demo add-margin call; or one Telegram bot delete-and-restrict), before any glasses UI.
 3. Put the idea's keywords in `tools/field-watch/our-idea.json` so the daily report flags similar builds.
 4. Write the requirements brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md`.
 5. Install the Even Hub CLI and simulator, start from the official minimal template, and prove one line of text and one input work.
