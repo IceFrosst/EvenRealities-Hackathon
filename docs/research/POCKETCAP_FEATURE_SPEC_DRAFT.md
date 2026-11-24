@@ -1,6 +1,6 @@
 # PocketCap — proposed feature spec (review before building)
 
-**Status:** proposal, not approved. No application code, account access, or organizer message. Supersedes the earlier idea of fixture-only *product* history: v1 needs a real history-import path, even though the public demo uses synthetic data. Scope stays personal; no household Telegram bot. Wallet/TON and trading checks are deferred, with no trade execution in scope. The personal Revolut live test still requires separate authorization.
+**Status:** proposal, not approved. No application code, account access, or organizer message. The [owner's Revolut-first scope update](POCKETCAP_REVOLUT_SCOPE.md) supersedes conflicting drafts below (CSV-first, third verdict, and the lens chart decision). Supersedes the earlier idea of fixture-only *product* history: v1 needs a real history-import path, even though the public demo uses synthetic data. Scope stays personal; no household Telegram bot. Wallet/TON and trading checks are deferred, with no trade execution in scope. The personal Revolut live test still requires separate authorization.
 
 Independent reviews: Claude Fable 5.2 `67649f91-befa-42cb-8554-8a2a9d9d4c11`; Gemini 4 Neon High `2222f991-6ad0-4674-be84-4c2d30a019ee`. Post-run proxy log showed `gemini-4-neon-high` and no other extracted model. Both flagged missing onboarding, undefined spend maths, voice launch, cash double-counting, stale data, and confirmation/retry behavior. This draft proposes defaults rather than treating them as owner decisions.
 
