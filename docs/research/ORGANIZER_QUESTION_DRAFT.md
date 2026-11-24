@@ -15,7 +15,7 @@ The current scope is personal budgeting only. Wallets and trade checks are defer
 >
 > Hi! Three quick checks for a Track 04 personal-budgeting entry:
 >
-> 1. Is a live Claude integration that turns speech into an editable purchase or expense draft and asks targeted clarifying questions sufficient as the Track 04 core, with synthetic account data in the public demo? Is a one-tap save to the app's wishlist or cash ledger a qualifying write?
+> 1. Is a live Claude integration that reasons over verified budget facts and explains the impact on the user's own goals sufficient as the Track 04 core, with synthetic account data in the public demo? Users can alternatively select ChatGPT via the OpenAI API or OpenRouter. Is a one-tap save to the app's wishlist or cash ledger a qualifying write?
 > 2. May the live product optionally read account data through an open-banking provider with user consent? There are no payments, trades, or custody.
 > 3. Under the no-financial-advice rule, may the app report whether a hypothetical purchase passes the user's own budget and goal rules? For example, “NO — your laptop goal would be €100 short.” No investment, credit or product recommendations.
 >
@@ -25,13 +25,13 @@ The current scope is personal budgeting only. Wallets and trade checks are defer
 
 > **Track 04 scope check**
 >
-> Does a live Claude integration that drafts actions for the wearer to confirm count as the Track 04 core when the public demo uses synthetic input data? Can a budgeting entry show pass/fail against rules entered by the user themselves?
+> Does a live Claude integration explaining the effect of a proposed purchase on user-set goals count as the Track 04 core when the public demo uses synthetic account data? Can a budgeting entry show pass/fail against rules entered by the user themselves?
 
 ## What each answer changes
 
 | Question | If yes | If no |
 |---|---|---|
-| 1. Claude as core with a synthetic account in demo | Keep the demo focused on voice drafts and explicit writes | Ask what first-party integration or write is required before widening scope; don't send bank data to another service |
+| 1. Claude as core with a synthetic account in demo | Keep the demo focused on grounded explanations and explicit writes | Ask what first-party integration or write is required before widening scope; don't send bank data to another service |
 | 2. Bank data on top | Test read-only import only with separate owner authorization | Do not include live bank access in the entry |
 | 3. Pass/fail against user rules | Show the computed verdict and the goal impact | Ask if a neutral before/after comparison is acceptable; confirm any change to the product with the owner |
 
