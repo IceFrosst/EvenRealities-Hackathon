@@ -57,7 +57,7 @@ _Last updated: 2026-11-24_
 - The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.
 
 ## Next
-1. Confirm DoraHacks registration and Track 04 rules for live Claude, synthetic demo data, read-only banking and user-set goal checks. [Submission plan and decision list](docs/research/POCKETCAP_SUBMISSION_PLAN.md); the organizer question is drafted, not sent. Even Realities live Q&A: Nov 25, 18:00 Vilnius.
+1. Proceed with the owner-selected Track 04 submission plan. [Track fit and G2 checkout value](docs/research/POCKETCAP_SUBMISSION_PLAN.md) are documented; no PocketCap-specific organizer ruling recorded. Confirm DoraHacks registration and keep the demo focused on the listed AI providers, user-set budget rules and confirmed writes. The organizer draft is unsent; Even Realities live Q&A: Nov 25, 18:00 Vilnius.
 2. Approve the PocketCap product brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md` before coding.
 3. With separate owner authorization, prove the read-only Revolut consent/import path privately; measure pending visibility, settlement lag, and deduplication. Resolve key storage and approve retained fields first.
 4. Prove the simulator decision and cash-confirmation loop with synthetic data; test language accuracy/latency and compare chart variants.
