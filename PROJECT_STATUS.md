@@ -39,9 +39,9 @@ _Last updated: 2026-11-24_
 - `docs/research/DEEP_DIVE.md` (2026-11-24 evening): the owner's three candidates examined against the platform docs. PocketCap (daily spend number, whisper to log, "can I afford it?") is the most buildable and the least affected by the foreground-only rule. Knock's core already exists in Slack and Apple Focus; Telegram business bots make it possible without Premium. Dead Man's Ring cannot use hand movement (the ring exposes only its touchpad); usable triggers are hold-and-release, a press pattern, a code phrase and a missed check-in.
 - Platform fact confirmed in the Even Hub FAQ: apps are foreground-only, get no push notifications and make no network calls in the background.
 - Follow-ups added to `docs/research/DEEP_DIVE.md`: a bank feed for PocketCap is possible through an account-information provider (Enable Banking offers free access to your own linked accounts; GoCardless closed to new accounts in July 2025); no judges are named anywhere; Dead Man's Ring cannot run in the background, and the workaround is a server-side timer plus Telegram's own live location and the glasses' built-in notification display.
-- **Direction (owner, 2026-11-24 end of day): PocketCap, widened.** Budget in Google Sheets with Claude, plus bank and crypto wallets as money sources (the demo should show TON), plus a "can I take this trade?" check against rules the person set. Not yet confirmed as the final choice; no code written.
+- **Direction: PocketCap personal budgeting first.** One daily allowance, purchase preview/coaching, and voice logging. No household Telegram bot; wallet/TON and user-defined trade checks are deferred until the core is solid. [Budget-app research](docs/research/POCKETCAP_BUDGET_RESEARCH.md) includes independent Fable 5.2 and verified Gemini 4 Neon high reviews. No code written; read-only personal Revolut test is possible per provider docs but not performed.
 - Dead Man's Ring dropped for this hackathon (needs background running); its analysis is kept in `docs/research/DEEP_DIVE.md` for a later event. Knock is not being pursued now.
-- `docs/research/ORGANIZER_QUESTION_DRAFT.md`: a question for the organizers about Sheets as the Track 04 core, read-only bank and TON wallet data, and whether a limit check counts as financial advice. Drafted, not sent.
+- `docs/research/ORGANIZER_QUESTION_DRAFT.md`: asks whether Sheets counts for Track 04, whether optional read-only bank import is allowed, and whether Claude may give goal-based purchase coaching. Drafted, not sent.
 - Verified by a direct read-only call: TON wallet balances and token balances with prices can be read without a key (toncenter, tonapi).
 
 ## Blockers / risks
@@ -55,9 +55,9 @@ _Last updated: 2026-11-24_
 - The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.
 
 ## Next
-1. Owner: confirm DoraHacks registration; choose the idea and main track from the shortlist in `docs/research/BRAINSTORM.md`.
-2. For the chosen idea, prove the risky API call first (Google sign-in through a pairing page and one Calendar write; or one Bybit demo add-margin call; or one Telegram bot delete-and-restrict), before any glasses UI.
-3. Put the idea's keywords in `tools/field-watch/our-idea.json` so the daily report flags similar builds.
-4. Write the requirements brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md`.
-5. Install the Even Hub CLI and simulator, start from the official minimal template, and prove one line of text and one input work.
+1. Confirm DoraHacks registration and Track 04 rules for Sheets, open-banking import and goal-based purchase coaching; the question is drafted, not sent.
+2. Approve the PocketCap product brief, then run the architecture council (or record an owner waiver) and write `SPEC.md` and `.pi/INVARIANTS.md` before coding.
+3. Prove the core: simulator input, deterministic purchase preview, and a confirmed write to a synthetic Sheet.
+4. With separate owner authorization, test read-only Revolut consent and import privately; measure lag and verify reconciliation before combining it with voice logging.
+5. Add PocketCap overlap terms to `tools/field-watch/our-idea.json` when the scope is accepted.
 6. Q&A tab re-checked 2026-11-24 07:50: no new answers. Still open there: kickoff recording, community channel. Simulator mic input is answered by the Even Hub docs (supported).
