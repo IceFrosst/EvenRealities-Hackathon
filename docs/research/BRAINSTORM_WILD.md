@@ -3,7 +3,7 @@
 Date: 2026-11-24 (late evening). Seven independent Gemini 4 Neon generators at high thinking, each with a different provocation. Six were asked for wild ideas; the seventh was asked for useful things to do in the unskippable waiting windows of a day (queues, the bus, a commute) and is reported in its own section below.
 
 - Task given to all: [brainstorm-wild-task.md](brainstorm-wild-task.md). The first round's ideas ([BRAINSTORM.md](BRAINSTORM.md)) and generic patterns (viewers, tickers, digests, triage, dashboards, remotes) were banned.
-- Model check: the Antigravity proxy log shows every Gemini request today served by `gemini-4-neon-high` (checked after the first six; the seventh run was requested with the same model and settings).
+- Model check: the Antigravity proxy log shows every Gemini request today served by `gemini-4-neon-high` (155 lines in total after all seven runs, and no other model).
 - None of the six had web search, so API claims in their answers are from model knowledge.
 - Afterwards the orchestrator checked the ideas against the full descriptions of all 980 published apps and read two Even Hub documentation pages (Device APIs and Simulator) to see which ideas can be shown in the simulator.
 
