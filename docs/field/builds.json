@@ -1,6 +1,47 @@
 {
-  "updatedAt": "2026-11-24T07:00:56.790Z",
+  "updatedAt": "2026-11-25T07:00:51.717Z",
   "builds": {
+    "51660": {
+      "id": "51660",
+      "title": "FUSE Session",
+      "description": "A trading session, on the lens: live equity and P&L, every position's distance to liquidation, price alerts while it is open, and \"Move $500 from spot to margin? Yes / No\" — marked from Binance's public read-only feed, paper-traded on the device.",
+      "builder": "hacker215a393",
+      "tags": [
+        "Other"
+      ],
+      "tracks": [
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51660",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51663": {
+      "id": "51663",
+      "title": "FUSE Brief",
+      "description": "FUSE Brief — an Even Hub app for the Even Realities G2. Track 4802 · AI Assistants & Work. The 20 seconds before a meeting: it reads Google Calendar (ICS), Gmail (mbox) and Notion on the device, decides what matters in the next few hours with named deterministic rules, and shows three lines on a 576x288 monochrome lens. A whitelisted assistant (ChatGPT, Claude or OpenRouter) compresses those lines to 42 columns; when it cannot answer the brief still renders from the deterministic text and the status line says which one you are looking at. Then it answers questions from your own notes with a citation, and takes a spoken command: reply to an email, add a task, move a meeting.",
+      "builder": "hacker215a393",
+      "tags": [
+        "Other"
+      ],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Claude",
+        "ChatGPT",
+        "OpenRouter",
+        "Notion",
+        "Gmail",
+        "Google Calendar"
+      ],
+      "url": "https://dorahacks.io/build/51663",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
     "51669": {
       "id": "51669",
       "title": "FixGuide AI",
@@ -15,7 +56,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51669",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51670": {
       "id": "51670",
@@ -31,7 +72,7 @@
       ],
       "url": "https://dorahacks.io/build/51670",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51672": {
       "id": "51672",
@@ -47,7 +88,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51672",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51673": {
       "id": "51673",
@@ -63,7 +104,7 @@
       ],
       "url": "https://dorahacks.io/build/51673",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51674": {
       "id": "51674",
@@ -79,7 +120,7 @@
       ],
       "url": "https://dorahacks.io/build/51674",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51675": {
       "id": "51675",
@@ -95,7 +136,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51675",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51677": {
       "id": "51677",
@@ -111,7 +152,7 @@
       ],
       "url": "https://dorahacks.io/build/51677",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51678": {
       "id": "51678",
@@ -129,7 +170,7 @@
       ],
       "url": "https://dorahacks.io/build/51678",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51683": {
       "id": "51683",
@@ -147,7 +188,7 @@
       ],
       "url": "https://dorahacks.io/build/51683",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51686": {
       "id": "51686",
@@ -163,7 +204,7 @@
       ],
       "url": "https://dorahacks.io/build/51686",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51688": {
       "id": "51688",
@@ -181,7 +222,7 @@
       ],
       "url": "https://dorahacks.io/build/51688",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51690": {
       "id": "51690",
@@ -197,7 +238,7 @@
       ],
       "url": "https://dorahacks.io/build/51690",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51692": {
       "id": "51692",
@@ -211,7 +252,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51692",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51695": {
       "id": "51695",
@@ -228,7 +269,7 @@
       ],
       "url": "https://dorahacks.io/build/51695",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51697": {
       "id": "51697",
@@ -244,7 +285,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51697",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51698": {
       "id": "51698",
@@ -261,7 +302,7 @@
       ],
       "url": "https://dorahacks.io/build/51698",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51699": {
       "id": "51699",
@@ -278,7 +319,7 @@
       ],
       "url": "https://dorahacks.io/build/51699",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51700": {
       "id": "51700",
@@ -295,7 +336,7 @@
       ],
       "url": "https://dorahacks.io/build/51700",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51704": {
       "id": "51704",
@@ -315,7 +356,7 @@
       ],
       "url": "https://dorahacks.io/build/51704",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51709": {
       "id": "51709",
@@ -334,7 +375,7 @@
       ],
       "url": "https://dorahacks.io/build/51709",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51711": {
       "id": "51711",
@@ -352,7 +393,7 @@
       ],
       "url": "https://dorahacks.io/build/51711",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51713": {
       "id": "51713",
@@ -370,7 +411,7 @@
       ],
       "url": "https://dorahacks.io/build/51713",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51715": {
       "id": "51715",
@@ -389,7 +430,7 @@
       ],
       "url": "https://dorahacks.io/build/51715",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51716": {
       "id": "51716",
@@ -409,7 +450,7 @@
       ],
       "url": "https://dorahacks.io/build/51716",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51718": {
       "id": "51718",
@@ -425,7 +466,7 @@
       ],
       "url": "https://dorahacks.io/build/51718",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     },
     "51720": {
       "id": "51720",
@@ -444,10 +485,621 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51720",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-24T07:00:56.790Z"
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51721": {
+      "id": "51721",
+      "title": "Tapflat",
+      "description": "Two-tap monochrome Even Realities G2 glance app to flatten Hyperliquid testnet paper positions.",
+      "builder": "hacker88a1d90",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51721",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51723": {
+      "id": "51723",
+      "title": "OddsGlance",
+      "description": "OddsGlance puts live Polymarket odds on the Even G2 lens: glance at the hottest markets, place a paper bet with one tap, and track your paper portfolio with live PnL — no phone, no real money, no API keys.",
+      "builder": "Givi",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51723",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51725": {
+      "id": "51725",
+      "title": "Nod — reply to the one email that needs you, from your Even G2",
+      "description": "Claude triages your Gmail and puts only the threads that need you on the G2: a 3-line brief, 3 ready replies, a Gmail draft in 3 taps.",
+      "builder": "shotaro.takakura",
+      "tags": [],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Claude",
+        "Gmail"
+      ],
+      "url": "https://dorahacks.io/build/51725",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51728": {
+      "id": "51728",
+      "title": "GlancePulse v2.1 — Crypto, DeFi & Telegram Focus-Card Copilot for Even G2",
+      "description": "Glance at live positions, speak a command, nod once to confirm.",
+      "builder": "fangxinyan.love",
+      "tags": [],
+      "tracks": [
+        "Messaging & News",
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51728",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51732": {
+      "id": "51732",
+      "title": "Glance Markets",
+      "description": "Live crypto prices + Polymarket odds on Even Realities G2 smart glasses. Read-only, no keys, no funds.",
+      "builder": "NathaniaQuentin",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51732",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51735": {
+      "id": "51735",
+      "title": "Present",
+      "description": "Stay in the room. Telegram handles itself: only the messages that need you reach your G2, with AI replies you send in one tap.",
+      "builder": "chromalaunch",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51735",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51736": {
+      "id": "51736",
+      "title": "Quiet Seat",
+      "description": "Live captions of a Discord voice call on Even G2 glasses, and a one-tap reply when someone says your name.",
+      "builder": "Sudeep B D",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Discord"
+      ],
+      "url": "https://dorahacks.io/build/51736",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51739": {
+      "id": "51739",
+      "title": "Binance Glance",
+      "description": "Binance Glance lets you glance at your Binance portfolio on Even Realities G2 glasses: live prices, a demo portfolio (0.05 BTC + 2 SOL + 100 USDT), biggest movers, and price alerts.",
+      "builder": "Kabantuhi",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51739",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51742": {
+      "id": "51742",
+      "title": "G2 GlanceDesk",
+      "description": "Hands-free read-and-write Hyperliquid & Polymarket copilot for Even Realities G2 smart glasses — glance live prices/odds, draft bounded paper orders via quick tap or command input (with G2 mic PCM hook), confirm with one tap.",
+      "builder": "a415635511-alt",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket",
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51742",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51743": {
+      "id": "51743",
+      "title": "Glance Inbox",
+      "description": "Telegram on G2: read one message, reply with one tap.",
+      "builder": "hacker70523e6Mick Paja",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51743",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51749": {
+      "id": "51749",
+      "title": "Gavel",
+      "description": "Moderate Telegram scam waves from your Even Realities G2 glasses. One card, one gesture.",
+      "builder": "SAVAGE",
+      "tags": [
+        "Crypto / Web3",
+        "Security",
+        "Community tools"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51749",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51754": {
+      "id": "51754",
+      "title": "BriefTap",
+      "description": "BriefTap brings a 10-second Read-Decide-Write loop to Even G2 smart glasses: live Telegram MTProto, 1-tap Groq AI smart replies, 3-word voice intents, and Alpha Digests.",
+      "builder": "Jimmy",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51754",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51757": {
+      "id": "51757",
+      "title": "Telegram Glance",
+      "description": "Glanceable Telegram for Even Realities G2 smart glasses: see unread chats, read messages, get AI-drafted replies, send with one tap, or reply by voice — hands-free.",
+      "builder": "alkahfiarbi",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51757",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51759": {
+      "id": "51759",
+      "title": "GlanceCart",
+      "description": "You see it. Say it and your glasses for it",
+      "builder": "rexgatling2",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51759",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51761": {
+      "id": "51761",
+      "title": "Glimpse — Telegram digest & reply for Even Realities G2",
+      "description": "Telegram digest & reply for Even Realities G2 — stay current and reply from your glasses, without picking up your phone.",
+      "builder": "Dilip",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51761",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51762": {
+      "id": "51762",
+      "title": "Event Checkpoint",
+      "description": "See what changed since you last looked. Arm Polymarket move alerts and review saved odds on Even Realities G2.",
+      "builder": "hacker8b9083c",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51762",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51765": {
+      "id": "51765",
+      "title": "ByYourSide App",
+      "description": "ByYourSide helps people with dementia live independently. Family add reminders in Telegram via @bysappbot; Even G2 glasses show gentle prompts, one tap confirms, missed ones alert family, and Cocoon AI on TON answers questions privately.",
+      "builder": "mikey",
+      "tags": [
+        "AI",
+        "AI for Healthcare",
+        "Conversational AI",
+        "AI Search",
+        "AI Cloud",
+        "GPU Computing",
+        "Large Language Models",
+        "LLM Application Frameworks",
+        "AI Evaluation",
+        "Fine-Tuning"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram",
+        "Gram Wallet / TON"
+      ],
+      "url": "https://dorahacks.io/build/51765",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51766": {
+      "id": "51766",
+      "title": "LiveEdge HUD",
+      "description": "Heads-up Polymarket match pulse & 10 USDC risk-gated temple-tap execution for Even G2",
+      "builder": "redkoi.eth",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51766",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51767": {
+      "id": "51767",
+      "title": "Riskline",
+      "description": "Your stop, target and P&L at a glance on Even G2, with one-tap actions that cut risk. Paper trading on live Binance data.",
+      "builder": "eliezercombi",
+      "tags": [],
+      "tracks": [
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51767",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51768": {
+      "id": "51768",
+      "title": "Aside",
+      "description": "Your Notion tasks on Even G2: today at a glance, done with a tap, captured in one breath as an AI draft you confirm.",
+      "builder": "eliezercombi",
+      "tags": [],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Notion"
+      ],
+      "url": "https://dorahacks.io/build/51768",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51769": {
+      "id": "51769",
+      "title": "PinGuard",
+      "description": "Conflict-locked multi-group Telegram broadcast & silent-pin assistant for Even G2 glasses: clusters repeated questions, hard-locks stale sends on admin conflict, and confirms via TAP -> SWIPE UP.",
+      "builder": "qwe70301",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51769",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51771": {
+      "id": "51771",
+      "title": "Telegram Glance",
+      "description": "The one Telegram message that matters, on your glasses. A glanceable Telegram inbox for Even Realities G2: read your most important unread message at a glance, cycle with a tap, and reply by voice.",
+      "builder": "hacker9826d1c",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51771",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51776": {
+      "id": "51776",
+      "title": "TeleGlance",
+      "description": "Telegram on Even G2 glasses: glanceable unread, AI channel digests, and voice replies with an AI draft approved by one tap.",
+      "builder": "jepee",
+      "tags": [],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51776",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51777": {
+      "id": "51777",
+      "title": "WickSight",
+      "description": "Your position, one glance. Your order, two gestures.",
+      "builder": "artomily",
+      "tags": [],
+      "tracks": [
+        "Exchanges & Stocks"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51777",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51778": {
+      "id": "51778",
+      "title": "Odds",
+      "description": "Say any market, keep the odds in sight: live Polymarket odds on Even Realities G2, by voice.",
+      "builder": "Vikram Singh",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Polymarket"
+      ],
+      "url": "https://dorahacks.io/build/51778",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51780": {
+      "id": "51780",
+      "title": "PulseHUD",
+      "description": "Even G2 HUD (v2.1): 15m Hyperliquid candles, nearest-liq clearinghouseState watcher, Polymarket CLOB, coin-locked TG->Trade & commit-locked 2s undo.",
+      "builder": "alphonshhhomenicmtu50",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Telegram",
+        "Polymarket",
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51780",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51781": {
+      "id": "51781",
+      "title": "BlinkWire",
+      "description": "Heads-up Telegram, Slack, Discord & Hacker News HUD for Even G2 with voice-note transcription, AI replies, and an 8s 2-tap send guard.",
+      "builder": "sanchay072",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram",
+        "Discord",
+        "Slack"
+      ],
+      "url": "https://dorahacks.io/build/51781",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51793": {
+      "id": "51793",
+      "title": "[Private Build]",
+      "description": "This Build is private and not visible for you.",
+      "builder": "Somdipto Nandy",
+      "tags": [],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51793",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51795": {
+      "id": "51795",
+      "title": "Glance Brief",
+      "description": "Your next meeting and unread inbox at a glance on G2 — reply with one tap, saved as a Gmail draft, never sent.",
+      "builder": "hacker19939bb",
+      "tags": [],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Gmail",
+        "Google Calendar"
+      ],
+      "url": "https://dorahacks.io/build/51795",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51800": {
+      "id": "51800",
+      "title": "PaidGlance",
+      "description": "Gram Wallet payments, checked on TON, shown on Even G2: the clerk sees PAID or NOT PAID without picking up a phone.",
+      "builder": "st950331",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Gram Wallet / TON"
+      ],
+      "url": "https://dorahacks.io/build/51800",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51806": {
+      "id": "51806",
+      "title": "PolyGlot-G2",
+      "description": "Telegram in every language on Even G2: read any message in yours, reply in theirs with one tap or one sentence, and never forget what you promised.",
+      "builder": "ElTanque81",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51806",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51809": {
+      "id": "51809",
+      "title": "Kept",
+      "description": "Say a promise out loud on Even G2. Kept files it in Notion with the person, direction and due date.",
+      "builder": "mochii",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Notion"
+      ],
+      "url": "https://dorahacks.io/build/51809",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51810": {
+      "id": "51810",
+      "title": "Glance: Telegram on your Even G2",
+      "description": "Read, reply, remember and ask on Telegram without taking your phone out. Optional AI of your choice, TON bill splits on testnet.",
+      "builder": "roshanadhikariyt",
+      "tags": [
+        "AI",
+        "AI Search"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram",
+        "Gram Wallet / TON"
+      ],
+      "url": "https://dorahacks.io/build/51810",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51812": {
+      "id": "51812",
+      "title": "BotTap",
+      "description": "Your bots already have buttons. Now your glasses press them.",
+      "builder": "olaph58",
+      "tags": [
+        "Other"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51812",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
+    },
+    "51815": {
+      "id": "51815",
+      "title": "HL Glass",
+      "description": "Cross-exchange perp HUD for Even G2: Hyperliquid + Binance USDⓈ-M funding, OI, mark/index and 24h range on a 576×288 display.",
+      "builder": "Matrix Neo",
+      "tags": [],
+      "tracks": [
+        "Crypto & DeFi",
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Hyperliquid",
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51815",
+      "firstSeen": "2026-11-25T07:00:51.717Z",
+      "lastSeen": "2026-11-25T07:00:51.717Z"
     }
   },
   "hackathon": "https://dorahacks.io/hackathon/even-realities/build",
-  "listedBuilds": 26,
-  "hackers": 460
+  "listedBuilds": 63,
+  "hackers": 493
 }
