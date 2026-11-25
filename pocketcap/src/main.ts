@@ -388,7 +388,7 @@ function renderApp(
   mountPhoneSetup(phonePanel, phone);
 
   const header = el('header', { className: 'product-head' });
-  header.append(el('h1', { text: 'PocketCap' }), el('p', { text: 'Check a purchase against your plan. Review the same session on your phone.' }), el('p', { className: 'meta', text: `SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified` }));
+  header.append(el('h1', { text: 'Two Cents' }), el('p', { text: 'Check a purchase against your plan. Review the same session on your phone.' }), el('p', { className: 'meta', text: `SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified` }));
   const nav = el('nav', { attrs: { 'aria-label': 'Quick jumps' } });
   nav.append(el('a', { text: 'Checkout', attrs: { href: '#checkout' } }), el('a', { text: 'Phone companion', attrs: { href: '#phone-companion' } }));
   header.append(nav);
@@ -420,7 +420,7 @@ function renderApp(
       hintEl.textContent = card.actionHintLine;
     } else {
       bannerEl.textContent = 'SYNTHETIC · SESSION ONLY';
-      headlineEl.textContent = 'Booting PocketCap…';
+      headlineEl.textContent = 'Starting Two Cents…';
       reasonEl.textContent = '';
       hintEl.textContent = '';
     }

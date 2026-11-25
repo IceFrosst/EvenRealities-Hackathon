@@ -159,7 +159,7 @@ export function buildG2CardViewModel(input: G2CardInput): G2CardViewModel {
       ? `${verdictLabel} · ${amountText} · ${categoryClean}`
       : `${verdictLabel} · ${amountText}`;
   } else {
-    headlineRaw = sanitizeUntrustedText(input.categoryLabel ?? 'PocketCap', 36);
+    headlineRaw = sanitizeUntrustedText(input.categoryLabel ?? 'Two Cents', 36);
   }
 
   const headlineLine = clipLineToDisplayUnits(headlineRaw, MAX_LINE_DISPLAY_UNITS);

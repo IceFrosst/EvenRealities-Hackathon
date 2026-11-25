@@ -26,7 +26,7 @@ const FAILURE_TEXT: Readonly<Record<string, string>> = {
   INVALID_AMOUNT: 'Enter a valid amount.',
   INVALID_INPUT: 'Check the highlighted field.',
   NOT_FOUND: 'That item no longer exists.',
-  PORT_ERROR: 'Could not reach the PocketCap core. It is not known whether this went through.',
+  PORT_ERROR: 'Could not reach Two Cents. It is not known whether this went through.',
 };
 
 /** Message for a failure code; unknown codes keep their code visible for support. */

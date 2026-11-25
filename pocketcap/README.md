@@ -1,8 +1,8 @@
-# PocketCap
+# Two Cents
 
 ## What it is
 
-PocketCap is a prototype for Even G2 smart glasses. Type a purchase, such as "headphones for 150 euros", to check it against your own rules. The browser's lens preview shows YES, NO, CLARIFY or REFRESH_REQUIRED. A phone page lets you review the month and set budgets and bills. This is not financial advice. No money is held or moved. All data is synthetic. "PocketCap" is the working name.
+Two Cents is a prototype for Even G2 smart glasses. Type a purchase, such as "headphones for 150 euros", to check it against your own rules. The browser's lens preview shows YES, NO, CLARIFY or REFRESH_REQUIRED. A phone page lets you review the month and set budgets and bills. This is not financial advice. No money is held or moved. All data is synthetic. The app code lives in `pocketcap/`.
 
 ## Status at a glance
 
@@ -138,7 +138,7 @@ OWNER INPUT REQUIRED: aiAssistedCodingDisclosure.confirmedByOwner
 
 ### Submission details
 
-- Product name: OWNER INPUT REQUIRED: productName
+- Product name: Two Cents
 - Demo video: OWNER INPUT REQUIRED: demoVideoUrl
 - Licence: OWNER INPUT REQUIRED: licence
 - Public repository: OWNER INPUT REQUIRED: publicRepoUrl

@@ -150,7 +150,7 @@ export class PocketCapShellController {
     const readyCard = buildG2CardViewModel({
       locale: this.locale,
       dataMode: this.dataMode,
-      categoryLabel: 'PocketCap Ready',
+      categoryLabel: 'Two Cents Ready',
       reasonLine: meta.pttPrompt,
       actionHint: 'Hold to speak',
     });
