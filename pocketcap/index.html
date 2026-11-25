@@ -77,10 +77,80 @@
       button:hover {
         background: #1c3923;
       }
+      h2 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .checkout {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        border: 1px solid #2d6a3e;
+        border-radius: 10px;
+        padding: 12px;
+        min-width: 0;
+      }
+      .checkout .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+      .sim-label {
+        margin: 0;
+        font-size: 13px;
+        color: #ffd37a;
+        line-height: 1.4;
+      }
+      .checkout input {
+        flex: 1 1 180px;
+        min-width: 0;
+        box-sizing: border-box;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 8px 10px;
+        background: #0b1a0e;
+        color: #d7f5dc;
+        border: 1px solid #2d6a3e;
+        border-radius: 6px;
+      }
+      .checkout button {
+        min-height: 44px;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .checkout button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .verdict {
+        font-size: 20px;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+      .detail,
+      .notice {
+        font-size: 14px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+      .notice {
+        color: #9fd8ab;
+      }
+      @media (max-width: 480px) {
+        body {
+          padding: 8px;
+        }
+        .g2-lens {
+          padding: 12px;
+        }
+      }
       .meta {
         font-size: 12px;
         color: #8db896;
         line-height: 1.5;
+        overflow-wrap: anywhere;
       }
     </style>
   </head>

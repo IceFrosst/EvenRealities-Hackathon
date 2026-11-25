@@ -26,7 +26,7 @@
     "implementationAssertions": [
       {"id":"IA-01","milestone":"M1","command":"npm --prefix pocketcap run typecheck && npm --prefix pocketcap run build && npm --prefix pocketcap run test:m1","status":"passed","evidence":"typecheck PASS; vite build PASS; vitest M1 4 files / 18 tests PASS; Gemini 4 Neon High re-review b93ddd7e PASS (proxy-verified gemini-4-neon-high)"},
       {"id":"IA-02","milestone":"M2","command":"npm --prefix pocketcap run test:engine","status":"passed","evidence":"22/22 engine and 18/18 affected M1 tests; typecheck and build passed; verified Neon High review PASS (docs/research/reviews/M2_ACCEPTANCE.md)"},
-      {"id":"IA-03","milestone":"M3","command":"npm --prefix pocketcap run test:checkout","status":"pending","evidence":null},
+      {"id":"IA-03","milestone":"M3","command":"npm --prefix pocketcap run test:checkout","status":"passed","evidence":"Keyless checkout core 122/122 and shell 26/26 across targeted runs; typecheck, build, live desktop/mobile checks and verified Neon High PASS; official simulator and live STT unverified (docs/research/reviews/M3_SHELL_ACCEPTANCE.md)"},
       {"id":"IA-04","milestone":"M4","command":"npm --prefix pocketcap run test:cash","status":"pending","evidence":null},
       {"id":"IA-05","milestone":"M5","command":"npm --prefix pocketcap run test:privacy","status":"pending","evidence":null},
       {"id":"IA-06","milestone":"M6","command":"npm --prefix pocketcap run test:i18n","status":"pending","evidence":null},

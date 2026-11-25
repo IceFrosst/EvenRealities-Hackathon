@@ -3,29 +3,145 @@ import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
+  CHECKOUT_FIXTURE_PHRASES,
+  PocketCapCheckoutSession,
   PocketCapShellController,
+  startCheckoutShell,
+  type CheckoutView,
   type ShellSnapshot,
 } from './shell/index.ts';
 
-function renderApp(root: HTMLElement, controller: PocketCapShellController): void {
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: { className?: string; text?: string; testId?: string; attrs?: Record<string, string> } = {},
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (props.className) node.className = props.className;
+  if (props.text !== undefined) node.textContent = props.text;
+  if (props.testId) node.dataset.testid = props.testId;
+  for (const [k, v] of Object.entries(props.attrs ?? {})) node.setAttribute(k, v);
+  return node;
+}
+
+function renderCheckoutPanel(session: PocketCapCheckoutSession): HTMLElement {
+  const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
+  panel.append(el('h2', { text: 'Checkout loop (read-only)' }));
+  panel.append(
+    el('p', {
+      className: 'sim-label',
+      testId: 'sim-label',
+      text: 'Simulated transcript: no live speech recognition. Type a phrase or pick a fixture. Nothing is recorded or spent.',
+    }),
+  );
+
+  const fixtures = el('div', { className: 'row', testId: 'fixtures' });
+  for (const phrase of CHECKOUT_FIXTURE_PHRASES) {
+    const b = el('button', { text: phrase.label, testId: `fixture-${phrase.id}`, attrs: { type: 'button' } });
+    b.addEventListener('click', () => {
+      input.value = phrase.transcript;
+      void session.submitTranscript(phrase.transcript, 'fixture');
+    });
+    fixtures.append(b);
+  }
+
+  const form = el('form', { className: 'row', testId: 'checkout-form' });
+  const input = el('input', {
+    testId: 'transcript-input',
+    attrs: {
+      type: 'text',
+      name: 'transcript',
+      placeholder: 'e.g. headphones for 150 euros',
+      'aria-label': 'Simulated transcript',
+      autocomplete: 'off',
+      autocapitalize: 'none',
+      enterkeyhint: 'go',
+    },
+  });
+  const submit = el('button', { text: 'Check', testId: 'check-button', attrs: { type: 'submit' } });
+  form.append(input, submit);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void session.submitTranscript(input.value, 'typed');
+  });
+
+  const result = el('div', { className: 'result', testId: 'result', attrs: { 'aria-live': 'polite' } });
+  const verdictEl = el('div', { className: 'verdict', testId: 'verdict' });
+  const detailEl = el('div', { className: 'detail', testId: 'detail' });
+  result.append(verdictEl, detailEl);
+
+  const actions = el('div', { className: 'row' });
+  const saveBtn = el('button', { text: 'Save for later', testId: 'save-button', attrs: { type: 'button' } });
+  saveBtn.addEventListener('click', () => void session.save());
+  const recheckBtn = el('button', { text: 'Recheck (read-only)', testId: 'recheck-button', attrs: { type: 'button' } });
+  recheckBtn.addEventListener('click', () => void session.recheck());
+  actions.append(saveBtn, recheckBtn);
+
+  const synth = el('div', { className: 'row', testId: 'synthetic-controls' });
+  const mk = (text: string, testId: string, change: 'ADD_CASH' | 'GO_STALE' | 'RESET'): HTMLButtonElement => {
+    const b = el('button', { text, testId, attrs: { type: 'button' } });
+    b.addEventListener('click', () => session.applySyntheticChange(change));
+    return b;
+  };
+  synth.append(
+    mk('Synthetic: +€200 cash', 'change-add-cash', 'ADD_CASH'),
+    mk('Synthetic: data goes stale', 'change-stale', 'GO_STALE'),
+    mk('Synthetic: reset', 'change-reset', 'RESET'),
+  );
+
+  const stateEl = el('div', { className: 'meta', testId: 'synthetic-state' });
+  const savedEl = el('div', { className: 'meta', testId: 'saved' });
+  const noticeEl = el('div', { className: 'notice', testId: 'notice', attrs: { role: 'status', 'aria-live': 'polite' } });
+
+  panel.append(fixtures, form, result, actions, synth, stateEl, savedEl, noticeEl);
+
+  session.subscribe((v: CheckoutView) => {
+    const r = v.result;
+    panel.dataset.decision = r ? r.decision : 'NONE';
+    verdictEl.textContent = r
+      ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${r.categoryId}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
+      : 'No result yet';
+    detailEl.textContent = r ? r.detailText : '';
+    saveBtn.disabled = !v.canSave;
+    recheckBtn.disabled = !v.canRecheck;
+    saveBtn.textContent = v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE' ? 'Saved ✓ (tap again is safe)' : 'Save for later';
+    stateEl.textContent = `Synthetic state: ${v.syntheticState.description} | clock ${v.syntheticState.clockIso}`;
+    savedEl.textContent = `Saved items: ${v.savedCount}${v.savedItem ? ` | recheckCount=${v.savedItem.recheckCount}` : ''}${v.recheckStatus !== 'NONE' ? ` | recheck=${v.recheckStatus}` : ''}`;
+    noticeEl.textContent = v.notice;
+    panel.dataset.saveStatus = v.saveStatus;
+    panel.dataset.recheckStatus = v.recheckStatus;
+    panel.dataset.savedCount = String(v.savedCount);
+  });
+  return panel;
+}
+
+function renderApp(
+  root: HTMLElement,
+  controller: PocketCapShellController,
+  session: PocketCapCheckoutSession,
+): void {
   const lens = document.createElement('section');
   lens.className = 'g2-lens';
   lens.setAttribute('aria-label', 'Even G2 576x288 Preview');
+  lens.dataset.testid = 'lens';
 
   const bannerEl = document.createElement('div');
   bannerEl.className = 'g2-banner';
+  bannerEl.dataset.testid = 'banner';
 
   const bodyEl = document.createElement('div');
   bodyEl.className = 'g2-body';
 
   const headlineEl = document.createElement('div');
   headlineEl.className = 'g2-headline';
+  headlineEl.dataset.testid = 'lens-headline';
 
   const reasonEl = document.createElement('div');
   reasonEl.className = 'g2-reason';
+  reasonEl.dataset.testid = 'lens-reason';
 
   const hintEl = document.createElement('div');
   hintEl.className = 'g2-hint';
+  hintEl.dataset.testid = 'lens-hint';
 
   bodyEl.append(headlineEl, reasonEl, hintEl);
   lens.append(bannerEl, bodyEl);
@@ -64,8 +180,9 @@ function renderApp(root: HTMLElement, controller: PocketCapShellController): voi
 
   const metaEl = document.createElement('div');
   metaEl.className = 'meta';
+  metaEl.dataset.testid = 'meta';
 
-  root.replaceChildren(lens, controls, metaEl);
+  root.replaceChildren(lens, renderCheckoutPanel(session), controls, metaEl);
 
   const update = (snap: ShellSnapshot): void => {
     const card = snap.card;
@@ -105,6 +222,7 @@ function renderApp(root: HTMLElement, controller: PocketCapShellController): voi
 const root = document.getElementById('app');
 if (root) {
   const controller = new PocketCapShellController();
-  renderApp(root, controller);
-  void controller.boot();
+  const session = new PocketCapCheckoutSession(controller);
+  renderApp(root, controller, session);
+  void startCheckoutShell(controller, session);
 }

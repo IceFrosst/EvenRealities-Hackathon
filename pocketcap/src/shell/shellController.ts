@@ -23,6 +23,7 @@ export type ShellState =
   | 'LISTENING'
   | 'CAPTURED'
   | 'SPIKE_PREVIEW'
+  | 'CHECKOUT'
   | 'ERROR';
 
 export interface ShellSnapshot {
@@ -62,6 +63,9 @@ export class PocketCapShellController {
   private unsubHub: (() => void) | null = null;
   private unsubLaunch: (() => void) | null = null;
   private captureSeq = 0;
+  /** Latest card-writing request; an async write commits only while it is still the newest. */
+  private cardEpoch = 0;
+  private presentChain: Promise<unknown> = Promise.resolve();
 
   constructor(options: ShellControllerOptions = {}) {
     this.adapter = options.adapter ?? createAutoShellAdapter();
@@ -113,6 +117,7 @@ export class PocketCapShellController {
   async boot(): Promise<ShellSnapshot> {
     this.state = 'BOOTING';
     this.errorMessage = null;
+    this.cardEpoch += 1;
     this.emit();
 
     try {
@@ -168,6 +173,7 @@ export class PocketCapShellController {
       return false;
     }
     const seq = ++this.captureSeq;
+    const epoch = ++this.cardEpoch;
     this.micCapture.beginCapture(this.audioSource);
     const opened = await this.adapter.audioControl(true, this.audioSource);
     if (seq !== this.captureSeq || !this.micCapture.isListening) {
@@ -193,7 +199,7 @@ export class PocketCapShellController {
       actionHint: 'Release to check',
     });
     await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(listeningCard));
-    if (seq !== this.captureSeq || !this.micCapture.isListening) {
+    if (seq !== this.captureSeq || !this.micCapture.isListening || epoch !== this.cardEpoch) {
       return false;
     }
     this.currentCard = listeningCard;
@@ -207,6 +213,7 @@ export class PocketCapShellController {
       return null;
     }
     const seq = ++this.captureSeq;
+    const epoch = ++this.cardEpoch;
     await this.adapter.audioControl(false);
     const result = this.micCapture.endCapture();
     this.lastCapture = result;
@@ -216,10 +223,11 @@ export class PocketCapShellController {
       dataMode: this.dataMode,
       categoryLabel: 'Captured Audio',
       reasonLine: `${result.durationMs}ms PCM (${result.totalBytes} B)`,
-      actionHint: 'M1 shell only (STT in M3)',
+      actionHint: 'Audio captured · no STT',
     });
     await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(capturedCard));
-    if (seq !== this.captureSeq) {
+    if (seq !== this.captureSeq || epoch !== this.cardEpoch || this.state === 'ERROR') {
+      this.emit();
       return result;
     }
     this.currentCard = capturedCard;
@@ -228,8 +236,50 @@ export class PocketCapShellController {
     return result;
   }
 
+  /**
+   * Renders an arbitrary card through the same SDK bridge (rebuildPageContainer) and
+   * publishes it to subscribers. Serialized so the last requested card always wins.
+   * Never opens the mic and never touches PCM state; no-op (false) before the startup
+   * page exists, while listening, or after a shell error.
+   */
+  presentCard(card: G2CardViewModel, state: ShellState = 'CHECKOUT'): Promise<boolean> {
+    const blockedNow = (): boolean =>
+      !this.micCapture.isStartupPageReady ||
+      this.micCapture.isListening ||
+      this.state === 'ERROR' ||
+      this.state === 'BOOTING';
+    if (blockedNow()) {
+      return Promise.resolve(false); // a blocked call must not invalidate in-flight PTT transitions
+    }
+    const epoch = ++this.cardEpoch;
+    const blocked = (): boolean =>
+      !this.micCapture.isStartupPageReady ||
+      this.micCapture.isListening ||
+      this.state === 'ERROR' ||
+      this.state === 'BOOTING' ||
+      epoch !== this.cardEpoch;
+    const run = async (): Promise<boolean> => {
+      if (blocked()) {
+        return false;
+      }
+      const ok = await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(card));
+      // A newer capture/card/error/dispose may have happened while the bridge call was pending.
+      if (!ok || blocked()) {
+        return false;
+      }
+      this.currentCard = card;
+      this.state = state;
+      this.emit();
+      return true;
+    };
+    const result = this.presentChain.then(run, run);
+    this.presentChain = result.catch(() => false);
+    return result;
+  }
+
   async renderSevenScriptSpike(locale: SupportedLocale): Promise<G2CardViewModel> {
     this.locale = locale;
+    const epoch = ++this.cardEpoch;
     const fixture = getM1SpikeFixture(locale);
     const card = buildG2CardViewModel({
       locale: fixture.locale,
@@ -243,6 +293,9 @@ export class PocketCapShellController {
 
     if (this.micCapture.isStartupPageReady) {
       await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(card));
+    }
+    if (epoch !== this.cardEpoch) {
+      return card;
     }
     this.currentCard = card;
     this.state = 'SPIKE_PREVIEW';
@@ -269,6 +322,7 @@ export class PocketCapShellController {
 
   async dispose(): Promise<void> {
     this.captureSeq += 1;
+    this.cardEpoch += 1;
     this.unsubHub?.();
     this.unsubLaunch?.();
     this.unsubHub = null;
