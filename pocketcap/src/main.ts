@@ -6,10 +6,13 @@ import {
   CHECKOUT_FIXTURE_PHRASES,
   PocketCapCheckoutSession,
   PocketCapShellController,
+  SyntheticSessionState,
   startCheckoutShell,
   type CheckoutView,
   type ShellSnapshot,
+  type SyntheticChange,
 } from './shell/index.ts';
+import { PhoneController, SessionPhonePort, mountPhoneSetup } from './phone/index.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -77,15 +80,16 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession): HTMLElement {
   actions.append(saveBtn, recheckBtn);
 
   const synth = el('div', { className: 'row', testId: 'synthetic-controls' });
-  const mk = (text: string, testId: string, change: 'ADD_CASH' | 'GO_STALE' | 'RESET'): HTMLButtonElement => {
+  const mk = (text: string, testId: string, change: SyntheticChange): HTMLButtonElement => {
     const b = el('button', { text, testId, attrs: { type: 'button' } });
     b.addEventListener('click', () => session.applySyntheticChange(change));
     return b;
   };
   synth.append(
-    mk('Synthetic: +€200 cash', 'change-add-cash', 'ADD_CASH'),
+    // Shared session: cash on hand moves only through a confirmed cash entry (phone below).
+    mk('Synthetic: +€200 bank deposit', 'change-add-bank', 'ADD_BANK_DEPOSIT'),
     mk('Synthetic: data goes stale', 'change-stale', 'GO_STALE'),
-    mk('Synthetic: reset', 'change-reset', 'RESET'),
+    mk('Synthetic: reset deposit + clock', 'change-reset', 'RESET'),
   );
 
   const stateEl = el('div', { className: 'meta', testId: 'synthetic-state' });
@@ -118,6 +122,7 @@ function renderApp(
   root: HTMLElement,
   controller: PocketCapShellController,
   session: PocketCapCheckoutSession,
+  phone: PhoneController,
 ): void {
   const lens = document.createElement('section');
   lens.className = 'g2-lens';
@@ -182,7 +187,14 @@ function renderApp(
   metaEl.className = 'meta';
   metaEl.dataset.testid = 'meta';
 
-  root.replaceChildren(lens, renderCheckoutPanel(session), controls, metaEl);
+  // Phone setup/review UI over the SAME session state the checkout reads (cash ledger, wishlist, setup).
+  const phonePanel = document.createElement('section');
+  phonePanel.className = 'phone-panel';
+  phonePanel.dataset.testid = 'phone-panel';
+  phonePanel.setAttribute('aria-label', 'Phone setup and review');
+  mountPhoneSetup(phonePanel, phone);
+
+  root.replaceChildren(lens, renderCheckoutPanel(session), controls, metaEl, phonePanel);
 
   const update = (snap: ShellSnapshot): void => {
     const card = snap.card;
@@ -221,8 +233,14 @@ function renderApp(
 
 const root = document.getElementById('app');
 if (root) {
+  // ONE authoritative in-memory synthetic state for the whole session (glasses + phone).
+  const state = new SyntheticSessionState();
   const controller = new PocketCapShellController();
-  const session = new PocketCapCheckoutSession(controller);
-  renderApp(root, controller, session);
+  const session = new PocketCapCheckoutSession(controller, { sharedState: state });
+  const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
+  // Changes made by the checkout (Save for later, synthetic changes) refresh the phone view.
+  state.subscribe(() => void phone.load());
+  renderApp(root, controller, session, phone);
+  void phone.load();
   void startCheckoutShell(controller, session);
 }

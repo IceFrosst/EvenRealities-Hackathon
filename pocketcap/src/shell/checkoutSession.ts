@@ -34,6 +34,7 @@ import {
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
 import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
+import type { SyntheticSessionState } from './sessionState.ts';
 import type { PocketCapShellController, ShellSnapshot } from './shellController.ts';
 
 export const SIMULATED_TRANSCRIPT_LABEL = 'Simulated transcript: no live speech recognition' as const;
@@ -54,7 +55,12 @@ export const CHECKOUT_FIXTURE_PHRASES: readonly CheckoutFixturePhrase[] = [
   { id: 'clarify', label: 'Missing category (expect CLARIFY)', transcript: '35 euros' },
 ];
 
-export type SyntheticChange = 'ADD_CASH' | 'GO_STALE' | 'RESET';
+/**
+ * ADD_CASH (+€200 cash on hand) exists only in the standalone M3 session. In the shared M4
+ * session cash on hand moves only through a confirmed cash entry, so the labelled synthetic
+ * money change there is ADD_BANK_DEPOSIT (+€200 bank).
+ */
+export type SyntheticChange = 'ADD_CASH' | 'ADD_BANK_DEPOSIT' | 'GO_STALE' | 'RESET';
 export type SaveStatus = 'NONE' | WishlistSaveResult['status'];
 export type RecheckStatus = 'NONE' | WishlistRecheckResult['status'];
 
@@ -81,6 +87,7 @@ export interface CheckoutView {
   readonly syntheticState: {
     readonly snapshotId: string;
     readonly addedCashCents: number;
+    readonly bankDepositCents: number;
     readonly stale: boolean;
     readonly clockIso: string;
     readonly description: string;
@@ -129,23 +136,166 @@ function shortReason(outcome: CheckoutOutcome): string {
   }
 }
 
-export interface CheckoutSessionOptions {
-  readonly snapshot?: BudgetSnapshot;
-  readonly clockIso?: string;
+type StateDescription = {
+  readonly addedCashCents: number;
+  readonly bankDepositCents: number;
+  readonly stale: boolean;
+  readonly description: string;
+};
+
+/**
+ * Where the checkout reads its synthetic state from. The session never writes money state:
+ * it only reads `snapshot()`, saves NO results to the wishlist and asks for read-only rechecks.
+ */
+export interface CheckoutStateSource {
+  snapshot(): BudgetSnapshot;
+  nowIso(): string;
+  listWishlist(): readonly WishlistItem[];
+  saveToWishlist(outcome: CheckoutOutcome, nowIso: string): WishlistSaveResult;
+  /** Read-only re-evaluation against the source's current snapshot and clock. */
+  recheckWishlist(itemId: string): WishlistRecheckResult;
+  /** Returns false when the change is not offered by this source (nothing changes). */
+  applySyntheticChange(change: SyntheticChange): boolean;
+  describe(): StateDescription;
+  /** Notifies about changes made elsewhere (e.g. the phone UI). Optional. */
+  subscribe?(listener: () => void): () => void;
 }
 
-export class PocketCapCheckoutSession {
+/** Standalone M3 state: own snapshot, own wishlist, +€200 cash / stale / reset controls. */
+class LocalCheckoutState implements CheckoutStateSource {
   private readonly baseSnapshot: BudgetSnapshot;
   private readonly baseClockMs: number;
-  private snapshot: BudgetSnapshot;
+  private current: BudgetSnapshot;
   private clockMs: number;
   private addedCashCents = 0;
   private stale = false;
-
   private readonly wishlist = new WishlistStore();
+
+  constructor(options: { readonly snapshot?: BudgetSnapshot; readonly clockIso?: string }) {
+    this.baseSnapshot = options.snapshot ?? SYNTHETIC_SESSION_SNAPSHOT;
+    this.current = this.baseSnapshot;
+    this.baseClockMs = Date.parse(options.clockIso ?? SYNTHETIC_CLOCK_ISO);
+    this.clockMs = this.baseClockMs;
+  }
+
+  snapshot(): BudgetSnapshot {
+    return this.current;
+  }
+
+  nowIso(): string {
+    return new Date(this.clockMs).toISOString().replace('.000Z', 'Z');
+  }
+
+  listWishlist(): readonly WishlistItem[] {
+    return this.wishlist.list();
+  }
+
+  saveToWishlist(outcome: CheckoutOutcome, nowIso: string): WishlistSaveResult {
+    return this.wishlist.save(outcome, { nowIso });
+  }
+
+  recheckWishlist(itemId: string): WishlistRecheckResult {
+    return this.wishlist.recheck(itemId, this.current, { nowIso: this.nowIso() });
+  }
+
+  applySyntheticChange(change: SyntheticChange): boolean {
+    if (change === 'ADD_CASH') {
+      this.addedCashCents += SYNTHETIC_ADD_CASH_CENTS;
+    } else if (change === 'GO_STALE') {
+      this.stale = true;
+      this.clockMs = this.baseClockMs + STALE_CLOCK_ADVANCE_MS;
+    } else if (change === 'RESET') {
+      this.addedCashCents = 0;
+      this.stale = false;
+      this.clockMs = this.baseClockMs;
+    } else {
+      return false;
+    }
+    this.current = this.deriveSnapshot();
+    return true;
+  }
+
+  describe(): StateDescription {
+    const descParts: string[] = [];
+    if (this.addedCashCents > 0) descParts.push(`+${eur(this.addedCashCents)} synthetic cash`);
+    if (this.stale) descParts.push('data stale (+3 days)');
+    return {
+      addedCashCents: this.addedCashCents,
+      bankDepositCents: 0,
+      stale: this.stale,
+      description: descParts.length > 0 ? descParts.join(', ') : 'baseline synthetic session',
+    };
+  }
+
+  private deriveSnapshot(): BudgetSnapshot {
+    if (this.addedCashCents === 0) {
+      return this.baseSnapshot;
+    }
+    const added = this.addedCashCents;
+    let applied = false;
+    const accounts = this.baseSnapshot.accounts.map((a) => {
+      if (!applied && a.type === 'CASH_EUR') {
+        applied = true;
+        return { ...a, balanceCents: a.balanceCents + added };
+      }
+      return a;
+    });
+    return {
+      ...this.baseSnapshot,
+      snapshotId: `${this.baseSnapshot.snapshotId}+cash${added}`,
+      accounts,
+    };
+  }
+}
+
+/** The shared M4 state as a checkout source (bank deposit instead of +cash). */
+class SharedCheckoutState implements CheckoutStateSource {
+  constructor(private readonly shared: SyntheticSessionState) {}
+  snapshot(): BudgetSnapshot {
+    return this.shared.snapshot();
+  }
+  nowIso(): string {
+    return this.shared.nowIso();
+  }
+  listWishlist(): readonly WishlistItem[] {
+    return this.shared.listWishlist();
+  }
+  saveToWishlist(outcome: CheckoutOutcome, nowIso: string): WishlistSaveResult {
+    return this.shared.saveToWishlist(outcome, nowIso);
+  }
+  recheckWishlist(itemId: string): WishlistRecheckResult {
+    return this.shared.recheckWishlist(itemId);
+  }
+  applySyntheticChange(change: SyntheticChange): boolean {
+    if (change === 'ADD_CASH') return false;
+    this.shared.applySyntheticChange(change);
+    return true;
+  }
+  describe(): StateDescription {
+    return this.shared.describe();
+  }
+  subscribe(listener: () => void): () => void {
+    return this.shared.subscribe(listener);
+  }
+}
+
+export interface CheckoutSessionOptions {
+  readonly snapshot?: BudgetSnapshot;
+  readonly clockIso?: string;
+  /**
+   * M4: read from (and save the wishlist into) the shared authoritative session state instead
+   * of a private M3 state. `snapshot`/`clockIso` are ignored when this is given.
+   */
+  readonly sharedState?: SyntheticSessionState;
+}
+
+export class PocketCapCheckoutSession {
+  private readonly state: CheckoutStateSource;
+
   private readonly listeners = new Set<(view: CheckoutView) => void>();
   private unsubHub: (() => void) | null = null;
   private unsubShell: (() => void) | null = null;
+  private unsubState: (() => void) | null = null;
 
   private transcript: string | null = null;
   private inputSource: 'typed' | 'fixture' | null = null;
@@ -164,15 +314,25 @@ export class PocketCapCheckoutSession {
   private savedItem: WishlistItem | null = null;
   private recheckStatus: RecheckStatus = 'NONE';
   private notice = 'Enter or pick a simulated transcript to check a purchase.';
+  /**
+   * True while this session's own `recheckWishlist` call runs: the shared state notifies
+   * synchronously on RECHECKED, and that self-originated advance is not a phone recheck.
+   */
+  private selfRecheck = false;
+  /** The last "rechecked on the phone" notice set by this session (kept current while shown). */
+  private phoneNotice: string | null = null;
+  /** The last recheck card this session confirmed on the lens (any seq); stale after a phone recheck. */
+  private lastRecheckCard: G2CardViewModel | null = null;
 
   constructor(
     private readonly controller: PocketCapShellController,
     options: CheckoutSessionOptions = {},
   ) {
-    this.baseSnapshot = options.snapshot ?? SYNTHETIC_SESSION_SNAPSHOT;
-    this.snapshot = this.baseSnapshot;
-    this.baseClockMs = Date.parse(options.clockIso ?? SYNTHETIC_CLOCK_ISO);
-    this.clockMs = this.baseClockMs;
+    this.state = options.sharedState ? new SharedCheckoutState(options.sharedState) : new LocalCheckoutState(options);
+  }
+
+  private get snapshot(): BudgetSnapshot {
+    return this.state.snapshot();
   }
 
   /**
@@ -183,6 +343,7 @@ export class PocketCapCheckoutSession {
   attach(): void {
     this.unsubHub?.();
     this.unsubShell?.();
+    this.unsubState?.();
     this.unsubHub = this.controller.getAdapter().onEvenHubEvent((event: EvenHubEvent) => {
       const type = event.sysEvent?.eventType ?? event.textEvent?.eventType;
       if (type === OsEventTypeList.CLICK_EVENT) {
@@ -193,13 +354,103 @@ export class PocketCapCheckoutSession {
       }
     });
     this.unsubShell = this.controller.subscribe(() => this.emit());
+    // Shared state changed elsewhere (cash logged, setup edited, recheck on the phone): re-render
+    // so Save availability and the saved item never describe an older state.
+    this.unsubState = this.state.subscribe?.(() => this.onSharedStateChanged()) ?? null;
+  }
+
+  /** Shared-state change handler (M4 only; the standalone M3 state never notifies). */
+  private onSharedStateChanged(): void {
+    if (!this.selfRecheck) {
+      this.syncSavedItemFromShared();
+    }
+    this.emit();
+  }
+
+  /**
+   * The saved item may have been rechecked on the phone (or have disappeared). Then a glasses
+   * RECHECK result describes a superseded answer: it is INVALIDATED (not re-synced) so the
+   * panel and the lens never keep a stale YES/NO next to a newer recheckCount. Pressing
+   * Recheck on the glasses again shows the current answer.
+   */
+  private syncSavedItemFromShared(): void {
+    const prev = this.savedItem;
+    if (!prev) {
+      return;
+    }
+    const current = this.state.listWishlist().find((i) => i.itemId === prev.itemId) ?? null;
+    if (
+      current &&
+      current.recheckCount === prev.recheckCount &&
+      current.lastRecheckedAtIso === prev.lastRecheckedAtIso &&
+      current.lastRecheckVerdict === prev.lastRecheckVerdict
+    ) {
+      return;
+    }
+    this.savedItem = current;
+    const notice = current
+      ? `Saved item was rechecked on the phone (last answer: ${current.lastRecheckVerdict ?? 'none'}). Press Recheck to view it on the glasses.`
+      : 'The saved item is no longer in the shared wishlist. Nothing was bought.';
+    const showingRecheck = this.shown?.kind === 'RECHECK';
+    if (!showingRecheck && this.recheckStatus === 'NONE') {
+      // Not displaying a recheck: only keep an earlier phone-recheck notice current.
+      if (this.phoneNotice !== null && this.notice === this.phoneNotice) {
+        this.notice = notice;
+        this.phoneNotice = notice;
+      }
+      return;
+    }
+    const staleCards: (G2CardViewModel | null)[] = [];
+    if (showingRecheck) {
+      // Only while a recheck is the newest glasses result; a newer checkout card is never touched.
+      staleCards.push(this.presentedCard, this.lastRecheckCard);
+      this.shown = null;
+      this.shownSeq += 1; // a pending render of the stale recheck can no longer commit state here
+      this.shownStateKey = null;
+      this.presentedCard = null;
+    }
+    this.recheckStatus = 'NONE';
+    this.notice = notice;
+    this.phoneNotice = notice;
+    this.replaceStaleLensCard(staleCards);
+  }
+
+  /**
+   * Replaces the lens card ONLY when the shell is in CHECKOUT and still shows exactly one of
+   * this session's superseded recheck cards (object identity). Any other state (LISTENING, CAPTURED,
+   * SPIKE_PREVIEW, ERROR, BOOTING) or any other card is left alone; presentCard itself also
+   * refuses while listening, booting or after an error.
+   */
+  private replaceStaleLensCard(staleCards: readonly (G2CardViewModel | null)[]): void {
+    const snap = this.controller.getSnapshot();
+    const stale = snap.card;
+    if (snap.state !== 'CHECKOUT' || stale === null || !staleCards.includes(stale)) {
+      return;
+    }
+    const neutral = buildG2CardViewModel({
+      locale: 'en',
+      dataMode: this.snapshot.dataMode,
+      categoryLabel: 'Saved item updated',
+      reasonLine: 'Rechecked on the phone',
+      actionHint: 'Recheck to view · read-only',
+    });
+    void this.controller.presentCard(neutral, 'CHECKOUT').then((ok) => {
+      const now = this.controller.getSnapshot();
+      if (!ok && now.state === 'CHECKOUT' && now.card === stale && this.phoneNotice !== null && this.notice === this.phoneNotice) {
+        this.notice =
+          'The glasses could not be updated and may still show an older recheck answer. Press Recheck to refresh them.';
+        this.emit();
+      }
+    });
   }
 
   detach(): void {
     this.unsubHub?.();
     this.unsubShell?.();
+    this.unsubState?.();
     this.unsubHub = null;
     this.unsubShell = null;
+    this.unsubState = null;
     this.listeners.clear();
   }
 
@@ -212,15 +463,17 @@ export class PocketCapCheckoutSession {
   }
 
   private nowIso(): string {
-    return new Date(this.clockMs).toISOString().replace('.000Z', 'Z');
+    return this.state.nowIso();
   }
 
   getView(): CheckoutView {
     const shown = this.shown;
     const v = shown?.outcome.verdict;
-    const descParts: string[] = [];
-    if (this.addedCashCents > 0) descParts.push(`+${eur(this.addedCashCents)} synthetic cash`);
-    if (this.stale) descParts.push('data stale (+3 days)');
+    const desc = this.state.describe();
+    const items = this.state.listWishlist();
+    // The saved item may have been rechecked elsewhere (shared wishlist): show its current copy.
+    const saved = this.savedItem;
+    const savedItem = saved ? (items.find((i) => i.itemId === saved.itemId) ?? saved) : null;
     return {
       inputLabel: SIMULATED_TRANSCRIPT_LABEL,
       dataMode: this.snapshot.dataMode,
@@ -238,16 +491,17 @@ export class PocketCapCheckoutSession {
         : null,
       canSave: this.canSave(),
       saveStatus: this.saveStatus,
-      savedItem: this.savedItem,
-      savedCount: this.wishlist.list().length,
-      canRecheck: this.savedItem !== null,
+      savedItem,
+      savedCount: items.length,
+      canRecheck: savedItem !== null,
       recheckStatus: this.recheckStatus,
       syntheticState: {
         snapshotId: this.snapshot.snapshotId,
-        addedCashCents: this.addedCashCents,
-        stale: this.stale,
+        addedCashCents: desc.addedCashCents,
+        bankDepositCents: desc.bankDepositCents,
+        stale: desc.stale,
         clockIso: this.nowIso(),
-        description: descParts.length > 0 ? descParts.join(', ') : 'baseline synthetic session',
+        description: desc.description,
       },
       notice: this.notice,
     };
@@ -288,6 +542,14 @@ export class PocketCapCheckoutSession {
     hint: string,
     categoryLabel?: string,
   ): Promise<boolean> {
+    return (await this.renderCard(outcome, hint, categoryLabel)).ok;
+  }
+
+  private async renderCard(
+    outcome: CheckoutOutcome,
+    hint: string,
+    categoryLabel?: string,
+  ): Promise<{ readonly ok: boolean; readonly card: G2CardViewModel }> {
     const v = outcome.verdict;
     const card = buildG2CardViewModel({
       locale: 'en',
@@ -307,7 +569,7 @@ export class PocketCapCheckoutSession {
     if (seq === this.shownSeq) {
       this.presentedCard = ok ? card : null;
     }
-    return ok;
+    return { ok, card };
   }
 
   /** Runs a SIMULATED transcript through the deterministic checkout and renders the result. */
@@ -335,7 +597,7 @@ export class PocketCapCheckoutSession {
     this.presentedCard = null;
     const existing = this.savedByRequest.get(requestId);
     if (existing && outcome.decision === 'NO') {
-      this.savedItem = this.wishlist.list().find((i) => i.itemId === existing) ?? null;
+      this.savedItem = this.state.listWishlist().find((i) => i.itemId === existing) ?? null;
       this.saveStatus = 'DUPLICATE';
     }
     this.notice =
@@ -372,7 +634,7 @@ export class PocketCapCheckoutSession {
       this.emit();
       return this.getView();
     }
-    const result = this.wishlist.save(shown.outcome, { nowIso: this.nowIso() });
+    const result = this.state.saveToWishlist(shown.outcome, this.nowIso());
     this.saveStatus = result.status;
     if (result.status === 'SAVED' || result.status === 'DUPLICATE') {
       this.savedItem = result.item;
@@ -392,17 +654,14 @@ export class PocketCapCheckoutSession {
 
   /** Explicit synthetic state change. Does NOT re-evaluate anything; use Recheck for that. */
   applySyntheticChange(change: SyntheticChange): CheckoutView {
-    if (change === 'ADD_CASH') {
-      this.addedCashCents += SYNTHETIC_ADD_CASH_CENTS;
-    } else if (change === 'GO_STALE') {
-      this.stale = true;
-      this.clockMs = this.baseClockMs + STALE_CLOCK_ADVANCE_MS;
-    } else {
-      this.addedCashCents = 0;
-      this.stale = false;
-      this.clockMs = this.baseClockMs;
+    if (!this.state.applySyntheticChange(change)) {
+      this.notice =
+        change === 'ADD_CASH'
+          ? 'Not available here: cash on hand changes only through a confirmed cash entry. Nothing changed.'
+          : 'This synthetic change is not available here. Nothing changed.';
+      this.emit();
+      return this.getView();
     }
-    this.snapshot = this.deriveSnapshot();
     this.notice =
       this.savedItem !== null
         ? 'Synthetic state changed. Press Recheck to re-evaluate the saved item.'
@@ -411,25 +670,6 @@ export class PocketCapCheckoutSession {
     return this.getView();
   }
 
-  private deriveSnapshot(): BudgetSnapshot {
-    if (this.addedCashCents === 0) {
-      return this.baseSnapshot;
-    }
-    const added = this.addedCashCents;
-    let applied = false;
-    const accounts = this.baseSnapshot.accounts.map((a) => {
-      if (!applied && a.type === 'CASH_EUR') {
-        applied = true;
-        return { ...a, balanceCents: a.balanceCents + added };
-      }
-      return a;
-    });
-    return {
-      ...this.baseSnapshot,
-      snapshotId: `${this.baseSnapshot.snapshotId}+cash${added}`,
-      accounts,
-    };
-  }
 
   /** Read-only re-evaluation of the saved item against the current synthetic state. */
   async recheck(): Promise<CheckoutView> {
@@ -439,7 +679,14 @@ export class PocketCapCheckoutSession {
       this.emit();
       return this.getView();
     }
-    const result = this.wishlist.recheck(item.itemId, this.snapshot, { nowIso: this.nowIso() });
+    // The shared state notifies synchronously on RECHECKED: that is our own recheck, not the phone's.
+    this.selfRecheck = true;
+    let result: WishlistRecheckResult;
+    try {
+      result = this.state.recheckWishlist(item.itemId);
+    } finally {
+      this.selfRecheck = false;
+    }
     this.recheckStatus = result.status;
     if (result.status === 'NOT_FOUND') {
       this.notice = 'Saved item not found.';
@@ -455,7 +702,17 @@ export class PocketCapCheckoutSession {
       result.status === 'UNCHANGED'
         ? 'Recheck: nothing changed since the last check. Read-only; nothing bought.'
         : `Recheck: now ${result.outcome.decision}. Read-only; the item stays saved and nothing was bought.`;
-    await this.render(result.outcome, 'Recheck · read-only', titleCase(result.item.categoryId));
+    this.phoneNotice = null;
+    const mySeq = this.shownSeq;
+    const { ok, card } = await this.renderCard(result.outcome, 'Recheck · read-only', titleCase(result.item.categoryId));
+    if (ok) {
+      this.lastRecheckCard = card;
+    }
+    if (mySeq !== this.shownSeq && ok && this.shown === null) {
+      // Invalidated while the lens render was pending (the phone rechecked the item): the
+      // stale card may just have landed, so replace it if it is still exactly what the lens shows.
+      this.replaceStaleLensCard([card]);
+    }
     this.emit();
     return this.getView();
   }

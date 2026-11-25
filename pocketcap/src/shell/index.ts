@@ -5,3 +5,4 @@ export * from './micCapture.ts';
 export * from './bridgeAdapter.ts';
 export * from './shellController.ts';
 export * from './checkoutSession.ts';
+export * from './sessionState.ts';

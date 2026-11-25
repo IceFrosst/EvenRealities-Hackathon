@@ -118,13 +118,15 @@ async function run(profile, contextOptions) {
   await page.click(T('recheck-button'));
   await waitAttr(page, 'recheck-status', 'UNCHANGED');
   check(p('recheck unchanged'), (await page.getAttribute(T('checkout-panel'), 'data-recheck-status')) === 'UNCHANGED');
-  await page.click(T('change-add-cash'));
-  await page.waitForSelector(`${T('synthetic-state')}:has-text("synthetic cash")`);
+  // M4: the app runs on the shared session state; the labelled money change is a +€200 bank
+  // deposit (cash on hand moves only through a confirmed cash entry on the phone panel).
+  await page.click(T('change-add-bank'));
+  await page.waitForSelector(`${T('synthetic-state')}:has-text("synthetic bank deposit")`);
   check(p('state change does not re-evaluate'), (await page.getAttribute(T('checkout-panel'), 'data-decision')) === 'NO');
   await page.click(T('recheck-button'));
   await waitAttr(page, 'recheck-status', 'RECHECKED');
   await waitNotAttr(page, 'decision', 'NO');
-  check(p('recheck after +€200 cash'), (await page.getAttribute(T('checkout-panel'), 'data-recheck-status')) === 'RECHECKED' && (await page.getAttribute(T('checkout-panel'), 'data-decision')) !== 'NO');
+  check(p('recheck after +€200 bank deposit'), (await page.getAttribute(T('checkout-panel'), 'data-recheck-status')) === 'RECHECKED' && (await page.getAttribute(T('checkout-panel'), 'data-decision')) !== 'NO');
   check(p('recheck result is not saveable'), await page.isDisabled(T('save-button')));
   check(p('item kept after recheck'), (await page.getAttribute(T('checkout-panel'), 'data-saved-count')) === '1');
   await page.screenshot({ path: path.join(outDir, `${profile}-4-recheck.png`), fullPage: true });
@@ -137,7 +139,7 @@ async function run(profile, contextOptions) {
   check(p('REFRESH_REQUIRED after stale recheck'), (await page.getAttribute(T('checkout-panel'), 'data-decision')) === 'REFRESH_REQUIRED');
   await page.screenshot({ path: path.join(outDir, `${profile}-5-refresh.png`), fullPage: true });
   await page.click(T('change-reset'));
-  await page.waitForSelector(`${T('synthetic-state')}:has-text("baseline")`);
+  await page.waitForSelector(`${T('synthetic-state')}:has-text("data fresh")`);
 
   // YES and CLARIFY.
   await page.click(T('fixture-yes'));

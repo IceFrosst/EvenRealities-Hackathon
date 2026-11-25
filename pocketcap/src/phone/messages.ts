@@ -1,0 +1,44 @@
+/** English UI copy for the phone setup/review screens. Plain text only (rendered via textContent). */
+
+/** Shown on every phone screen. Each line is a limitation the user must not have to guess. */
+export const PHONE_LIMITATIONS: readonly string[] = [
+  'Synthetic data only. No bank is connected; balances, bills and goals are made up.',
+  'Session only. Changes reset when the app closes.',
+  'Nothing on this screen is sent over the network.',
+  'Logging cash lowers cash on hand only. Your bank balance is not changed, and ATM withdrawals count as transfers, not spending.',
+  'Checking a price on the glasses never logs spending. Only a confirmed cash entry does.',
+];
+
+const FAILURE_TEXT: Readonly<Record<string, string>> = {
+  INSUFFICIENT_CASH: 'That is more than your cash on hand. Nothing was logged.',
+  NO_CASH_ACCOUNT: 'This profile has no cash wallet. Nothing was logged.',
+  AMOUNT_OVERFLOW: 'That amount is too large. Nothing was logged.',
+  INVALID_REQUEST: 'The entry was not valid. Nothing was logged.',
+  INVALID_IDEMPOTENCY_KEY: 'The entry could not be identified. Nothing was logged.',
+  INVALID_PAYLOAD_HASH: 'The entry could not be verified. Nothing was logged.',
+  PAYLOAD_HASH_MISMATCH: 'The entry changed after the preview. Preview it again.',
+  DRAFT_NOT_FOUND: 'This preview expired. Preview the entry again.',
+  DRAFT_CONFLICT: 'A different entry used this preview. Preview it again.',
+  DRAFT_ALREADY_CONFIRMED: 'This entry was already logged.',
+  ENTRY_NOT_FOUND: 'That entry no longer exists.',
+  ENTRY_ALREADY_UNDONE: 'That entry was already undone.',
+  IDEMPOTENCY_CONFLICT: 'This action conflicts with an earlier one. Nothing changed.',
+  INVALID_AMOUNT: 'Enter a valid amount.',
+  INVALID_INPUT: 'Check the highlighted field.',
+  NOT_FOUND: 'That item no longer exists.',
+  PORT_ERROR: 'Could not reach the PocketCap core. It is not known whether this went through.',
+};
+
+/** Message for a failure code; unknown codes keep their code visible for support. */
+export function failureText(code: string, fallback?: string): string {
+  return FAILURE_TEXT[code] ?? fallback ?? `Something went wrong (${code}). Nothing was changed.`;
+}
+
+/** Extra hint when a cash confirm's outcome is unknown; retrying is safe because the key is reused. */
+export const SAFE_RETRY_HINT = 'Trying again is safe: it can never log the same entry twice.';
+
+/** Extra hint when an undo's outcome is unknown; the undo key is derived from the entry. */
+export const SAFE_UNDO_RETRY_HINT = 'Trying again is safe: an entry is never undone twice.';
+
+/** Extra hint for other unknown outcomes, where no "never twice" promise is made. */
+export const GENERIC_RETRY_HINT = 'Check the screen after it refreshes, then try again if needed.';

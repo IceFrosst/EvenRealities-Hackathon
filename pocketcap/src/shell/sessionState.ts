@@ -1,0 +1,274 @@
+/**
+ * M4: the ONE authoritative in-memory synthetic state of a PocketCap session.
+ *
+ * Owns, for the whole app (glasses checkout + phone setup/review):
+ *  - the editable synthetic setup snapshot (profile, caps, corrections, bills),
+ *  - the accepted M4 `CashLedger` (preview/stage, explicit confirm, compensating undo),
+ *  - the session `WishlistStore` (Save for later / Recheck),
+ *  - the synthetic clock and the labelled synthetic changes (bank deposit, stale data).
+ *
+ * Everyone reads the same `snapshot()`: the setup snapshot with the ledger applied
+ * (`CashLedger.projectSnapshot`), so the checkout verdict, the phone's cash on hand and the
+ * monthly summary always agree. Checkout, Save for later and Recheck never write cash; only
+ * `confirmCash` / `undoCash` do, and only through the ledger's idempotent API.
+ *
+ * Session only: nothing is persisted, nothing goes over the network, no account access.
+ */
+import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
+import {
+  ContractValidationError,
+  formatEurCentsPlain,
+  validateBudgetSnapshot,
+  type BudgetSnapshot,
+  type CashEntry,
+  type WishlistItem,
+} from '../contracts/index.ts';
+import {
+  WishlistStore,
+  type CheckoutOutcome,
+  type WishlistRecheckResult,
+  type WishlistSaveResult,
+} from '../checkout/index.ts';
+import { deepFreeze, fingerprintOf } from '../checkout/util.ts';
+import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
+
+export const SHARED_SYNTHETIC_CLOCK_ISO = '2026-11-24T18:05:00Z' as const;
+export const SHARED_BANK_DEPOSIT_CENTS = 20000 as const;
+export const SHARED_STALE_CLOCK_ADVANCE_MS = 3 * 24 * 3600 * 1000;
+
+/** Labelled synthetic changes the checkout panel may apply to the shared state. */
+export type SharedSyntheticChange = 'ADD_BANK_DEPOSIT' | 'GO_STALE' | 'RESET';
+
+export type SetupResult = { readonly ok: true } | { readonly ok: false; readonly code: string; readonly message: string };
+
+export interface SharedStateDescription {
+  readonly addedCashCents: number;
+  readonly bankDepositCents: number;
+  readonly stale: boolean;
+  readonly description: string;
+}
+
+export interface SyntheticSessionStateOptions {
+  readonly snapshot?: BudgetSnapshot;
+  readonly clockIso?: string;
+}
+
+function clean(iso: string): string {
+  return iso.replace('.000Z', 'Z');
+}
+
+export class SyntheticSessionState {
+  private readonly base: BudgetSnapshot;
+  private readonly baseClockMs: number;
+  private readonly ledger: CashLedger;
+  private readonly wishlist = new WishlistStore();
+  private readonly listeners = new Set<() => void>();
+  private setup: BudgetSnapshot;
+  private depositCents = 0;
+  private stale = false;
+  private clockMs: number;
+  private revision = 0;
+  private cached: { readonly revision: number; readonly snapshot: BudgetSnapshot } | undefined;
+
+  constructor(options: SyntheticSessionStateOptions = {}) {
+    this.base = deepFreeze(structuredClone(validateBudgetSnapshot(options.snapshot ?? SYNTHETIC_SESSION_SNAPSHOT)));
+    this.setup = this.base;
+    this.baseClockMs = Date.parse(options.clockIso ?? SHARED_SYNTHETIC_CLOCK_ISO);
+    if (Number.isNaN(this.baseClockMs)) throw new Error('SyntheticSessionState: invalid clockIso');
+    this.clockMs = this.baseClockMs;
+    this.ledger = new CashLedger(this.base, { now: () => this.nowIso() });
+  }
+
+  // ------------------------------------------------------------------ reads
+
+  nowIso(): string {
+    return clean(new Date(this.clockMs).toISOString());
+  }
+
+  /**
+   * The authoritative snapshot: setup (+ labelled bank deposit) with the cash ledger applied.
+   * Its `snapshotId` is derived from the content, so any change (cash logged, setup edited)
+   * yields a new id, and returning to identical content yields the same id again.
+   */
+  snapshot(): BudgetSnapshot {
+    if (this.cached?.revision === this.revision) return this.cached.snapshot;
+    const projected = this.ledger.projectSnapshot(this.withDeposit(this.setup));
+    const { snapshotId: _id, ...content } = projected;
+    const snapshot = deepFreeze(
+      validateBudgetSnapshot({ ...structuredClone(projected), snapshotId: `${this.base.snapshotId}#${fingerprintOf(content).slice(0, 12)}` }),
+    );
+    this.cached = { revision: this.revision, snapshot };
+    return snapshot;
+  }
+
+  /** Editable setup WITHOUT the bank deposit layer and WITHOUT ledger cash. */
+  getSetup(): BudgetSnapshot {
+    return this.setup;
+  }
+
+  getDepositCents(): number {
+    return this.depositCents;
+  }
+
+  /** Id of the bank account the labelled deposit is applied to (first BANK_EUR). */
+  depositAccountId(): string | undefined {
+    return this.setup.accounts.find((a) => a.type === 'BANK_EUR')?.id;
+  }
+
+  cashBalanceCents(): number {
+    return this.ledger.cashBalanceCents;
+  }
+
+  cashEntries(): readonly CashEntry[] {
+    return this.ledger.listEntries();
+  }
+
+  cashJournal(): readonly JournalRecord[] {
+    return this.ledger.journal();
+  }
+
+  listWishlist(): readonly WishlistItem[] {
+    return this.wishlist.list();
+  }
+
+  isStale(): boolean {
+    return this.stale;
+  }
+
+  describe(): SharedStateDescription {
+    const snap = this.snapshot();
+    const bank = snap.accounts.filter((a) => a.type === 'BANK_EUR').reduce((s, a) => s + a.balanceCents, 0);
+    const parts = [
+      `shared session: bank ${formatEurCentsPlain(bank)}`,
+      `cash on hand ${formatEurCentsPlain(this.ledger.cashBalanceCents)}`,
+    ];
+    if (this.depositCents > 0) parts.push(`incl. +${formatEurCentsPlain(this.depositCents)} synthetic bank deposit`);
+    parts.push(this.stale ? 'data stale (+3 days)' : 'data fresh');
+    return { addedCashCents: 0, bankDepositCents: this.depositCents, stale: this.stale, description: parts.join(', ') };
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  // ------------------------------------------------------------------ cash (ledger)
+
+  /** Read-only for balances and spend: stages the draft so a later confirm can reference it. */
+  stageCashDraft(draft: unknown): CashPreviewResult {
+    return this.ledger.stageDraft(draft);
+  }
+
+  cancelCashDraft(draftId: string): boolean {
+    return this.ledger.cancelDraft(draftId);
+  }
+
+  confirmCash(request: unknown): CashConfirmResult {
+    const r = this.ledger.confirm(request);
+    if (r.ok && !r.replayed) this.changed();
+    return r;
+  }
+
+  undoCash(request: unknown): CashUndoResult {
+    const r = this.ledger.undo(request);
+    if (r.ok && !r.replayed) this.changed();
+    return r;
+  }
+
+  // ------------------------------------------------------------------ wishlist (never touches money)
+
+  saveToWishlist(outcome: CheckoutOutcome, nowIso: string): WishlistSaveResult {
+    const r = this.wishlist.save(outcome, { nowIso });
+    if (r.status === 'SAVED') this.notify();
+    return r;
+  }
+
+  /** Read-only re-evaluation against the CURRENT shared snapshot and clock. */
+  recheckWishlist(itemId: string): WishlistRecheckResult {
+    const r = this.wishlist.recheck(itemId, this.snapshot(), { nowIso: this.nowIso() });
+    if (r.status === 'RECHECKED') this.notify();
+    return r;
+  }
+
+  // ------------------------------------------------------------------ setup edits
+
+  /**
+   * Replaces the setup snapshot after validation. Refuses edits that would break the shared
+   * invariants: accounts keep their ids/types/order and CASH_EUR balances never change here
+   * (cash on hand moves only through the ledger), and the snapshot identity/as-of stay fixed.
+   * `absorbDeposit` is used by the profile form: the typed bank balance already includes the
+   * labelled deposit, so the deposit layer is folded in instead of being added twice.
+   */
+  replaceSetup(next: unknown, options: { readonly absorbDeposit?: boolean } = {}): SetupResult {
+    let snap: BudgetSnapshot;
+    try {
+      snap = validateBudgetSnapshot(next);
+    } catch (err) {
+      if (err instanceof ContractValidationError) {
+        return { ok: false, code: 'INVALID_SETUP', message: `This change is not valid (${err.message}). Nothing changed.` };
+      }
+      throw err;
+    }
+    const cur = this.setup;
+    if (snap.snapshotId !== cur.snapshotId || snap.asOfIso !== cur.asOfIso || snap.dataMode !== cur.dataMode) {
+      return { ok: false, code: 'INVALID_SETUP', message: 'The synthetic profile identity cannot change. Nothing changed.' };
+    }
+    const sameAccounts =
+      snap.accounts.length === cur.accounts.length &&
+      snap.accounts.every((a, i) => {
+        const c = cur.accounts[i]!;
+        return a.id === c.id && a.type === c.type && (a.type !== 'CASH_EUR' || a.balanceCents === c.balanceCents);
+      });
+    if (!sameAccounts) {
+      return {
+        ok: false,
+        code: 'INVALID_SETUP',
+        message: 'Accounts cannot be added or removed here, and cash on hand changes only through cash entries. Nothing changed.',
+      };
+    }
+    this.setup = deepFreeze(structuredClone(snap));
+    if (options.absorbDeposit) this.depositCents = 0;
+    this.changed();
+    return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ labelled synthetic changes
+
+  /** ADD_BANK_DEPOSIT: +€200 to the synthetic bank (labelled layer). GO_STALE: clock +3 days. RESET: undo both. */
+  applySyntheticChange(change: SharedSyntheticChange): void {
+    if (change === 'ADD_BANK_DEPOSIT') {
+      if (this.depositAccountId() === undefined) return;
+      this.depositCents += SHARED_BANK_DEPOSIT_CENTS;
+    } else if (change === 'GO_STALE') {
+      this.stale = true;
+      this.clockMs = this.baseClockMs + SHARED_STALE_CLOCK_ADVANCE_MS;
+    } else {
+      this.depositCents = 0;
+      this.stale = false;
+      this.clockMs = this.baseClockMs;
+    }
+    this.changed();
+  }
+
+  // ------------------------------------------------------------------ internals
+
+  private withDeposit(snap: BudgetSnapshot): BudgetSnapshot {
+    if (this.depositCents === 0) return snap;
+    const id = snap.accounts.find((a) => a.type === 'BANK_EUR')?.id;
+    return {
+      ...snap,
+      accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: a.balanceCents + this.depositCents } : a)),
+    };
+  }
+
+  private changed(): void {
+    this.revision += 1;
+    this.notify();
+  }
+
+  private notify(): void {
+    for (const l of [...this.listeners]) l();
+  }
+}

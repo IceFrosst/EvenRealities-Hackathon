@@ -1,0 +1,411 @@
+/**
+ * Live browser assertions for the ISOLATED M4 phone setup/review harness (not the main app).
+ * Verification action, not a vitest file. The harness page is served by the Vite dev server
+ * only (it is deliberately not part of the production build):
+ *
+ *   (cd pocketcap && ./node_modules/.bin/vite --port 5174 --strictPort --host 127.0.0.1) &
+ *   node pocketcap/tests/browser/m4-phone.mjs http://127.0.0.1:5174/src/phone/demo/index.html [outDir]
+ *
+ * Needs `playwright` (PLAYWRIGHT_MODULE, ./node_modules, or the BS-PROOF checkout). Writes
+ * desktop/mobile PNGs to outDir (default /tmp/pocketcap-m4-phone). Exit code 1 on any failed
+ * assertion, console error, page error, failed request or HTTP >= 400. Screenshots still
+ * require visual inspection.
+ */
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const pageUrl = process.argv[2] ?? 'http://127.0.0.1:5174/src/phone/demo/index.html';
+const outDir = process.argv[3] ?? '/tmp/pocketcap-m4-phone';
+fs.mkdirSync(outDir, { recursive: true });
+
+function loadPlaywright() {
+  const candidates = [
+    process.env.PLAYWRIGHT_MODULE,
+    path.resolve(process.cwd(), 'node_modules/playwright'),
+    path.resolve(process.cwd(), 'pocketcap/node_modules/playwright'),
+    `${process.env.HOME}/Projects/BS-PROOF/node_modules/playwright`,
+  ].filter(Boolean);
+  for (const c of candidates) {
+    try {
+      return createRequire(import.meta.url)(c);
+    } catch {
+      /* try next */
+    }
+  }
+  throw new Error('playwright not found; set PLAYWRIGHT_MODULE');
+}
+const { chromium } = loadPlaywright();
+
+const failures = [];
+let checks = 0;
+function check(name, ok, detail = '') {
+  checks += 1;
+  if (!ok) failures.push(`${name}${detail ? `: ${detail}` : ''}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : detail ? ` (${detail})` : ''}`);
+}
+
+const T = (id) => `[data-testid="${id}"]`;
+const FLOW = T('cash-flow');
+const text = async (page, sel) => ((await page.textContent(sel)) ?? '').trim();
+const fixture = (page, expr) => page.evaluate(`(() => { const f = window.__pocketcapPhoneFixture; return ${expr}; })()`);
+// Consent-card buttons ignore taps for 600 ms after the card changes step (double-tap guard).
+const settle = (page) => page.waitForTimeout(700);
+const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
+
+async function noClipping(page, label) {
+  const r = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const bad = [];
+    for (const n of document.querySelectorAll('.pc-phone button, .pc-phone input, .pc-phone select, .pc-phone h1, .pc-phone h2, .pc-phone h3, .pc-phone p, .pc-phone li')) {
+      const b = n.getBoundingClientRect();
+      if (b.width === 0 && b.height === 0) continue;
+      if (b.left < -0.5 || b.right > vw + 0.5) bad.push(`${n.tagName}[${n.dataset.testid ?? ''}]:${Math.round(b.left)}..${Math.round(b.right)}/${vw}`);
+      if (n.matches('button') && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)) bad.push(`button text clipped: ${n.textContent}`);
+    }
+    return { bad, overflowX: document.documentElement.scrollWidth - vw };
+  });
+  check(`${label}: no horizontal overflow`, r.overflowX <= 0, String(r.overflowX));
+  check(`${label}: no clipped or off-screen elements`, r.bad.length === 0, r.bad.join(' | '));
+}
+
+async function smallTargets(page, label) {
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll('.pc-phone button, .pc-phone input, .pc-phone select')]
+      .filter((n) => n.getClientRects().length > 0)
+      .filter((n) => n.getBoundingClientRect().height < 43.5)
+      .map((n) => n.dataset.testid ?? n.tagName),
+  );
+  check(`${label}: touch targets >= 44px tall`, small.length === 0, small.join(','));
+}
+
+async function open(browser, contextOptions, query, profile) {
+  const context = await browser.newContext(contextOptions);
+  const page = await context.newPage();
+  const problems = [];
+  const origin = new URL(pageUrl).origin;
+  page.on('request', (rq) => {
+    const u = rq.url();
+    if (!u.startsWith(origin) && !u.startsWith('data:')) problems.push(`off-origin request ${u}`);
+  });
+  page.on('requestfailed', (rq) => problems.push(`request failed ${rq.url()} ${rq.failure()?.errorText ?? ''}`));
+  page.on('response', (rs) => {
+    if (rs.status() >= 400) problems.push(`HTTP ${rs.status()} ${rs.url()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`pageerror ${String(e)}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(`console.error ${m.text()}`);
+  });
+  await page.goto(`${pageUrl}${query}`, { waitUntil: 'domcontentloaded' });
+  const finish = async () => {
+    check(`${profile}${query}: no console/page/network errors`, problems.length === 0, problems.join(' | '));
+    await context.close();
+  };
+  return { page, finish };
+}
+
+async function mainFlow(browser, profile, contextOptions) {
+  const p = (s) => `${profile}: ${s}`;
+  const shot = (page, name) => page.screenshot({ path: path.join(outDir, `${profile}-${name}.png`), fullPage: true });
+  const { page, finish } = await open(browser, contextOptions, '', profile);
+  const tap = (sel) => (contextOptions.hasTouch ? page.tap(sel) : page.click(sel));
+
+  // Boot: labelled synthetic data, explicit limitations, harness label.
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+  check(p('banner'), (await text(page, T('phone-banner'))) === 'SYNTHETIC · SESSION ONLY');
+  check(p('harness labelled as not integrated'), /fixture double, not the PocketCap cash ledger/.test(await text(page, T('harness-notice'))));
+  const limits = await text(page, T('limitations'));
+  for (const needle of ['No bank is connected', 'Session only', 'sent over the network', 'bank balance is not changed', 'never logs spending']) {
+    check(p(`limitation shown: ${needle}`), limits.includes(needle));
+  }
+  check(p('cash on hand €50.00'), (await text(page, T('cash-balance'))) === '€50.00');
+  check(p('summary total'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
+  check(p('transfers excluded'), /€100\.00 moved between your own accounts/.test(await text(page, T('summary-transfers'))));
+  check(p('summary over-limit marker absent at boot'), (await page.locator('[data-over="true"]').count()) === 0);
+  check(p('wishlist item listed'), /€150\.00 · Electronics/.test(await text(page, T('wish-wl-fixture-headphones'))));
+  check(p('suggested bill not reserved'), (await page.getAttribute(T('bill-bill-streaming-suggested'), 'data-state')) === 'SUGGESTED');
+  await noClipping(page, p('boot'));
+  await smallTargets(page, p('boot'));
+  await shot(page, '1-boot');
+
+  // Cash: preview is read-only and asks for consent.
+  await page.fill(T('cash-amount'), '12.50');
+  await page.selectOption(T('cash-category'), 'dining');
+  await tap(T('cash-preview'));
+  await waitStep(page, 'PREVIEW');
+  // Must run inside the 600 ms guard window, so nothing slow (screenshots, layout scans) before it.
+  check(p('focus moved to preview'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'cash-flow-title');
+  // A tap that arrives before the preview could be read is ignored (double-tap guard).
+  await tap(T('cash-confirm'));
+  check(p('instant tap on fresh preview ignored'), (await fixture(page, "f.calls.includes('confirmCashSpend')")) === false);
+  check(p('preview title'), (await text(page, T('cash-flow-title'))) === 'Log €12.50 cash for Dining?');
+  check(p('preview shows change'), (await text(page, T('cash-flow-change'))) === 'Cash on hand €50.00 → €37.50');
+  check(p('preview says nothing logged yet'), /Nothing is logged until you confirm/.test(await text(page, T('cash-flow-note'))));
+  check(p('balance unchanged by preview'), (await text(page, T('cash-balance'))) === '€50.00');
+  check(p('no write on preview'), (await fixture(page, 'f.postedCount()')) === 0);
+  check(p('second preview blocked'), (await page.getAttribute(T('cash-preview'), 'aria-disabled')) === 'true');
+  await noClipping(page, p('preview'));
+  await shot(page, '2-preview');
+
+  // Duplicate confirm taps: exactly one write, and the second tap does not hit Undo/Done
+  // that replace Confirm in the same spot.
+  await settle(page);
+  if (contextOptions.hasTouch) {
+    // Raw touches at fixed coordinates: the second tap lands on whatever occupies that spot
+    // (pending Confirm or the Undo that replaces it) without waiting for Confirm to stay visible.
+    await page.locator(T('cash-confirm')).scrollIntoViewIfNeeded();
+    const box = await page.locator(T('cash-confirm')).boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.dblclick(T('cash-confirm'));
+  }
+  await waitStep(page, 'POSTED');
+  await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€37.50');
+  check(p('confirm sent once'), (await fixture(page, "f.calls.filter((c) => c === 'confirmCashSpend').length")) === 1);
+  check(p('logged once'), (await fixture(page, 'f.postedCount()')) === 1);
+  check(p('posted title'), (await text(page, T('cash-flow-title'))) === 'Logged €12.50 cash for Dining');
+  check(p('entry row posted'), (await page.getAttribute(`${T('cash-entries')} li`, 'data-status')) === 'POSTED');
+  check(p('summary includes cash'), (await text(page, T('summary-total'))) === 'Spent €657.50 so far, €12.50 of it in cash.');
+  check(p('double tap did not undo or dismiss'), (await page.getAttribute(FLOW, 'data-step')) === 'POSTED' && (await fixture(page, "f.calls.includes('undoCashSpend')")) === false);
+  await noClipping(page, p('posted'));
+  await shot(page, '3-posted');
+
+  // Undo (compensating).
+  await settle(page);
+  await tap(T('cash-undo'));
+  await page.waitForSelector(`${T('cash-entries')} li[data-status="UNDONE"]`);
+  await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€50.00');
+  check(p('undo title'), (await text(page, T('cash-flow-title'))) === 'Undone: €12.50 cash for Dining');
+  check(p('undo sent once'), (await fixture(page, "f.calls.filter((c) => c === 'undoCashSpend').length")) === 1);
+  check(p('summary back after undo'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
+  await tap(T('cash-done'));
+  await waitStep(page, 'EDIT');
+
+  // Keyboard: Enter previews, Escape cancels; nothing logged.
+  await page.focus(T('cash-amount'));
+  await page.fill(T('cash-amount'), '5');
+  await page.keyboard.press('Enter');
+  await waitStep(page, 'PREVIEW');
+  await page.keyboard.press('Escape');
+  await waitStep(page, 'EDIT');
+  check(p('Escape cancels preview'), (await fixture(page, "f.calls.includes('cancelCashDraft')")) === true);
+  check(p('focus back on amount after cancel'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'cash-amount');
+  check(p('still nothing logged'), (await fixture(page, 'f.postedCount()')) === 0);
+
+  // Invalid amount: inline error, no port call.
+  await page.fill(T('cash-amount'), '12.505');
+  await tap(T('cash-preview'));
+  await page.waitForSelector(`${T('cash-error')}:not(:empty)`);
+  check(p('invalid amount message'), /up to two decimals/.test(await text(page, T('cash-error'))));
+
+  // Wishlist recheck (read-only).
+  await tap(T('wish-recheck-wl-fixture-headphones'));
+  await page.waitForSelector(`${T('wish-wl-fixture-headphones')}[data-decision="NO"]`);
+  check(p('recheck NO with facts'), /^Now NO: €150\.00 would leave a protected goal/.test(await text(page, T('wish-result-wl-fixture-headphones'))));
+  await tap(T('wish-recheck-wl-fixture-headphones'));
+  await page.waitForSelector(`${T('wish-status-wl-fixture-headphones')}[data-op-state="DONE"]:not(:empty)`);
+  check(p('second recheck reports no change'), (await text(page, T('wish-status-wl-fixture-headphones'))) === 'No change since the last check.');
+  check(p('unchanged recheck not counted'), (await page.getAttribute(T('wish-wl-fixture-headphones'), 'data-recheck-count')) === '1');
+
+  // Bill confirmation.
+  await tap(T('bill-confirm-bill-streaming-suggested'));
+  await page.waitForSelector(`${T('bill-bill-streaming-suggested')}[data-state="RESERVED"]`);
+  check(p('bill reserved'), /Confirmed: reserved before payday/.test(await text(page, T('bill-bill-streaming-suggested'))));
+
+  // New category with a limit.
+  await page.selectOption(T('cap-select'), '__new__');
+  await page.fill(T('cap-label'), 'Pets');
+  await page.fill(T('cap-limit'), '40');
+  await tap(T('cap-save'));
+  await page.waitForSelector(T('cap-row-pets'));
+  check(p('cap saved message'), (await text(page, T('cap-status'))) === 'Pets: limit €40.00 a month saved.');
+  check(p('new category selectable for cash'), (await page.locator(`${T('cash-category')} option[value="pets"]`).count()) === 1);
+
+  // Removing the category being edited must not leave its name/limit on another category.
+  await tap(T('cap-edit-pets'));
+  check(p('edit loads Pets into the form'), (await page.inputValue(T('cap-label'))) === 'Pets' && (await page.inputValue(T('cap-limit'))) === '40.00');
+  await tap(T('cap-remove-pets'));
+  await page.waitForSelector(T('cap-row-pets'), { state: 'detached' });
+  const capAfter = await page.evaluate(() => {
+    const s = document.querySelector('[data-testid="cap-select"]');
+    return {
+      value: s.value,
+      selectedText: s.selectedOptions[0]?.textContent ?? '',
+      label: document.querySelector('[data-testid="cap-label"]').value,
+      limit: document.querySelector('[data-testid="cap-limit"]').value,
+    };
+  });
+  check(p('removed category left the cap select'), capAfter.value !== 'pets', capAfter.value);
+  check(p('cap form refilled for the fallback category'), capAfter.label === capAfter.selectedText && capAfter.limit !== '40.00', JSON.stringify(capAfter));
+  const capWrites = await fixture(page, "f.calls.filter((c) => c === 'setCategoryCap').length");
+  await tap(T('cap-save'));
+  // cap-status still shows the earlier "Pets: ..." DONE text, so wait for the new write's text.
+  await page.waitForFunction(
+    (name) => document.querySelector('[data-testid="cap-status"]')?.textContent?.startsWith(`${name}: limit`),
+    capAfter.selectedText,
+    { timeout: 5000 },
+  );
+  check(p('re-saving the fallback keeps its own name'), (await text(page, T('cap-status'))).startsWith(`${capAfter.selectedText}: limit`), await text(page, T('cap-status')));
+  check(p('no category renamed to Pets'), (await page.locator(`${T('caps')} li`).filter({ hasText: /^Pets/ }).count()) === 0 && (await fixture(page, "f.calls.filter((c) => c === 'setCategoryCap').length")) === capWrites + 1);
+
+  // Category correction.
+  await page.fill(T('corr-phrase'), 'Corner Shop');
+  await page.selectOption(T('corr-category'), 'groceries');
+  await tap(T('corr-add'));
+  await page.waitForSelector('[data-testid="corr-row"][data-phrase="corner shop"]');
+  check(p('correction listed'), (await text(page, '[data-testid="corr-row"][data-phrase="corner shop"]')).startsWith('“corner shop” → Groceries'));
+
+  // Profile edit changes the recheck answer only through explicit input.
+  await page.fill(T('profile-bank'), '800');
+  await tap(T('profile-save'));
+  await page.waitForSelector(`${T('profile-status')}[data-op-state="DONE"]`);
+  check(p('profile saved'), (await text(page, T('profile-status'))) === 'Profile saved.');
+  check(p('profile field keeps saved value'), (await page.inputValue(T('profile-bank'))) === '800.00');
+  await tap(T('wish-recheck-wl-fixture-headphones'));
+  await page.waitForSelector(`${T('wish-wl-fixture-headphones')}[data-decision="YES"]`);
+  check(p('recheck YES after explicit profile change'), /^Now YES: Within your safe spend/.test(await text(page, T('wish-result-wl-fixture-headphones'))));
+  check(p('recheck count 2'), (await page.getAttribute(T('wish-wl-fixture-headphones'), 'data-recheck-count')) === '2');
+  check(p('wishlist never wrote cash'), (await fixture(page, 'f.postedCount()')) === 0);
+
+  await noClipping(page, p('after setup'));
+  await smallTargets(page, p('after setup'));
+  await shot(page, '4-after-setup');
+  await finish();
+}
+
+async function failureFlows(browser, profile, contextOptions) {
+  const p = (s) => `${profile}: ${s}`;
+  const shot = (page, name) => page.screenshot({ path: path.join(outDir, `${profile}-${name}.png`), fullPage: true });
+
+  // Unknown outcome on confirm -> visible failure, safe retry with the same key.
+  {
+    const { page, finish } = await open(browser, contextOptions, '?fail=confirmCashSpend:throw', profile);
+    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+    await page.fill(T('cash-amount'), '12.50');
+    await page.click(T('cash-preview'));
+    await waitStep(page, 'PREVIEW');
+    await settle(page);
+    await page.click(T('cash-confirm'));
+    await page.waitForSelector(`${T('cash-flow-error')}:not(:empty)`);
+    check(p('confirm failure explained'), /not known whether this went through.*Trying again is safe/.test(await text(page, T('cash-flow-error'))));
+    check(p('retry label'), (await text(page, T('cash-confirm'))) === 'Try again: log €12.50');
+    check(p('failure is role=alert'), (await page.getAttribute(T('cash-flow-error'), 'role')) === 'alert');
+    check(p('nothing logged on failure'), (await fixture(page, 'f.postedCount()')) === 0);
+    await noClipping(page, p('confirm failure'));
+    await shot(page, '5-confirm-failed');
+    await settle(page);
+    await page.click(T('cash-confirm'));
+    await waitStep(page, 'POSTED');
+    check(p('retry logs once'), (await fixture(page, 'f.postedCount()')) === 1);
+    await finish();
+  }
+
+  // Pending states are visible and taps during pending are ignored.
+  {
+    const { page, finish } = await open(browser, contextOptions, '?delay=700', profile);
+    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 8000 });
+    await page.fill(T('cash-amount'), '3');
+    await page.click(T('cash-preview'));
+    await waitStep(page, 'PREVIEW_PENDING');
+    check(p('preview pending text'), (await text(page, T('cash-flow-title'))) === 'Checking the entry…');
+    await waitStep(page, 'PREVIEW');
+    await settle(page);
+    await page.click(T('cash-confirm'));
+    await waitStep(page, 'CONFIRM_PENDING');
+    check(p('confirm pending label'), (await text(page, T('cash-confirm'))) === 'Logging…');
+    check(p('confirm blocked while pending'), (await page.getAttribute(T('cash-confirm'), 'aria-disabled')) === 'true');
+    await shot(page, '6-pending');
+    // force: aria-disabled buttons still receive real taps; the app must ignore them.
+    await page.click(T('cash-confirm'), { force: true });
+    await page.click(T('cash-cancel'), { force: true });
+    // Once the write is applied, the card stays pending until the refresh lands: it must never
+    // say "Logged" next to the pre-spend €50.00.
+    await page.waitForFunction(() => window.__pocketcapPhoneFixture.postedCount() === 1, null, { timeout: 5000 });
+    const mid = await page.evaluate(() => ({
+      step: document.querySelector('[data-testid="cash-flow"]').dataset.step,
+      title: document.querySelector('[data-testid="cash-flow-title"]').textContent,
+      balance: document.querySelector('[data-testid="cash-balance"]').textContent,
+    }));
+    check(
+      p('no "Logged" with a stale balance while refreshing'),
+      (mid.step === 'CONFIRM_PENDING' && mid.balance === '€50.00') || (mid.step === 'POSTED' && mid.balance === '€47.00'),
+      JSON.stringify(mid),
+    );
+    await waitStep(page, 'POSTED');
+    check(p('posted balance after slow refresh'), (await text(page, T('cash-flow-change'))) === 'Cash on hand now €47.00');
+    check(p('taps during pending ignored'), (await fixture(page, "f.calls.filter((c) => c === 'confirmCashSpend').length")) === 1);
+    check(p('cancel during pending ignored'), (await fixture(page, "f.calls.includes('cancelCashDraft')")) === false);
+    await finish();
+  }
+
+  // Write succeeded but the refresh failed: the card shows the write, never the stale read.
+  {
+    const { page, finish } = await open(browser, contextOptions, '', profile);
+    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+    await page.fill(T('cash-amount'), '12.50');
+    await page.selectOption(T('cash-category'), 'dining');
+    await page.click(T('cash-preview'));
+    await waitStep(page, 'PREVIEW');
+    await settle(page);
+    await fixture(page, "f.failNext('readData', 'throw')");
+    await page.click(T('cash-confirm'));
+    await waitStep(page, 'POSTED');
+    await page.waitForSelector(`${T('phone-root')}[data-load="FAILED"]`);
+    check(p('refresh failure shown'), /Could not refresh/.test(await text(page, T('load-status'))));
+    check(p('posted card uses the write'), (await page.getAttribute(FLOW, 'data-source')) === 'write');
+    check(p('posted title after failed refresh'), (await text(page, T('cash-flow-title'))) === 'Logged €12.50 cash for Dining');
+    check(p('posted balance after failed refresh'), (await text(page, T('cash-flow-change'))) === 'Cash on hand now €37.50');
+    check(p('header agrees after failed refresh'), (await text(page, T('cash-balance'))) === '€37.50');
+    await noClipping(page, p('refresh failed'));
+    await shot(page, '8-refresh-failed');
+    await settle(page);
+    await fixture(page, "f.failNext('readData', 'throw')");
+    await page.click(T('cash-undo'));
+    await page.waitForFunction(() => document.querySelector('[data-testid="cash-flow-title"]')?.textContent?.startsWith('Undone'));
+    check(p('undo title after failed refresh'), (await text(page, T('cash-flow-title'))) === 'Undone: €12.50 cash for Dining');
+    check(p('undo balance after failed refresh'), (await text(page, T('cash-flow-change'))) === 'Cash on hand now €50.00');
+    check(p('undo button gone after undo'), await page.isHidden(T('cash-undo')));
+    check(p('header agrees after undo'), (await text(page, T('cash-balance'))) === '€50.00');
+    await page.click(T('load-retry'));
+    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+    check(p('card back on fresh data'), (await page.getAttribute(FLOW, 'data-source')) === 'read' && (await text(page, T('cash-flow-change'))) === 'Cash on hand now €50.00');
+    check(p('undone once'), (await fixture(page, 'f.postedCount()')) === 0 && (await fixture(page, "f.calls.filter((c) => c === 'undoCashSpend').length")) === 1);
+    await finish();
+  }
+
+  // Load failure -> explained, reload recovers.
+  {
+    const { page, finish } = await open(browser, contextOptions, '?fail=readData:throw', profile);
+    await page.waitForSelector(`${T('phone-root')}[data-load="FAILED"]`);
+    check(p('load failure text'), (await text(page, T('load-status'))) === 'Could not load the profile.');
+    check(p('sections hidden without data'), await page.isHidden(T('section-cash')));
+    await shot(page, '7-load-failed');
+    await page.click(T('load-retry'));
+    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+    check(p('reload recovers'), (await text(page, T('cash-balance'))) === '€50.00');
+    await finish();
+  }
+}
+
+const browser = await chromium.launch();
+try {
+  const desktop = { viewport: { width: 1280, height: 900 } };
+  const mobile = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  await mainFlow(browser, 'desktop', desktop);
+  await mainFlow(browser, 'mobile', mobile);
+  await failureFlows(browser, 'desktop', desktop);
+  await failureFlows(browser, 'mobile', mobile);
+} catch (err) {
+  failures.push(`exception: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`);
+} finally {
+  await browser.close();
+}
+
+console.log(`\n${checks - failures.length}/${checks} checks passed; screenshots in ${outDir}`);
+if (failures.length) {
+  console.log('FAILURES:\n' + failures.map((f) => ` - ${f}`).join('\n'));
+  process.exit(1);
+}
