@@ -82,7 +82,7 @@ async function run(profile, contextOptions) {
   const p = (s) => `${profile}: ${s}`;
 
   // Boot: banner, PTT-ready, no off-origin network.
-  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`);
+  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   check(p('boot banner'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
   check(p('boot has no off-origin request'), requests.every((u) => u.startsWith(origin) || u.startsWith('data:')), requests.filter((u) => !u.startsWith(origin)).join(','));
   check(p('simulated label visible'), /no live speech recognition/i.test((await page.textContent(T('sim-label'))) ?? ''));
@@ -162,9 +162,9 @@ async function run(profile, contextOptions) {
 
   // Stability: PTT still works, no network after load, no console errors.
   await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerdown');
-  await page.waitForSelector(`${T('meta')}:has-text("LISTENING")`);
+  await page.waitForSelector(`${T('meta')}:has-text("LISTENING")`, { state: 'attached' });
   await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerup');
-  await page.waitForSelector(`${T('meta')}:has-text("lastPCM=3200B")`);
+  await page.waitForSelector(`${T('meta')}:has-text("lastPCM=3200B")`, { state: 'attached' });
   check(p('PTT/PCM harness still works'), true);
 
   // Stale NO must not be saveable after PTT: NO -> PTT capture -> Save stays disabled, no new item.
@@ -172,10 +172,10 @@ async function run(profile, contextOptions) {
   await page.click(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
   await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerdown');
-  await page.waitForSelector(`${T('meta')}:has-text("LISTENING")`);
+  await page.waitForSelector(`${T('meta')}:has-text("LISTENING")`, { state: 'attached' });
   await page.waitForSelector(`${T('save-button')}:disabled`);
   await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerup');
-  await page.waitForSelector(`${T('meta')}:has-text("CAPTURED")`);
+  await page.waitForSelector(`${T('meta')}:has-text("CAPTURED")`, { state: 'attached' });
   check(p('Save disabled for stale NO after capture'), await page.isDisabled(T('save-button')));
   check(p('no extra item saved by stale NO'), (await page.getAttribute(P, 'data-saved-count')) === '1');
   check(p('no off-origin request during loop'), requests.every((u) => u.startsWith(origin) || u.startsWith('data:')), requests.filter((u) => !u.startsWith(origin)).join(','));

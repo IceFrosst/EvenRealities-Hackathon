@@ -1,3 +1,4 @@
+import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
@@ -93,12 +94,12 @@ function renderCheckoutPanel(
   speech: PocketCapSpeechCheckout | undefined,
 ): HTMLElement {
   const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
-  panel.append(el('h2', { text: 'Checkout loop (read-only)' }));
+  panel.append(el('h2', { text: 'Checkout · read-only' }));
   panel.append(
     el('p', {
       className: 'sim-label',
       testId: 'sim-label',
-      text: 'Simulated transcript: no live speech recognition. Type a phrase or pick a fixture. Nothing is stored or spent.',
+      text: 'Simulated input: no live speech recognition. Nothing is spent.',
     }),
   );
 
@@ -111,7 +112,7 @@ function renderCheckoutPanel(
     panel.dataset.locale = locale;
     fixtures.replaceChildren(
       ...CHECKOUT_FIXTURE_PHRASES_BY_LOCALE[locale].map((phrase) => {
-        const b = el('button', { text: phrase.label, testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
+        const b = el('button', { text: phrase.label.replace('(expect ', '('), testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
           void session.submitTranscript(phrase.transcript, 'fixture');
@@ -171,6 +172,7 @@ function renderCheckoutPanel(
     clipMs: null,
   });
   speechBox.append(consentLabel, speechDisclosureEl, speechStatusEl);
+  speechStatusEl.hidden = speech === undefined;
   speech?.subscribe((sv: SpeechCheckoutView) => {
     consentInput.checked = sv.consent;
     speechStatusEl.dataset.status = sv.consent ? sv.status : 'IDLE';
@@ -212,7 +214,7 @@ function renderCheckoutPanel(
     testId: 'explain-disclosure',
     text: MOCK_ROUTES ? DISCLOSURE_MOCK : DISCLOSURE_KEYLESS,
   });
-  const explanationEl = el('div', { className: 'explanation', testId: 'explanation', attrs: { 'aria-live': 'polite' } });
+  const explanationEl = el('div', { className: 'explanation', testId: 'explanation', });
   const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
   const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
   explanationEl.append(explanationTextEl, explanationSourceEl);
@@ -239,9 +241,14 @@ function renderCheckoutPanel(
 
   const stateEl = el('div', { className: 'meta', testId: 'synthetic-state' });
   const savedEl = el('div', { className: 'meta', testId: 'saved' });
-  const noticeEl = el('div', { className: 'notice', testId: 'notice', attrs: { role: 'status', 'aria-live': 'polite' } });
+  const noticeEl = el('div', { className: 'notice', testId: 'notice', attrs: {} });
 
-  panel.append(fixtures, form, speechBox, routeRow, disclosureEl, result, explanationEl, actions, synth, stateEl, savedEl, noticeEl);
+  const guidance = el('div', { className: 'notice', testId: 'decision-guidance' });
+  result.append(explanationEl, guidance, noticeEl);
+  const savedLink = el('a', { text: 'View saved items in Phone companion', attrs: { href: '#phone-companion' } });
+  const harness = el('section', { className: 'harness', attrs: { 'aria-label': 'Demo state and settings' } });
+  harness.append(el('h3', { text: 'Demo state & settings' }), synth, stateEl, routeRow, disclosureEl, speechBox);
+  panel.append(fixtures, form, result, actions, savedEl, savedLink, harness);
 
   let lastSpokenShown: string | null = null;
   session.subscribe((v: CheckoutView) => {
@@ -249,8 +256,9 @@ function renderCheckoutPanel(
     renderFixtures(controller.getSnapshot().locale);
     panel.dataset.decision = r ? r.decision : 'NONE';
     verdictEl.textContent = r
-      ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${r.categoryId}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
+      ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${r.categoryId.charAt(0).toUpperCase() + r.categoryId.slice(1)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
       : 'No result yet';
+    guidance.textContent = r?.decision === 'CLARIFY' ? 'Add the amount and a category (for example, groceries), then Check again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
     const fromSpeech = r !== null && v.inputSource === 'speech';
     inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
     if (fromSpeech && r.kind === 'CHECKOUT' && v.transcript !== null && v.transcript !== lastSpokenShown) input.value = v.transcript;
@@ -270,8 +278,9 @@ function renderCheckoutPanel(
     saveBtn.disabled = !v.canSave;
     recheckBtn.disabled = !v.canRecheck;
     saveBtn.textContent = v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE' ? 'Saved ✓ (tap again is safe)' : 'Save for later';
-    stateEl.textContent = `Synthetic state: ${v.syntheticState.description} | clock ${v.syntheticState.clockIso}`;
-    savedEl.textContent = `Saved items: ${v.savedCount}${v.savedItem ? ` | recheckCount=${v.savedItem.recheckCount}` : ''}${v.recheckStatus !== 'NONE' ? ` | recheck=${v.recheckStatus}` : ''}`;
+    stateEl.textContent = `Demo balances: ${v.syntheticState.description}`;
+    savedEl.textContent = `Saved items: ${v.savedCount}${v.savedItem ? ` · Rechecked ${v.savedItem.recheckCount} times` : ''}${v.recheckStatus !== 'NONE' ? ` · ${v.recheckStatus === 'UNCHANGED' ? 'Answer unchanged' : 'Answer updated'}` : ''}`;
+    savedLink.hidden = v.savedCount === 0;
     noticeEl.textContent = v.notice;
     panel.dataset.saveStatus = v.saveStatus;
     panel.dataset.recheckStatus = v.recheckStatus;
@@ -316,25 +325,45 @@ function renderApp(
 
   const controls = document.createElement('div');
   controls.className = 'controls';
+  controls.setAttribute('role', 'group');
 
-  const pttButton = document.createElement('button');
-  pttButton.type = 'button';
-  pttButton.textContent = 'Hold PTT (Harness)';
-  pttButton.addEventListener('pointerdown', () => {
-    void controller.startPttListening().then((started) => {
-      const adapter = controller.getAdapter();
-      if (started && adapter instanceof BrowserHarnessBridgeAdapter) {
-        adapter.emitSyntheticPcmFrame(3200, AudioInputSource.Glasses);
-      }
+  // Native SDK capture is exclusively controlled by native events: no harness
+  // button or blur listener is installed there. Locale preview stays available.
+  const adapter = controller.getAdapter();
+  if (adapter instanceof BrowserHarnessBridgeAdapter) {
+    const pttButton = document.createElement('button');
+    pttButton.type = 'button';
+    pttButton.textContent = 'Hold PTT (Harness)';
+    pttButton.title = 'Hold Space, Enter, or pointer for one synthetic audio frame. Wait for cleanup before a new press.';
+    pttButton.setAttribute('aria-pressed', 'false');
+    const ptt = createHarnessPtt({
+      start: () => controller.startPttListening(),
+      stop: () => controller.stopPttListening(),
+      frame: () => adapter.emitSyntheticPcmFrame(3200, AudioInputSource.Glasses),
+      pressed: value => pttButton.setAttribute('aria-pressed', String(value)),
     });
-  });
-  const stopPtt = (): void => {
-    void controller.stopPttListening();
-  };
-  pttButton.addEventListener('pointerup', stopPtt);
-  pttButton.addEventListener('pointerleave', stopPtt);
-  pttButton.addEventListener('pointercancel', stopPtt);
-  controls.appendChild(pttButton);
+    pttButton.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      if (e.isTrusted) { try { pttButton.setPointerCapture(e.pointerId); } catch { /* detached pointer */ } }
+      ptt.press({ source: 'pointer', id: e.pointerId });
+    });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      pttButton.addEventListener(event, e => ptt.release({ source: 'pointer', id: e.pointerId }));
+    }
+    pttButton.addEventListener('keydown', e => {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      e.preventDefault();
+      if (!e.repeat) ptt.press({ source: 'keyboard', id: e.code });
+    });
+    pttButton.addEventListener('keyup', e => {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      e.preventDefault();
+      ptt.release({ source: 'keyboard', id: e.code });
+    });
+    pttButton.addEventListener('blur', () => ptt.keyboardBlur());
+    window.addEventListener('blur', () => ptt.release());
+    controls.appendChild(pttButton);
+  }
 
   for (const locale of SUPPORTED_LOCALES) {
     const btn = document.createElement('button');
@@ -358,9 +387,25 @@ function renderApp(
   phonePanel.setAttribute('aria-label', 'Phone setup and review');
   mountPhoneSetup(phonePanel, phone);
 
-  root.replaceChildren(lens, renderCheckoutPanel(session, controller, speech), controls, metaEl, phonePanel);
+  const header = el('header', { className: 'product-head' });
+  header.append(el('h1', { text: 'PocketCap' }), el('p', { text: 'Check a purchase against your plan. Review the same session on your phone.' }), el('p', { className: 'meta', text: `SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified` }));
+  const nav = el('nav', { attrs: { 'aria-label': 'Quick jumps' } });
+  nav.append(el('a', { text: 'Checkout', attrs: { href: '#checkout' } }), el('a', { text: 'Phone companion', attrs: { href: '#phone-companion' } }));
+  header.append(nav);
+  const instrument = el('div', { className: 'instrument' });
+  const lensFrame = el('section', { className: 'lens-frame', attrs: { 'aria-label': 'Simulated lens preview' } });
+  lensFrame.append(el('h2', { text: 'Even G2 lens preview · simulated 576×288' }), lens);
+  const checkout = renderCheckoutPanel(session, controller, speech);
+  checkout.id = 'checkout';
+  phonePanel.id = 'phone-companion';
+  const diagnostics = el('details');
+  diagnostics.append(el('summary', { text: 'Harness diagnostics' }), metaEl);
+  controls.setAttribute('aria-label', 'Harness: PTT and locale preview');
+  instrument.append(lensFrame, checkout, el('h2', { text: 'Harness: PTT & locale preview' }), controls, diagnostics);
+  root.replaceChildren(header, instrument, phonePanel);
 
   const update = (snap: ShellSnapshot): void => {
+    for (const locale of SUPPORTED_LOCALES) controls.querySelector(`[data-testid="locale-${locale}"]`)?.setAttribute('aria-pressed', String(snap.locale === locale));
     const card = snap.card;
     if (snap.state === 'ERROR') {
       bannerEl.textContent = card?.bannerLine ?? 'SYNTHETIC · SESSION ONLY';

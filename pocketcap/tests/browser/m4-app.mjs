@@ -119,7 +119,7 @@ async function run(browser, profile, contextOptions) {
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
 
   // 1. Boot: shell, checkout and the phone UI on the same synthetic state; no fixture harness.
-  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`);
+  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
   check(p('lens banner'), (await text(page, T('banner'))) === 'SYNTHETIC · SESSION ONLY');
   check(p('phone banner'), (await text(page, T('phone-banner'))) === 'SYNTHETIC · SESSION ONLY');
@@ -196,8 +196,8 @@ async function run(browser, profile, contextOptions) {
   await page.waitForSelector(`${T(wishTestId)}[data-decision="YES"]`);
   check(p('phone recheck now YES'), /^Now YES/.test(await text(page, T(`wish-result-${itemId}`))));
   check(p('recheck counted on the shared item'), (await page.getAttribute(T(wishTestId), 'data-recheck-count')) === '1');
-  await waitText(page, T('saved'), 'recheckCount=1');
-  check(p('checkout panel sees the phone recheck'), /Saved items: 1 \| recheckCount=1/.test(await text(page, T('saved'))));
+  await waitText(page, T('saved'), 'Rechecked 1 times');
+  check(p('checkout panel sees the phone recheck'), /Saved items: 1 · Rechecked 1 times/.test(await text(page, T('saved'))));
   check(p('recheck bought nothing'), (await text(page, T('cash-balance'))) === '€50.00' && (await wishRow.count()) === 1);
   await noClipping(page, p('recheck'));
   await shot('4-shared-wishlist');
@@ -213,7 +213,7 @@ async function run(browser, profile, contextOptions) {
   await page.waitForSelector(`${WROW}[data-decision="REFRESH_REQUIRED"][data-recheck-count="2"]`, { timeout: 5000 });
   check(p('glasses stale recheck: phone row no longer says YES'), (await text(page, WRES)) === 'Last answer: REFRESH_REQUIRED.');
   check(p('glasses stale recheck: no stale phone note'), (await text(page, WSTAT)) === '');
-  await waitText(page, T('saved'), 'recheckCount=2');
+  await waitText(page, T('saved'), 'Rechecked 2 times');
   await page.click(T('change-reset'));
   await waitText(page, T('synthetic-state'), 'bank €550.00');
   await waitValue(page, T('profile-bank'), '550.00');
@@ -246,7 +246,7 @@ async function run(browser, profile, contextOptions) {
   await waitText(page, LENS_H, 'Saved item updated');
   check(p('phone->glasses: panel has no stale verdict'), (await text(page, T('verdict'))) === 'No result yet', await text(page, T('verdict')));
   check(p('phone->glasses: panel recheck status cleared'), (await page.getAttribute(P, 'data-recheck-status')) === 'NONE');
-  check(p('phone->glasses: saved line follows the phone'), (await text(page, T('saved'))) === 'Saved items: 1 | recheckCount=5', await text(page, T('saved')));
+  check(p('phone->glasses: saved line follows the phone'), (await text(page, T('saved'))) === 'Saved items: 1 · Rechecked 5 times', await text(page, T('saved')));
   check(
     p('phone->glasses: notice names the phone answer'),
     (await text(page, T('notice'))) ===
@@ -269,7 +269,7 @@ async function run(browser, profile, contextOptions) {
   check(p('glasses recheck after phone: verdict current'), /^REFRESH_REQUIRED .*\(recheck\)$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
   check(
     p('glasses recheck after phone: saved line agrees'),
-    (await text(page, T('saved'))) === 'Saved items: 1 | recheckCount=5 | recheck=UNCHANGED',
+    (await text(page, T('saved'))) === 'Saved items: 1 · Rechecked 5 times · Answer unchanged',
     await text(page, T('saved')),
   );
   check(p('glasses recheck after phone: lens shows REFRESH'), /^REFRESH/.test(await text(page, LENS_H)), await text(page, LENS_H));
@@ -280,6 +280,8 @@ async function run(browser, profile, contextOptions) {
 
   // 6. Bill confirmation resolves the uncertainty gate on the glasses.
   check(p('€40 groceries uncertain before bill decision'), (await typedCheck(page, 'groceries 40 euros')) === 'REFRESH_REQUIRED');
+  check(p('fresh uncertainty guidance reviews bills, not reset'), /Review suggested bills/.test(await text(page, T('decision-guidance'))) && !/Reset/.test(await text(page, T('decision-guidance'))));
+  check(p('Check remains available for fresh unsaved uncertainty'), await page.isEnabled(T('check-button')));
   await tap(T('bill-confirm-bill-streaming-suggested'));
   await page.waitForSelector(`${T('bill-bill-streaming-suggested')}[data-state="RESERVED"]`);
   check(p('€40 groceries NO after bill confirmed'), (await typedCheck(page, 'groceries 40 euros')) === 'NO');
@@ -290,7 +292,7 @@ async function run(browser, profile, contextOptions) {
   await page.selectOption(T('corr-category'), 'groceries');
   await tap(T('corr-add'));
   await page.waitForSelector(`${T('corr-row')}[data-phrase="corner shop"]`);
-  check(p('"corner shop" -> groceries YES'), (await typedCheck(page, 'corner shop 12 euros')) === 'YES' && /groceries/.test(await text(page, T('verdict'))));
+  check(p('"corner shop" -> groceries YES'), (await typedCheck(page, 'corner shop 12 euros')) === 'YES' && /Groceries/.test(await text(page, T('verdict'))));
 
   // 8. Truthful monthly summary with cash; unitemized starter spend cannot be hidden.
   await logCash(page, tap, '9', 'health');

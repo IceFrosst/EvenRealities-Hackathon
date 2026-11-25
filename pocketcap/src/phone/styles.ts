@@ -41,14 +41,14 @@ export const PHONE_CSS = `
 .pc-phone .pc-sub { color: var(--pc-muted); font-size: 14px; }
 .pc-phone .pc-banner {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px; letter-spacing: 0.06em; color: #49b864;
+  font-size: 12px; letter-spacing: 0.06em; color: var(--pc-muted);
 }
 .pc-phone .pc-harness {
   border-left: 3px solid var(--pc-pending); padding: 6px 10px; color: var(--pc-pending); font-size: 14px;
   background: rgba(255, 211, 122, 0.06);
 }
 .pc-phone details.pc-limits { border: 1px solid var(--pc-rule); border-radius: 8px; padding: 8px 12px; }
-.pc-phone details.pc-limits summary { cursor: pointer; font-weight: 600; min-height: 32px; display: list-item; }
+.pc-phone details.pc-limits summary { cursor: pointer; font-weight: 600; min-height: 44px; display: list-item; }
 .pc-phone details.pc-limits ul { margin: 6px 0 2px; padding-left: 18px; color: var(--pc-muted); font-size: 14px; }
 .pc-phone details.pc-limits li + li { margin-top: 4px; }
 .pc-phone section.pc-section {
@@ -80,7 +80,7 @@ export const PHONE_CSS = `
 .pc-phone button.pc-primary { background: #1f5a2f; color: #eafff0; border-color: #4fae66; font-weight: 650; }
 .pc-phone button.pc-primary:hover { background: #26703a; }
 .pc-phone button.pc-quiet { background: transparent; }
-.pc-phone button[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.pc-phone button[aria-disabled='true'] { opacity: 1; color: #aebdb3; cursor: not-allowed; }
 .pc-phone :focus-visible { outline: 2px solid var(--pc-lens); outline-offset: 2px; }
 .pc-phone [data-op-state='PENDING'] { color: var(--pc-pending); }
 .pc-phone [data-op-state='FAILED'] { color: var(--pc-fail); }
@@ -110,6 +110,8 @@ export const PHONE_CSS = `
 .pc-phone li[data-status='UNDONE'] .pc-item-title { text-decoration: line-through; color: var(--pc-muted); }
 .pc-phone .pc-empty { color: var(--pc-muted); font-size: 14px; }
 
+.pc-phone li[data-decision] { border-left: 3px solid var(--decision, #80978a); padding-left: 10px; }
+.pc-phone li[data-decision] .pc-tag { color: var(--decision, #acbdb1); }
 /* Monthly summary: one horizontal bar per category, measured against its own limit. */
 .pc-phone .pc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .pc-phone .pc-bar-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 14px; }

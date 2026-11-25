@@ -69,7 +69,7 @@ const waitAttr = (page, name, value) => page.waitForSelector(`${P}[data-${name}=
 const waitExplanation = (page, status) => page.waitForSelector(`${X}[data-status="${status}"]`, { timeout: 8000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const NO_VERDICT = 'NO · €150.00 · electronics';
+const NO_VERDICT = 'NO · €150.00 · Electronics';
 const NO_LENS = 'NO · €150.00 · Electronics';
 const KEYLESS_LINE = 'Verified facts (keyless: no provider called)';
 const ALLOWED_TOP = ['facts', 'locale', 'provider', 'schemaVersion'];
@@ -144,7 +144,7 @@ async function run(browser, profile, contextOptions) {
   const explainPosts = () => v1.filter((r) => r.method === 'POST' && r.path === '/v1/explain');
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
-  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`);
+  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   await waitAttr(page, 'locale', 'en');
 
   // ---- common: selector, label, badge, disclosure ----

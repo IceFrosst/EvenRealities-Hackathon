@@ -113,7 +113,7 @@ async function run(browser, profile, contextOptions) {
   const tap = (sel) => (contextOptions.hasTouch ? page.tap(sel) : page.click(sel));
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
-  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`);
+  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   await waitAttr(page, 'locale', 'en');
   check(`${profile}: simulated-transcript label present`, /no live speech recognition/.test(await text(page, T('sim-label'))));
 
@@ -128,14 +128,14 @@ async function run(browser, profile, contextOptions) {
     check(p('three labelled fixtures'), (await page.locator(`${T('fixtures')} button`).count()) === 3);
     for (const id of ['yes', 'no', 'clarify']) {
       const label = await text(page, T(`fixture-${id}`));
-      check(p(`fixture ${id} label states the expectation`), label.includes(`expect ${id.toUpperCase()}`), label);
+      check(p(`fixture ${id} label states the expectation`), label.includes(`(${id.toUpperCase()})`), label);
     }
 
     // YES: groceries €18.50
     await tap(T('fixture-yes'));
     await waitAttr(page, 'decision', 'YES');
     let head = visible(await text(page, T('lens-headline')));
-    check(p('YES verdict line'), /^YES · €18\.50 · groceries$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
+    check(p('YES verdict line'), /^YES · €18\.50 · Groceries$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
     check(p('YES lens headline localized'), head === `${L.yes} · €18.50 · ${L.groceries}`, head);
     const lang = await text(page, T('detail-language'));
     check(
@@ -151,7 +151,7 @@ async function run(browser, profile, contextOptions) {
     await tap(T('fixture-no'));
     await waitAttr(page, 'decision', 'NO');
     head = visible(await text(page, T('lens-headline')));
-    check(p('NO verdict line'), /^NO · €150\.00 · electronics$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
+    check(p('NO verdict line'), /^NO · €150\.00 · Electronics$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
     check(p('NO lens headline exact'), head === `${L.no} · €150.00 · ${L.electronics}`, head);
     check(p('save enabled on NO'), !(await page.isDisabled(T('save-button'))));
     check(p('nothing saved by checkout alone'), (await text(page, T('saved'))) === 'Saved items: 0');

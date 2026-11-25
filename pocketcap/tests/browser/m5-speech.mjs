@@ -96,7 +96,9 @@ async function noClipping(page, label) {
     }
     const panel = document.querySelector('[data-testid="checkout-panel"]').getBoundingClientRect();
     for (const id of ['speech-consent', 'speech-disclosure', 'speech-status']) {
-      const b = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+      const node = document.querySelector(`[data-testid="${id}"]`);
+      if (node.hidden) continue; // Unavailable speech has one disclosure, not a duplicate status.
+      const b = node.getBoundingClientRect();
       if (b.left < panel.left - 0.5 || b.right > panel.right + 0.5) bad.push(`${id} outside the checkout panel`);
     }
     return { bad, overflowX: document.documentElement.scrollWidth - vw };
@@ -191,7 +193,7 @@ async function run(browser, profile, contextOptions) {
   const statusLine = () => text(page, T('speech-status'));
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
-  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`);
+  await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   await waitAttr(page, 'locale', 'en');
 
   // ---- common: consent box, disclosure, status line ----

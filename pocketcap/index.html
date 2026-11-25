@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PocketCap — Even G2 Foreground Shell (M1)</title>
+    <title>PocketCap — purchase check & companion</title>
     <style>
       :root {
         color-scheme: dark;
@@ -209,7 +209,7 @@
       }
       .checkout .speech-consent input:disabled,
       .checkout .speech-consent input:disabled + span {
-        opacity: 0.55;
+        opacity: 1;
         cursor: not-allowed;
       }
       @media (max-width: 480px) {
@@ -234,6 +234,49 @@
         color: #8db896;
         line-height: 1.5;
         overflow-wrap: anywhere;
+      }
+      main { max-width: 1240px; gap: 20px; }
+      h1 { margin: 0; font-size: 28px; letter-spacing: -.04em; }
+      h3 { font-size: 14px; margin: 0; }
+      .product-head p { margin: 6px 0; max-width: 70ch; }
+      a { color: #b8dfed; }
+      nav { display: flex; gap: 20px; }
+      nav a { min-height: 44px; display: inline-flex; align-items: center; }
+      .instrument { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+      .lens-frame h2 { color: #9cc7a5; font-size: 12px; margin-bottom: 6px; }
+      .g2-lens { width: 100%; min-height: 150px; margin: auto; }
+      .g2-banner { color: #7fc38d; }
+      .checkout, .phone-panel { background: #101913; }
+      .phone-panel { padding: 16px; border: 1px solid #365540; border-radius: 10px; }
+      .harness { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #365540; padding-top: 12px; }
+      .result { padding: 12px; border: 1px solid #80978a; border-radius: 6px; }
+      [data-decision='YES'] { --decision: #8ff0a4; }
+      [data-decision='NO'] { --decision: #ff9f8f; }
+      [data-decision='CLARIFY'], [data-decision='REFRESH_REQUIRED'] { --decision: #ffd37a; }
+      .checkout .result { border-color: var(--decision, #80978a); }
+      .verdict { color: var(--decision, #acbdb1); }
+      .checkout[data-decision='REFRESH_REQUIRED'] .result { border-width: 2px; border-style: dashed; }
+      .checkout[data-decision='NONE'] .result { border-style: dashed; }
+      .checkout[data-decision='NONE'] .verdict { font-size: 15px; font-weight: 400; }
+      button { min-height: 44px; }
+      button:disabled, .checkout button:disabled { opacity: 1; color: #aebdb3; border-color: #64756a; background: #202b24; }
+      ::placeholder { color: #8db896; opacity: 1; }
+      :focus-visible { outline: 2px solid #7dff9b; outline-offset: 3px; }
+      button[aria-pressed='true'] { border-width: 2px; background: #284431; }
+      [data-testid='check-button'], .checkout[data-decision='NO'] [data-testid='save-button']:not(:disabled) { background: #1f5a2f; color: #eafff0; font-weight: 700; }
+      @media (min-width: 1024px) {
+        main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+        .product-head { grid-column: 1 / -1; }
+      }
+      @media (max-width: 480px) {
+        .product-head p { font-size: 13px; }
+        .g2-lens { min-height: 118px; padding: 10px; }
+        .g2-body { gap: 4px; }
+        .g2-headline { font-size: 18px; }
+        .g2-reason { font-size: 14px; }
+        .checkout { gap: 8px; }
+        [data-testid='fixtures'] { gap: 4px; }
+        [data-testid='fixtures'] button { padding: 6px; font-size: 12px; }
       }
     </style>
   </head>

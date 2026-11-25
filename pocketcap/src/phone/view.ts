@@ -157,14 +157,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const header = el(
     'header',
     { className: 'pc-head' },
-    el('h1', { text: 'PocketCap setup' }),
+    el('h2', { text: 'Phone companion & setup' }),
     el('span', { className: 'pc-banner', text: 'SYNTHETIC · SESSION ONLY', testId: 'phone-banner' }),
   );
   app.append(header);
   if (options.harnessNotice) app.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
   const limits = el(
     'details',
-    { className: 'pc-limits', testId: 'limitations', attrs: { open: '' } },
+    { className: 'pc-limits', testId: 'limitations' },
     el('summary', { text: 'What this preview can and cannot do' }),
     el('ul', {}, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
   );
@@ -481,6 +481,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setBlocked(cashPreviewBtn, awaitingDecision);
     cashPreviewBtn.title = awaitingDecision ? 'Confirm or cancel the entry below first.' : '';
     cashAmount.readOnly = awaitingDecision;
+    cashCategory.disabled = awaitingDecision;
 
     confirmBtn.hidden = !(flow.step === 'PREVIEW' || flow.step === 'CONFIRM_PENDING');
     cancelBtn.hidden = confirmBtn.hidden;
