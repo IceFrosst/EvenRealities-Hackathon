@@ -43,6 +43,7 @@ export interface PendingHold {
   readonly createdAtIso: string;
   readonly categoryId?: string;
   readonly matchedDebitId?: string;
+  readonly possibleBillId?: string;
   readonly status: HoldStatus;
 }
 
@@ -64,6 +65,14 @@ export interface RecurringBill {
   readonly status: BillStatus;
   readonly categoryId: string;
   readonly retiredByDebitId?: string;
+}
+
+export interface ScheduledIncome {
+  readonly id: string;
+  readonly label: string;
+  readonly amountCents: number;
+  readonly expectedAtIso: string;
+  readonly confirmed: boolean;
 }
 
 export interface ProtectedGoal {
@@ -99,6 +108,7 @@ export interface BudgetSnapshot {
   readonly activeHolds: readonly PendingHold[];
   readonly postedDebits: readonly PostedDebit[];
   readonly recurringBills: readonly RecurringBill[];
+  readonly scheduledIncomes?: readonly ScheduledIncome[];
   readonly protectedGoals: readonly ProtectedGoal[];
   readonly categoryCaps: readonly CategoryCap[];
   readonly userCategoryCorrections: readonly UserCategoryCorrection[];
@@ -126,6 +136,7 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
       'activeHolds',
       'postedDebits',
       'recurringBills',
+      'scheduledIncomes',
       'protectedGoals',
       'categoryCaps',
       'userCategoryCorrections',
@@ -167,7 +178,11 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
   const activeHolds: PendingHold[] = assertArray(obj.activeHolds, 'snapshot.activeHolds').map((raw, idx) => {
     const f = `snapshot.activeHolds[${idx}]`;
     const h = assertPlainObject(raw, f);
-    assertAllowedKeys(h, ['id', 'amountCents', 'createdAtIso', 'categoryId', 'matchedDebitId', 'status'], f);
+    assertAllowedKeys(
+      h,
+      ['id', 'amountCents', 'createdAtIso', 'categoryId', 'matchedDebitId', 'possibleBillId', 'status'],
+      f,
+    );
     return {
       id: assertNonEmptyString(h.id, `${f}.id`),
       amountCents: assertPositiveEurCents(h.amountCents, `${f}.amountCents`),
@@ -175,6 +190,9 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
       ...(h.categoryId !== undefined ? { categoryId: assertNonEmptyString(h.categoryId, `${f}.categoryId`) } : {}),
       ...(h.matchedDebitId !== undefined
         ? { matchedDebitId: assertNonEmptyString(h.matchedDebitId, `${f}.matchedDebitId`) }
+        : {}),
+      ...(h.possibleBillId !== undefined
+        ? { possibleBillId: assertNonEmptyString(h.possibleBillId, `${f}.possibleBillId`) }
         : {}),
       status: assertEnumValue(h.status, HOLD_STATUSES, `${f}.status`),
     };
@@ -225,6 +243,22 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
       };
     },
   );
+
+  const scheduledIncomes: ScheduledIncome[] | undefined =
+    obj.scheduledIncomes !== undefined
+      ? assertArray(obj.scheduledIncomes, 'snapshot.scheduledIncomes').map((raw, idx) => {
+          const f = `snapshot.scheduledIncomes[${idx}]`;
+          const inc = assertPlainObject(raw, f);
+          assertAllowedKeys(inc, ['id', 'label', 'amountCents', 'expectedAtIso', 'confirmed'], f);
+          return {
+            id: assertNonEmptyString(inc.id, `${f}.id`),
+            label: assertNonEmptyString(inc.label, `${f}.label`),
+            amountCents: assertPositiveEurCents(inc.amountCents, `${f}.amountCents`),
+            expectedAtIso: assertIsoTimestamp(inc.expectedAtIso, `${f}.expectedAtIso`),
+            confirmed: assertBoolean(inc.confirmed, `${f}.confirmed`),
+          };
+        })
+      : undefined;
 
   const protectedGoals: ProtectedGoal[] = assertArray(obj.protectedGoals, 'snapshot.protectedGoals').map(
     (raw, idx) => {
@@ -279,6 +313,7 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
     activeHolds,
     postedDebits,
     recurringBills,
+    ...(scheduledIncomes !== undefined ? { scheduledIncomes } : {}),
     protectedGoals,
     categoryCaps,
     userCategoryCorrections,

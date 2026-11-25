@@ -1,9 +1,9 @@
 # Project status
 
-_Last updated: 2026-11-24_
+_Last updated: 2026-11-25_
 
 ## Implemented
-- Repository scaffold (README, status file, `.gitignore`, pending architecture-council record). No application code yet.
+- Repository scaffold and PocketCap M1–M2 under `pocketcap/` (see build milestones below).
 - Hackathon brief documented from the DoraHacks page (retrieved 2026-11-23 23:40 EET):
   - `docs/HACKATHON_BRIEF.md`: tracks, prizes, schedule, judging weights, submission requirements, rules, G2 platform constraints, setup steps.
   - `docs/HACKATHON_QA.md`: organizer answers from all 17 Q&A threads, plus the questions still unanswered.
@@ -16,7 +16,7 @@ _Last updated: 2026-11-24_
 - `node --test tools/field-watch/lib.test.mjs tools/catalogue-scan/report.test.mjs`: 14 of 14 pass.
 - Field watch: live runs on 2026-11-23 and 2026-11-24 read 26 builds, matching the page counter; the systemd service ran end to end (browser start, scrape, commit, push).
 - Catalogue report: generated from data, with pattern tests for look-alike words. Counts in its tables are keyword matches and are labelled as such.
-- No lint, typecheck or build exists yet in this repo.
+- PocketCap has TypeScript and Vite build gates plus a client secret-pattern test; no standalone lint script.
 
 ## Field at a glance (2026-11-24 09:00, 26 builds, 460 registered)
 - Messaging & News 14, Crypto & DeFi 12, AI Assistants & Work 4, Exchanges & Stocks 2 (two-track builds counted twice).
@@ -41,7 +41,7 @@ _Last updated: 2026-11-24_
 - Follow-ups added to `docs/research/DEEP_DIVE.md`: a bank feed for PocketCap is possible through an account-information provider (Enable Banking offers free access to your own linked accounts; GoCardless closed to new accounts in July 2025); no judges are named anywhere; Dead Man's Ring cannot run in the background, and the workaround is a server-side timer plus Telegram's own live location and the glasses' built-in notification display.
 - **Direction: PocketCap personal budgeting first.** One daily allowance, purchase preview/coaching, and voice logging. No household Telegram bot; wallet/TON and user-defined trade checks are deferred until the core is solid. [Budget-app research](docs/research/POCKETCAP_BUDGET_RESEARCH.md) includes independent Fable 5.2 and verified Gemini 4 Neon high reviews. No code written; read-only personal Revolut test is possible per provider docs but not performed.
 - Dead Man's Ring dropped for this hackathon (needs background running); its analysis is kept in `docs/research/DEEP_DIVE.md` for a later event. Knock is not being pursued now.
-- [PocketCap proposed feature spec](docs/research/POCKETCAP_FEATURE_SPEC_DRAFT.md): independent Fable 5.2 and verified Gemini 4 Neon High reviews. [Revolut-first update](docs/research/POCKETCAP_REVOLUT_SCOPE.md) supersedes earlier CSV/verdict defaults: read-only Revolut, early goal warnings, yes/no verdicts on valid inputs, multilingual quality gates, bar/pie comparison, and no retained bank statements. Encryption at rest and Save for later are approved. Contest requirements: Claude by default with ChatGPT and OpenRouter options, at least seven languages (no Lithuanian), and a timed phone-vs-G2 checkout comparison. Target Nov 26, with Nov 27 as the internal deadline. A lightweight semantic classifier proposes categories; deterministic rules compute eligibility; the selected LLM explains verified trade-offs. Proposed menu-to-ready p95 is ≤1 s, unmeasured. Secure device key storage is not yet validated. No app code or account access.
+- [PocketCap proposed feature spec](docs/research/POCKETCAP_FEATURE_SPEC_DRAFT.md): independent Fable 5.2 and verified Gemini 4 Neon High reviews. [Revolut-first update](docs/research/POCKETCAP_REVOLUT_SCOPE.md) supersedes earlier CSV/verdict defaults: read-only Revolut, early goal warnings, yes/no verdicts on valid inputs, multilingual quality gates, bar/pie comparison, and no retained bank statements. Encryption at rest and Save for later are approved. Contest requirements: Claude by default with ChatGPT and OpenRouter options, at least seven languages (no Lithuanian), and a timed phone-vs-G2 checkout comparison. Target Nov 26, with Nov 27 as the internal deadline. A lightweight semantic classifier proposes categories; deterministic rules compute eligibility; the selected LLM explains verified trade-offs. Proposed menu-to-ready p95 is ≤1 s, unmeasured. Secure device key storage is not yet validated. No bank account access.
 - [LLM budgeting competitor research](docs/research/POCKETCAP_LLM_COMPETITORS.md): two verified Gemini 4 Neon High passes. Bilance already offers bank-grounded coaching in Lithuania; thrust and Vylor overlap on voice and affordability. Even Balance is a community G2 ledger HUD. PocketCap must prove that its eyes-up decision and confirmation loop beats a phone/watch, including launch time; no first-ever claim.
 - `docs/research/ORGANIZER_QUESTION_DRAFT.md`: asks whether live AI explanations and confirmed writes count for Track 04, whether optional read-only bank import is allowed, and whether user-set goals may drive pass/fail. Drafted, not sent.
 - Verified by a direct read-only call: TON wallet balances and token balances with prices can be read without a key (toncenter, tonapi).
@@ -59,7 +59,8 @@ _Last updated: 2026-11-24_
 1. Proceed with the owner-selected Track 04 submission plan. [Track fit and G2 checkout value](docs/research/POCKETCAP_SUBMISSION_PLAN.md) are documented; no PocketCap-specific organizer ruling recorded. Confirm DoraHacks registration and keep the demo focused on the listed AI providers, user-set budget rules and confirmed writes. The organizer draft is unsent; Even Realities live Q&A: Nov 25, 18:00 Vilnius.
 2. **Active build (M1–M8):** [SPEC.md](SPEC.md) and [.pi/INVARIANTS.md](.pi/INVARIANTS.md) are accepted (OpenAI `c4d65beb` + verified Gemini Neon High `125b2688` + explicit owner waiver of Claude Fable).
    - **M1 — DONE & REVIEWED (`IA-01` passed):** Workspace under `pocketcap/`, frozen contracts (`src/contracts/`), zero-network Even Hub shell (`@evenrealities/even_hub_sdk@0.0.16` + `browser_harness`, `menuToPttMs`, startup-page-before-mic PCM capture, `576×288` layout/999-byte ceiling/bidi sanitizer), 7-script spike fixtures, `evenhub pack` verified (`.ehpk`), `typecheck` + `build` + `18/18` `test:m1` passing, and Gemini 4 Neon High re-review `b93ddd7e` (`PASS`, proxy-verified `gemini-4-neon-high`). Note: local simulator GUI blocked by missing `libwebkit2gtk-4.1.so.0` (unverified); `app.json` `supported_languages` limited by CLI to `en,zh,es,fr` while app supports all 7 locales.
-   - **M2 — STARTING:** Launching `antigravity-acp/gemini-4-hydrogen:high` for the deterministic EUR money, event-time solvency, goal protection & hold/bill reconciliation engine (`IA-02`), followed by deterministic gates and a fresh read-only Gemini 4 Neon High review. Live Revolut remains out of scope for this build.
+   - **M2 — DONE & REVIEWED (`IA-02` passed):** Pure EUR-cent affordability engine, event-time solvency, goal protection, hold/bill reconciliation, category caps and uncertainty handling. Typecheck, build, 22/22 engine tests and 18/18 affected M1 tests passed. Independent Gemini 4 Neon High review passed (proxy-verified); notes in `docs/research/reviews/M2_ACCEPTANCE.md`. Synthetic only.
+   - **M3 — NEXT:** Keyless checkout, authoritative verdict, localized verified-facts fallback, and non-spending wishlist Save/Recheck.
 3. With separate owner authorization, prove the read-only Revolut consent/import path privately; measure pending visibility, settlement lag, and deduplication. Resolve key storage and approve retained fields first.
 4. Prove the simulator decision and cash-confirmation loop with synthetic data; test language accuracy/latency and compare chart variants.
 5. Add PocketCap overlap terms to `tools/field-watch/our-idea.json` when the scope is accepted.

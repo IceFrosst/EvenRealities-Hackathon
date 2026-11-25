@@ -56,6 +56,7 @@ export interface PurchaseIntent {
   readonly currency: EurCurrency;
   readonly categoryId: string;
   readonly categoryConfidence: CategoryConfidence;
+  readonly candidateCategoryIds?: readonly string[];
   readonly locale: SupportedLocale;
   readonly spokenTranscript?: string;
   readonly requestedAtIso: string;
@@ -105,6 +106,7 @@ export function validatePurchaseIntent(input: unknown): PurchaseIntent {
       'currency',
       'categoryId',
       'categoryConfidence',
+      'candidateCategoryIds',
       'locale',
       'spokenTranscript',
       'requestedAtIso',
@@ -114,6 +116,20 @@ export function validatePurchaseIntent(input: unknown): PurchaseIntent {
 
   if (obj.schemaVersion !== '1') {
     throw new ContractValidationError('intent.schemaVersion', 'must equal "1"', 'INVALID_SCHEMA_VERSION');
+  }
+
+  let candidateCategoryIds: string[] | undefined;
+  if (obj.candidateCategoryIds !== undefined) {
+    if (!Array.isArray(obj.candidateCategoryIds)) {
+      throw new ContractValidationError(
+        'intent.candidateCategoryIds',
+        'must be an array of category IDs',
+        'INVALID_ARRAY',
+      );
+    }
+    candidateCategoryIds = obj.candidateCategoryIds.map((cat, idx) =>
+      assertNonEmptyString(cat, `intent.candidateCategoryIds[${idx}]`),
+    );
   }
 
   return {
@@ -127,6 +143,7 @@ export function validatePurchaseIntent(input: unknown): PurchaseIntent {
       CATEGORY_CONFIDENCES,
       'intent.categoryConfidence',
     ),
+    ...(candidateCategoryIds !== undefined ? { candidateCategoryIds } : {}),
     locale: assertSupportedLocale(obj.locale, 'intent.locale'),
     ...(obj.spokenTranscript !== undefined
       ? { spokenTranscript: assertNonEmptyString(obj.spokenTranscript, 'intent.spokenTranscript') }

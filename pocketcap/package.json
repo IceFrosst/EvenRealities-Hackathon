@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:m1": "vitest run tests/m1.*.test.ts",
-    "test:engine": "node -e \"console.error('IA-02 pending: M2 deterministic engine not yet implemented'); process.exit(1)\"",
+    "test:engine": "vitest run tests/m2.*.test.ts",
     "test:checkout": "node -e \"console.error('IA-03 pending: M3 checkout loop not yet implemented'); process.exit(1)\"",
     "test:cash": "node -e \"console.error('IA-04 pending: M4 cash ledger not yet implemented'); process.exit(1)\"",
     "test:privacy": "node -e \"console.error('IA-05 pending: M5 BFF privacy boundaries not yet implemented'); process.exit(1)\"",
