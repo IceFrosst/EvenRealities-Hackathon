@@ -2,6 +2,8 @@
 
 **Status:** Accepted for synthetic prototype build (Track 04 — AI Assistants & Work) following blind critiques from OpenAI (`gpt-6.1-sol`, `c4d65beb`) and verified Gemini 4 Neon High (`125b2688`), with explicit owner waiver of the deferred Claude Fable seat on `2026-11-24`. Live Revolut access remains out of scope for this build. Target: **Thu Nov 26** (internal deadline **Fri Nov 27 EOD Vilnius**).
 
+The [local ChatGPT-plan extension](docs/research/TWO_CENTS_SIWC_SPEC.md) has its own accepted design and pending implementation/live gates. The owner has separately expanded the hackathon goal to read-only Revolut testing by judges and users without business verification; the design and access for that part are pending. The original synthetic scope below remains the baseline for the current build.
+
 ## 1. Product Promise & Scope
 
 PocketCap is a standalone foreground **Even Hub** app for **Even G2** (`576×288` monochrome green, mic + tap/ring, no speaker/camera) with a phone-sized setup/review UI, isolated cleanly under `pocketcap/`.

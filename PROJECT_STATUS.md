@@ -14,6 +14,8 @@ _Last updated: 2026-11-26_
   - Scheduled on the main PC as systemd user timer `er-field-watch.timer`, daily at 09:00 Vilnius time. Stops doing anything after Dec 1 (end of judging).
   - It uses the pi agent's visible Chrome. If DoraHacks shows a human check it waits 3 minutes for someone to solve it, then gives up for that run and marks the report as failed. It never solves the check itself.
 
+- **ChatGPT-plan mode:** The three-seat [local OAuth design](docs/research/TWO_CENTS_SIWC_SPEC.md) is accepted for offline implementation. The current app does not yet invoke the real provider. WSL process preflight passed; system-browser loopback, plan eligibility, and an owner-operated live check remain open. This does not change the separate Revolut testing requirement.
+
 ## Validation
 - `node --test tools/field-watch/lib.test.mjs tools/catalogue-scan/report.test.mjs`: 14 of 14 pass.
 - Field watch: live runs on 2026-11-23 and 2026-11-24 read 26 builds, matching the page counter; the systemd service ran end to end (browser start, scrape, commit, push).

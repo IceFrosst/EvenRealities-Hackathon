@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "workflowRunId": "5dfd175d-90b3-4fc9-94cb-172966bac44a",
+  "requirementsDigest": "sha256:25acab2227f8f062d8fe1cc75ce2af233177ab1765b6f575c4265b9faa1cc148",
+  "requirementsDigestSource": "workflow receipt argsDigest (the shared brief)",
+  "design": "docs/research/TWO_CENTS_SIWC_SPEC.md",
+  "designDigest": "sha256:a6f3025d0cb3911ecfa926dab45ec6d968b8f276c8d86166fb7bb8056ae375be",
+  "status": "accepted_for_offline_implementation",
+  "seats": [
+    {"family":"anthropic","model":"anthropic/claude-fable-5-2","status":"completed","runId":"4ef1def7-e3a0-44c1-be7c-7dd1c2bea580","artifact":".pi/council/siwc-claude.md"},
+    {"family":"openai","model":"openai-codex/gpt-6.1-sol","status":"completed","runId":"f79963f0-62ab-4a24-8d4a-ff93a69e83c8","artifact":".pi/council/siwc-openai.md"},
+    {"family":"google","model":"antigravity-acp/gemini-4-neon:high","status":"completed","runId":"8158f7e4-bc55-4d39-b6e1-726d0bf8d007","artifact":".pi/council/siwc-gemini.md","proxyModel":"gemini-4-neon-high","matchingProxyEntries":25}
+  ],
+  "ownerWaiver": null,
+  "acceptance": {
+    "critiquesReviewed": true,
+    "acceptedDateLocal": "2026-11-26",
+    "designPreflight": [{
+      "id":"SIWC-DP1",
+      "command":"node --input-type=module -e 'import http from \"node:http\"; import { randomBytes, createHash } from \"node:crypto\"; import assert from \"node:assert/strict\"; const verifier=randomBytes(32).toString(\"base64url\"); assert.equal(verifier.length,43); assert.equal(createHash(\"sha256\").update(verifier).digest(\"base64url\").length,43); const s=http.createServer((q,r)=>r.end(q.url)); await new Promise(resolve=>s.listen(0,\"127.0.0.1\",resolve)); try {assert.equal(s.address().address,\"127.0.0.1\"); const u=new URL(`http://127.0.0.1:${s.address().port}/auth/callback`); assert.equal(await (await fetch(u)).text(),\"/auth/callback\"); console.log(\"SIWC preflight: IPv4 loopback callback and S256 primitives OK\")} finally {s.close()}'",
+      "exitCode":0,
+      "evidence":"SIWC preflight: IPv4 loopback callback and S256 primitives OK (WSL Node process only; not Windows system browser)"
+    }],
+    "implementationAssertions": [
+      {"id":"SIWC-01","status":"pending","command":"npm --prefix pocketcap run test:siwc"},
+      {"id":"SIWC-02","status":"pending","command":"env -u VITE_POCKETCAP_BFF -u POCKETCAP_BFF_PROXY_TARGET npm --prefix pocketcap run build && npm --prefix pocketcap run test:privacy"},
+      {"id":"SIWC-03","status":"pending_owner_only","command":"npm --prefix pocketcap run dev:chatgpt","notes":"Requires policy eligibility, a real user consent, callback reachability from owner's system browser, and one successful synthetic explanation. No agent-run live sign-in or inference."}
+    ]
+  }
+}

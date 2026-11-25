@@ -29,3 +29,9 @@ All commands run from `pocketcap/` once scaffolded in M1+.
 | **IA-06** | M6 | All 7 contest languages (`en,zh,hi,es,ar,fr,bn`, excluding Lithuanian) pass exact EUR numeric parsing (0 silent misparses; ambiguous → `CLARIFY`), localized rendering/bidi checks, and provider grounding checks. | `npm --prefix pocketcap run test:i18n` | `partial: parsing + rendering passed (keyless, browser only); provider grounding pending M5` |
 | **IA-07** | M7 | Latency harness records cold menu-to-PTT, speech-end-to-card (decoupled from async `/v1/explain`), AI explanation latency, fallback rate, and paired phone-vs-G2 trials with explicit simulator vs. hardware labeling. | `npm --prefix pocketcap run test:bench` | `partial: harness only; hardware, simulator, live provider and paired phone trials not done` |
 | **IA-08** | M8 | Clean-checkout reproducibility, secret/PII scan, live-Revolut-disabled guard, and README/claim-to-test audit pass. | `npm --prefix pocketcap run test:submission` | `pending` |
+
+## Local ChatGPT-plan mode
+
+- **SIWC-01 — pending:** Offline callback/PKCE/ID-token/scope tests, replay and loopback protection, no credential egress, approved fixed Responses request, bounded terminal-stream verification, and unchanged verdict/fallback under disconnect and failure. Command: `npm --prefix pocketcap run test:siwc`.
+- **SIWC-02 — pending:** Default bundle contains no SIWC endpoints and does not call providers; mock checkout still works. Commands: `env -u VITE_POCKETCAP_BFF -u POCKETCAP_BFF_PROXY_TARGET npm --prefix pocketcap run build` and `npm --prefix pocketcap run test:privacy`.
+- **SIWC-03 — pending / owner only:** Start `npm --prefix pocketcap run dev:chatgpt`; after policy/eligibility and loopback preflight, the owner completes sign-in, requests one synthetic panel explanation, verifies fallback and disconnects. This must never run in CI.
