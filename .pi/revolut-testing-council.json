@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "workflowRunId": "87c03d3a-68e8-4705-b568-8013349eee53",
+  "requirementsDigest": "sha256:2d09d8e01fccb06a0ac2b5ac8516bf32e1dc68e662f46fad61d60d7b17ca73db",
+  "requirementsDigestSource": "workflow receipt argsDigest; after launch the owner clarified testing only, no business verification",
+  "design": "docs/research/TWO_CENTS_REVOLUT_TESTING.md",
+  "designDigest": "sha256:b2c1294f624e957f7fbe7f415f5dc594f8c25cf60e62a58db641b8284e06b3a9",
+  "status": "blocked_on_supported_independent_account_test_access",
+  "seats": [
+    {"family":"anthropic","model":"anthropic/claude-fable-5-2","status":"completed","runId":"ccabe5be-830d-4202-94a2-7b1670e0e530","artifact":".pi/council/revolut-claude.md"},
+    {"family":"openai","model":"openai-codex/gpt-6.1-sol","status":"completed","runId":"e0216544-fb79-4aa4-ae94-d4ffc63a6042","artifact":".pi/council/revolut-openai.md"},
+    {"family":"google","model":"antigravity-acp/gemini-4-neon:high","status":"completed","runId":"e6fdfc04-a8df-4444-910a-442085a29522","artifact":".pi/council/revolut-gemini.md","proxyModel":"gemini-4-neon-high","matchingProxyEntries":9}
+  ],
+  "ownerWaiver": null,
+  "acceptance": {
+    "critiquesReviewed": true,
+    "implementationAccepted": false,
+    "notes": "Research and evidence only. No confirmed provider-supported real multi-tester route within the no-business-verification constraint. No live bank access or implementation assertions have passed."
+  }
+}
