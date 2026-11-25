@@ -24,6 +24,7 @@ import {
 } from '../contracts/index.ts';
 import { evaluatePurchase } from '../engine/index.ts';
 import { isKnownCategoryId } from './categories.ts';
+import { parseLocaleTranscript } from '../i18n/checkout/index.ts';
 import { explain, type ExplainOptions, type ExplanationResult } from './explain.ts';
 import { projectVerifiedFacts } from './facts.ts';
 import { normalizePhrase, parseTranscript, type ClarifyReason } from './parse.ts';
@@ -113,7 +114,9 @@ export function outcomeFromVerdict(args: {
 export function runCheckout(snapshot: BudgetSnapshot, input: CheckoutInput): CheckoutOutcome {
   const snap = validateBudgetSnapshot(snapshot);
   const locale = input.locale ?? 'en';
-  const parsed = parseTranscript(input.transcript, locale, snap.userCategoryCorrections);
+  const parsed = locale === 'en'
+    ? parseTranscript(input.transcript, locale, snap.userCategoryCorrections)
+    : parseLocaleTranscript(input.transcript, locale, snap.userCategoryCorrections);
 
   if (!parsed.ok) {
     return deepFreeze({

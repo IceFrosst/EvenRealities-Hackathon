@@ -14,7 +14,7 @@
     "test:checkout": "vitest run tests/m3.*.test.ts",
     "test:cash": "vitest run tests/m4.*.test.ts",
     "test:privacy": "node -e \"console.error('IA-05 pending: M5 BFF privacy boundaries not yet implemented'); process.exit(1)\"",
-    "test:i18n": "node -e \"console.error('IA-06 pending: M6 7-language parsing matrix not yet implemented'); process.exit(1)\"",
+    "test:i18n": "vitest run tests/m6.*.test.ts",
     "test:bench": "node -e \"console.error('IA-07 pending: M7 latency benchmark not yet implemented'); process.exit(1)\"",
     "test:submission": "node -e \"console.error('IA-08 pending: M8 submission audit not yet implemented'); process.exit(1)\""
   },

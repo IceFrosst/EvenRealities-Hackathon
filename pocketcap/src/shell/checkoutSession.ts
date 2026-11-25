@@ -19,6 +19,8 @@
 import { OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import {
   formatEurCentsPlain,
+  isSupportedLocale,
+  type SupportedLocale,
   type BudgetSnapshot,
   type DataMode,
   type VerdictDecision,
@@ -33,6 +35,7 @@ import {
 } from '../checkout/index.ts';
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
+import { clarifyLine, categoryLabel as localizedCategoryLabel, verdictShortLine } from '../i18n/checkout/index.ts';
 import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
 import type { SyntheticSessionState } from './sessionState.ts';
 import type { PocketCapShellController, ShellSnapshot } from './shellController.ts';
@@ -56,6 +59,45 @@ export const CHECKOUT_FIXTURE_PHRASES: readonly CheckoutFixturePhrase[] = [
 ];
 
 /**
+ * Labeled simulated phrases per locale (not recognized audio). Every phrase uses a category
+ * alias from the locale lexicon and an amount format covered by the M6 parser tests; the
+ * labelled decision is proven against the default synthetic session in m6.integration.test.ts.
+ */
+export const CHECKOUT_FIXTURE_PHRASES_BY_LOCALE: Record<SupportedLocale, readonly CheckoutFixturePhrase[]> = {
+  en: CHECKOUT_FIXTURE_PHRASES,
+  zh: [
+    { id: 'no', label: '耳机 €150 (expect NO)', transcript: '耳机150欧元' },
+    { id: 'yes', label: '超市买菜 €18.50 (expect YES)', transcript: '超市买菜18.50欧元' },
+    { id: 'clarify', label: '缺少类别 (expect CLARIFY)', transcript: '35欧元' },
+  ],
+  hi: [
+    { id: 'no', label: 'हेडफोन €150 (expect NO)', transcript: 'हेडफोन 150 यूरो' },
+    { id: 'yes', label: 'किराना €18.50 (expect YES)', transcript: 'किराना 18.50 यूरो' },
+    { id: 'clarify', label: 'श्रेणी नहीं (expect CLARIFY)', transcript: '35 यूरो' },
+  ],
+  es: [
+    { id: 'no', label: 'Auriculares €150 (expect NO)', transcript: 'auriculares 150 euros' },
+    { id: 'yes', label: 'Supermercado €18,50 (expect YES)', transcript: 'supermercado 18,50 euros' },
+    { id: 'clarify', label: 'Falta categoría (expect CLARIFY)', transcript: '35 euros' },
+  ],
+  ar: [
+    { id: 'no', label: '€150 سماعات (expect NO)', transcript: 'سماعات ١٥٠ يورو' },
+    { id: 'yes', label: '€18.50 بقالة (expect YES)', transcript: 'بقالة ١٨٫٥٠ يورو' },
+    { id: 'clarify', label: 'فئة مفقودة (expect CLARIFY)', transcript: '٣٥ يورو' },
+  ],
+  fr: [
+    { id: 'no', label: 'Casque €150 (expect NO)', transcript: 'casque 150 euros' },
+    { id: 'yes', label: 'Courses €18,50 (expect YES)', transcript: 'courses 18,50 euros' },
+    { id: 'clarify', label: 'Catégorie manquante (expect CLARIFY)', transcript: '35 euros' },
+  ],
+  bn: [
+    { id: 'no', label: 'হেডফোন €150 (expect NO)', transcript: 'হেডফোন ১৫০ ইউরো' },
+    { id: 'yes', label: 'মুদি €18.50 (expect YES)', transcript: 'মুদি ১৮.৫০ ইউরো' },
+    { id: 'clarify', label: 'বিভাগ নেই (expect CLARIFY)', transcript: '৩৫ ইউরো' },
+  ],
+};
+
+/**
  * ADD_CASH (+€200 cash on hand) exists only in the standalone M3 session. In the shared M4
  * session cash on hand moves only through a confirmed cash entry, so the labelled synthetic
  * money change there is ADD_BANK_DEPOSIT (+€200 bank).
@@ -71,6 +113,7 @@ export interface CheckoutView {
   readonly inputSource: 'typed' | 'fixture' | null;
   /** Result being displayed; `kind` says whether it came from a checkout or a recheck. */
   readonly result: null | {
+    readonly locale: SupportedLocale;
     readonly kind: 'CHECKOUT' | 'RECHECK';
     readonly decision: VerdictDecision;
     readonly amountCents: number | null;
@@ -115,9 +158,13 @@ function titleCase(id: string): string {
 /** Short (<= ~30 char) glasses reason line built only from verified facts. */
 function shortReason(outcome: CheckoutOutcome): string {
   const f = outcome.facts;
+  const locale = isSupportedLocale(outcome.locale) ? outcome.locale : 'en';
   if (!f) {
-    return 'Say amount + what it is for';
+    if (locale === 'en') return 'Say amount + what it is for';
+    const reason = outcome.clarification?.reason;
+    return clarifyLine(locale, reason === 'EMPTY_INPUT' || reason === 'UNSUPPORTED_LOCALE' || reason === 'MISSING_AMOUNT' || reason === 'AMBIGUOUS_AMOUNT' || reason === 'NON_EUR_CURRENCY' || reason === 'MISSING_CATEGORY' ? reason : 'MISSING_AMOUNT');
   }
+  if (locale !== 'en') return verdictShortLine(locale, outcome.decision);
   switch (f.reasonCode) {
     case 'WITHIN_SAFE_SPEND':
       return `Leaves ${eur(f.safeAfterCents)} safe`;
@@ -486,6 +533,7 @@ export class PocketCapCheckoutSession {
             amountCents: v ? v.amountCents : null,
             amountText: v ? eur(v.amountCents) : null,
             categoryId: v ? v.categoryId : null,
+            locale: shown.outcome.locale,
             detailText: shown.outcome.templateText,
           }
         : null,
@@ -551,16 +599,17 @@ export class PocketCapCheckoutSession {
     categoryLabel?: string,
   ): Promise<{ readonly ok: boolean; readonly card: G2CardViewModel }> {
     const v = outcome.verdict;
+    const locale = isSupportedLocale(outcome.locale) ? outcome.locale : 'en';
     const card = buildG2CardViewModel({
-      locale: 'en',
+      locale,
       dataMode: this.snapshot.dataMode,
       ...(v
         ? {
             verdict: outcome.decision,
             amountCents: v.amountCents,
-            categoryLabel: categoryLabel ?? titleCase(v.categoryId),
+            categoryLabel: categoryLabel ?? (locale === 'en' ? titleCase(v.categoryId) : localizedCategoryLabel(locale, v.categoryId)),
           }
-        : { categoryLabel: LOCALE_METADATA.en.verdictLabels[outcome.decision] }),
+        : { categoryLabel: LOCALE_METADATA[locale].verdictLabels[outcome.decision] }),
       reasonLine: shortReason(outcome),
       actionHint: hint,
     });
@@ -582,14 +631,18 @@ export class PocketCapCheckoutSession {
     this.inputSource = source;
     this.saveStatus = 'NONE';
     this.recheckStatus = 'NONE';
+    const locale = this.controller.getSnapshot().locale;
     // The same phrase on the same state maps to the same request, so a repeated checkout
     // can never create a second wishlist item.
-    const requestId = `m3-${fnv1a(`${this.snapshot.snapshotId}|${this.nowIso()}|${text.toLowerCase()}`)}`;
+    // English keeps the exact pre-M6 id. Other locales carry the locale in the id itself, so no
+    // text (whatever separators it contains) and no hash collision can make two locales share one.
+    const hash = fnv1a(`${this.snapshot.snapshotId}|${this.nowIso()}|${text.toLowerCase()}`);
+    const requestId = locale === 'en' ? `m3-${hash}` : `m3-${locale}-${hash}`;
     const outcome = runCheckout(this.snapshot, {
       transcript: text,
       requestId,
       nowIso: this.nowIso(),
-      locale: 'en',
+      locale,
     });
     this.shown = { kind: 'CHECKOUT', outcome };
     this.shownSeq += 1;
@@ -704,7 +757,7 @@ export class PocketCapCheckoutSession {
         : `Recheck: now ${result.outcome.decision}. Read-only; the item stays saved and nothing was bought.`;
     this.phoneNotice = null;
     const mySeq = this.shownSeq;
-    const { ok, card } = await this.renderCard(result.outcome, 'Recheck · read-only', titleCase(result.item.categoryId));
+    const { ok, card } = await this.renderCard(result.outcome, 'Recheck · read-only', (result.item.locale === 'en' ? titleCase(result.item.categoryId) : localizedCategoryLabel(result.item.locale, result.item.categoryId)));
     if (ok) {
       this.lastRecheckCard = card;
     }

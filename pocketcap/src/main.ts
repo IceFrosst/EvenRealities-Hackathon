@@ -3,7 +3,7 @@ import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
-  CHECKOUT_FIXTURE_PHRASES,
+  CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
   PocketCapCheckoutSession,
   PocketCapShellController,
   SyntheticSessionState,
@@ -26,7 +26,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function renderCheckoutPanel(session: PocketCapCheckoutSession): HTMLElement {
+function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: PocketCapShellController): HTMLElement {
   const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
   panel.append(el('h2', { text: 'Checkout loop (read-only)' }));
   panel.append(
@@ -38,14 +38,23 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession): HTMLElement {
   );
 
   const fixtures = el('div', { className: 'row', testId: 'fixtures' });
-  for (const phrase of CHECKOUT_FIXTURE_PHRASES) {
-    const b = el('button', { text: phrase.label, testId: `fixture-${phrase.id}`, attrs: { type: 'button' } });
-    b.addEventListener('click', () => {
-      input.value = phrase.transcript;
-      void session.submitTranscript(phrase.transcript, 'fixture');
-    });
-    fixtures.append(b);
-  }
+  let fixturesLocale: string | null = null;
+  /** Fixture phrases follow the shell locale; rebuilt only when it changes (keeps focus stable). */
+  const renderFixtures = (locale: keyof typeof CHECKOUT_FIXTURE_PHRASES_BY_LOCALE): void => {
+    if (locale === fixturesLocale) return;
+    fixturesLocale = locale;
+    panel.dataset.locale = locale;
+    fixtures.replaceChildren(
+      ...CHECKOUT_FIXTURE_PHRASES_BY_LOCALE[locale].map((phrase) => {
+        const b = el('button', { text: phrase.label, testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
+        b.addEventListener('click', () => {
+          input.value = phrase.transcript;
+          void session.submitTranscript(phrase.transcript, 'fixture');
+        });
+        return b;
+      }),
+    );
+  };
 
   const form = el('form', { className: 'row', testId: 'checkout-form' });
   const input = el('input', {
@@ -70,7 +79,8 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession): HTMLElement {
   const result = el('div', { className: 'result', testId: 'result', attrs: { 'aria-live': 'polite' } });
   const verdictEl = el('div', { className: 'verdict', testId: 'verdict' });
   const detailEl = el('div', { className: 'detail', testId: 'detail' });
-  result.append(verdictEl, detailEl);
+  const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
+  result.append(verdictEl, detailEl, detailLanguageEl);
 
   const actions = el('div', { className: 'row' });
   const saveBtn = el('button', { text: 'Save for later', testId: 'save-button', attrs: { type: 'button' } });
@@ -100,11 +110,13 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession): HTMLElement {
 
   session.subscribe((v: CheckoutView) => {
     const r = v.result;
+    renderFixtures(controller.getSnapshot().locale);
     panel.dataset.decision = r ? r.decision : 'NONE';
     verdictEl.textContent = r
       ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${r.categoryId}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
       : 'No result yet';
     detailEl.textContent = r ? r.detailText : '';
+    detailLanguageEl.textContent = r && r.locale !== 'en' ? `Explanation shown in English (no verified ${r.locale} template yet)` : '';
     saveBtn.disabled = !v.canSave;
     recheckBtn.disabled = !v.canRecheck;
     saveBtn.textContent = v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE' ? 'Saved ✓ (tap again is safe)' : 'Save for later';
@@ -177,6 +189,7 @@ function renderApp(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = `${locale.toUpperCase()} (${LOCALE_METADATA[locale].nativeName})`;
+    btn.dataset.testid = `locale-${locale}`;
     btn.addEventListener('click', () => {
       void controller.renderSevenScriptSpike(locale);
     });
@@ -194,7 +207,7 @@ function renderApp(
   phonePanel.setAttribute('aria-label', 'Phone setup and review');
   mountPhoneSetup(phonePanel, phone);
 
-  root.replaceChildren(lens, renderCheckoutPanel(session), controls, metaEl, phonePanel);
+  root.replaceChildren(lens, renderCheckoutPanel(session, controller), controls, metaEl, phonePanel);
 
   const update = (snap: ShellSnapshot): void => {
     const card = snap.card;

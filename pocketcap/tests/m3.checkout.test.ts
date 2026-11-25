@@ -109,7 +109,14 @@ describe('M3 scenarios', () => {
       expect(out.saveForLaterEligible).toBe(false);
     }
     const zh = runCheckout(session, { transcript: '20 euros groceries', requestId: 'r-zh', nowIso: NOW, locale: 'zh' });
-    expect(zh.clarification).toMatchObject({ reason: 'UNSUPPORTED_LOCALE' });
+    expect(zh.decision).toBe('CLARIFY');
+    expect(zh.verdict).toBeUndefined();
+    expect(zh.facts).toBeUndefined();
+    expect(zh.clarification).toMatchObject({ reason: 'MISSING_CATEGORY' });
+    const lt = runCheckout(session, { transcript: '20 euros groceries', requestId: 'r-lt', nowIso: NOW, locale: 'lt' as never });
+    expect(lt.decision).toBe('CLARIFY');
+    expect(lt.verdict).toBeUndefined();
+    expect(lt.clarification).toMatchObject({ reason: 'UNSUPPORTED_LOCALE' });
   });
 
   it('CLARIFY: engine-level when the category choice changes the verdict', () => {
