@@ -177,6 +177,41 @@
         gap: 4px;
         min-width: 0;
       }
+      .speech-box {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .speech-box .meta {
+        margin: 0;
+      }
+      .checkout .speech-consent {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 44px;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+        font-size: 13px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+      }
+      .checkout .speech-consent input {
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        min-height: 0;
+        padding: 0;
+        margin: 0;
+      }
+      .checkout .speech-consent input:disabled,
+      .checkout .speech-consent input:disabled + span {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
       @media (max-width: 480px) {
         body {
           padding: 8px;

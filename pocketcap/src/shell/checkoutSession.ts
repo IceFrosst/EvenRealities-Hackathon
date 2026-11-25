@@ -50,6 +50,9 @@ import type { SyntheticSessionState } from './sessionState.ts';
 import type { PocketCapShellController, ShellSnapshot } from './shellController.ts';
 
 export const SIMULATED_TRANSCRIPT_LABEL = 'Simulated transcript: no live speech recognition' as const;
+/** Input label when the transcript came from the MOCK speech route (scripted text, nothing recognised). */
+export const MOCK_SPEECH_TRANSCRIPT_LABEL =
+  'Transcript from the MOCK speech route: scripted text, not recognised audio' as const;
 export const SYNTHETIC_CLOCK_ISO = '2026-11-24T18:05:00Z' as const;
 export const SYNTHETIC_ADD_CASH_CENTS = 20000 as const;
 const STALE_CLOCK_ADVANCE_MS = 3 * 24 * 3600 * 1000;
@@ -141,10 +144,10 @@ export interface CheckoutExplainConfig {
 }
 
 export interface CheckoutView {
-  readonly inputLabel: typeof SIMULATED_TRANSCRIPT_LABEL;
+  readonly inputLabel: typeof SIMULATED_TRANSCRIPT_LABEL | typeof MOCK_SPEECH_TRANSCRIPT_LABEL;
   readonly dataMode: DataMode;
   readonly transcript: string | null;
-  readonly inputSource: 'typed' | 'fixture' | null;
+  readonly inputSource: 'typed' | 'fixture' | 'speech' | null;
   /** Result being displayed; `kind` says whether it came from a checkout or a recheck. */
   readonly result: null | {
     readonly locale: SupportedLocale;
@@ -391,7 +394,7 @@ export class PocketCapCheckoutSession {
   private unsubState: (() => void) | null = null;
 
   private transcript: string | null = null;
-  private inputSource: 'typed' | 'fixture' | null = null;
+  private inputSource: 'typed' | 'fixture' | 'speech' | null = null;
   private shown: {
     kind: 'CHECKOUT' | 'RECHECK';
     outcome: CheckoutOutcome;
@@ -688,7 +691,7 @@ export class PocketCapCheckoutSession {
     const saved = this.savedItem;
     const savedItem = saved ? (items.find((i) => i.itemId === saved.itemId) ?? saved) : null;
     return {
-      inputLabel: SIMULATED_TRANSCRIPT_LABEL,
+      inputLabel: this.inputSource === 'speech' ? MOCK_SPEECH_TRANSCRIPT_LABEL : SIMULATED_TRANSCRIPT_LABEL,
       dataMode: this.snapshot.dataMode,
       transcript: this.transcript,
       inputSource: this.inputSource,
@@ -792,7 +795,7 @@ export class PocketCapCheckoutSession {
   /** Runs a SIMULATED transcript through the deterministic checkout and renders the result. */
   async submitTranscript(
     transcript: string,
-    source: 'typed' | 'fixture' = 'typed',
+    source: 'typed' | 'fixture' | 'speech' = 'typed',
   ): Promise<CheckoutView> {
     const text = transcript.trim();
     this.transcript = text;
@@ -831,11 +834,17 @@ export class PocketCapCheckoutSession {
     const mySeq = this.shownSeq;
     const presented = await this.render(
       outcome,
-      outcome.decision === 'NO'
-        ? existing
-          ? 'Saved · simulated input'
-          : 'Tap: Save · simulated input'
-        : 'Simulated input · no STT',
+      this.inputSource === 'speech'
+        ? outcome.decision === 'NO'
+          ? existing
+            ? 'Saved · mock speech'
+            : 'Tap: Save · mock speech'
+          : 'Mock speech · scripted text'
+        : outcome.decision === 'NO'
+          ? existing
+            ? 'Saved · simulated input'
+            : 'Tap: Save · simulated input'
+          : 'Simulated input · no STT',
     );
     if (!presented && mySeq === this.shownSeq) {
       this.notice =
@@ -870,7 +879,7 @@ export class PocketCapCheckoutSession {
         result.status === 'SAVED'
           ? `Saved for later: ${what}. Nothing was spent.`
           : `Already saved for later: ${what}. No duplicate created.`;
-      await this.render(shown.outcome, 'Saved · simulated input');
+      await this.render(shown.outcome, this.inputSource === 'speech' ? 'Saved · mock speech' : 'Saved · simulated input');
     } else {
       this.notice = 'Could not save: this result is not eligible.';
     }

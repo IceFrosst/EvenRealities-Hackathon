@@ -469,6 +469,36 @@ describe('M5 integration: explanation routing through the loopback BFF (mock ups
     expect(upstream.callsTo('openai')).toHaveLength(1);
     expect(upstream.calls).toHaveLength(1);
   });
+
+  it('a REFRESH_REQUIRED result makes zero BFF requests even with a provider route selected', async () => {
+    await startServer();
+    const { session } = await makeSession({ route: 'openai' });
+    session.applySyntheticChange('GO_STALE');
+    const view = await session.submitTranscript(phrase('yes'), 'fixture');
+    expect(view.result?.decision).toBe('REFRESH_REQUIRED');
+    await tick(60);
+    expect(bffRequests).toBe(0);
+    expect(upstream.calls).toHaveLength(0);
+    expect(session.getView().explanation).toBeNull();
+  });
+
+  it('recheck() makes zero BFF requests while a provider route is selected', async () => {
+    await startServer();
+    const { session } = await makeSession({ route: 'openai' });
+    await session.submitTranscript(phrase('no'), 'fixture');
+    await settled(session);
+    expect((await session.save()).savedItem).not.toBeNull();
+    expect(bffRequests).toBe(1); // only the explanation of the checkout itself
+    session.applySyntheticChange('ADD_CASH');
+    const rechecked = await session.recheck();
+    expect(rechecked.result?.kind).toBe('RECHECK');
+    session.applySyntheticChange('GO_STALE');
+    const stale = await session.recheck();
+    expect(stale.result?.decision).toBe('REFRESH_REQUIRED');
+    await tick(60);
+    expect(bffRequests).toBe(1);
+    expect(upstream.calls).toHaveLength(1);
+  });
 });
 
 describe('M5 built client bundle excludes provider routing (needs `npm run build` first)', () => {

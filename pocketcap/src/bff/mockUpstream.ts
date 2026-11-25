@@ -7,9 +7,22 @@
  * auth header shape, and answers with a provider-shaped body whose sentence is built ONLY
  * from the facts of the prompt (so it passes checkout/guard.ts). Every call is recorded with
  * the auth header value redacted. Failures can be scripted per provider.
+ *
+ * SPEECH ROUTE (mock): it also accepts the fixed STT upstream URL. It checks the auth shape and
+ * that the body is multipart with a WAV file part of plausible size, records the call (audio
+ * LENGTH only, never the bytes) and answers with a provider-shaped JSON whose text comes from a
+ * SCRIPTED phrase list that the caller supplies and that is cycled in order. NOTHING here
+ * recognises audio: the audio content is never inspected beyond its container header and size.
  */
 import { EXPLAIN_PROVIDERS, type ExplainProvider } from '../contracts/index.ts';
 import { EXPLAIN_KEY_ENV, EXPLAIN_UPSTREAMS, type BffEnv, type BffFetch } from './explainService.ts';
+import {
+  MAX_STT_PCM_BYTES,
+  MAX_TRANSCRIPT_CHARS,
+  MIN_STT_PCM_BYTES,
+  STT_KEY_ENV,
+  STT_UPSTREAMS,
+} from './stt.ts';
 
 /** Obviously fake placeholder keys. They are NOT secrets and match no secret pattern. */
 export const MOCK_KEY_PREFIX = 'mock-key-not-a-secret-' as const;
@@ -18,6 +31,52 @@ export function mockExplainEnv(): BffEnv {
   const env: Record<string, string> = {};
   for (const p of EXPLAIN_PROVIDERS) env[EXPLAIN_KEY_ENV[p]] = `${MOCK_KEY_PREFIX}${p}`;
   return env;
+}
+
+/** Placeholder key for the mock speech route (not a secret; matches no secret pattern). */
+export const MOCK_SPEECH_KEY = `${MOCK_KEY_PREFIX}speech` as const;
+
+/** Env for a BFF whose explanation routes AND mock speech route are enabled (placeholders only). */
+export function mockSpeechEnv(): BffEnv {
+  return {
+    ...mockExplainEnv(),
+    POCKETCAP_STT_ENABLED: '1',
+    POCKETCAP_STT_PROVIDER: 'openai',
+    [STT_KEY_ENV.openai]: MOCK_SPEECH_KEY,
+  };
+}
+
+/**
+ * Default scripted phrase list: the three English fixture phrases of the app, in the order
+ * NO, YES, CLARIFY. They are returned as text on a schedule; no audio is ever recognised.
+ */
+export const DEFAULT_MOCK_SPEECH_SCRIPT: readonly string[] = Object.freeze([
+  'Headphones for 150 euros',
+  'Groceries eighteen fifty euros',
+  '35 euros',
+]);
+
+export type MockSpeechFailure = 'http_error' | 'timeout' | 'malformed' | 'empty' | 'over_long';
+
+export interface MockSpeechBehavior {
+  /** Scripted failure; omitted = answer with the next scripted phrase. */
+  readonly failure?: MockSpeechFailure;
+  /** When set, a good answer is held until this promise settles. Aborts still win. */
+  readonly gate?: Promise<unknown>;
+}
+
+export interface MockSpeechCall {
+  readonly url: string;
+  readonly method: string | undefined;
+  /** Header names -> values, with the auth header value replaced by REDACTED. */
+  readonly headers: Readonly<Record<string, string>>;
+  readonly authShapeOk: boolean;
+  /** True iff the body is multipart with a `file` part that has a RIFF/WAVE header. */
+  readonly wavPartOk: boolean;
+  /** Length of the audio data inside the WAV part (WAV header excluded). The bytes are never kept. */
+  readonly audioBytes: number;
+  /** True iff the call was answered with a scripted phrase. */
+  readonly answeredWithPhrase: boolean;
 }
 
 export type MockFailure =
@@ -51,9 +110,22 @@ export interface MockUpstreamCall {
   readonly prompt: string | null;
 }
 
+export interface MockUpstreamOptions {
+  /** Scripted phrases returned (cycled in order) by the mock speech route. */
+  readonly mockSpeechScript?: readonly string[];
+}
+
 export interface MockUpstream {
   readonly fetch: BffFetch;
   readonly calls: readonly MockUpstreamCall[];
+  /** Calls made to the fixed STT upstream URL (audio length only; never the bytes). */
+  readonly speechCalls: readonly MockSpeechCall[];
+  /** Replaces the scripted phrase list and restarts the cycle. */
+  setMockSpeechScript(phrases: readonly string[]): void;
+  /** Persistent speech behavior (like `script` for explanations); null clears it. */
+  scriptSpeech(behavior: MockSpeechBehavior | null): void;
+  /** One-shot behaviors consumed in order by the next speech calls, before any persistent one. */
+  queueSpeech(behavior: MockSpeechBehavior): void;
   callsTo(provider: ExplainProvider): readonly MockUpstreamCall[];
   script(provider: ExplainProvider, script: MockScript | null): void;
   reset(): void;
@@ -131,11 +203,88 @@ function untilAborted<T>(p: Promise<T> | null, signal: AbortSignal | null | unde
   });
 }
 
-export function createMockUpstream(): MockUpstream {
+async function handleMockSpeech(
+  url: string,
+  init: RequestInit,
+  state: {
+    phrases: readonly string[];
+    next: number;
+    persistent: MockSpeechBehavior | null;
+    queue: MockSpeechBehavior[];
+    calls: MockSpeechCall[];
+  },
+): Promise<Response> {
+  const headers = normalizeHeaders(init.headers);
+  const authShapeOk = headers.authorization === `Bearer ${MOCK_SPEECH_KEY}`;
+  const redacted = { ...headers };
+  for (const n of ['x-api-key', 'authorization']) if (n in redacted) redacted[n] = REDACTED;
+  let wavPartOk = false;
+  let audioBytes = 0;
+  const form = init.body;
+  if (form instanceof FormData) {
+    const file = form.get('file');
+    if (typeof file === 'object' && file !== null && typeof (file as Blob).arrayBuffer === 'function') {
+      const blob = file as Blob;
+      const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+      const ascii = (o: number, n: number): string => String.fromCharCode(...head.subarray(o, o + n));
+      const plausible = blob.size >= 44 + MIN_STT_PCM_BYTES && blob.size <= 44 + MAX_STT_PCM_BYTES;
+      wavPartOk = head.byteLength === 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE' && plausible;
+      audioBytes = Math.max(0, blob.size - 44);
+    }
+  }
+  const record = (answeredWithPhrase: boolean): void => {
+    state.calls.push({ url, method: init.method, headers: redacted, authShapeOk, wavPartOk, audioBytes, answeredWithPhrase });
+  };
+  if (init.method !== 'POST' || !authShapeOk || !wavPartOk) {
+    record(false);
+    return new Response(JSON.stringify({ error: 'mock_unauthorized_or_bad_request' }), { status: 401 });
+  }
+  const behavior = state.queue.shift() ?? state.persistent ?? {};
+  const signal = init.signal;
+  const json = (body: unknown, status = 200): Response =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  if (behavior.failure === 'http_error') {
+    record(false);
+    return json({ error: 'mock_http_error' }, 500);
+  }
+  if (behavior.failure === 'timeout') {
+    record(false);
+    return untilAborted<Response>(null, signal);
+  }
+  if (behavior.failure === 'malformed') {
+    record(false);
+    return json({ unexpected: 'mock malformed shape' });
+  }
+  if (behavior.failure === 'empty') {
+    record(false);
+    return json({ text: '   ' });
+  }
+  if (behavior.failure === 'over_long') {
+    record(false);
+    return json({ text: 'x'.repeat(MAX_TRANSCRIPT_CHARS + 1) });
+  }
+  if (behavior.gate) await untilAborted(behavior.gate, signal);
+  if (signal?.aborted) throw abortError();
+  const phrases = state.phrases.length > 0 ? state.phrases : DEFAULT_MOCK_SPEECH_SCRIPT;
+  const text = phrases[state.next % phrases.length] as string;
+  state.next += 1;
+  record(true);
+  return json({ text });
+}
+
+export function createMockUpstream(options: MockUpstreamOptions = {}): MockUpstream {
   const calls: MockUpstreamCall[] = [];
   const scripts = new Map<ExplainProvider, MockScript>();
+  const speech = {
+    phrases: options.mockSpeechScript && options.mockSpeechScript.length > 0 ? [...options.mockSpeechScript] : [...DEFAULT_MOCK_SPEECH_SCRIPT],
+    next: 0,
+    persistent: null as MockSpeechBehavior | null,
+    queue: [] as MockSpeechBehavior[],
+    calls: [] as MockSpeechCall[],
+  };
 
   const fetchImpl: BffFetch = async (url, init) => {
+    if (url === STT_UPSTREAMS.openai) return handleMockSpeech(url, init, speech);
     const provider = URL_TO_PROVIDER.get(url) ?? null;
     const headers = normalizeHeaders(init.headers);
     const authName = provider === 'claude' ? 'x-api-key' : 'authorization';
@@ -179,6 +328,17 @@ export function createMockUpstream(): MockUpstream {
   return {
     fetch: fetchImpl,
     calls,
+    speechCalls: speech.calls,
+    setMockSpeechScript(phrases) {
+      speech.phrases = phrases.length > 0 ? [...phrases] : [...DEFAULT_MOCK_SPEECH_SCRIPT];
+      speech.next = 0;
+    },
+    scriptSpeech(behavior) {
+      speech.persistent = behavior;
+    },
+    queueSpeech(behavior) {
+      speech.queue.push(behavior);
+    },
     callsTo: (p) => calls.filter((c) => c.provider === p),
     script(provider, script) {
       if (script === null) scripts.delete(provider);
@@ -187,6 +347,10 @@ export function createMockUpstream(): MockUpstream {
     reset() {
       calls.length = 0;
       scripts.clear();
+      speech.calls.length = 0;
+      speech.queue.length = 0;
+      speech.persistent = null;
+      speech.next = 0;
     },
   };
 }

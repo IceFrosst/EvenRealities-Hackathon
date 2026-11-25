@@ -75,6 +75,11 @@ export class PocketCapShellController {
     this.coldStartTracker = new ColdStartTracker(options.now);
   }
 
+  /** Read-only: the epoch of the newest card-writing request (it moves before that card renders). */
+  getCardEpoch(): number {
+    return this.cardEpoch;
+  }
+
   getAdapter(): EvenHubShellAdapter {
     return this.adapter;
   }

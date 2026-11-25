@@ -6,3 +6,4 @@ export * from './bridgeAdapter.ts';
 export * from './shellController.ts';
 export * from './checkoutSession.ts';
 export * from './sessionState.ts';
+export * from './speechCheckout.ts';

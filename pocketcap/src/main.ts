@@ -1,17 +1,19 @@
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createExplainClient, createFetchTransport } from './bff/index.ts';
+import { createExplainClient, createFetchTransport, createSttClient } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
   PocketCapCheckoutSession,
   EXPLAIN_ROUTES,
   PocketCapShellController,
+  PocketCapSpeechCheckout,
   SyntheticSessionState,
   type ExplainRoute,
   startCheckoutShell,
   type CheckoutView,
+  type SpeechCheckoutView,
   type ShellSnapshot,
   type SyntheticChange,
 } from './shell/index.ts';
@@ -49,6 +51,25 @@ const DISCLOSURE_KEYLESS =
 const DISCLOSURE_MOCK =
   "Choosing a provider sends ONLY the verdict, reason code, category and EUR amounts (no transcript, no balance history, no names) to this app's local BFF. THIS BUILD USES MOCK PROVIDER ROUTES: no real provider is contacted.";
 
+const SPEECH_CONSENT_LABEL = 'Send my press-to-talk clips to the speech route';
+const SPEECH_DISCLOSURE_KEYLESS = 'Speech is not available in this build and no audio leaves this device.';
+const SPEECH_DISCLOSURE_MOCK =
+  "When this box is on, each press-to-talk clip is sent to this app's local BFF; nothing is stored. THIS BUILD USES A MOCK SPEECH ROUTE that returns a scripted phrase and does not recognise your audio.";
+
+/** The one status sentence for the speech block; honest that the text is scripted. */
+function speechStatusText(v: SpeechCheckoutView): string {
+  if (!v.available) return 'Speech not available in this build.';
+  // With the box off nothing is in flight or pending: never keep showing an older clip's outcome.
+  if (!v.consent) return 'Speech off: clips stay on this device.';
+  if (v.status === 'SENDING') {
+    const secs = ((v.clipMs ?? 0) / 1000).toFixed(1);
+    return `Sending a ${secs} s clip to the mock speech route…`;
+  }
+  if (v.status === 'DONE') return `Mock speech route returned scripted text: "${v.transcript ?? ''}"`;
+  if (v.status === 'FAILED') return `${v.failure ?? 'The speech route failed.'} Nothing was checked.`;
+  return 'Speech on (mock): hold press-to-talk, then release.';
+}
+
 /** The single, honest source line for the explanation block. */
 function explanationSource(v: CheckoutView): string {
   const x = v.explanation;
@@ -65,14 +86,18 @@ function explanationSource(v: CheckoutView): string {
   return 'Verified facts';
 }
 
-function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: PocketCapShellController): HTMLElement {
+function renderCheckoutPanel(
+  session: PocketCapCheckoutSession,
+  controller: PocketCapShellController,
+  speech: PocketCapSpeechCheckout | undefined,
+): HTMLElement {
   const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
   panel.append(el('h2', { text: 'Checkout loop (read-only)' }));
   panel.append(
     el('p', {
       className: 'sim-label',
       testId: 'sim-label',
-      text: 'Simulated transcript: no live speech recognition. Type a phrase or pick a fixture. Nothing is recorded or spent.',
+      text: 'Simulated transcript: no live speech recognition. Type a phrase or pick a fixture. Nothing is stored or spent.',
     }),
   );
 
@@ -115,11 +140,48 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: Pock
     void session.submitTranscript(input.value, 'typed');
   });
 
+  // Speech opt-in (session-only, never persisted). Without a speech controller nothing can be sent.
+  const speechBox = el('div', { className: 'speech-box', testId: 'speech-box' });
+  const consentLabel = el('label', { className: 'speech-consent', attrs: { for: 'speech-consent' } });
+  const consentInput = el('input', {
+    testId: 'speech-consent',
+    attrs: { type: 'checkbox', id: 'speech-consent', name: 'speech-consent' },
+  });
+  consentInput.checked = false;
+  consentInput.disabled = speech === undefined;
+  consentLabel.append(consentInput, el('span', { text: SPEECH_CONSENT_LABEL }));
+  consentInput.addEventListener('change', () => speech?.setConsent(consentInput.checked));
+  const speechDisclosureEl = el('p', {
+    className: 'meta',
+    testId: 'speech-disclosure',
+    text: speech ? SPEECH_DISCLOSURE_MOCK : SPEECH_DISCLOSURE_KEYLESS,
+  });
+  const speechStatusEl = el('div', {
+    className: 'meta',
+    testId: 'speech-status',
+    attrs: { 'aria-live': 'polite', 'data-status': 'IDLE' },
+  });
+  speechStatusEl.textContent = speechStatusText({
+    available: speech !== undefined,
+    consent: false,
+    status: 'IDLE',
+    transcript: null,
+    failure: null,
+    clipMs: null,
+  });
+  speechBox.append(consentLabel, speechDisclosureEl, speechStatusEl);
+  speech?.subscribe((sv: SpeechCheckoutView) => {
+    consentInput.checked = sv.consent;
+    speechStatusEl.dataset.status = sv.consent ? sv.status : 'IDLE';
+    speechStatusEl.textContent = speechStatusText(sv);
+  });
+
   const result = el('div', { className: 'result', testId: 'result', attrs: { 'aria-live': 'polite' } });
   const verdictEl = el('div', { className: 'verdict', testId: 'verdict' });
+  const inputSourceEl = el('div', { className: 'meta', testId: 'input-source' });
   const detailEl = el('div', { className: 'detail', testId: 'detail' });
   const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
-  result.append(verdictEl, detailEl, detailLanguageEl);
+  result.append(verdictEl, inputSourceEl, detailEl, detailLanguageEl);
 
   const routeRow = el('div', { className: 'route-row' });
   const routeLabel = el('label', { text: 'Explanation route', attrs: { for: 'explain-route' } });
@@ -178,8 +240,9 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: Pock
   const savedEl = el('div', { className: 'meta', testId: 'saved' });
   const noticeEl = el('div', { className: 'notice', testId: 'notice', attrs: { role: 'status', 'aria-live': 'polite' } });
 
-  panel.append(fixtures, form, routeRow, disclosureEl, result, explanationEl, actions, synth, stateEl, savedEl, noticeEl);
+  panel.append(fixtures, form, speechBox, routeRow, disclosureEl, result, explanationEl, actions, synth, stateEl, savedEl, noticeEl);
 
+  let lastSpokenShown: string | null = null;
   session.subscribe((v: CheckoutView) => {
     const r = v.result;
     renderFixtures(controller.getSnapshot().locale);
@@ -187,6 +250,10 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: Pock
     verdictEl.textContent = r
       ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${r.categoryId}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
       : 'No result yet';
+    const fromSpeech = r !== null && v.inputSource === 'speech';
+    inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
+    if (fromSpeech && r.kind === 'CHECKOUT' && v.transcript !== null && v.transcript !== lastSpokenShown) input.value = v.transcript;
+    lastSpokenShown = fromSpeech ? v.transcript : null;
     detailEl.textContent = r ? r.detailText : '';
     detailLanguageEl.textContent = r && r.locale !== 'en' ? `Explanation shown in English (no verified ${r.locale} template yet)` : '';
     routeSelect.value = v.explainRoute;
@@ -217,6 +284,7 @@ function renderApp(
   controller: PocketCapShellController,
   session: PocketCapCheckoutSession,
   phone: PhoneController,
+  speech: PocketCapSpeechCheckout | undefined,
 ): void {
   const lens = document.createElement('section');
   lens.className = 'g2-lens';
@@ -289,7 +357,7 @@ function renderApp(
   phonePanel.setAttribute('aria-label', 'Phone setup and review');
   mountPhoneSetup(phonePanel, phone);
 
-  root.replaceChildren(lens, renderCheckoutPanel(session, controller), controls, metaEl, phonePanel);
+  root.replaceChildren(lens, renderCheckoutPanel(session, controller, speech), controls, metaEl, phonePanel);
 
   const update = (snap: ShellSnapshot): void => {
     const card = snap.card;
@@ -333,11 +401,10 @@ if (root) {
   const controller = new PocketCapShellController();
   // Provider routes only in the MOCK build: same-origin /v1/explain, no credentials. Otherwise no
   // client is created at all and the app never requests /v1.
-  const explainClient = MOCK_ROUTES
-    ? createExplainClient(
-        createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' })),
-      )
+  const transport = MOCK_ROUTES
+    ? createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }))
     : undefined;
+  const explainClient = transport ? createExplainClient(transport) : undefined;
   const session = explainClient
     ? new PocketCapCheckoutSession(controller, {
         sharedState: state,
@@ -347,7 +414,11 @@ if (root) {
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Changes made by the checkout (Save for later, synthetic changes) refresh the phone view.
   state.subscribe(() => void phone.load());
-  renderApp(root, controller, session, phone);
+  // Speech path (MOCK build only): same same-origin transport, opt-in per session, scripted text.
+  const speech = transport
+    ? new PocketCapSpeechCheckout(controller, session, { client: createSttClient(transport) })
+    : undefined;
+  renderApp(root, controller, session, phone, speech);
   void phone.load();
   void startCheckoutShell(controller, session);
 }
