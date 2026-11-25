@@ -6,8 +6,8 @@
  *   npm --prefix pocketcap exec -- vite preview --port 4173 --host 127.0.0.1 &
  *   node pocketcap/tests/browser/m3-checkout.mjs [baseUrl] [outDir]
  *
- * Needs `playwright` (resolved from PLAYWRIGHT_MODULE, ./node_modules, or the BS-PROOF
- * checkout). Writes desktop/mobile PNGs to outDir (default /tmp/pocketcap-m3). Exit code 1
+ * Needs `playwright` (set PLAYWRIGHT_MODULE, or install it in ./node_modules).
+ * Writes desktop/mobile PNGs to outDir (default /tmp/pocketcap-m3). Exit code 1
  * on any failed assertion. Screenshots still require visual inspection by the parent.
  */
 import { createRequire } from 'node:module';
@@ -23,7 +23,6 @@ function loadPlaywright() {
     process.env.PLAYWRIGHT_MODULE,
     path.resolve(process.cwd(), 'node_modules/playwright'),
     path.resolve(process.cwd(), 'pocketcap/node_modules/playwright'),
-    `${process.env.HOME}/Projects/BS-PROOF/node_modules/playwright`,
   ].filter(Boolean);
   for (const c of candidates) {
     try {

@@ -17,7 +17,7 @@
  *   (cd pocketcap && ./node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1) &
  *   node pocketcap/tests/browser/m5-explain.mjs http://127.0.0.1:4173/ keyless [outDir]
  *
- * Needs `playwright` (PLAYWRIGHT_MODULE, ./node_modules, or the BS-PROOF checkout). Writes
+ * Needs `playwright` (set PLAYWRIGHT_MODULE, or install it in ./node_modules). Writes
  * desktop/mobile PNGs to outDir (default /tmp/pocketcap-m5-explain-<mode>). Exit code 1 on any
  * failed assertion, console/page error, failed request, HTTP >= 400 or off-origin request. The
  * ONLY tolerated error is the single expected 5xx from POST /v1/explain of the scripted
@@ -41,7 +41,6 @@ function loadPlaywright() {
     process.env.PLAYWRIGHT_MODULE,
     path.resolve(process.cwd(), 'node_modules/playwright'),
     path.resolve(process.cwd(), 'pocketcap/node_modules/playwright'),
-    `${process.env.HOME}/Projects/BS-PROOF/node_modules/playwright`,
   ].filter(Boolean);
   for (const c of candidates) {
     try {

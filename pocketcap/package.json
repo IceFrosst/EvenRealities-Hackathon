@@ -18,7 +18,9 @@
     "test:i18n": "vitest run tests/m6.*.test.ts",
     "test:bench": "vitest run tests/m7.*.test.ts",
     "bench:harness": "vite-node scripts/bench.ts",
-    "test:submission": "node -e \"console.error('IA-08 pending: M8 submission audit not yet implemented'); process.exit(1)\""
+    "test:submission": "vitest run tests/m8.*.test.ts",
+    "audit:submission": "vite-node scripts/submissionAudit.ts",
+    "rehearse:clean-clone": "vite-node scripts/rehearseCleanClone.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"

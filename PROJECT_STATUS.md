@@ -3,7 +3,8 @@
 _Last updated: 2026-11-25_
 
 ## Implemented
-- Repository scaffold and PocketCap M1–M2 under `pocketcap/` (see build milestones below).
+- PocketCap under `pocketcap/`: M1–M4 keyless preview, M5 mock explanation and speech, M6 seven-locale parser and lens integration, and M7 desktop timing harness. M5–M7 are partial; see `.pi/INVARIANTS.md`.
+- M8 submission README, claim register and audit are drafted. The first review found false-pass cases (run `edf8e928-9beb-422b-ba39-1025c54f9d08`). The follow-up accepted the fixes (verified Gemini 4 Neon High, run `ee5d66db-847d-4bcc-89d2-bce3e6c0bd5c`; ACP proxy reported `gemini-4-neon-high`). No publication or owner sign-off has happened.
 - Hackathon brief documented from the DoraHacks page (retrieved 2026-11-23 23:40 EET):
   - `docs/HACKATHON_BRIEF.md`: tracks, prizes, schedule, judging weights, submission requirements, rules, G2 platform constraints, setup steps.
   - `docs/HACKATHON_QA.md`: organizer answers from all 17 Q&A threads, plus the questions still unanswered.
@@ -16,7 +17,8 @@ _Last updated: 2026-11-25_
 - `node --test tools/field-watch/lib.test.mjs tools/catalogue-scan/report.test.mjs`: 14 of 14 pass.
 - Field watch: live runs on 2026-11-23 and 2026-11-24 read 26 builds, matching the page counter; the systemd service ran end to end (browser start, scrape, commit, push).
 - Catalogue report: generated from data, with pattern tests for look-alike words. Counts in its tables are keyword matches and are labelled as such.
-- PocketCap has TypeScript and Vite build gates plus a client secret-pattern test; no standalone lint script.
+- PocketCap has TypeScript and Vite build gates plus a client secret-pattern test; no standalone lint script. The M8 draft passes typecheck, keyless build, 18 M1 tests and 125 audit fixture tests. The one real-repo audit test fails as intended: eight owner inputs are missing and IA-03 through IA-07 do not pass the submission gate.
+- EvenHub Simulator 0.9.5 booted PocketCap on WSL and initialized the real SDK bridge. In the sampled 576×288 framebuffers, English, Chinese, Spanish and French rendered; Hindi, Arabic and Bengali glyphs were missing. Press/release reached the app, but PulseAudio returned no PCM. The tested touchpad click reached the bridge without saving. This is not physical G2 validation; paired trials are still outstanding.
 
 ## Field at a glance (2026-11-24 09:00, 26 builds, 460 registered)
 - Messaging & News 14, Crypto & DeFi 12, AI Assistants & Work 4, Exchanges & Stocks 2 (two-track builds counted twice).
@@ -50,7 +52,7 @@ _Last updated: 2026-11-25_
 - **Deadline: Nov 29, 2026, 23:59 Dubai (21:59 EET).**
 - Architecture council (`.pi/architecture-council.json`) is accepted with explicit owner waiver of the deferred Claude (`claude-fable-5-2`) seat (OpenAI `gpt-6.1-sol` and verified Gemini `gemini-4-neon:high` completed; `SPEC.md` and `.pi/INVARIANTS.md` synthesized; DP-1 & DP-2 passed).
 - Not confirmed here whether the owner has registered for the hackathon on DoraHacks.
-- The submission repo must be public. This repo is private and now holds notes on competitors (`docs/FIELD_WATCH.md`, `docs/field/`). Decide before publishing whether to submit from a fresh public repo or remove those files (they stay in git history).
+- The submission repo must be public. This repo is private and the whole-repository scan flagged 62 personal-data or machine-detail findings outside PocketCap. Prefer a fresh PocketCap-only public export, but do not create or publish it without owner approval. Next: rehearse a clean clone of the accepted M8 commit, then settle the public export scope, required owner disclosures and demo recording. For the simulator, investigate touchpad Save and retest microphone capture with a Windows input device; keep the demo keyless or mock-only.
 - The field watch only runs while the main PC and WSL are up; a missed 09:00 run happens at the next start.
 - App and theme detection reads only each build's title, short description and tags, so it undercounts. Open a build's page before ruling out overlap.
 - The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.

@@ -27,7 +27,7 @@
  *   Adds: mock-speech trials (the default script cycles NO, YES, CLARIFY) and one provider route
  *   (claude, mock) with fixture NO.
  *
- * Needs `playwright` (PLAYWRIGHT_MODULE, ./node_modules, or the BS-PROOF checkout). Exit code 1 on
+ * Needs `playwright` (set PLAYWRIGHT_MODULE, or install it in ./node_modules). Exit code 1 on
  * any failed check, console/page error, failed request, HTTP >= 400 or off-origin request.
  */
 import { createRequire } from 'node:module';
@@ -65,7 +65,6 @@ function loadPlaywright() {
     process.env.PLAYWRIGHT_MODULE,
     path.resolve(process.cwd(), 'node_modules/playwright'),
     path.resolve(process.cwd(), 'pocketcap/node_modules/playwright'),
-    `${process.env.HOME}/Projects/BS-PROOF/node_modules/playwright`,
   ].filter(Boolean);
   for (const c of candidates) {
     try {

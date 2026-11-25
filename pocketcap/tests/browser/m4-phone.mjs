@@ -6,7 +6,7 @@
  *   (cd pocketcap && ./node_modules/.bin/vite --port 5174 --strictPort --host 127.0.0.1) &
  *   node pocketcap/tests/browser/m4-phone.mjs http://127.0.0.1:5174/src/phone/demo/index.html [outDir]
  *
- * Needs `playwright` (PLAYWRIGHT_MODULE, ./node_modules, or the BS-PROOF checkout). Writes
+ * Needs `playwright` (set PLAYWRIGHT_MODULE, or install it in ./node_modules). Writes
  * desktop/mobile PNGs to outDir (default /tmp/pocketcap-m4-phone). Exit code 1 on any failed
  * assertion, console error, page error, failed request or HTTP >= 400. Screenshots still
  * require visual inspection.
@@ -24,7 +24,6 @@ function loadPlaywright() {
     process.env.PLAYWRIGHT_MODULE,
     path.resolve(process.cwd(), 'node_modules/playwright'),
     path.resolve(process.cwd(), 'pocketcap/node_modules/playwright'),
-    `${process.env.HOME}/Projects/BS-PROOF/node_modules/playwright`,
   ].filter(Boolean);
   for (const c of candidates) {
     try {

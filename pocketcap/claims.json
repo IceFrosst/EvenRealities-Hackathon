@@ -1,0 +1,466 @@
+{
+  "claims": [
+    {
+      "id": "verdict-deterministic-eur-cents",
+      "text": "Each verdict is computed by fixed integer-cent EUR rules, and the same inputs always give the same answer.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m2.engine.test.ts",
+          "testName": "1. Clean YES (WITHIN_SAFE_SPEND), saveForLaterEligible false, zero input mutation, zero network calls"
+        },
+        {
+          "file": "tests/m2.engine.test.ts",
+          "testName": "Synthetic & Keyless demo fixtures evaluate deterministically and invalid floats fail validation"
+        },
+        {
+          "file": "tests/m1.contracts.test.ts",
+          "testName": "enforces integer-cent EUR checks and rejects floats, NaN, <=0, and non-EUR"
+        },
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "identical inputs give identical outcomes (deterministic)"
+        }
+      ]
+    },
+    {
+      "id": "goal-protection",
+      "text": "A purchase that would push a savings goal below its protected amount gets a NO.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m2.engine.test.ts",
+          "testName": "2. Goal-driven NO (GOAL_AT_RISK) and rubric €150 headphones putting Laptop goal €100 short"
+        },
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "goal NO: €150 headphones, Laptop goal short, Save eligible"
+        }
+      ]
+    },
+    {
+      "id": "read-only-checkout",
+      "text": "A purchase check never changes balances, spending or saved items.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "never mutates the (frozen) snapshot, never logs, never touches the network"
+        },
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "the checkout sources import no ledger/cash write module and use no network or logging APIs"
+        },
+        {
+          "file": "tests/m4.cash.test.ts",
+          "testName": "checkout never imports the cash ledger (no writes from checkout)"
+        }
+      ]
+    },
+    {
+      "id": "save-for-later-and-recheck",
+      "text": "A NO can be saved for later and rechecked without changing any balance, and a repeated tap saves only once.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "duplicate tap is idempotent; a reused key with different input is rejected"
+        },
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "recheck re-evaluates only against a new snapshot; same snapshot is UNCHANGED"
+        },
+        {
+          "file": "tests/m3.shell.test.ts",
+          "testName": "Save is explicit, creates exactly one item and duplicate taps are safe"
+        },
+        {
+          "file": "tests/m3.shell.test.ts",
+          "testName": "Recheck is read-only: unchanged -> UNCHANGED, +cash -> new verdict, stale -> REFRESH_REQUIRED; item kept"
+        }
+      ]
+    },
+    {
+      "id": "cash-preview-confirm-undo",
+      "text": "Cash spending is typed in. A preview changes no balance. Tests cover repeated confirm and undo without counting either twice.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m4.cash.test.ts",
+          "testName": "preview is read-only; stage changes no balance; cancel removes the draft"
+        },
+        {
+          "file": "tests/m4.cash.test.ts",
+          "testName": "same key + identical confirm replays without a second debit"
+        },
+        {
+          "file": "tests/m4.cash.test.ts",
+          "testName": "undo is compensating: original DEBIT record untouched, REVERSAL appended"
+        },
+        {
+          "file": "tests/m4.cash.test.ts",
+          "testName": "undo: replay with same key, alternate key refused, other entry with same key conflicts"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "duplicate confirm taps log exactly once and bank balance is untouched"
+        }
+      ]
+    },
+    {
+      "id": "phone-setup-review-ui",
+      "text": "The phone page logic covers the monthly summary, category limits, bills, profile edits and typed cash logging on synthetic data.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "monthly summary: caps are authoritative, uncapped debits added, own transfers excluded"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "category caps: edit existing, add new, refuse duplicates, remove"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "bills: confirm a suggestion once even with duplicate taps; dismiss removes a suggestion"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "profile: validates before the port, saves through it"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "duplicate confirm taps log exactly once and bank balance is untouched"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "no network, storage, innerHTML or eval in the phone module"
+        }
+      ]
+    },
+    {
+      "id": "shared-session-glasses-phone",
+      "text": "The glasses checkout preview and phone page share one in-memory session. An item saved from checkout appears on the phone, phone rechecks update that session, and cash logged on the phone updates the balance used by checkout.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m4.integration.test.ts",
+          "testName": "saved and rechecked items are shared between the glasses session and the phone; nothing is bought"
+        },
+        {
+          "file": "tests/m4.integration.test.ts",
+          "testName": "is the production wiring: main.ts mounts the phone over SessionPhonePort and the shared state, never the fixture"
+        },
+        {
+          "file": "tests/m4.integration.test.ts",
+          "testName": "a NO card stops being saveable when cash is logged on the phone, and is saveable again after undo"
+        },
+        {
+          "file": "tests/m4.integration.test.ts",
+          "testName": "confirmed cash lowers cash on hand only; bank untouched; checkout and ledger agree; undo restores"
+        }
+      ]
+    },
+    {
+      "id": "seven-locale-parsing-clarify",
+      "text": "Tests cover parsing EUR amounts and categories in seven languages (en, zh, hi, es, ar, fr, bn). The tested missing or ambiguous inputs ask for clarification instead of guessing.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m6.integration.test.ts",
+          "testName": "%s: every fixture gives its labelled decision with exact cents"
+        },
+        {
+          "file": "tests/m6.amount.test.ts",
+          "testName": "round-trips every rendering exactly (0 silent misparses)"
+        },
+        {
+          "file": "tests/m6.amount.test.ts",
+          "testName": "turns any second amount appended to a valid price into a clarification"
+        },
+        {
+          "file": "tests/m6.category.test.ts",
+          "testName": "returns MISSING_CATEGORY for unknown words, empty text, and numbers only"
+        },
+        {
+          "file": "tests/m3.checkout.test.ts",
+          "testName": "YES: groceries within safe spend, deterministic verdict before any explanation"
+        },
+        {
+          "file": "tests/m6.category.test.ts",
+          "testName": "combines amount and category and keeps the amount failure first"
+        }
+      ]
+    },
+    {
+      "id": "lens-limits-and-bidi",
+      "text": "Layout tests check lens container coordinates within 576×288, a 999 UTF-8 byte limit per text container, and a 36 display-unit line heuristic across seven scripts. Arabic amounts are wrapped in Unicode bidi isolates. These tests do not check pixel fit or glyph shaping.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m1.i18n-layout.test.ts",
+          "testName": "renders and validates all 7 contest scripts within 576x288 and 999 UTF-8 bytes"
+        },
+        {
+          "file": "tests/m1.i18n-layout.test.ts",
+          "testName": "wraps Arabic EUR amounts in Unicode LRI/PDI isolates"
+        },
+        {
+          "file": "tests/m1.i18n-layout.test.ts",
+          "testName": "clips oversized lines within display-unit bounds without breaking surrogate pairs or LRI/PDI balance"
+        },
+        {
+          "file": "tests/m6.integration.test.ts",
+          "testName": "Arabic: the amount is bidi-isolated on the lens; left-to-right locales are not wrapped"
+        }
+      ]
+    },
+    {
+      "id": "keyless-default-no-bff-call",
+      "text": "The default build is keyless: tests find no BFF or provider calls, and the built files contain no /v1 routes, provider hostnames or matched secret patterns.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m1.shell-coldstart.test.ts",
+          "testName": "boots to PTT_READY with zero network calls, visible synthetic banner, and menuToPttMs timing"
+        },
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "f. keyless route: zero BFF requests, zero upstream calls, deterministic output"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "dist/ never mentions the /v1 BFF paths or the explain mode flag value"
+        },
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "dist/ has no upstream hostnames, STT path, env key names, mock keys or mock upstream text"
+        },
+        {
+          "file": "tests/m1.bundle-security.test.ts",
+          "testName": "contains 0 secret patterns in built dist/ client assets"
+        }
+      ]
+    },
+    {
+      "id": "dev-proxy-guarded",
+      "text": "The optional Vite dev proxy requires a loopback target. It forwards only POST /v1/explain and POST /v1/stt from a loopback Host, and refuses foreign origins, non-loopback hosts, and other routes or methods.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "forwards only POST /v1/explain from a loopback host with no Origin or exactly the own Origin"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "refuses non-loopback and missing Hosts, even with a matching Origin"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "refuses a non-loopback or malformed proxy target at config time"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "with the variable unset the dev server has no /v1 proxy at all"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "forwards POST /v1/stt only with content-type application/octet-stream, under the same host/origin rules"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "refuses foreign, mismatched, null, repeated and wrong-scheme Origins"
+        },
+        {
+          "file": "tests/m5.proxy.test.ts",
+          "testName": "does not forward other methods or other /v1 paths"
+        }
+      ]
+    },
+    {
+      "id": "synthetic-session-data",
+      "text": "Budget snapshots are synthetic, with no real-data mode in the schema. Static tests check that the phone module does not reference localStorage, sessionStorage or indexedDB.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m1.contracts.test.ts",
+          "testName": "validates BudgetSnapshot and rejects unknown dataMode, non-EUR accounts, or invalid freshnessMaxAgeSeconds"
+        },
+        {
+          "file": "tests/m1.shell-coldstart.test.ts",
+          "testName": "boots to PTT_READY with zero network calls, visible synthetic banner, and menuToPttMs timing"
+        },
+        {
+          "file": "tests/m4.phone.test.ts",
+          "testName": "no network, storage, innerHTML or eval in the phone module"
+        }
+      ]
+    },
+    {
+      "id": "explain-via-local-bff-mock",
+      "text": "The local mock server can return English explanations from scripted stand-ins for Claude, ChatGPT or OpenRouter. These appear only in the panel, never on the lens.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "a. each provider route: source provider, right provider, exactly one call at its fixed URL"
+        },
+        {
+          "file": "tests/m5.explain.test.ts",
+          "testName": "client seam plugs into checkout explain() end to end (mock transport only)"
+        },
+        {
+          "file": "tests/browser/m5-explain.mjs",
+          "testName": "claude: exactly one POST /v1/explain"
+        },
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "g. non-English locale and CLARIFY make zero BFF requests"
+        },
+        {
+          "file": "tests/browser/m5-explain.mjs",
+          "testName": "claude: verdict line and lens unchanged"
+        }
+      ]
+    },
+    {
+      "id": "explain-allowlisted-facts",
+      "text": "Mock-route tests check that only allowlisted verdict facts, including reason, category, locale, data mode and EUR figures, are sent to the local explanation route. The server rejects extra or personal fields.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "b. outbound payload holds only allowlisted facts; the client reply leaks no key or env name"
+        },
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "e. BFF rejects extra/PII fields (400), Origin and foreign Host (403), unconfigured provider (no switch)"
+        },
+        {
+          "file": "tests/m1.contracts.test.ts",
+          "testName": "enforces strict ExplainRequest allowlist and ExplainResponse provider vs verified_facts_fallback rules"
+        }
+      ]
+    },
+    {
+      "id": "explain-single-provider-no-switching",
+      "text": "For an English panel explanation, only the selected mock provider is called. On failure the panel shows its own template instead of switching providers.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "c. no silent switching: a failing selected provider falls back to the template, others get 0 calls, no retry"
+        },
+        {
+          "file": "tests/m5.explain.test.ts",
+          "testName": "maps upstream failures and does not switch providers"
+        }
+      ]
+    },
+    {
+      "id": "explain-guard-checked",
+      "text": "In mock tests, contradictory or invented figures in an English panel explanation trigger a fallback to the verified-facts template. The verdict and amount stay unchanged.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "d. guard: contradicting and invented-figure sentences are discarded; verdict and amount unchanged"
+        },
+        {
+          "file": "tests/m5.integration.test.ts",
+          "testName": "i. explanation never alters money or wishlist state; Save still works on a NO while pending"
+        }
+      ]
+    },
+    {
+      "id": "speech-opt-in-mock",
+      "text": "In mock mode, speech is opt-in and clips go only to a local mock route that returns scripted text. It does not recognise the audio.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/m5.speech.test.ts",
+          "testName": "a. full path: one POST /v1/stt, scripted text, deterministic verdict, inputSource speech, speech label, one fixed upstream call"
+        },
+        {
+          "file": "tests/m5.speech.test.ts",
+          "testName": "b. consent off: zero BFF requests; the shell keeps the existing captured card"
+        },
+        {
+          "file": "tests/m5.speech.test.ts",
+          "testName": "h. the scripted CLARIFY phrase gives CLARIFY and nothing is guessed"
+        },
+        {
+          "file": "tests/m5.speech.test.ts",
+          "testName": "i. the audio bytes appear in no view, recorded mock call, error message or card"
+        },
+        {
+          "file": "tests/browser/m5-speech.mjs",
+          "testName": "disclosure: clips to local BFF, nothing stored, MOCK speech route, scripted, no recognition"
+        }
+      ]
+    },
+    {
+      "id": "latency-harness",
+      "text": "A latency harness times the app in a desktop browser against mocks, and its numbers are not device, simulator, provider or speech latency.",
+      "status": "harness_only",
+      "evidence": [
+        {
+          "file": "tests/m7.bench.test.ts",
+          "testName": "typed: mark -> card; start and end are labelled"
+        },
+        {
+          "file": "tests/m7.bench.test.ts",
+          "testName": "the output never words a harness number as hardware, simulator, provider or speech latency"
+        },
+        {
+          "file": "tests/m7.bench.test.ts",
+          "testName": "hardware, simulator and phone cannot be automated"
+        },
+        {
+          "file": "tests/browser/m7-latency.mjs",
+          "testName": "cold-start number is present"
+        }
+      ]
+    },
+    {
+      "id": "official-simulator",
+      "text": "Full official simulator coverage is not verified: some lens scripts did not render, and a microphone capture and touchpad Save did not pass.",
+      "status": "not_verified"
+    },
+    {
+      "id": "g2-hardware",
+      "text": "Nothing has been run on Even G2 glasses.",
+      "status": "not_verified"
+    },
+    {
+      "id": "live-providers",
+      "text": "No real Claude, ChatGPT or OpenRouter call has been made, and no real key was used.",
+      "status": "not_verified"
+    },
+    {
+      "id": "real-speech-recognition",
+      "text": "No real audio has been recognised.",
+      "status": "not_verified"
+    },
+    {
+      "id": "native-speaker-review",
+      "text": "The translations were drafted by an AI agent and no native speaker has checked them.",
+      "status": "not_verified"
+    },
+    {
+      "id": "phone-vs-glasses-trial",
+      "text": "No paired trial of phone against glasses has been run, so there is no timing comparison.",
+      "status": "not_verified"
+    },
+    {
+      "id": "full-translation-of-reason-lines",
+      "text": "On non-English YES and NO cards, the lens reason line repeats the verdict word. Action hints, notices, speech cards and explanations remain in English.",
+      "status": "not_in_build"
+    },
+    {
+      "id": "live-revolut",
+      "text": "Live Revolut and real bank data are not in this build.",
+      "status": "not_in_build"
+    }
+  ]
+}

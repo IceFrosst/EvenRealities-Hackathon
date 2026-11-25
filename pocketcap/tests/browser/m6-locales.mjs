@@ -7,7 +7,7 @@
  *   (cd pocketcap && ./node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1) &
  *   node pocketcap/tests/browser/m6-locales.mjs http://127.0.0.1:4173/ [outDir]
  *
- * Needs `playwright` (PLAYWRIGHT_MODULE, ./node_modules, or the BS-PROOF checkout). Writes
+ * Needs `playwright` (set PLAYWRIGHT_MODULE, or install it in ./node_modules). Writes
  * desktop/mobile PNGs to outDir (default /tmp/pocketcap-m6-locales). Exit code 1 on any failed
  * assertion, console/page error, failed request, HTTP >= 400 or off-origin request.
  *
@@ -29,7 +29,6 @@ function loadPlaywright() {
     process.env.PLAYWRIGHT_MODULE,
     path.resolve(process.cwd(), 'node_modules/playwright'),
     path.resolve(process.cwd(), 'pocketcap/node_modules/playwright'),
-    `${process.env.HOME}/Projects/BS-PROOF/node_modules/playwright`,
   ].filter(Boolean);
   for (const c of candidates) {
     try {

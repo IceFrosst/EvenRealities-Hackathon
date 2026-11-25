@@ -1,0 +1,14 @@
+{
+  "productName": null,
+  "priorWorkDisclosure": null,
+  "aiAssistedCodingDisclosure": {
+    "text": "The code in this repository was written with AI coding agents under the owner's direction. The milestone changes were reviewed by a second AI model before they were merged.",
+    "confirmedByOwner": false
+  },
+  "demoVideoUrl": null,
+  "licence": null,
+  "publicRepoUrl": null,
+  "submissionScope": null,
+  "ownerConfirmedAtIso": null,
+  "invariantWaivers": {}
+}
