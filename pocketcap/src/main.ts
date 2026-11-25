@@ -1,12 +1,15 @@
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
+import { createExplainClient, createFetchTransport } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
   PocketCapCheckoutSession,
+  EXPLAIN_ROUTES,
   PocketCapShellController,
   SyntheticSessionState,
+  type ExplainRoute,
   startCheckoutShell,
   type CheckoutView,
   type ShellSnapshot,
@@ -24,6 +27,42 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (props.testId) node.dataset.testid = props.testId;
   for (const [k, v] of Object.entries(props.attrs ?? {})) node.setAttribute(k, v);
   return node;
+}
+
+/** Provider routes exist only in the MOCK build; 'live' and anything else stay keyless-only. */
+const MOCK_ROUTES = import.meta.env.VITE_POCKETCAP_BFF === 'mock';
+
+const ROUTE_LABELS: Record<ExplainRoute, string> = {
+  keyless: 'Keyless (on-device)',
+  claude: 'Claude',
+  openai: 'ChatGPT (OpenAI)',
+  openrouter: 'OpenRouter',
+};
+const PROVIDER_NAMES = { claude: 'Claude', openai: 'ChatGPT', openrouter: 'OpenRouter' } as const;
+const FALLBACK_WORDS: Record<string, string> = {
+  timeout: 'it took too long',
+  provider_error: 'it returned an error',
+  contradiction: 'its answer did not match the verified facts',
+};
+const DISCLOSURE_KEYLESS =
+  'Provider explanations are not available in this build. Nothing is sent anywhere: the explanation is the verified-facts text made on this device.';
+const DISCLOSURE_MOCK =
+  "Choosing a provider sends ONLY the verdict, reason code, category and EUR amounts (no transcript, no balance history, no names) to this app's local BFF. THIS BUILD USES MOCK PROVIDER ROUTES: no real provider is contacted.";
+
+/** The single, honest source line for the explanation block. */
+function explanationSource(v: CheckoutView): string {
+  const x = v.explanation;
+  if (!v.result) return '';
+  if (!x) return 'Verified facts';
+  const name = x.provider ? PROVIDER_NAMES[x.provider] : '';
+  if (x.status === 'PENDING') return `Waiting for ${name} (mock route)…`;
+  if (x.source === 'provider') return `From ${name} (mock route)`;
+  if (x.providerCalled) {
+    const why = FALLBACK_WORDS[x.fallbackReason ?? ''] ?? 'it returned an error';
+    return `${name} did not give a usable answer (${why}). Showing verified facts. No other provider was tried.`;
+  }
+  if (v.result.kind === 'CHECKOUT' && !x.provider) return 'Verified facts (keyless: no provider called)';
+  return 'Verified facts';
 }
 
 function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: PocketCapShellController): HTMLElement {
@@ -82,6 +121,39 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: Pock
   const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
   result.append(verdictEl, detailEl, detailLanguageEl);
 
+  const routeRow = el('div', { className: 'route-row' });
+  const routeLabel = el('label', { text: 'Explanation route', attrs: { for: 'explain-route' } });
+  const routeSelect = el('select', { testId: 'explain-route', attrs: { id: 'explain-route', name: 'explain-route' } });
+  for (const route of EXPLAIN_ROUTES) {
+    const opt = el('option', { text: ROUTE_LABELS[route], attrs: { value: route } });
+    if (route !== 'keyless' && !MOCK_ROUTES) opt.disabled = true;
+    routeSelect.append(opt);
+  }
+  routeSelect.value = 'keyless';
+  routeSelect.addEventListener('change', () => {
+    const route = routeSelect.value as ExplainRoute;
+    if (route !== 'keyless' && !MOCK_ROUTES) {
+      routeSelect.value = 'keyless';
+      return;
+    }
+    session.setExplainRoute(route);
+  });
+  const modeBadge = el('span', {
+    className: 'badge',
+    testId: 'explain-mode',
+    text: MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY',
+  });
+  routeRow.append(routeLabel, routeSelect, modeBadge);
+  const disclosureEl = el('p', {
+    className: 'meta',
+    testId: 'explain-disclosure',
+    text: MOCK_ROUTES ? DISCLOSURE_MOCK : DISCLOSURE_KEYLESS,
+  });
+  const explanationEl = el('div', { className: 'explanation', testId: 'explanation', attrs: { 'aria-live': 'polite' } });
+  const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
+  const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
+  explanationEl.append(explanationTextEl, explanationSourceEl);
+
   const actions = el('div', { className: 'row' });
   const saveBtn = el('button', { text: 'Save for later', testId: 'save-button', attrs: { type: 'button' } });
   saveBtn.addEventListener('click', () => void session.save());
@@ -106,7 +178,7 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: Pock
   const savedEl = el('div', { className: 'meta', testId: 'saved' });
   const noticeEl = el('div', { className: 'notice', testId: 'notice', attrs: { role: 'status', 'aria-live': 'polite' } });
 
-  panel.append(fixtures, form, result, actions, synth, stateEl, savedEl, noticeEl);
+  panel.append(fixtures, form, routeRow, disclosureEl, result, explanationEl, actions, synth, stateEl, savedEl, noticeEl);
 
   session.subscribe((v: CheckoutView) => {
     const r = v.result;
@@ -117,6 +189,16 @@ function renderCheckoutPanel(session: PocketCapCheckoutSession, controller: Pock
       : 'No result yet';
     detailEl.textContent = r ? r.detailText : '';
     detailLanguageEl.textContent = r && r.locale !== 'en' ? `Explanation shown in English (no verified ${r.locale} template yet)` : '';
+    routeSelect.value = v.explainRoute;
+    const x = v.explanation;
+    explanationEl.dataset.status = x ? x.status : 'NONE';
+    explanationEl.dataset.source = x ? (x.source === 'provider' ? 'provider' : 'verified_facts_fallback') : 'none';
+    explanationEl.dataset.provider = x?.provider ?? '';
+    // The verified-facts template is already shown in `detail`: only a provider sentence is added here.
+    const providerSentence = x && x.source === 'provider' ? x.text : '';
+    explanationTextEl.textContent = providerSentence;
+    explanationTextEl.hidden = providerSentence === '';
+    explanationSourceEl.textContent = explanationSource(v);
     saveBtn.disabled = !v.canSave;
     recheckBtn.disabled = !v.canRecheck;
     saveBtn.textContent = v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE' ? 'Saved ✓ (tap again is safe)' : 'Save for later';
@@ -249,7 +331,19 @@ if (root) {
   // ONE authoritative in-memory synthetic state for the whole session (glasses + phone).
   const state = new SyntheticSessionState();
   const controller = new PocketCapShellController();
-  const session = new PocketCapCheckoutSession(controller, { sharedState: state });
+  // Provider routes only in the MOCK build: same-origin /v1/explain, no credentials. Otherwise no
+  // client is created at all and the app never requests /v1.
+  const explainClient = MOCK_ROUTES
+    ? createExplainClient(
+        createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' })),
+      )
+    : undefined;
+  const session = explainClient
+    ? new PocketCapCheckoutSession(controller, {
+        sharedState: state,
+        explain: { client: explainClient, route: 'keyless' },
+      })
+    : new PocketCapCheckoutSession(controller, { sharedState: state });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Changes made by the checkout (Save for later, synthetic changes) refresh the phone view.
   state.subscribe(() => void phone.load());

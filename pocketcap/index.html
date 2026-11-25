@@ -138,12 +138,55 @@
       .notice {
         color: #9fd8ab;
       }
+      .route-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .route-row label {
+        font-size: 13px;
+      }
+      .checkout select {
+        flex: 1 1 200px;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 8px 10px;
+        background: #0b1a0e;
+        color: #d7f5dc;
+        border: 1px solid #2d6a3e;
+        border-radius: 6px;
+      }
+      .badge {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        padding: 4px 8px;
+        border: 1px solid #ffd37a;
+        border-radius: 999px;
+        color: #ffd37a;
+        white-space: nowrap;
+      }
+      .explanation {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
       @media (max-width: 480px) {
         body {
           padding: 8px;
         }
         .g2-lens {
           padding: 12px;
+        }
+        /* Narrow screens: the route label sits above a full-width select so its text is not cut. */
+        .route-row label {
+          flex: 1 1 100%;
         }
       }
       .phone-panel {

@@ -3,12 +3,17 @@
  * phrase) to the deterministic checkout core and renders the authoritative outcome through
  * the shell controller's SDK render bridge.
  *
+ * M5: an optional explanation step may add ONE sentence AFTER the authoritative verdict is
+ * rendered (never awaited by `submitTranscript`, never able to change decision, amounts,
+ * saveability, the lens card or the wishlist). Route 'keyless' (default) makes zero calls.
+ *
  * Boundaries:
  *  - There is NO speech-to-text here. Every transcript is typed or a fixture and is labeled
  *    as simulated in the view model and on the glasses hint line. Captured PCM is never
  *    transcribed.
- *  - No network, no provider/explain call, no secrets: text comes from the deterministic
- *    verified-facts template (`outcome.templateText`).
+ *  - No network and no secrets here. Without an explanation client (or on the keyless route)
+ *    text comes from the deterministic verified-facts template (`outcome.templateText`).
+ *    A client, when given, is the only egress path and is injected by the host.
  *  - Checkout, Save for later and Recheck never write spend, balances or ledgers. The
  *    snapshot is only replaced by an explicit synthetic state change (never by checkout).
  *  - Save is explicit (button or glasses tap) and only for an actual NO checkout result;
@@ -23,13 +28,17 @@ import {
   type SupportedLocale,
   type BudgetSnapshot,
   type DataMode,
+  type ExplainProvider,
   type VerdictDecision,
   type WishlistItem,
 } from '../contracts/index.ts';
 import {
   WishlistStore,
   runCheckout,
+  explainOutcome,
   type CheckoutOutcome,
+  type ExplainClient,
+  type ExplanationFallbackReason,
   type WishlistRecheckResult,
   type WishlistSaveResult,
 } from '../checkout/index.ts';
@@ -106,6 +115,31 @@ export type SyntheticChange = 'ADD_CASH' | 'ADD_BANK_DEPOSIT' | 'GO_STALE' | 'RE
 export type SaveStatus = 'NONE' | WishlistSaveResult['status'];
 export type RecheckStatus = 'NONE' | WishlistRecheckResult['status'];
 
+/** 'keyless' = never call anything (verified-facts template). Others select ONE provider. */
+export type ExplainRoute = 'keyless' | ExplainProvider;
+export const EXPLAIN_ROUTES: readonly ExplainRoute[] = ['keyless', 'claude', 'openai', 'openrouter'];
+
+export interface ExplanationView {
+  /** PENDING shows the verified-facts template until the (single) provider call settles. */
+  readonly status: 'PENDING' | 'DONE';
+  readonly text: string;
+  readonly source: 'provider' | 'verified_facts_fallback';
+  readonly fallbackReason?: ExplanationFallbackReason;
+  /** The provider selected for this result; omitted when no provider route applied. */
+  readonly provider?: ExplainProvider;
+  /** True only once the client was actually invoked for this result (false while PENDING). */
+  readonly providerCalled: boolean;
+  readonly locale: SupportedLocale;
+}
+
+export interface CheckoutExplainConfig {
+  /** Client to the app's own BFF (never a provider). Without it every route stays local. */
+  readonly client?: ExplainClient;
+  readonly route?: ExplainRoute;
+  /** Client-side deadline for the provider call (default: checkout default). */
+  readonly timeoutMs?: number;
+}
+
 export interface CheckoutView {
   readonly inputLabel: typeof SIMULATED_TRANSCRIPT_LABEL;
   readonly dataMode: DataMode;
@@ -121,6 +155,10 @@ export interface CheckoutView {
     readonly categoryId: string | null;
     readonly detailText: string;
   };
+  /** Currently selected explanation route (applies to the next checkout). */
+  readonly explainRoute: ExplainRoute;
+  /** Null when there is no YES/NO result. Never part of the verdict, amounts or lens card. */
+  readonly explanation: ExplanationView | null;
   readonly canSave: boolean;
   readonly saveStatus: SaveStatus;
   readonly savedItem: WishlistItem | null;
@@ -334,10 +372,18 @@ export interface CheckoutSessionOptions {
    * of a private M3 state. `snapshot`/`clockIso` are ignored when this is given.
    */
   readonly sharedState?: SyntheticSessionState;
+  /** M5: optional explanation routing (default: no client, route 'keyless'). */
+  readonly explain?: CheckoutExplainConfig;
 }
 
 export class PocketCapCheckoutSession {
   private readonly state: CheckoutStateSource;
+
+  private readonly explainClient: ExplainClient | undefined;
+  private readonly explainTimeoutMs: number | undefined;
+  private explainRoute: ExplainRoute;
+  /** Explanation of the checkout result with `seq === shownSeq`; anything else is dropped. */
+  private explanationState: { readonly seq: number; readonly value: ExplanationView } | null = null;
 
   private readonly listeners = new Set<(view: CheckoutView) => void>();
   private unsubHub: (() => void) | null = null;
@@ -375,6 +421,9 @@ export class PocketCapCheckoutSession {
     private readonly controller: PocketCapShellController,
     options: CheckoutSessionOptions = {},
   ) {
+    this.explainClient = options.explain?.client;
+    this.explainTimeoutMs = options.explain?.timeoutMs;
+    this.explainRoute = options.explain?.route ?? 'keyless';
     this.state = options.sharedState ? new SharedCheckoutState(options.sharedState) : new LocalCheckoutState(options);
   }
 
@@ -513,6 +562,123 @@ export class PocketCapCheckoutSession {
     return this.state.nowIso();
   }
 
+  /** Selects the explanation route for the NEXT checkout; shown results are not re-explained. */
+  setExplainRoute(route: ExplainRoute): CheckoutView {
+    if (!EXPLAIN_ROUTES.includes(route)) {
+      throw new Error(`unknown explain route: ${String(route)}`);
+    }
+    this.explainRoute = route;
+    this.emit();
+    return this.getView();
+  }
+
+  /** Local (zero-call) explanation: the verified-facts template exactly as shown today. */
+  private localExplanation(
+    outcome: CheckoutOutcome,
+    reason: ExplanationFallbackReason,
+    provider?: ExplainProvider,
+  ): ExplanationView {
+    return {
+      status: 'DONE',
+      text: outcome.templateText,
+      source: 'verified_facts_fallback',
+      fallbackReason: reason,
+      ...(provider ? { provider } : {}),
+      providerCalled: false,
+      locale: outcome.locale,
+    };
+  }
+
+  private explanationFor(): ExplanationView | null {
+    const shown = this.shown;
+    if (!shown || (shown.outcome.decision !== 'YES' && shown.outcome.decision !== 'NO')) {
+      return null;
+    }
+    if (this.explanationState && this.explanationState.seq === this.shownSeq) {
+      return this.explanationState.value;
+    }
+    // Recheck results (and anything not explained) keep the deterministic template.
+    return this.localExplanation(shown.outcome, 'not_applicable');
+  }
+
+  /**
+   * Decides, synchronously, whether the explanation can leave the device at all. Only a
+   * YES/NO checkout with facts, an English locale, non-fixture data, a client and a provider
+   * route starts a call (explain.ts re-enforces all but the route/locale gate).
+   * Called in the same step that replaces `shown`, so no view of the new result is ever
+   * emitted with a settled-looking explanation that later turns into PENDING. Returns the
+   * provider to call, or null when the explanation is local and already final.
+   */
+  private planExplanation(outcome: CheckoutOutcome, seq: number): ExplainProvider | null {
+    const route = this.explainRoute;
+    const facts = outcome.facts;
+    let local: ExplanationView | null = null;
+    if (!facts || (outcome.decision !== 'YES' && outcome.decision !== 'NO')) {
+      local = this.localExplanation(outcome, 'not_applicable');
+    } else if (facts.dataMode === 'KEYLESS_FIXTURE') {
+      local = this.localExplanation(outcome, 'keyless_fixture', route === 'keyless' ? undefined : route);
+    } else if (route === 'keyless' || this.explainClient === undefined) {
+      local = this.localExplanation(outcome, 'not_applicable', route === 'keyless' ? undefined : route);
+    } else if (outcome.locale !== 'en') {
+      local = this.localExplanation(outcome, 'not_applicable', route);
+    }
+    if (local) {
+      this.explanationState = { seq, value: local };
+      return null;
+    }
+    const provider = route as ExplainProvider;
+    this.explanationState = {
+      seq,
+      value: {
+        status: 'PENDING',
+        text: outcome.templateText,
+        source: 'verified_facts_fallback',
+        provider,
+        providerCalled: false,
+        locale: outcome.locale,
+      },
+    };
+    return provider;
+  }
+
+  /** Starts the single provider call planned by `planExplanation`; never awaited by the checkout. */
+  private startExplanation(outcome: CheckoutOutcome, seq: number, provider: ExplainProvider): void {
+    void explainOutcome(outcome, {
+      client: this.explainClient,
+      provider,
+      ...(this.explainTimeoutMs !== undefined ? { timeoutMs: this.explainTimeoutMs } : {}),
+    }).then(
+      (r) => this.settleExplanation(outcome, seq, r),
+      () => this.settleExplanation(outcome, seq, null),
+    );
+  }
+
+  private settleExplanation(
+    outcome: CheckoutOutcome,
+    seq: number,
+    r: Awaited<ReturnType<typeof explainOutcome>> | null,
+  ): void {
+    // A late answer for a superseded (or invalidated) result is dropped.
+    if (seq !== this.shownSeq || this.shown?.outcome !== outcome) {
+      return;
+    }
+    const provider = this.explanationState?.value.provider;
+    const value: ExplanationView = r
+      ? {
+          status: 'DONE',
+          // Same text as today unless the provider sentence passed the guard.
+          text: r.source === 'provider' ? r.text : outcome.templateText,
+          source: r.source,
+          ...(r.fallbackReason ? { fallbackReason: r.fallbackReason } : {}),
+          provider: r.provider,
+          providerCalled: r.providerCalled,
+          locale: r.source === 'provider' ? r.locale : outcome.locale,
+        }
+      : { ...this.localExplanation(outcome, 'provider_error', provider), providerCalled: true };
+    this.explanationState = { seq, value };
+    this.emit();
+  }
+
   getView(): CheckoutView {
     const shown = this.shown;
     const v = shown?.outcome.verdict;
@@ -537,6 +703,8 @@ export class PocketCapCheckoutSession {
             detailText: shown.outcome.templateText,
           }
         : null,
+      explainRoute: this.explainRoute,
+      explanation: this.explanationFor(),
       canSave: this.canSave(),
       saveStatus: this.saveStatus,
       savedItem,
@@ -648,6 +816,7 @@ export class PocketCapCheckoutSession {
     this.shownSeq += 1;
     this.shownStateKey = this.stateKey();
     this.presentedCard = null;
+    const explainProvider = this.planExplanation(outcome, this.shownSeq);
     const existing = this.savedByRequest.get(requestId);
     if (existing && outcome.decision === 'NO') {
       this.savedItem = this.state.listWishlist().find((i) => i.itemId === existing) ?? null;
@@ -671,6 +840,10 @@ export class PocketCapCheckoutSession {
     if (!presented && mySeq === this.shownSeq) {
       this.notice =
         'Result not shown on the glasses (capture active or superseded). Save is unavailable; run the check again.';
+    }
+    // The authoritative result is on screen: only now may the (async, never awaited) explanation start.
+    if (explainProvider !== null && mySeq === this.shownSeq) {
+      this.startExplanation(outcome, mySeq, explainProvider);
     }
     this.emit();
     return this.getView();
