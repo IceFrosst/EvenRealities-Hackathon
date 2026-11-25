@@ -128,7 +128,7 @@ The browser scripts are in `tests/browser/`. They are not part of the vitest run
 <!-- disclosures:begin (rendered from submission.json; run `npm --prefix pocketcap run audit:submission -- --write-readme`) -->
 ### Prior work
 
-OWNER INPUT REQUIRED: priorWorkDisclosure
+No project work on Two Cents existed before November 23, 2026.
 
 ### AI-assisted coding
 

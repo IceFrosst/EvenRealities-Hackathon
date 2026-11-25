@@ -1,6 +1,6 @@
 {
   "productName": "Two Cents",
-  "priorWorkDisclosure": null,
+  "priorWorkDisclosure": "No project work on Two Cents existed before November 23, 2026.",
   "aiAssistedCodingDisclosure": {
     "text": "The code in this repository was written with AI coding agents under the owner's direction. The milestone changes were reviewed by a second AI model before they were merged.",
     "confirmedByOwner": false
