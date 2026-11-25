@@ -16,7 +16,8 @@
     "test:cash": "vitest run tests/m4.*.test.ts",
     "test:privacy": "vitest run tests/m5.*.test.ts",
     "test:i18n": "vitest run tests/m6.*.test.ts",
-    "test:bench": "node -e \"console.error('IA-07 pending: M7 latency benchmark not yet implemented'); process.exit(1)\"",
+    "test:bench": "vitest run tests/m7.*.test.ts",
+    "bench:harness": "vite-node scripts/bench.ts",
     "test:submission": "node -e \"console.error('IA-08 pending: M8 submission audit not yet implemented'); process.exit(1)\""
   },
   "dependencies": {

@@ -113,6 +113,11 @@ export interface MockUpstreamCall {
 export interface MockUpstreamOptions {
   /** Scripted phrases returned (cycled in order) by the mock speech route. */
   readonly mockSpeechScript?: readonly string[];
+  /**
+   * Optional artificial answer delay in ms per route (default 0 = unchanged behaviour). Used only by
+   * the latency bench to label an injected mock delay; an abort still wins during the delay.
+   */
+  readonly delayMs?: { readonly explain?: number; readonly stt?: number };
 }
 
 export interface MockUpstream {
@@ -194,6 +199,21 @@ function abortError(): Error {
   return e;
 }
 
+function sleepUnlessAborted(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /** Resolves when `p` settles; rejects as soon as `signal` aborts. */
 function untilAborted<T>(p: Promise<T> | null, signal: AbortSignal | null | undefined): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -212,6 +232,7 @@ async function handleMockSpeech(
     persistent: MockSpeechBehavior | null;
     queue: MockSpeechBehavior[];
     calls: MockSpeechCall[];
+    delayMs: number;
   },
 ): Promise<Response> {
   const headers = normalizeHeaders(init.headers);
@@ -241,6 +262,7 @@ async function handleMockSpeech(
   }
   const behavior = state.queue.shift() ?? state.persistent ?? {};
   const signal = init.signal;
+  if (state.delayMs > 0) await sleepUnlessAborted(state.delayMs, signal);
   const json = (body: unknown, status = 200): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   if (behavior.failure === 'http_error') {
@@ -281,7 +303,9 @@ export function createMockUpstream(options: MockUpstreamOptions = {}): MockUpstr
     persistent: null as MockSpeechBehavior | null,
     queue: [] as MockSpeechBehavior[],
     calls: [] as MockSpeechCall[],
+    delayMs: options.delayMs?.stt ?? 0,
   };
+  const explainDelayMs = options.delayMs?.explain ?? 0;
 
   const fetchImpl: BffFetch = async (url, init) => {
     if (url === STT_UPSTREAMS.openai) return handleMockSpeech(url, init, speech);
@@ -311,6 +335,7 @@ export function createMockUpstream(options: MockUpstreamOptions = {}): MockUpstr
     const script = scripts.get(provider) ?? {};
     const facts = promptFields(prompt);
     const signal = init.signal;
+    if (explainDelayMs > 0) await sleepUnlessAborted(explainDelayMs, signal);
 
     if (script.failure === 'http_error') return new Response(JSON.stringify({ error: 'mock_http_error' }), { status: 500 });
     if (script.failure === 'timeout') return untilAborted<Response>(null, signal);

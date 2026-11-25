@@ -17,6 +17,7 @@ import {
   type ShellSnapshot,
   type SyntheticChange,
 } from './shell/index.ts';
+import { LatencyRecorder } from './bench/latency.ts';
 import { PhoneController, SessionPhonePort, mountPhoneSetup } from './phone/index.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -394,6 +395,38 @@ function renderApp(
   controller.subscribe(update);
 }
 
+/**
+ * M7 latency hook, ONLY with `?bench=1` in the page URL. It attaches a passive recorder (it only
+ * subscribes) and exposes a frozen read-only facade. The numbers are browser-harness pipeline
+ * overhead with mock routes: not device, simulator, provider or speech latency. Without the flag
+ * nothing is attached and nothing is exposed on `window`.
+ */
+function attachBenchHook(
+  controller: PocketCapShellController,
+  session: PocketCapCheckoutSession,
+  speech: PocketCapSpeechCheckout | undefined,
+): void {
+  const recorder = new LatencyRecorder({ controller, session, ...(speech ? { speech } : {}) });
+  // Observe (never alter) the checkout inputs so the clock starts at the submit, not at the card.
+  const markIfCheckout = (e: Event, selector: string): void => {
+    const t = e.target;
+    if (t instanceof Element && t.closest(selector)) recorder.markInput();
+  };
+  document.addEventListener('submit', (e) => markIfCheckout(e, '[data-testid="checkout-form"]'), true);
+  document.addEventListener('click', (e) => markIfCheckout(e, '[data-testid^="fixture-"]'), true);
+  Object.defineProperty(window, '__pocketcapBench', {
+    value: Object.freeze({
+      trials: () => recorder.trials(),
+      reset: () => recorder.reset(),
+      coldStart: () => recorder.coldStart(),
+      idle: () => recorder.idle(),
+    }),
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  });
+}
+
 const root = document.getElementById('app');
 if (root) {
   // ONE authoritative in-memory synthetic state for the whole session (glasses + phone).
@@ -418,6 +451,7 @@ if (root) {
   const speech = transport
     ? new PocketCapSpeechCheckout(controller, session, { client: createSttClient(transport) })
     : undefined;
+  if (new URLSearchParams(window.location.search).get('bench') === '1') attachBenchHook(controller, session, speech);
   renderApp(root, controller, session, phone, speech);
   void phone.load();
   void startCheckoutShell(controller, session);
