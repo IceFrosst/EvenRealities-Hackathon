@@ -43,7 +43,7 @@ Predictions use the same `{label, predictions:[...]}` shape as `backend/scripts/
    The callback returns the issued `oaiapp_...` client ID, which is saved and reused.
 3. Open `http://127.0.0.1:5173/` (not `localhost`). In **Settings > Explanations** the card
    "Use your ChatGPT plan" appears only while this local backend answers; the hosted/default build
-   never shows it. Tick the consent box, run a demo check, then press **Explain with ChatGPT**
+   never shows it. Tick the consent box, run a demo check, then press **Explain** (shown with "Using ChatGPT plan")
    on the result. Failure keeps the local explanation and verdict untouched.
 4. **Manage usage** opens https://chatgpt.com/settings/usage. Requests can consume plan allowance or
    credits; there is no claim of free usage or hard cost caps. **Disconnect** drops tokens and tries

@@ -37,7 +37,7 @@ async function main() {
   console.log('\nTwo Cents: LOCAL CHATGPT-PLAN DEMO MODE (owner only)');
   console.log(`  App:      ${origin}/   (open in your system browser)`);
   console.log('  Scope:    synthetic demo facts only. Do not use real banking data in this mode.');
-  console.log('  Cost:     "Explain with ChatGPT" can consume your ChatGPT plan allowance or credits (Settings > Usage).');
+  console.log('  Cost:     "Explain" (Using ChatGPT plan) can consume your ChatGPT plan allowance or credits (Settings > Usage).');
   console.log('  Commands: signin | status | disconnect | quit\n');
   let closing = false;
   const quit = async () => {

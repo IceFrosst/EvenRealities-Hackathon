@@ -99,7 +99,7 @@ export async function mountChatgptLocal(doc: Document, session: PocketCapCheckou
       card.append(usageLink(doc));
       const label = el(doc, 'label'); const box = el(doc, 'input'); box.type = 'checkbox'; box.checked = consent; box.dataset.testid = 'chatgpt-consent';
       box.addEventListener('change', () => { consent = box.checked; render(); });
-      label.append(box, doc.createTextNode(' I agree to send the verdict facts of a demo result to ChatGPT each time I press “Explain with ChatGPT”.'));
+      label.append(box, doc.createTextNode(' I agree to send the verdict facts of a demo result to ChatGPT each time I press “Explain”.'));
       card.append(label);
       const off = el(doc, 'button', 'Disconnect'); off.type = 'button'; off.dataset.testid = 'chatgpt-disconnect'; off.disabled = busy;
       off.addEventListener('click', async () => {
@@ -122,7 +122,8 @@ export async function mountChatgptLocal(doc: Document, session: PocketCapCheckou
     explainHost && (explainHost.hidden = bar.hidden);
     settingsHost && (settingsHost.hidden = false);
     if (bar.hidden) return;
-    const btn = el(doc, 'button', busy ? 'Asking ChatGPT…' : 'Explain with ChatGPT'); btn.type = 'button'; btn.dataset.testid = 'chatgpt-explain';
+    bar.append(el(doc, 'p', 'Using ChatGPT plan', 'meta'));
+    const btn = el(doc, 'button', busy ? 'Asking ChatGPT…' : 'Explain'); btn.type = 'button'; btn.dataset.testid = 'chatgpt-explain';
     btn.disabled = !consent || busy;
     btn.addEventListener('click', () => void explain());
     bar.append(btn);
