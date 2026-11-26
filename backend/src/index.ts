@@ -18,6 +18,8 @@ export interface Env {
   OPENAI_API_KEY?: string;
   ALLOWED_ORIGINS?: string;
   DAILY_REQUEST_CAP?: string;
+  /** Separate global daily cap for /v1/connect/* (fails closed with 503 if unset/invalid). */
+  CONNECT_DAILY_CAP?: string;
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   DAILY_CAP?: DurableObjectNamespace;
 }
@@ -124,7 +126,7 @@ async function gate(request: Request, env: Env, cors: Record<string, string>): P
 
 async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): Promise<Gate> {
   try {
-    const cap = Number(env.DAILY_REQUEST_CAP);
+    const cap = Number(kind === 'connect' ? env.CONNECT_DAILY_CAP : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
     const res = await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) });

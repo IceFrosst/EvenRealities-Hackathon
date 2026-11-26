@@ -17,20 +17,34 @@ export const HEADER_ALLOWLIST = {
   bybit: ['x-bapi-api-key', 'x-bapi-sign', 'x-bapi-timestamp', 'x-bapi-recv-window'],
 };
 
+// Own-property lookups only: never index these tables with untrusted keys via the prototype chain.
+const own = (obj, key) => (Object.hasOwn(obj, key) ? obj[key] : undefined);
+
 const HEADER_RULES = {
   'x-api-key': /^[A-Za-z0-9._~+/=-]{8,512}$/,
-  // CDP JWT (ES256 or EdDSA): three base64url segments.
+  // CDP JWT: three base64url segments. Claims are checked separately (checkSignedHeaders).
   authorization: /^Bearer [A-Za-z0-9_-]{1,2048}\.[A-Za-z0-9_-]{1,2048}\.[A-Za-z0-9_-]{1,1024}$/,
   'x-bapi-api-key': /^[A-Za-z0-9]{4,64}$/,
-  'x-bapi-sign': /^[A-Fa-f0-9]{64}$/, // HMAC-SHA256 hex (RSA-signed keys are not supported)
+  'x-bapi-sign': /^[a-f0-9]{64}$/, // HMAC-SHA256, lowercase hex per Bybit docs (RSA-signed keys are not supported)
   'x-bapi-timestamp': /^\d{13}$/,
-  'x-bapi-recv-window': /^\d{3,5}$/,
+  'x-bapi-recv-window': /^\d{4,5}$/, // numeric range enforced in checkSignedHeaders
 };
 
+/** Freshness bounds for phone-signed requests (replay window). */
+export const BYBIT_RECV_WINDOW_MIN = 1000;
+export const BYBIT_RECV_WINDOW_MAX = 5000;
+export const BYBIT_TS_MAX_AGE_MS = 15_000;
+export const BYBIT_TS_MAX_FUTURE_MS = 5_000;
+export const CB_JWT_MAX_LIFETIME_S = 120;
+export const CB_JWT_MAX_FUTURE_S = 30;
+
+/** Bybit Card record query types the Worker will send. Default FINANCIAL_ALL = cleared spend only (no auth/clearing double count). */
+export const BYBIT_TX_TYPES = ['SIDE_QUERY_FINANCIAL_ALL', 'SIDE_QUERY_FINANCIAL_REFUND', 'SIDE_QUERY_AUTH_ALL'];
+
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-const CURSOR_RE = /^[A-Za-z0-9._~=-]{1,512}$/;
+const CURSOR_RE = /^[A-Za-z0-9._~=+/-]{1,512}$/; // standard base64 allowed: always percent-encoded by qs()
 const ISO_Z = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?Z$/;
-const QUERY_KEYS = ['page', 'cursor', 'limit', 'from', 'to', 'accountId'];
+const QUERY_KEYS = ['page', 'cursor', 'limit', 'from', 'to', 'accountId', 'type'];
 
 export class ConnectorError extends Error {}
 const bad = (m) => { throw new ConnectorError(m); };
@@ -68,6 +82,10 @@ export function validateQuery(raw) {
     if (typeof raw.accountId !== 'string' || !UUID_RE.test(raw.accountId)) bad('accountId');
     q.accountId = raw.accountId;
   }
+  if (raw.type !== undefined) {
+    if (typeof raw.type !== 'string' || !BYBIT_TX_TYPES.includes(raw.type)) bad('type');
+    q.type = raw.type;
+  }
   let from, to;
   if (raw.from !== undefined) { from = strictIsoZ(raw.from); if (from === null) bad('from'); q.from = raw.from; }
   if (raw.to !== undefined) { to = strictIsoZ(raw.to); if (to === null) bad('to'); q.to = raw.to; }
@@ -87,6 +105,7 @@ export function canonicalRequest(provider, op, { region, query } = {}) {
   if (!PROVIDERS.includes(provider)) bad('provider');
   if (!OPS.includes(op)) bad('op');
   const q = validateQuery(query);
+  if (q.type !== undefined && !(provider === 'bybit' && op === 'transactions')) bad('type');
   let method = 'GET', host, path, queryString = '', body = null;
   if (provider === 'bitpanda') {
     if (region !== undefined) bad('region');
@@ -121,7 +140,7 @@ export function canonicalRequest(provider, op, { region, query } = {}) {
       // The Bybit Card records endpoint is a POST (read-only query). The signed payload is this exact JSON string.
       method = 'POST';
       path = '/v5/card/transaction/query-asset-records';
-      const b = { page: q.page ?? 1, limit: q.limit ?? 100, type: 'SIDE_QUERY_AUTH_ALL' };
+      const b = { page: q.page ?? 1, limit: q.limit ?? 100, type: q.type ?? 'SIDE_QUERY_FINANCIAL_ALL' };
       if (q.from !== undefined) b.createBeginTime = Date.parse(q.from);
       if (q.to !== undefined) b.createEndTime = Date.parse(q.to);
       body = JSON.stringify(b);
@@ -140,20 +159,77 @@ export function bybitSignPayload(req, timestamp, apiKey, recvWindow) {
   return `${timestamp}${apiKey}${recvWindow}${req.method === 'GET' ? req.queryString : req.body ?? ''}`;
 }
 
-/** Keeps only allowlisted, well-formed auth headers. Returns null if a required one is missing or malformed. */
+/** Keeps only allowlisted, well-formed auth headers. Returns null if one is missing, malformed or duplicated (case-insensitively). */
 export function filterSignedHeaders(provider, raw) {
-  const allow = HEADER_ALLOWLIST[provider];
+  const allow = own(HEADER_ALLOWLIST, provider);
   if (!allow || typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const lower = {};
+  const lower = new Map();
   for (const [k, v] of Object.entries(raw)) {
     const key = k.toLowerCase();
-    if (allow.includes(key) && typeof v === 'string' && !(key in lower)) lower[key] = v;
+    if (!allow.includes(key)) continue;
+    if (typeof v !== 'string' || lower.has(key)) return null;
+    lower.set(key, v);
   }
   const out = {};
   for (const name of allow) {
-    const v = lower[name];
+    const v = lower.get(name);
     if (v === undefined || !HEADER_RULES[name].test(v)) return null;
     out[name] = v;
   }
   return out;
+}
+
+function b64urlJson(seg) {
+  try {
+    const pad = seg.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(pad + '='.repeat((4 - (pad.length % 4)) % 4));
+    const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    const v = JSON.parse(text);
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null;
+  } catch { return null; }
+}
+
+/**
+ * Validates the claims of a Coinbase CDP JWT for the exact request `req` (no signature check: Coinbase does that).
+ * Returns the key name (kid) or null. Requires ES256, a nonce, iss=cdp, kid===sub, uri===coinbaseJwtUri(req) and a
+ * short lifetime (exp-nbf <= 120s, not yet expired, not valid in the future by more than 30s).
+ */
+export function coinbaseJwtKeyId(authorization, req, nowMs = Date.now()) {
+  if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return null;
+  const parts = authorization.slice(7).split('.');
+  if (parts.length !== 3) return null;
+  const h = b64urlJson(parts[0]);
+  const p = b64urlJson(parts[1]);
+  if (!h || !p) return null;
+  if (h.alg !== 'ES256' || typeof h.nonce !== 'string' || h.nonce.length < 8 || h.nonce.length > 128) return null;
+  if (typeof h.kid !== 'string' || h.kid.length === 0 || h.kid.length > 256 || p.sub !== h.kid || p.iss !== 'cdp') return null;
+  if (p.uri !== coinbaseJwtUri(req)) return null;
+  const now = Math.floor(nowMs / 1000);
+  if (!Number.isInteger(p.nbf) || !Number.isInteger(p.exp)) return null;
+  if (p.exp - p.nbf > CB_JWT_MAX_LIFETIME_S || p.nbf > now + CB_JWT_MAX_FUTURE_S || p.exp <= now || p.exp > now + CB_JWT_MAX_LIFETIME_S + 10) return null;
+  return h.kid;
+}
+
+/** Bybit: recv-window in [1000, 5000] and timestamp within [now-15s, now+5s]. Returns the api key or null. */
+export function bybitHeaderKeyId(headers, nowMs = Date.now()) {
+  const rw = Number(headers['x-bapi-recv-window']);
+  const ts = Number(headers['x-bapi-timestamp']);
+  if (!Number.isInteger(rw) || rw < BYBIT_RECV_WINDOW_MIN || rw > BYBIT_RECV_WINDOW_MAX) return null;
+  if (!Number.isInteger(ts) || ts < nowMs - BYBIT_TS_MAX_AGE_MS || ts > nowMs + BYBIT_TS_MAX_FUTURE_MS) return null;
+  return headers['x-bapi-api-key'];
+}
+
+/**
+ * Full header check for ONE signed request `req` (from canonicalRequest). Returns { headers, keyId } or null.
+ * keyId identifies the credential: Coinbase JWT kid, Bybit api key, Bitpanda null (the key itself is the secret).
+ * Used for both the data request headers and the permissions-check ("verifyHeaders") headers.
+ */
+export function checkSignedHeaders(provider, raw, req, nowMs = Date.now()) {
+  const headers = filterSignedHeaders(provider, raw);
+  if (!headers) return null;
+  let keyId = null;
+  if (provider === 'coinbase') keyId = coinbaseJwtKeyId(headers.authorization, req, nowMs);
+  else if (provider === 'bybit') keyId = bybitHeaderKeyId(headers, nowMs);
+  if (provider !== 'bitpanda' && keyId === null) return null;
+  return { headers, keyId };
 }
