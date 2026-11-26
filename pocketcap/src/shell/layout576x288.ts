@@ -7,10 +7,10 @@ import {
   utf8ByteLength,
   validateEvenHubPageContainer,
 } from '@evenrealities/even_hub_sdk';
-import type { DataMode, SupportedLocale, VerdictDecision } from '../contracts/index.ts';
+import type { DataMode, SupportedCurrency, SupportedLocale, VerdictDecision } from '../contracts/index.ts';
 import {
   LOCALE_METADATA,
-  formatLocalizedEurAmount,
+  formatLocalizedAmount,
   formatRtlSafeText,
   getDataModeBanner,
   sanitizeUntrustedText,
@@ -31,6 +31,8 @@ export interface G2CardInput {
   readonly dataMode: DataMode;
   readonly verdict?: VerdictDecision;
   readonly amountCents?: number;
+  /** Currency of `amountCents` (default EUR). */
+  readonly currency?: SupportedCurrency;
   readonly categoryLabel?: string;
   readonly reasonLine: string;
   readonly actionHint?: string;
@@ -151,7 +153,7 @@ export function buildG2CardViewModel(input: G2CardInput): G2CardViewModel {
   let headlineRaw: string;
   if (input.verdict && input.amountCents !== undefined) {
     const verdictLabel = meta.verdictLabels[input.verdict];
-    const amountText = formatLocalizedEurAmount(input.amountCents, input.locale);
+    const amountText = formatLocalizedAmount(input.amountCents, input.locale, input.currency ?? 'EUR');
     const categoryClean = input.categoryLabel
       ? sanitizeUntrustedText(input.categoryLabel, 24)
       : '';

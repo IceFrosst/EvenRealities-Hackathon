@@ -177,7 +177,7 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
     // Home: safe to spend, goal, last glasses answer, next bill, one primary Log cash.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeStale,\s*homeGoal,[^;]*answerCard,\s*homeNextBill,\s*logCashBtn,\s*\)/);
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeConverted,\s*homeStale,\s*homeGoal,[^;]*answerCard,\s*homeNextBill,\s*logCashBtn,\s*\)/);
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
   });
 
@@ -185,7 +185,7 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toContain("attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-cash' }");
     expect(view).toMatch(/testId: 'section-cash'[^;]*cashForm,\s*cashFormError,\s*sheetConsentSlot,/);
     // The impact line sits under the amount, inside the form, before the one primary button.
-    expect(view).toMatch(/field\('Amount \(€\)', cashAmount\),\s*field\('Category', cashCategory\),\s*cashImpact,[^;]*cashPreviewBtn,\s*\)/);
+    expect(view).toMatch(/moneyField\('Amount', cashAmount\),\s*field\('Category', cashCategory\),\s*cashImpact,[^;]*cashPreviewBtn,\s*\)/);
     // Nothing is logged on typing: the only path to confirmCash is the submit of that button.
     expect(view.match(/controller\.confirmCash\(\)/g)?.length).toBe(2); // logEntry + the retry button
     expect(view).toMatch(/cashForm\.addEventListener\('submit'[^]*?void logEntry\(\);/);

@@ -28,12 +28,15 @@
 import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
 import {
   ContractValidationError,
-  formatEurCentsPlain,
+  formatMoneyPlain,
+  snapshotCurrency,
   validateBudgetSnapshot,
   type BudgetSnapshot,
   type CashEntry,
+  type SupportedCurrency,
   type WishlistItem,
 } from '../contracts/index.ts';
+import { isFxStale } from '../fx/convert.ts';
 import {
   WishlistStore,
   type WishlistRecord,
@@ -75,6 +78,16 @@ export interface LiveBank {
   readonly fetchedAtIso: string;
   /** The labelled sample account of preview builds, not a real one. */
   readonly sample: boolean;
+  /** Currency of `ownCents`; when given it must be the profile's home currency. */
+  readonly currency?: SupportedCurrency;
+  /** Source label the balance was converted from (e.g. 'USD', 'USDC'); null/absent when not converted. */
+  readonly convertedFrom?: string | null;
+  /** ECB rate publication time used for the conversion (ISO); null/absent when nothing was converted. */
+  readonly fxPublishedAtIso?: string | null;
+  /** ECB reference date of that rate (YYYY-MM-DD), shown to the person. */
+  readonly fxAsOfDate?: string | null;
+  /** True when a conversion was needed but no rate could be fetched: the balance is unusable (answers ask to refresh). */
+  readonly fxMissing?: boolean;
 }
 
 function clean(iso: string): string {
@@ -82,9 +95,9 @@ function clean(iso: string): string {
 }
 
 export class SyntheticSessionState {
-  private readonly base: BudgetSnapshot;
+  private base: BudgetSnapshot;
   private readonly baseClockMs: number;
-  private readonly ledger: CashLedger;
+  private ledger: CashLedger;
   private readonly wishlist = new WishlistStore();
   private readonly listeners = new Set<() => void>();
   private setup: BudgetSnapshot;
@@ -146,6 +159,39 @@ export class SyntheticSessionState {
     return this.setup.accounts.find((a) => a.type === 'BANK_EUR')?.id;
   }
 
+  /** The profile's home currency (every figure in this session is in it). */
+  homeCurrency(): SupportedCurrency {
+    return snapshotCurrency(this.setup);
+  }
+
+  /** True while the home currency can still be changed: nothing logged or saved yet. */
+  canChangeHomeCurrency(): boolean {
+    return this.ledger.listEntries().length === 0 && this.wishlist.list().length === 0;
+  }
+
+  /**
+   * Re-tags the (sample or empty) profile with another home currency. Only before any cash is
+   * logged or item saved: money already recorded in a currency is never relabelled. Drops a live
+   * balance and spending (they were converted to the old currency); the money source re-applies.
+   */
+  setHomeCurrency(currency: SupportedCurrency): SetupResult {
+    if (currency === this.homeCurrency()) return { ok: true };
+    if (!this.canChangeHomeCurrency()) {
+      return { ok: false, code: 'CURRENCY_LOCKED', message: 'Home currency can only change after Reset app data. Nothing changed.' };
+    }
+    const retag = (snap: BudgetSnapshot): BudgetSnapshot =>
+      validateBudgetSnapshot({ ...structuredClone(snap), currency, accounts: snap.accounts.map((a) => ({ ...a, currency })) });
+    this.base = deepFreeze(structuredClone(retag(this.base)));
+    this.setup = deepFreeze(structuredClone(retag(this.setup)));
+    this.ledger = new CashLedger(this.base, { now: () => this.nowIso() });
+    this.live = null;
+    this.liveSpend = null;
+    this.liveAgeMs = 0;
+    this.depositCents = 0;
+    this.changed();
+    return { ok: true };
+  }
+
   cashBalanceCents(): number {
     return this.ledger.cashBalanceCents;
   }
@@ -189,11 +235,12 @@ export class SyntheticSessionState {
   describe(): SharedStateDescription {
     const snap = this.snapshot();
     const bank = snap.accounts.filter((a) => a.type === 'BANK_EUR').reduce((s, a) => s + a.balanceCents, 0);
+    const cur = snapshotCurrency(snap);
     const parts = [
-      `shared session: bank ${formatEurCentsPlain(bank)}`,
-      `cash on hand ${formatEurCentsPlain(this.ledger.cashBalanceCents)}`,
+      `shared session: bank ${formatMoneyPlain(bank, cur)}`,
+      `cash on hand ${formatMoneyPlain(this.ledger.cashBalanceCents, cur)}`,
     ];
-    if (this.depositCents > 0) parts.push(`incl. +${formatEurCentsPlain(this.depositCents)} synthetic bank deposit`);
+    if (this.depositCents > 0) parts.push(`incl. +${formatMoneyPlain(this.depositCents, cur)} synthetic bank deposit`);
     if (this.live) parts.push(this.live.sample ? 'bank from the sample ether.fi account' : 'bank from ether.fi (live)');
     parts.push(this.stale ? 'data stale (+3 days)' : this.liveAgeMs > 0 ? 'live balance out of date' : 'data fresh');
     return { addedCashCents: 0, bankDepositCents: this.depositCents, stale: this.isStale(), description: parts.join(', ') };
@@ -274,6 +321,9 @@ export class SyntheticSessionState {
     if (snap.snapshotId !== cur.snapshotId || snap.asOfIso !== cur.asOfIso || snap.dataMode !== cur.dataMode) {
       return { ok: false, code: 'INVALID_SETUP', message: 'The synthetic profile identity cannot change. Nothing changed.' };
     }
+    if (snapshotCurrency(snap) !== snapshotCurrency(cur)) {
+      return { ok: false, code: 'CURRENCY_MISMATCH', message: 'The home currency cannot change here. Nothing changed.' };
+    }
     const sameAccounts =
       snap.accounts.length === cur.accounts.length &&
       snap.accounts.every((a, i) => {
@@ -309,7 +359,19 @@ export class SyntheticSessionState {
       if (this.depositAccountId() === undefined) {
         return { ok: false, code: 'NO_BANK_ACCOUNT', message: 'This profile has no bank account to show the balance in. Nothing changed.' };
       }
-      this.live = Object.freeze({ ownCents: live.ownCents, fetchedAtIso: clean(new Date(fetched).toISOString()), sample: live.sample });
+      if (live.currency !== undefined && live.currency !== this.homeCurrency()) {
+        return { ok: false, code: 'CURRENCY_MISMATCH', message: 'That balance is in another currency than this profile. Nothing changed.' };
+      }
+      this.live = Object.freeze({
+        ownCents: live.ownCents,
+        fetchedAtIso: clean(new Date(fetched).toISOString()),
+        sample: live.sample,
+        currency: this.homeCurrency(),
+        convertedFrom: live.convertedFrom ?? null,
+        fxPublishedAtIso: live.fxPublishedAtIso ?? null,
+        fxAsOfDate: live.fxAsOfDate ?? null,
+        fxMissing: live.fxMissing === true,
+      });
     } else {
       this.live = null;
       this.liveSpend = null;
@@ -359,15 +421,19 @@ export class SyntheticSessionState {
 
   private ageLive(): boolean {
     if (!this.live || this.liveAgeMs > 0) return false;
+    const limitMs = this.setup.freshnessMaxAgeSeconds * 1000;
     const age = this.realNow() - Date.parse(this.live.fetchedAtIso);
-    if (age <= this.setup.freshnessMaxAgeSeconds * 1000) return false;
-    this.liveAgeMs = age;
+    // A converted figure is also only as good as its ECB rate (96 h from publication); missing rates are never fresh.
+    const fxStale =
+      this.live.fxMissing === true || (this.live.fxPublishedAtIso != null && isFxStale(this.live.fxPublishedAtIso, this.realNow()));
+    if (age <= limitMs && !fxStale) return false;
+    this.liveAgeMs = fxStale ? Math.max(age, limitMs + 1000) : age;
     return true;
   }
 
   // ------------------------------------------------------------------ labelled synthetic changes
 
-  /** ADD_BANK_DEPOSIT: +€200 to the synthetic bank (labelled layer). GO_STALE: clock +3 days. RESET: undo both. */
+  /** ADD_BANK_DEPOSIT: +200 to the synthetic bank (labelled layer). GO_STALE: clock +3 days. RESET: undo both. */
   applySyntheticChange(change: SharedSyntheticChange): void {
     if (change === 'ADD_BANK_DEPOSIT') {
       // A live balance is never topped up with a made-up deposit.

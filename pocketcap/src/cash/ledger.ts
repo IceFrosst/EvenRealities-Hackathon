@@ -1,5 +1,6 @@
 import {
   ContractValidationError,
+  snapshotCurrency,
   validateBudgetSnapshot,
   validateCashConfirmRequest,
   validateCashDraft,
@@ -35,6 +36,7 @@ export type CashErrorCode =
   | 'IDEMPOTENCY_CONFLICT'
   | 'INSUFFICIENT_CASH'
   | 'NO_CASH_ACCOUNT'
+  | 'CURRENCY_MISMATCH'
   | 'AMOUNT_OVERFLOW';
 
 export interface CashFailure {
@@ -200,6 +202,9 @@ export class CashLedger {
       draft = validateCashDraft(input);
     } catch (err) {
       return validationFailure(err);
+    }
+    if (draft.currency !== snapshotCurrency(this.base)) {
+      return fail('CURRENCY_MISMATCH', `draft currency ${draft.currency} does not match ${snapshotCurrency(this.base)}`);
     }
     const funds = this.checkFunds(draft);
     if (funds) return funds;
@@ -386,6 +391,13 @@ export class CashLedger {
    */
   projectSnapshot(snapshot: BudgetSnapshot = this.base): BudgetSnapshot {
     const snap = validateBudgetSnapshot(snapshot);
+    if (snapshotCurrency(snap) !== snapshotCurrency(this.base)) {
+      throw new ContractValidationError(
+        'snapshot.currency',
+        `snapshot currency ${snapshotCurrency(snap)} does not match ledger currency ${snapshotCurrency(this.base)}`,
+        'CURRENCY_MISMATCH',
+      );
+    }
     if (this.cashAccount === undefined) return deepFreeze(structuredClone(snap));
     const month = utcMonth(snap.asOfIso);
     const monthly = new Map<string, number>();

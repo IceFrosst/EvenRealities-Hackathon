@@ -1,5 +1,7 @@
 import {
+  ContractValidationError,
   assertIsoTimestamp,
+  snapshotCurrency,
   validateBudgetSnapshot,
   validatePurchaseIntent,
   validateVerdictResult,
@@ -143,7 +145,7 @@ function toOverrideVerdict(
 }
 
 /**
- * Pure, deterministic, read-only EUR purchase evaluation engine.
+ * Pure, deterministic, read-only single-currency purchase evaluation engine.
  * Performs zero writes, zero network calls, and zero input mutation.
  */
 export function evaluatePurchase(
@@ -153,6 +155,13 @@ export function evaluatePurchase(
 ): VerdictResult {
   const validSnapshot = validateBudgetSnapshot(snapshot);
   const validIntent = validatePurchaseIntent(intent);
+  if (validIntent.currency !== snapshotCurrency(validSnapshot)) {
+    throw new ContractValidationError(
+      'intent.currency',
+      `intent currency ${validIntent.currency} does not match snapshot currency ${snapshotCurrency(validSnapshot)}`,
+      'CURRENCY_MISMATCH',
+    );
+  }
   const nowIso =
     options?.nowIso !== undefined
       ? assertIsoTimestamp(options.nowIso, 'options.nowIso')

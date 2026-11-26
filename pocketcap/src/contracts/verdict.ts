@@ -1,10 +1,10 @@
 import { assertSupportedLocale, type SupportedLocale } from './locale.ts';
 import {
-  assertEurCurrency,
+  assertSupportedCurrency,
   assertNonNegativeEurCents,
   assertPositiveEurCents,
   assertSafeIntegerCents,
-  type EurCurrency,
+  type SupportedCurrency,
 } from './money.ts';
 import { DATA_MODES, type DataMode } from './snapshot.ts';
 import {
@@ -53,7 +53,7 @@ export interface PurchaseIntent {
   readonly schemaVersion: '1';
   readonly intentId: string;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly categoryConfidence: CategoryConfidence;
   readonly candidateCategoryIds?: readonly string[];
@@ -67,7 +67,7 @@ export interface VerdictResult {
   readonly verdict: VerdictDecision;
   readonly reasonCode: VerdictReasonCode;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly safeBeforeCents: number;
   readonly safeAfterCents: number;
@@ -136,7 +136,7 @@ export function validatePurchaseIntent(input: unknown): PurchaseIntent {
     schemaVersion: '1',
     intentId: assertNonEmptyString(obj.intentId, 'intent.intentId'),
     amountCents: assertPositiveEurCents(obj.amountCents, 'intent.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'intent.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'intent.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'intent.categoryId'),
     categoryConfidence: assertEnumValue(
       obj.categoryConfidence,
@@ -198,7 +198,7 @@ export function validateVerdictResult(input: unknown): VerdictResult {
     verdict,
     reasonCode,
     amountCents: assertPositiveEurCents(obj.amountCents, 'verdict.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'verdict.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'verdict.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'verdict.categoryId'),
     safeBeforeCents: assertSafeIntegerCents(obj.safeBeforeCents, 'verdict.safeBeforeCents'),
     safeAfterCents: assertSafeIntegerCents(obj.safeAfterCents, 'verdict.safeAfterCents'),

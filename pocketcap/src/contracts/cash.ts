@@ -1,5 +1,5 @@
 import { assertSupportedLocale, type SupportedLocale } from './locale.ts';
-import { assertEurCurrency, assertPositiveEurCents, type EurCurrency } from './money.ts';
+import { assertSupportedCurrency, assertPositiveEurCents, type SupportedCurrency } from './money.ts';
 import {
   ContractValidationError,
   assertAllowedKeys,
@@ -20,7 +20,7 @@ export interface CashDraft {
   readonly schemaVersion: '1';
   readonly draftId: string;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly locale: SupportedLocale;
   readonly createdAtIso: string;
@@ -45,7 +45,7 @@ export interface CashEntry {
   readonly entryId: string;
   readonly draftId: string;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly confirmedAtIso: string;
   readonly status: CashEntryStatus;
@@ -69,7 +69,7 @@ export function validateCashDraft(input: unknown): CashDraft {
     schemaVersion: '1',
     draftId: assertNonEmptyString(obj.draftId, 'cashDraft.draftId'),
     amountCents: assertPositiveEurCents(obj.amountCents, 'cashDraft.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'cashDraft.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'cashDraft.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'cashDraft.categoryId'),
     locale: assertSupportedLocale(obj.locale, 'cashDraft.locale'),
     createdAtIso: assertIsoTimestamp(obj.createdAtIso, 'cashDraft.createdAtIso'),
@@ -149,7 +149,7 @@ export function validateCashEntry(input: unknown): CashEntry {
     entryId: assertNonEmptyString(obj.entryId, 'cashEntry.entryId'),
     draftId: assertNonEmptyString(obj.draftId, 'cashEntry.draftId'),
     amountCents: assertPositiveEurCents(obj.amountCents, 'cashEntry.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'cashEntry.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'cashEntry.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'cashEntry.categoryId'),
     confirmedAtIso: assertIsoTimestamp(obj.confirmedAtIso, 'cashEntry.confirmedAtIso'),
     status: assertEnumValue(obj.status, CASH_ENTRY_STATUSES, 'cashEntry.status'),

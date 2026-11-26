@@ -18,6 +18,7 @@
  *  - Nothing here talks to a model or the explanation route.
  */
 
+import { isConvertibleSourceCurrency, type ConvertibleSourceCurrency } from '../fx/convert.ts';
 import { parseTransactionsResponse, type EtherfiTransaction } from './etherfiSpending.ts';
 
 export const ETHERFI_AUTHORIZE_URL = 'https://mcp.ether.fi/oauth2/authorize';
@@ -29,8 +30,6 @@ export const RENEW_MARGIN_MS = 60_000;
 /** Transactions are followed for at most this many pages. */
 export const MAX_TRANSACTION_PAGES = 5;
 export const ETHERFI_RESOURCE = 'https://mcp.ether.fi/mcp';
-/** The only currency the deterministic checker compares in today. */
-export const SUPPORTED_CURRENCY = 'EUR';
 /** sessionStorage key for the in-flight sign-in (verifier, state, client id). */
 export const PENDING_KEY = 'twocents.etherfi.pending';
 /** A sign-in that takes longer than this is treated as expired. */
@@ -161,11 +160,21 @@ export function decimalToCents(raw: unknown): number | null {
  * availableBalance and creditLimit are deliberately ignored: borrowing power is not money you own.
  */
 export function ownMoneyCents(b: { readonly totalBalance: unknown; readonly borrowed: unknown }): number | null {
+  const own = ownMoneyUnits(b);
+  return own === null ? null : unitsToCents(own);
+}
+
+/**
+ * Own money = max(0, totalBalance - borrowed) in exact 1e-18 units of the account's own currency.
+ * The subtraction happens here, before any currency conversion; the caller converts the result
+ * once (ASSET mode) so the safety margin is applied to money you own, not to the debt.
+ */
+export function ownMoneyUnits(b: { readonly totalBalance: unknown; readonly borrowed: unknown }): bigint | null {
   const total = parseDecimal(b.totalBalance);
   const borrowed = parseDecimal(b.borrowed);
   if (total === null || borrowed === null || borrowed < 0n) return null;
   const own = total - borrowed;
-  return unitsToCents(own > 0n ? own : 0n);
+  return own > 0n ? own : 0n;
 }
 
 export interface EtherfiBalance {
@@ -203,8 +212,9 @@ export function parseBalanceResponse(body: unknown): EtherfiBalance | null {
 
 /** What the app keeps from a balance read (no raw decimals, no available balance, no credit). */
 export interface LiveBalance {
-  readonly ownCents: number;
-  readonly currency: string;
+  /** max(0, totalBalance - borrowed) in exact 1e-18 units of `currency`: NOT yet converted to the home currency. */
+  readonly ownDecimal1e18: bigint;
+  readonly currency: ConvertibleSourceCurrency;
   readonly fetchedAtIso: string;
   readonly tradingPositionsIncluded: boolean;
   /** True for the labelled sample account (preview builds only). */
@@ -254,7 +264,7 @@ export const MESSAGES = Object.freeze({
 });
 
 export function currencyMessage(currency: string): string {
-  return `This ether.fi account reports balances in ${currency.toUpperCase()}. Two Cents compares in euros only for now, so answers keep using sample data.`;
+  return `This ether.fi account reports balances in ${currency.toUpperCase()}. Two Cents supports EUR, USD, GBP, USDC and USDT accounts, so answers keep using sample data.`;
 }
 
 /** Maps a server reply `{ error: code }` with its HTTP status to a plain failure. */
@@ -627,10 +637,11 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
 export function toLiveBalance(body: unknown, sample: boolean): Outcome<LiveBalance> {
   const b = parseBalanceResponse(body);
   if (!b) return fail('invalid', MESSAGES.badBalance);
-  if (b.currency.toUpperCase() !== SUPPORTED_CURRENCY) return fail('currency', currencyMessage(b.currency));
-  const ownCents = ownMoneyCents(b);
-  if (ownCents === null) return fail('invalid', MESSAGES.badBalance);
-  return { ok: true, value: { ownCents, currency: SUPPORTED_CURRENCY, fetchedAtIso: b.fetchedAt, tradingPositionsIncluded: b.tradingPositionsIncluded, sample } };
+  const currency = b.currency.toUpperCase();
+  if (!isConvertibleSourceCurrency(currency)) return fail('currency', currencyMessage(b.currency));
+  const ownDecimal1e18 = ownMoneyUnits(b);
+  if (ownDecimal1e18 === null) return fail('invalid', MESSAGES.badBalance);
+  return { ok: true, value: { ownDecimal1e18, currency, fetchedAtIso: b.fetchedAt, tradingPositionsIncluded: b.tradingPositionsIncluded, sample } };
 }
 
 /** The fixed balance of the labelled sample account: own money = 1,234.56 - 200.00 = €1,034.56. */

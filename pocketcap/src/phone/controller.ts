@@ -10,8 +10,8 @@
  *    outcome (thrown error) replays instead of logging twice;
  *  - every failure is kept in state with a code and plain-English message.
  */
-import { validateCashDraft, type CashDraft } from '../contracts/index.ts';
-import { dateInputToIso, eur, parseEurInput } from './format.ts';
+import { snapshotCurrency, validateCashDraft, type CashDraft, type SupportedCurrency } from '../contracts/index.ts';
+import { dateInputToIso, eur, parseMoneyInput } from './format.ts';
 import { categoryLabel, deriveCategories, deriveProfile, slugCategoryId } from './derive.ts';
 import { GENERIC_RETRY_HINT, SAFE_RETRY_HINT, SAFE_UNDO_RETRY_HINT, failureText } from './messages.ts';
 import { recheckFreshness } from './viewModel.ts';
@@ -248,7 +248,8 @@ export class PhoneController {
     if (step !== 'EDIT' && step !== 'POSTED') return;
     const data = this.state.data;
     if (!data) return;
-    const amount = parseEurInput(input.amountText);
+    const currency = snapshotCurrency(data.snapshot);
+    const amount = parseMoneyInput(input.amountText, currency);
     if (!amount.ok) {
       this.set({ cash: { step: 'EDIT', error: { code: 'INVALID_AMOUNT', message: amount.message, unknownOutcome: false } } });
       return;
@@ -263,7 +264,7 @@ export class PhoneController {
         schemaVersion: '1',
         draftId: this.newId('draft'),
         amountCents: amount.cents,
-        currency: 'EUR',
+        currency,
         categoryId: input.categoryId,
         locale: 'en',
         createdAtIso: this.now(),
@@ -352,10 +353,14 @@ export class PhoneController {
       this.set({ cash: { ...flow, write: { replayed: r.replayed, entry: r.entry, cashBalanceCents: r.cashBalanceCents } } });
     }
     await this.load();
-    this.setOp(key, { kind: 'DONE', message: `Undone. ${eur(r.entry.amountCents)} is back in cash on hand.` });
+    this.setOp(key, { kind: 'DONE', message: `Undone. ${eur(r.entry.amountCents, r.entry.currency)} is back in cash on hand.` });
   }
 
   // ---------------------------------------------------------------- setup writes
+
+  private homeCurrency(): SupportedCurrency {
+    return this.state.data ? snapshotCurrency(this.state.data.snapshot) : 'EUR';
+  }
 
   private async write(key: string, doneMessage: string, fn: () => Promise<PortResult<object>>): Promise<boolean> {
     if (this.isPending(key)) return false;
@@ -380,7 +385,8 @@ export class PhoneController {
     if (this.isPending(key) || !this.state.data) return false;
     const profile = deriveProfile(this.state.data.snapshot);
     if (!profile.bank) return this.fail(key, 'This profile has no bank account to edit.');
-    const bank = parseEurInput(form.bankBalanceText, { allowZero: true });
+    const currency = this.homeCurrency();
+    const bank = parseMoneyInput(form.bankBalanceText, currency, { allowZero: true });
     if (!bank.ok) return this.fail(key, `Bank balance: ${bank.message}`);
     const paydayIso = dateInputToIso(form.paydayDate, profile.nextPaydayIso);
     if (paydayIso === null) return this.fail(key, 'Next payday: pick a date.');
@@ -389,9 +395,9 @@ export class PhoneController {
     if (profile.goal) {
       const name = (form.goalName ?? profile.goal.name).trim();
       if (name.length === 0 || name.length > 40) return this.fail(key, 'Goal name: use 1 to 40 characters.');
-      const target = parseEurInput(form.goalTargetText ?? '');
+      const target = parseMoneyInput(form.goalTargetText ?? '', currency);
       if (!target.ok) return this.fail(key, `Goal target: ${target.message}`);
-      const saved = parseEurInput(form.goalSavedText ?? '', { allowZero: true });
+      const saved = parseMoneyInput(form.goalSavedText ?? '', currency, { allowZero: true });
       if (!saved.ok) return this.fail(key, `Saved so far: ${saved.message}`);
       if (saved.cents > target.cents) return this.fail(key, 'Saved so far cannot be more than the goal target.');
       goal = { goalId: profile.goal.id, name, targetCents: target.cents, allocatedCents: saved.cents };
@@ -411,7 +417,8 @@ export class PhoneController {
     if (this.isPending(key) || !this.state.data) return false;
     const label = form.label.trim();
     if (label.length === 0 || label.length > 30) return this.fail(key, 'Category name: use 1 to 30 characters.');
-    const limit = parseEurInput(form.limitText);
+    const currency = this.homeCurrency();
+    const limit = parseMoneyInput(form.limitText, currency);
     if (!limit.ok) return this.fail(key, `Monthly limit: ${limit.message}`);
     const categories = deriveCategories(this.state.data.snapshot);
     let categoryId = form.categoryId;
@@ -426,7 +433,7 @@ export class PhoneController {
       return this.fail(key, 'That category no longer exists.');
     }
     const id = categoryId;
-    return this.write(key, `${label}: limit ${eur(limit.cents)} a month saved.`, () =>
+    return this.write(key, `${label}: limit ${eur(limit.cents, currency)} a month saved.`, () =>
       this.port.setCategoryCap({ categoryId: id, label, monthlyLimitCents: limit.cents }),
     );
   }

@@ -23,8 +23,10 @@
  */
 import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import {
-  formatEurCentsPlain,
+  formatMoneyPlain,
   isSupportedLocale,
+  snapshotCurrency,
+  type SupportedCurrency,
   type SupportedLocale,
   type BudgetSnapshot,
   type DataMode,
@@ -189,8 +191,8 @@ function fnv1a(text: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-function eur(cents: number): string {
-  return formatEurCentsPlain(Math.abs(cents));
+function eur(cents: number, currency: SupportedCurrency = 'EUR'): string {
+  return formatMoneyPlain(Math.abs(cents), currency);
 }
 
 function titleCase(id: string): string {
@@ -204,18 +206,18 @@ function shortReason(outcome: CheckoutOutcome): string {
   if (!f) {
     if (locale === 'en') return 'Say amount + what it is for';
     const reason = outcome.clarification?.reason;
-    return clarifyLine(locale, reason === 'EMPTY_INPUT' || reason === 'UNSUPPORTED_LOCALE' || reason === 'MISSING_AMOUNT' || reason === 'AMBIGUOUS_AMOUNT' || reason === 'NON_EUR_CURRENCY' || reason === 'MISSING_CATEGORY' ? reason : 'MISSING_AMOUNT');
+    return clarifyLine(locale, reason === 'EMPTY_INPUT' || reason === 'UNSUPPORTED_LOCALE' || reason === 'MISSING_AMOUNT' || reason === 'AMBIGUOUS_AMOUNT' || reason === 'NON_EUR_CURRENCY' || reason === 'NON_HOME_CURRENCY' || reason === 'MISSING_CATEGORY' ? reason : 'MISSING_AMOUNT');
   }
   if (locale !== 'en') return verdictShortLine(locale, outcome.decision);
   switch (f.reasonCode) {
     case 'WITHIN_SAFE_SPEND':
-      return `Leaves ${eur(f.safeAfterCents)} safe`;
+      return `Leaves ${eur(f.safeAfterCents, f.currency)} safe`;
     case 'GOAL_AT_RISK':
-      return `Goal ${eur(f.goalImpactCents)} short`;
+      return `Goal ${eur(f.goalImpactCents, f.currency)} short`;
     case 'EXISTING_SHORTFALL_WORSENED':
-      return `Shortfall -> ${eur(f.projectedShortfallCents)}`;
+      return `Shortfall -> ${eur(f.projectedShortfallCents, f.currency)}`;
     case 'NEW_SHORTFALL':
-      return `${eur(f.projectedShortfallCents)} short pre-payday`;
+      return `${eur(f.projectedShortfallCents, f.currency)} short pre-payday`;
     case 'CATEGORY_CAP_EXCEEDED':
       return 'Over category limit';
     case 'AMBIGUOUS_INPUT':
@@ -311,7 +313,7 @@ class LocalCheckoutState implements CheckoutStateSource {
 
   describe(): StateDescription {
     const descParts: string[] = [];
-    if (this.addedCashCents > 0) descParts.push(`+${eur(this.addedCashCents)} synthetic cash`);
+    if (this.addedCashCents > 0) descParts.push(`+${eur(this.addedCashCents, snapshotCurrency(this.snapshot()))} synthetic cash`);
     if (this.stale) descParts.push('data stale (+3 days)');
     return {
       addedCashCents: this.addedCashCents,
@@ -711,7 +713,7 @@ export class PocketCapCheckoutSession {
             kind: shown.kind,
             decision: shown.outcome.decision,
             amountCents: v ? v.amountCents : null,
-            amountText: v ? eur(v.amountCents) : null,
+            amountText: v ? eur(v.amountCents, v.currency) : null,
             categoryId: v ? v.categoryId : null,
             locale: shown.outcome.locale,
             detailText: shown.outcome.templateText,
@@ -789,6 +791,7 @@ export class PocketCapCheckoutSession {
         ? {
             verdict: outcome.decision,
             amountCents: v.amountCents,
+            currency: v.currency,
             categoryLabel: categoryLabel ?? (locale === 'en' ? titleCase(v.categoryId) : localizedCategoryLabel(locale, v.categoryId)),
           }
         : { categoryLabel: LOCALE_METADATA[locale].verdictLabels[outcome.decision] }),
@@ -885,7 +888,7 @@ export class PocketCapCheckoutSession {
     if (result.status === 'SAVED' || result.status === 'DUPLICATE') {
       this.savedItem = result.item;
       this.savedByRequest.set(shown.outcome.requestId, result.item.itemId);
-      const what = `${eur(result.item.amountCents)} ${titleCase(result.item.categoryId)}`;
+      const what = `${eur(result.item.amountCents, result.item.currency)} ${titleCase(result.item.categoryId)}`;
       this.notice =
         result.status === 'SAVED'
           ? `Saved for later: ${what}. Nothing was spent.`

@@ -1,40 +1,64 @@
-/** Strict EUR text input parsing and display formatting for the phone UI (no floats). */
-import { formatEurCentsPlain } from '../contracts/index.ts';
+/** Strict home-currency text input parsing and display formatting for the phone UI (no floats). */
+import { CURRENCY_SYMBOLS, formatMoneyPlain, type SupportedCurrency } from '../contracts/index.ts';
 
 export type EurInputResult =
   | { readonly ok: true; readonly cents: number }
   | { readonly ok: false; readonly message: string };
+export type MoneyInputResult = EurInputResult;
 
-/** Largest amount accepted from a text field: €1,000,000.00. Keeps every sum a safe integer. */
+/** Largest amount accepted from a text field: 1,000,000.00 in the home currency. Keeps every sum a safe integer. */
 export const MAX_INPUT_CENTS = 100_000_000;
 
+const CURRENCY_WORDS: Readonly<Record<SupportedCurrency, string>> = {
+  EUR: 'euros',
+  USD: 'dollars',
+  GBP: 'pounds',
+};
+const WORD_SUFFIX: Readonly<Record<SupportedCurrency, RegExp>> = {
+  EUR: /\s*(€|eur|euro|euros)$/i,
+  USD: /\s*(\$|usd|dollar|dollars)$/i,
+  GBP: /\s*(£|gbp|pound|pounds)$/i,
+};
+
 /**
- * Parses "12", "12.5", "12.50", "12,50", "€12.50", "1 250.00" into integer cents.
+ * Parses "12", "12.5", "12.50", "12,50", "€12.50", "1 250.00" into integer cents of `currency`
+ * (the leading symbol and trailing code/word are accepted only for that currency).
  * Rejects negatives, more than two decimals, thousands separators that are ambiguous
  * ("1,250.00" or "1.250,00"), exponent notation and anything above MAX_INPUT_CENTS.
  * `allowZero` is for balances and saved amounts; spend amounts must be positive.
  */
-export function parseEurInput(raw: string, options: { readonly allowZero?: boolean } = {}): EurInputResult {
-  const text = raw.trim().replace(/^€\s*/, '').replace(/\s*(€|eur|euro|euros)$/i, '').replace(/[\s\u00a0\u202f]/g, '');
-  if (text === '') return { ok: false, message: 'Enter an amount in euros, for example 12.50.' };
-  const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(text);
+export function parseMoneyInput(
+  raw: string,
+  currency: SupportedCurrency,
+  options: { readonly allowZero?: boolean } = {},
+): MoneyInputResult {
+  const sym = CURRENCY_SYMBOLS[currency];
+  const text = raw.trim();
+  const stripped = (text.startsWith(sym) ? text.slice(sym.length) : text).trim().replace(WORD_SUFFIX[currency], '').replace(/[\s\u00a0\u202f]/g, '');
+  if (stripped === '') return { ok: false, message: `Enter an amount in ${CURRENCY_WORDS[currency]}, for example 12.50.` };
+  const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(stripped);
   if (!m) return { ok: false, message: 'Use digits with up to two decimals, for example 12.50.' };
   const whole = Number(m[1]);
   const frac = m[2] === undefined ? 0 : Number(m[2].padEnd(2, '0'));
   const cents = whole * 100 + frac;
   if (cents > MAX_INPUT_CENTS) return { ok: false, message: 'That amount is too large for this preview.' };
-  if (cents === 0 && !options.allowZero) return { ok: false, message: 'The amount must be more than €0.00.' };
+  if (cents === 0 && !options.allowZero) return { ok: false, message: `The amount must be more than ${formatMoneyPlain(0, currency)}.` };
   return { ok: true, cents };
 }
 
-/** "€12.50"; negative values get a leading minus. */
-export function eur(cents: number): string {
-  return formatEurCentsPlain(cents);
+/** EUR form kept for callers that are EUR-only. */
+export function parseEurInput(raw: string, options: { readonly allowZero?: boolean } = {}): EurInputResult {
+  return parseMoneyInput(raw, 'EUR', options);
+}
+
+/** "€12.50" / "$12.50" / "£12.50"; negative values get a leading minus. EUR unless a currency is given. */
+export function eur(cents: number, currency: SupportedCurrency = 'EUR'): string {
+  return formatMoneyPlain(cents, currency);
 }
 
 /** Editable text for an amount field ("12.50", no symbol). */
 export function centsToInput(cents: number): string {
-  return formatEurCentsPlain(cents).replace('€', '');
+  return formatMoneyPlain(cents, 'EUR').replace('€', '');
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;

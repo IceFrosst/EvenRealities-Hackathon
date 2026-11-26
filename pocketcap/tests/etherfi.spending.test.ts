@@ -10,9 +10,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createExplainClient, type BffTransport } from '../src/bff/index.ts';
 import { runCheckout } from '../src/checkout/index.ts';
-import { createEtherfiConnector, createSampleEtherfiConnector, currencyMessage, type EtherfiConnector, type Outcome, type TransactionsRead } from '../src/sources/etherfi.ts';
+import { createEtherfiConnector, createSampleEtherfiConnector, type EtherfiConnector, type Outcome, type TransactionsRead } from '../src/sources/etherfi.ts';
 import { CATEGORY_MAP, OTHER_BUCKET, buildCardSpending, mapCategory, monthRange, parseTransactionsResponse, type EtherfiTransaction } from '../src/sources/etherfiSpending.ts';
 import { EtherfiSource } from '../src/sources/moneySource.ts';
+import type { FxRates } from '../src/fx/convert.ts';
 import { buildMonthlySummary } from '../src/phone/derive.ts';
 import { SessionPhonePort } from '../src/phone/index.ts';
 import { BrowserHarnessBridgeAdapter, PocketCapCheckoutSession, PocketCapShellController, SyntheticSessionState, startCheckoutShell } from '../src/shell/index.ts';
@@ -32,6 +33,8 @@ const tx = (over: Partial<EtherfiTransaction> & { id: string }): EtherfiTransact
   ...over,
 });
 const build = (txs: EtherfiTransaction[]) => buildCardSpending(txs, { monthKey: MONTH });
+/** 1 EUR = 2 USD = 0.8 GBP (round numbers so every expected figure is checkable by hand). */
+const RATES: FxRates = { base: 'EUR', asOfDate: '2026-11-23', publishedAtIso: '2026-11-23T15:00:00Z', fetchedAtIso: '2026-11-24T17:00:00Z', rates: { EUR: '1', USD: '2', GBP: '0.8' } };
 
 describe('category map', () => {
   it('is a small explicit table onto the app category ids', () => {
@@ -149,17 +152,44 @@ describe('amounts and currency', () => {
   it('uses amount when the currency is EUR and the local currency is something else', () => {
     expect(build([tx({ id: 'g', amount: '9.99', localAmount: '8.50', localCurrency: 'GBP' })]).totalCents).toBe(999);
   });
-  it('a USD stablecoin is blocked like a non-euro balance: not converted, not counted, same message', () => {
-    const s = build([tx({ id: 'u', amount: '30.00', currency: 'USDC' }), tx({ id: 'v', amount: '5.00', currency: 'USD', localAmount: '4.00', localCurrency: 'GBP' })]);
-    expect(s.totalCents).toBe(0);
-    expect(s.notCounted.map((r) => r.id).sort()).toEqual(['u', 'v']);
-    expect(s.currencyNote).toBe(currencyMessage('USDC'));
+  it('a USDC/USDT card spend is converted as USD (liability, +2%, rounded up); the local home currency still wins', () => {
+    const s = buildCardSpending([tx({ id: 'u', amount: '30.00', currency: 'USDC' }), tx({ id: 'v', amount: '5.00', currency: 'USDT' })], { monthKey: MONTH, homeCurrency: 'EUR', fxRates: RATES });
+    // 1 EUR = 2 USD. 30 USD = 15 EUR -> +2% = 15.30 ; 5 USD = 2.50 -> 2.55
+    expect(s.totalCents).toBe(1530 + 255);
+    expect(s.convertedFrom).toBe('USDC');
+    expect(s.fxAsOfDate).toBe('2026-11-23');
+    expect(s.hasExcludedSpend).toBe(false);
+    expect(s.fxMissing).toBe(false);
   });
-  it('any other currency (a crypto symbol up to 10 characters) is excluded from the totals', () => {
-    const s = build([tx({ id: 'e', amount: '0.01', currency: 'ETH' }), tx({ id: 'w', amount: '0.5', currency: 'weETHabcde' })]);
+  it('prefers an exact home-currency match: localAmount (when localCurrency is home), else amount (when currency is home), no margin', () => {
+    const usd = (over: Partial<EtherfiTransaction> & { id: string }) => tx({ ...over });
+    const local = buildCardSpending([usd({ id: 'a', amount: '99.00', currency: 'GBP', localAmount: '12.345', localCurrency: 'USD' })], { monthKey: MONTH, homeCurrency: 'USD', fxRates: null });
+    expect(local.totalCents).toBe(1235); // ceil, no FX needed, no rates
+    const direct = buildCardSpending([usd({ id: 'b', amount: '7.001', currency: 'USD', localAmount: '1.00', localCurrency: 'GBP' })], { monthKey: MONTH, homeCurrency: 'USD', fxRates: null });
+    expect(direct.totalCents).toBe(701);
+    expect(direct.convertedFrom).toBeNull();
+  });
+  it('converts EUR and GBP card spend into a USD home currency with the 2% margin (ceil)', () => {
+    const s = buildCardSpending([tx({ id: 'e', amount: '10.00', currency: 'EUR' }), tx({ id: 'g', amount: '10.00', currency: 'GBP' })], { monthKey: MONTH, homeCurrency: 'USD', fxRates: RATES });
+    // EUR->USD x2 x1.02 = 20.40 ; GBP->USD: 10 / 0.8 * 2 = 25.00 -> 25.50
+    expect(s.totalCents).toBe(2040 + 2550);
+    expect(s.convertedFrom).toBe('EUR');
+  });
+  it('spend that needs an exchange rate and has none is NOT counted and flagged (fail closed upstream)', () => {
+    const s = buildCardSpending([tx({ id: 'u', amount: '30.00', currency: 'USD' })], { monthKey: MONTH, homeCurrency: 'EUR', fxRates: null });
     expect(s.totalCents).toBe(0);
-    expect(s.notCounted).toHaveLength(2);
-    expect(s.currencyNote).toBeNull();
+    expect(s.fxMissing).toBe(true);
+    expect(s.notCounted.map((r) => r.id)).toEqual(['u']);
+  });
+  it('any other currency (DAI, ETH, a crypto symbol) is excluded and flagged hasExcludedSpend', () => {
+    for (const currency of ['DAI', 'USDE', 'ETH', 'weETHabcde']) {
+      const s = buildCardSpending([tx({ id: 'e', amount: '0.01', currency })], { monthKey: MONTH, homeCurrency: 'EUR', fxRates: RATES });
+      expect(s.totalCents).toBe(0);
+      expect(s.notCounted).toHaveLength(1);
+      expect(s.hasExcludedSpend).toBe(true);
+      expect(s.currencyNote).toContain(currency.toUpperCase());
+    }
+    expect(build([tx({ id: 'x' })]).hasExcludedSpend).toBe(false);
   });
 });
 
@@ -318,7 +348,7 @@ function fakeConnector(read: () => Outcome<TransactionsRead>): EtherfiConnector 
     msUntilRenewal: () => null,
     readBalance: async (): Promise<Outcome<never>> =>
       connected
-        ? ({ ok: true, value: { ownCents: 500000, currency: 'EUR', fetchedAtIso: new Date(NOW).toISOString(), tradingPositionsIncluded: false, sample: false } } as never)
+        ? ({ ok: true, value: { ownDecimal1e18: 5000n * 10n ** 18n, currency: 'EUR', fetchedAtIso: new Date(NOW).toISOString(), tradingPositionsIncluded: false, sample: false } } as never)
         : { ok: false, failure: { kind: 'reconnect', message: 'x' } },
     readTransactions: async () => {
       c.reads += 1;

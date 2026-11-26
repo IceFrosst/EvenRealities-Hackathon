@@ -7,10 +7,10 @@
  *
  * Layout: an optional full-screen first run, then a compact app bar (its data chip opens a short
  * data-status sheet), four screens (Home, Saved, Spending, Settings) behind a bottom tab bar, and a
- * Log cash bottom sheet: amount + live impact, one explicit "Log €X cash" button (nothing is logged
+ * Log cash bottom sheet: amount + live impact, one explicit "Log X cash" button (nothing is logged
  * without it), then an Undo toast. The logged-cash history lives on Spending.
  */
-import type { CashEntry, VerdictDecision, WishlistItem } from '../contracts/index.ts';
+import { CURRENCY_SYMBOLS, snapshotCurrency, type CashEntry, type SupportedCurrency, type VerdictDecision, type WishlistItem } from '../contracts/index.ts';
 import { cloneLockup } from '../app/brand.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
 import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
@@ -26,7 +26,7 @@ import {
   type CategoryOption,
   type SummaryRow,
 } from './derive.ts';
-import { centsToInput, eur, isoToDateInput, monthLabel, parseEurInput, shortDay } from './format.ts';
+import { centsToInput, eur as formatMoney, isoToDateInput, monthLabel, parseMoneyInput, shortDay } from './format.ts';
 import {
   EXPLANATION_OPTIONS,
   HOW_TO_ASK,
@@ -311,7 +311,22 @@ const NEW_CATEGORY = '__new__';
 /** Taps on consent-card buttons are ignored this long after the card changes step. */
 export const CONSENT_ARM_MS = 600;
 
+/** The one quiet line under a converted figure (balance or card spending). */
+export function convertedNote(from: string, asOfDate: string): string {
+  return `≈ converted from ${from} at the ECB rate of ${asOfDate}, with a 2% safety margin`;
+}
+
 export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, options: MountOptions = {}): PhoneMount {
+  // Every amount on screen is in the profile's home currency (set from the data on each render).
+  let cur: SupportedCurrency = 'EUR';
+  const eur = (cents: number): string => formatMoney(cents, cur);
+  const moneyLabels: Array<{ readonly node: Text; readonly base: string }> = [];
+  /** A field whose label carries the home currency symbol, e.g. "Amount ($)". */
+  const moneyField = (base: string, control: HTMLElement): HTMLLabelElement => {
+    const node = document.createTextNode(`${base} (${CURRENCY_SYMBOLS[cur]})`);
+    moneyLabels.push({ node, base });
+    return el('label', { className: 'pc-field' }, node, control);
+  };
   if (options.injectStyles !== false && !document.getElementById(PHONE_STYLE_ID)) {
     const style = el('style', { attrs: { id: PHONE_STYLE_ID } });
     style.textContent = PHONE_CSS;
@@ -364,6 +379,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const homeHeading = el('h1', { text: 'Safe to spend until payday', testId: 'home-heading', attrs: { id: 'pc-h-home', tabindex: '-1' } });
   const homeSafe = el('p', { className: 'pc-hero', testId: 'home-safe' });
   const homePayday = el('p', { className: 'pc-hero-meta', testId: 'home-payday' });
+  const homeConverted = el('p', { className: 'pc-note', testId: 'home-converted' });
+  homeConverted.hidden = true;
   const homeStale = el('p', { className: 'pc-stale', testId: 'home-stale', text: STALE_NOTE });
   homeStale.hidden = true;
   const goalLine = el('p', { className: 'pc-goal-line' }, el('span', { className: 'pc-goal-name' }), el('span', { className: 'pc-money' }));
@@ -429,6 +446,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       homeHeading,
       homeSafe,
       homePayday,
+      homeConverted,
       homeStale,
       homeGoal,
     ),
@@ -438,7 +456,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
 
   // ------------------------------------------------------------ Log cash (bottom sheet)
-  // Amount and category, a live impact line under them, and one explicit "Log €X cash" button:
+  // Amount and category, a live impact line under them, and one explicit "Log X cash" button:
   // nothing is logged until it is pressed. A logged entry shows as a toast with Undo.
   const cashHeading = el('h2', { text: 'Log cash', attrs: { id: 'pc-h-cash', tabindex: '-1' } });
   const cashBalance = el('span', { className: 'pc-money', testId: 'cash-balance' });
@@ -457,7 +475,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const cashForm = el(
     'form',
     { className: 'pc-cash-form', testId: 'cash-form', attrs: { 'aria-label': 'Log a cash payment' } },
-    field('Amount (€)', cashAmount),
+    moneyField('Amount', cashAmount),
     field('Category', cashCategory),
     cashImpact,
     el('p', { className: 'pc-note', text: 'Bank balance stays the same. You can undo right after.' }),
@@ -482,7 +500,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const cash = displayedCashCents(controller.getState());
     const step = controller.getState().cash.step;
     const busy = step === 'PREVIEW_PENDING' || step === 'CONFIRM_PENDING';
-    const amount = parseEurInput(cashAmount.value);
+    const amount = parseMoneyInput(cashAmount.value, cur);
     const valid = amount.ok && cash !== undefined;
     setText(cashImpactAfter, valid ? ` → ${eur(cash - amount.cents)}` : '');
     cashImpact.dataset.over = String(valid && amount.cents > cash);
@@ -727,7 +745,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     { testId: 'cap-form', attrs: { 'aria-label': 'Set a monthly limit' } },
     field('Category', capSelect),
     field('Name', capLabel),
-    field('Monthly limit (€)', capLimit),
+    moneyField('Monthly limit', capLimit),
     capSave,
   );
   const fillCapForm = (): void => {
@@ -820,15 +838,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     'div',
     { className: 'pc-row' },
     field('Protected goal', pGoalName),
-    field('Goal target (€)', pGoalTarget),
-    field('Saved so far (€)', pGoalSaved),
+    moneyField('Goal target', pGoalTarget),
+    moneyField('Saved so far', pGoalSaved),
   );
   const pSave = el('button', { text: 'Save profile', testId: 'profile-save', attrs: { type: 'submit' } });
   const pStatus = el('p', { className: 'pc-status', testId: 'profile-status', attrs: { role: 'status' } });
   const pForm = el(
     'form',
     { className: 'pc-stack', testId: 'profile-form', attrs: { 'aria-label': 'Sample profile' } },
-    el('div', { className: 'pc-row' }, field('Bank balance (€)', pBank), field('Cash on hand (€)', pCash)),
+    el('div', { className: 'pc-row' }, moneyField('Bank balance', pBank), moneyField('Cash on hand', pCash)),
     el('p', { className: 'pc-note', text: 'Cash on hand changes when you log cash.' }),
     el('div', { className: 'pc-row' }, field('Next payday', pPayday)),
     goalFields,
@@ -1194,6 +1212,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const renderHome = (data: PhoneData): void => {
     const safe = deriveSafeToSpend(data.snapshot, controller.nowIso());
     setText(homeSafe, eur(safe.safeCents));
+    setText(homeConverted, data.converted ? convertedNote(data.converted.from, data.converted.asOfDate) : '');
+    homeConverted.hidden = !data.converted;
     homeSafe.dataset.negative = String(safe.safeCents < 0);
     homeSafe.dataset.stale = String(safe.isStale);
     homeStale.hidden = !safe.isStale;
@@ -1490,6 +1510,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     if (spending.pendingCents > 0) foot.push(`${eur(spending.pendingCents)} pending is not counted until it completes.`);
     if (spending.incomplete) foot.push('Only the most recent card activity was loaded.');
     if (spending.currencyNote) foot.push(spending.currencyNote);
+    if (spending.convertedFrom !== null && spending.fxAsOfDate !== null) foot.push(convertedNote(spending.convertedFrom, spending.fxAsOfDate));
     setText(cardFoot, foot.join(' '));
     cardFoot.hidden = foot.length === 0;
     const unread = spending.unreadable;
@@ -1676,6 +1697,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       return;
     }
 
+    cur = snapshotCurrency(data.snapshot);
+    for (const l of moneyLabels) l.node.data = `${l.base} (${CURRENCY_SYMBOLS[cur]})`;
     const categories = deriveCategories(data.snapshot);
     renderHome(data);
     renderCash(state, data, categories);

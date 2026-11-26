@@ -1,5 +1,5 @@
 import { isRtlLocale, type SupportedLocale } from '../contracts/locale.ts';
-import { formatEurCentsPlain } from '../contracts/money.ts';
+import { formatMoneyPlain, type SupportedCurrency } from '../contracts/money.ts';
 
 export const LRI = '\u2066';
 export const PDI = '\u2069';
@@ -37,16 +37,24 @@ export function wrapLriPdi(ltrToken: string): string {
   return `${LRI}${cleaned}${PDI}`;
 }
 
-export function formatLocalizedEurAmount(cents: number, locale: SupportedLocale): string {
-  const plain = formatEurCentsPlain(cents);
+export function formatLocalizedAmount(
+  cents: number,
+  locale: SupportedLocale,
+  currency: SupportedCurrency = 'EUR',
+): string {
+  const plain = formatMoneyPlain(cents, currency);
   return isRtlLocale(locale) ? wrapLriPdi(plain) : plain;
 }
 
-const EUR_AMOUNT_TOKEN_RE = /-?€\d+(?:\.\d{2})?/g;
+export function formatLocalizedEurAmount(cents: number, locale: SupportedLocale): string {
+  return formatLocalizedAmount(cents, locale, 'EUR');
+}
+
+const AMOUNT_TOKEN_RE = /-?(?:€|\$|£)\d+(?:\.\d{2})?/g;
 
 /**
  * Sanitizes untrusted text (stripping all control and bidi-override characters first),
- * then wraps any EUR currency tokens in Unicode LRI/PDI isolates when rendering Arabic RTL.
+ * then wraps any €/$/£ amount tokens in Unicode LRI/PDI isolates when rendering Arabic RTL.
  */
 export function formatRtlSafeText(
   rawText: string,
@@ -57,5 +65,5 @@ export function formatRtlSafeText(
   if (!isRtlLocale(locale)) {
     return clean;
   }
-  return clean.replace(EUR_AMOUNT_TOKEN_RE, (match) => `${LRI}${match}${PDI}`);
+  return clean.replace(AMOUNT_TOKEN_RE, (match) => `${LRI}${match}${PDI}`);
 }

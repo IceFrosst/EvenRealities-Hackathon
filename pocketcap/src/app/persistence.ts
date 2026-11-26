@@ -16,7 +16,7 @@
  * first, so a value that does not fit this build (other sample profile, broken entry) changes
  * nothing at all: all-or-nothing.
  */
-import type { BudgetSnapshot, WishlistItem } from '../contracts/index.ts';
+import { isSupportedCurrency, snapshotCurrency, type BudgetSnapshot, type SupportedCurrency, type WishlistItem } from '../contracts/index.ts';
 import type { WishlistRecord } from '../checkout/index.ts';
 import { SyntheticSessionState } from '../shell/sessionState.ts';
 import { ENVELOPE_KEY, type SecureStore } from './secureStore.ts';
@@ -45,6 +45,8 @@ export interface SavedOnboarding {
 export interface SavedCash {
   readonly draftId: string;
   readonly amountCents: number;
+  /** Currency the entry was logged in. Entries saved before multi-currency have none and are EUR. */
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly idempotencyKey: string;
   readonly undone: boolean;
@@ -77,9 +79,12 @@ function parseOnboarding(v: unknown): SavedOnboarding | null | undefined {
 function parseCash(v: unknown): SavedCash | undefined {
   if (!isObj(v)) return undefined;
   const { draftId, amountCents, categoryId, idempotencyKey, undone } = v;
+  // Legacy entries (before multi-currency) carry no currency: they were EUR. Anything else must be a supported code.
+  const currency = v.currency === undefined ? 'EUR' : v.currency;
+  if (!isSupportedCurrency(currency)) return undefined;
   if (!isStr(draftId) || !isStr(categoryId) || !isStr(idempotencyKey) || typeof undone !== 'boolean') return undefined;
   if (typeof amountCents !== 'number' || !Number.isSafeInteger(amountCents) || amountCents <= 0) return undefined;
-  return { draftId, amountCents, categoryId, idempotencyKey, undone };
+  return { draftId, amountCents, currency, categoryId, idempotencyKey, undone };
 }
 
 function parseRecord(v: unknown): WishlistRecord | undefined {
@@ -173,6 +178,7 @@ export function collectSaved(state: SyntheticSessionState, onboarding: SavedOnbo
     cash: state.cashEntries().map((e) => ({
       draftId: e.draftId,
       amountCents: e.amountCents,
+      currency: e.currency,
       categoryId: e.categoryId,
       idempotencyKey: e.idempotencyKey,
       undone: e.status === 'UNDONE',
@@ -183,13 +189,19 @@ export function collectSaved(state: SyntheticSessionState, onboarding: SavedOnbo
 
 function replay(state: SyntheticSessionState, saved: SavedApp): boolean {
   try {
+    // The saved profile's currency (legacy data has none and is EUR). The home currency can only be
+    // re-tagged on a state that holds no cash or saved items yet, which is what a restore starts from.
+    const currency = saved.setup ? snapshotCurrency(saved.setup) : state.homeCurrency();
+    if (currency !== state.homeCurrency() && !state.setHomeCurrency(currency).ok) return false;
     if (saved.setup && !state.replaceSetup(saved.setup).ok) return false;
     for (const c of saved.cash) {
+      // Money logged in another currency than the profile's is never relabelled: the whole restore is refused.
+      if (c.currency !== state.homeCurrency()) return false;
       const staged = state.stageCashDraft({
         schemaVersion: '1',
         draftId: c.draftId,
         amountCents: c.amountCents,
-        currency: 'EUR',
+        currency: c.currency,
         categoryId: c.categoryId,
         locale: 'en',
         createdAtIso: state.nowIso(),
@@ -201,6 +213,7 @@ function replay(state: SyntheticSessionState, saved: SavedApp): boolean {
         return false;
       }
     }
+    if (saved.saved.some((r) => (r.item as { currency?: unknown }).currency !== state.homeCurrency())) return false;
     return state.restoreWishlist(saved.saved);
   } catch {
     return false;

@@ -34,6 +34,7 @@ import {
   type EtherfiConnector,
 } from './sources/etherfi.ts';
 import { EtherfiSource } from './sources/moneySource.ts';
+import { fetchFxRates } from './fx/client.ts';
 import { DEMO_SCENARIO_LABELS, fixtureChipLabel } from './app/demoCopy.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -387,6 +388,7 @@ function renderCheckoutPanel(
 
 function renderApp(
   root: HTMLElement,
+  state: SyntheticSessionState,
   controller: PocketCapShellController,
   session: PocketCapCheckoutSession,
   phone: PhoneController,
@@ -440,7 +442,8 @@ function renderApp(
   });
   const onboardingModel = new OnboardingModel();
   if (returning) onboardingModel.setSource('etherfi');
-  else if (memory.onboarding) onboardingModel.restore(memory.onboarding);
+  else if (memory.onboarding) onboardingModel.restore({ ...memory.onboarding, homeCurrency: state.homeCurrency() });
+  else onboardingModel.setHomeCurrency(state.homeCurrency());
   // The Home chip, its sheet, About this data and the profile follow the real source.
   mount.setSaveStatus(!memory.memoryOnly);
   memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
@@ -479,6 +482,11 @@ function renderApp(
     onRestart: () => mount.showFirstRun(true),
     onSummary: (text) => mount.setMoneySourceSummary(text),
     onSetupChange: () => memory.remember(savedChoice(onboardingModel)),
+    onHomeCurrencyChange: (currency) => {
+      // Re-tags the sample profile (refused once cash or saved items exist) and converts the
+      // connected balance and card spending again into the new home currency.
+      if (state.setHomeCurrency(currency).ok) etherfi.rehome();
+    },
   });
 
   if (!browserHarness) {
@@ -766,14 +774,14 @@ async function boot(root: HTMLElement): Promise<void> {
         connection: loaded.connection,
         onConnection: (c) => void persistence.setConnection(c),
       });
-  const etherfi = new EtherfiSource(connector, state);
+  const etherfi = new EtherfiSource(connector, state, { fetchFxRates: () => fetchFxRates((input, init) => window.fetch(input, init)) });
   const callback: CallbackParams | null = useSample ? null : readCallbackParams(window.location.search);
   if (callback) {
     // Take the one-time code out of the address bar before anything else runs.
     const rest = stripCallbackParams(window.location.search);
     window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
   }
-  renderApp(root, controller, session, phone, speech, etherfi, callback !== null, memory);
+  renderApp(root, state, controller, session, phone, speech, etherfi, callback !== null, memory);
   if (callback) void etherfi.handleCallback(callback);
   else if (etherfi.canResume() && rememberedOnboarding?.source === 'etherfi') void etherfi.resume();
   else {

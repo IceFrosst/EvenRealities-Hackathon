@@ -3,6 +3,9 @@
  * OnboardingModel instance; it is never serialised, logged, stored, put in a URL or sent anywhere.
  * Address checks are local format checks only: nothing here queries a chain or proves ownership.
  */
+import { isSupportedCurrency, type SupportedCurrency } from '../contracts/money.ts';
+import { fxCurrencyOf, isConvertibleSourceCurrency } from '../fx/convert.ts';
+
 export type OnboardingStep = 1 | 2 | 'done';
 export type SourceChoice = 'demo' | 'etherfi' | 'robinhood' | 'wallet';
 export type ChainId = 'ethereum' | 'base' | 'arbitrum' | 'avalanche' | 'robinhood' | 'solana' | 'ton';
@@ -85,6 +88,10 @@ export const COPY = Object.freeze({
   walletLabel: 'Public wallet address',
   walletDetail: 'Add one address on one of seven networks.',
   moreSoon: 'More sources soon',
+  currencyTitle: 'Home currency',
+  currencyNote: 'Every amount in Two Cents uses this currency. You can’t change it later without Reset app data in Settings.',
+  currencyLocked: 'Set for this profile. To change it, use Reset app data in Settings.',
+  currencyFromSource: 'Picked from your ether.fi account.',
   etherfiLabel: 'Connect ether.fi (read-only)',
   etherfiDetail: 'Reads your ether.fi balance, what you have borrowed and this month’s card spending, nothing else.',
   etherfiNeedsServer: 'Needs the Two Cents server',
@@ -303,6 +310,23 @@ export interface OnboardingSummary {
   readonly chain: ChainId | null;
   readonly hasAddress: boolean;
   readonly skipped: boolean;
+  readonly homeCurrency: SupportedCurrency;
+}
+
+export const HOME_CURRENCIES: readonly { readonly id: SupportedCurrency; readonly label: string }[] = Object.freeze([
+  { id: 'EUR', label: 'Euro (€)' },
+  { id: 'USD', label: 'US dollar ($)' },
+  { id: 'GBP', label: 'Pound sterling (£)' },
+]);
+
+/**
+ * Home currency a connected source suggests: its own currency when it is EUR/USD/GBP, USD for
+ * USDC/USDT, otherwise null (nothing suggested; the person picks).
+ */
+export function suggestedHomeCurrency(sourceCurrency: string | null): SupportedCurrency | null {
+  if (sourceCurrency === null) return null;
+  const c = sourceCurrency.toUpperCase();
+  return isConvertibleSourceCurrency(c) ? fxCurrencyOf(c) : null;
 }
 
 export class OnboardingModel {
@@ -310,7 +334,27 @@ export class OnboardingModel {
   source: SourceChoice = 'demo';
   chain: ChainId | null = null;
   skipped = false;
+  /** The profile's home currency. Defaults to EUR, or to what a connected source suggests until the person picks. */
+  homeCurrency: SupportedCurrency = 'EUR';
+  /** True once the first run is finished (or a finished one was remembered): changing it needs Reset app data. */
+  homeCurrencyLocked = false;
+  #currencyChosen = false;
   #address = '';
+
+  /** The person picked a currency. Refused once locked or for an unknown code. */
+  setHomeCurrency(c: SupportedCurrency): boolean {
+    if (this.homeCurrencyLocked || !isSupportedCurrency(c)) return false;
+    this.homeCurrency = c;
+    this.#currencyChosen = true;
+    return true;
+  }
+
+  /** A connected source suggests a currency: used only while the person has not picked one. */
+  suggestHomeCurrency(c: SupportedCurrency | null): boolean {
+    if (c === null || this.homeCurrencyLocked || this.#currencyChosen || c === this.homeCurrency) return false;
+    this.homeCurrency = c;
+    return true;
+  }
 
   setSource(s: SourceChoice): void {
     this.source = s;
@@ -351,7 +395,10 @@ export class OnboardingModel {
   }
   /** Only the keyless choice is available; completes onboarding. */
   continueWithoutAi(): void {
-    if (this.step === 2) this.step = 'done';
+    if (this.step === 2) {
+      this.step = 'done';
+      this.homeCurrencyLocked = true;
+    }
   }
   skip(): void {
     this.source = 'demo';
@@ -359,6 +406,7 @@ export class OnboardingModel {
     this.#address = '';
     this.skipped = true;
     this.step = 'done';
+    this.homeCurrencyLocked = true;
   }
   reset(): void {
     this.step = 1;
@@ -368,7 +416,9 @@ export class OnboardingModel {
    * A finished first run remembered from an earlier launch: the choice, never an address (the
    * address is not kept, so a remembered wallet choice has no address).
    */
-  restore(saved: { readonly source: SourceChoice; readonly chain: ChainId | null; readonly skipped: boolean }): void {
+  restore(saved: { readonly source: SourceChoice; readonly chain: ChainId | null; readonly skipped: boolean; readonly homeCurrency?: SupportedCurrency }): void {
+    if (saved.homeCurrency !== undefined && isSupportedCurrency(saved.homeCurrency)) this.homeCurrency = saved.homeCurrency;
+    this.homeCurrencyLocked = true;
     this.source = saved.skipped ? 'demo' : saved.source;
     this.setChain(saved.skipped ? null : saved.chain);
     this.#address = '';
@@ -380,7 +430,7 @@ export class OnboardingModel {
     return 'demo';
   }
   summary(): OnboardingSummary {
-    return { step: this.step, source: this.source, chain: this.chain, hasAddress: this.#address.trim() !== '', skipped: this.skipped };
+    return { step: this.step, source: this.source, chain: this.chain, hasAddress: this.#address.trim() !== '', skipped: this.skipped, homeCurrency: this.homeCurrency };
   }
   toJSON(): OnboardingSummary {
     return this.summary();

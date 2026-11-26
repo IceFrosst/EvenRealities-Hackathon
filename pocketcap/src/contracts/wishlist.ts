@@ -1,5 +1,5 @@
 import { assertSupportedLocale, type SupportedLocale } from './locale.ts';
-import { assertEurCurrency, assertPositiveEurCents, type EurCurrency } from './money.ts';
+import { assertSupportedCurrency, assertPositiveEurCents, type SupportedCurrency } from './money.ts';
 import {
   ContractValidationError,
   assertAllowedKeys,
@@ -24,7 +24,7 @@ export interface WishlistItem {
   readonly schemaVersion: '1';
   readonly itemId: string;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly locale: SupportedLocale;
   readonly savedAtIso: string;
@@ -39,7 +39,7 @@ export interface WishlistSaveRequest {
   readonly schemaVersion: '1';
   readonly itemId: string;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly locale: SupportedLocale;
   readonly sourceReasonCode: NoVerdictReasonCode;
@@ -104,7 +104,7 @@ export function validateWishlistItem(input: unknown): WishlistItem {
     schemaVersion: '1',
     itemId: assertNonEmptyString(obj.itemId, 'wishlistItem.itemId'),
     amountCents: assertPositiveEurCents(obj.amountCents, 'wishlistItem.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'wishlistItem.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'wishlistItem.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'wishlistItem.categoryId'),
     locale: assertSupportedLocale(obj.locale, 'wishlistItem.locale'),
     savedAtIso: assertIsoTimestamp(obj.savedAtIso, 'wishlistItem.savedAtIso'),
@@ -162,7 +162,7 @@ export function validateWishlistSaveRequest(input: unknown): WishlistSaveRequest
     schemaVersion: '1',
     itemId: assertNonEmptyString(obj.itemId, 'wishlistSaveRequest.itemId'),
     amountCents: assertPositiveEurCents(obj.amountCents, 'wishlistSaveRequest.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'wishlistSaveRequest.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'wishlistSaveRequest.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'wishlistSaveRequest.categoryId'),
     locale: assertSupportedLocale(obj.locale, 'wishlistSaveRequest.locale'),
     sourceReasonCode: sourceReasonCode as NoVerdictReasonCode,

@@ -86,8 +86,8 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
 /** The Home chip (and its short form in About this data). */
 export function sourceChipText(source: DataSourceView): string {
   if (source.kind === 'sample') return 'Sample data';
-  if (source.sample) return source.spending ? 'Sample balance and spending · ether.fi' : 'Sample balance · ether.fi';
-  return source.spending ? 'Live balance and card spending · ether.fi' : 'Live balance · ether.fi';
+  // Short on purpose: the header pill must stay on one line on a 390 px phone.
+  return source.sample ? 'Sample · ether.fi' : 'Live · ether.fi';
 }
 
 export function aboutMetaText(source: DataSourceView): string {

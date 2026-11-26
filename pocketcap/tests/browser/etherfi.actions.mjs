@@ -19,6 +19,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SHOTS = '/tmp/tc-etherfi-v2';
+const CUR_SHOTS = '/tmp/tc-currency';
+/** ECB-style rates for the faked /v1/fx/rates: 1 EUR = 1.25 USD = 0.85 GBP (fresh: published an hour ago). */
+const fxBody = () => ({ base: 'EUR', asOfDate: new Date(Date.now() - 3600e3).toISOString().slice(0, 10), publishedAtIso: new Date(Date.now() - 3600e3).toISOString(), fetchedAtIso: new Date().toISOString(), rates: { EUR: '1', USD: '1.25', GBP: '0.85' } });
 let baseUrl = 'http://127.0.0.1:4173/';
 function loadPlaywright() {
   for (const c of [process.env.PLAYWRIGHT_MODULE, path.resolve(process.cwd(), 'node_modules/playwright'), path.resolve(process.cwd(), 'pocketcap/node_modules/playwright')].filter(Boolean)) {
@@ -109,6 +112,12 @@ async function mockFlow(browser, scheme) {
   c('Sample data stays first and recommended', (await page.isChecked(T('source-demo'))) && /Recommended/.test(await txt(`label:has(${T('source-demo')})`)));
   c('Robinhood is still a Soon row', /Soon/.test(await txt(T('source-robinhood'))));
   await shot('01-source-default');
+  c('home currency picker offers EUR, USD and GBP, EUR selected by default', (await page.locator('input[data-testid^="currency-"]').count()) === 3 && (await page.isChecked(T('currency-EUR'))) && !(await page.isChecked(T('currency-USD'))));
+  c('picker says it cannot be changed later without Reset app data', /Reset app data in Settings/.test(await txt(T('currency-note'))), await txt(T('currency-note')));
+  await page.locator(T('currency-picker')).scrollIntoViewIfNeeded();
+  fs.mkdirSync(CUR_SHOTS, { recursive: true });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(CUR_SHOTS, `${scheme}-onboarding-currency-picker.png`) });
   await page.tap(T('source-etherfi'));
   c('panel explains what is read, sign-in-again copy, sample note', /read-only Balances/.test(await txt(T('etherfi-guide'))) && /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))) && /not your money/.test(await txt(T('etherfi-sample-note'))));
   await page.tap(T('onboarding-next'));
@@ -124,7 +133,7 @@ async function mockFlow(browser, scheme) {
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
   const chip = await page.textContent('.pc-chip');
-  c('Home chip says it is a sample ether.fi balance and spending', /^Sample balance and spending · ether\.fi$/.test((chip ?? '').trim()), chip ?? '');
+  c('Home chip says it is the sample ether.fi account (short, one line)', /^Sample · ether\.fi$/.test((chip ?? '').trim()), chip ?? '');
   const safe = await txt(T('home-safe'));
   c('Home safe-to-spend reflects the balance (not the sample month)', /€/.test(safe) && !/Sample data/.test(chip ?? ''), safe);
   await shot('04-home');
@@ -165,8 +174,9 @@ async function mockFlow(browser, scheme) {
   await shot('05b-reconnect');
   await page.tap(T('etherfi-reconnect'));
   await page.waitForFunction(() => /Updated \d/.test(document.querySelector('[data-testid="onboarding-summary"]')?.textContent ?? ''));
-  c('Reconnect brings the balance back', /Sample balance and spending · ether\.fi/.test((await page.textContent('.pc-chip')) ?? ''));
+  c('Reconnect brings the balance back', /^Sample · ether\.fi$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
   await page.tap(T('etherfi-disconnect'));
+  c('Settings says the home currency needs Reset app data to change', /Home currency: EUR\. To change it, use Reset app data in Settings\./.test(await txt(T('home-currency-note'))));
   c('Disconnect returns to sample data', /Sample data/.test(await txt(T('onboarding-summary'))) && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
   c('no overflow in settings', (await overflow(page)) <= 0);
   c('mock flow makes no /v1 or off-origin request', !seen.requests.some((r) => /\/v1\//.test(r.url) || new URL(r.url).origin !== new URL(baseUrl).origin));
@@ -191,9 +201,9 @@ const TRANSACTIONS = [
   { id: 'tx-6', date: when('01'), type: 'spend', direction: 'outflow', status: 'completed', amount: '5.00', currency: 'EUR', merchant: 'Kiosk', category: null },
 ];
 
-async function realFlow(browser, { currency = 'EUR', tamperState = false, balancesOnly = false, scheme = 'light', noIndexedDb = false } = {}) {
-  const label = `real/${scheme}${currency !== 'EUR' ? `/${currency}` : ''}${tamperState ? '/bad-state' : ''}${balancesOnly ? '/balances-only' : ''}${noIndexedDb ? '/no-indexeddb' : ''}`;
-  const shotTag = `${scheme}${balancesOnly ? '-balances-only' : ''}`;
+async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState = false, balancesOnly = false, scheme = 'light', noIndexedDb = false } = {}) {
+  const label = `real/${scheme}${currency !== 'EUR' ? `/${currency}` : ''}${home !== 'EUR' ? `->${home}` : ''}${tamperState ? '/bad-state' : ''}${balancesOnly ? '/balances-only' : ''}${noIndexedDb ? '/no-indexeddb' : ''}`;
+  const shotTag = `${scheme}${balancesOnly ? '-balances-only' : ''}${currency !== 'EUR' ? `-${currency}` : ''}`;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: scheme });
   if (noIndexedDb) await ctx.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }));
   const page = await ctx.newPage();
@@ -205,10 +215,11 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false, balanc
     await page.screenshot({ path: path.join(SHOTS, `${shotTag}-${name}.png`) });
   };
   const origin = new URL(baseUrl).origin;
-  const log = { authorize: null, tokenBody: null, balanceAuth: null, registerBody: null, refresh: [], txBodies: [], txAuth: [], registers: 0 };
+  const log = { authorize: null, tokenBody: null, balanceAuth: null, registerBody: null, refresh: [], txBodies: [], txAuth: [], registers: 0, fx: 0 };
   let rotation = 0;
   const j = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route(`${origin}/health`, (r) => j(r, 200, { ok: true }));
+  await page.route(`${origin}/v1/fx/rates`, (r) => ((log.fx += 1), j(r, 200, fxBody())));
   await page.route(`${origin}/v1/etherfi/register`, (r) => ((log.registers += 1), (log.registerBody = r.request().postDataJSON()), j(r, 200, { clientId: 'client-1' })));
   await page.route(`${origin}/v1/etherfi/token`, (r) => ((log.tokenBody = r.request().postDataJSON()), j(r, 200, { accessToken: TOKEN, expiresIn: 3600, refreshToken: REFRESH(1), scope: balancesOnly ? 'balances:read' : SCOPE })));
   await page.route(`${origin}/v1/etherfi/refresh`, (r) => {
@@ -251,7 +262,16 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false, balanc
   } else {
     const challenge = crypto.createHash('sha256').update(log.tokenBody?.codeVerifier ?? '').digest('base64url');
     c('token exchange sends the verifier that matches the challenge', challenge === a.code_challenge && log.tokenBody.code === 'CODE123' && log.tokenBody.clientId === 'client-1', JSON.stringify(log.tokenBody));
-    if (currency === 'EUR') {
+    if (currency === 'EUR' || (currency === 'USD' && home === 'EUR')) {
+      if (currency === 'USD') {
+        // A USD account: the picker defaults to the connected currency; the person picks EUR, so the balance is converted.
+        c('USD account: the home currency picker defaults to USD and says it came from ether.fi', (await page.isChecked(T('currency-USD'))) && /Picked from your ether\.fi account\./.test(await txt(T('currency-note'))), await txt(T('currency-note')));
+        await page.tap(T('currency-EUR'));
+        await page.waitForTimeout(800);
+        c('picking EUR keeps it connected and fetched the ECB rates once', /Connected · Updated \d/.test(await txt(T('etherfi-status'))) && log.fx >= 1, `fx=${log.fx}`);
+      } else {
+        c('EUR account, EUR home: no exchange rate is ever requested', log.fx === 0, `fx=${log.fx}`);
+      }
       c('balance call carries the token in the Authorization header', log.balanceAuth === `Bearer ${TOKEN}`);
       c('returns to Money source connected', /Connected · Updated \d/.test(await txt(T('etherfi-status'))) && !/sample/i.test(await txt(T('etherfi-status'))));
       c('Money source says it stays connected for up to 90 days', /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))));
@@ -259,15 +279,26 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false, balanc
       await page.tap(T('onboarding-finish'));
       await page.evaluate(() => (location.hash = '#/app')); // the phone app on its own, as the Even app shows it
       await page.waitForSelector(T('home-safe'));
-      const wantChip = balancesOnly ? /^Live balance · ether\.fi$/ : /^Live balance and card spending · ether\.fi$/;
+      const wantChip = /^Live · ether\.fi$/;
       await page.waitForFunction((src) => new RegExp(src).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), wantChip.source);
       c(`Home chip: ${wantChip.source}`, wantChip.test(((await page.textContent('.pc-chip')) ?? '').trim()));
       await shot('home');
+      if (currency === 'USD') {
+        const note = await txt(T('home-converted'));
+        c('Home shows the one quiet converted line with the ECB date and the 2% margin', /^≈ converted from USD at the ECB rate of \d{4}-\d{2}-\d{2}, with a 2% safety margin$/.test(note), note);
+        c('converted Home figure is in euros', /^€/.test(await txt(T('home-safe'))) && !/\$/.test(await txt(T('home-safe'))), await txt(T('home-safe')));
+        fs.mkdirSync(CUR_SHOTS, { recursive: true });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: path.join(CUR_SHOTS, `${scheme}-home-converted-balance.png`) });
+      } else {
+        c('no converted line when nothing was converted', !(await page.isVisible(T('home-converted'))));
+      }
       // ---- Spending > Month with the live card transactions
       await page.tap(T('tab-spending'));
       if (balancesOnly) {
         c('balances-only grant: "Card spending not shared. Reconnect to include it."', (await txt(T('card-note'))) === 'Card spending not shared. Reconnect to include it.');
-        c('balances-only grant: no transactions list, balance stays live', !(await page.isVisible(T('card-block'))) && /^Live balance · ether\.fi$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+        c('balances-only grant: no transactions list, balance stays live', !(await page.isVisible(T('card-block'))) && /^Live · ether\.fi$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
         await shot('spending');
       } else {
         const req = log.txBodies[0] ?? {};
@@ -290,6 +321,10 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false, balanc
       }
       await page.tap(T('tab-settings'));
       await page.tap(`${T('settings-source')} > summary`);
+      if (currency === 'USD') {
+        // own money first: (1234.56 - 200.00) USD = 1034.56, then x 1 EUR / 1.25 USD x 0.98, rounded down = 811.09 EUR
+        c('converted bank balance: floor((1234.56 - 200.00) / 1.25 x 0.98) = 811.09', (await page.inputValue(T('profile-bank'))) === '811.09', await page.inputValue(T('profile-bank')));
+      }
       c('Settings: "ether.fi · Updated <time>"', /^ether\.fi · Updated \d/.test(await txt(T('onboarding-summary'))));
       c('Settings > Money source: stays-connected copy, no "sign in again"', /^Stays connected on this phone for up to 90 days\./.test(await txt(T('etherfi-signin-note'))) && !/sign in again next time/.test(await txt(T('money-source'))));
       await page.evaluate(() => document.querySelector('[data-testid="money-source"]')?.scrollIntoView());
@@ -300,7 +335,7 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false, balanc
       if (!balancesOnly) c('About: card spending described', /Card spending is this month’s ether\.fi card activity/.test(about) && /unrecognised is listed as not counted/.test(about));
       await page.evaluate(() => document.querySelector('[data-testid="about-lines"]')?.scrollIntoView());
       await shot('about');
-      c('header pill reads "Live balance and card spending · ether.fi" in About', balancesOnly || /Live balance and card spending · ether\.fi/.test(await txt(T('about-overview'))));
+      c('header pill is one short line and About still describes the live balance and card spending', balancesOnly || /Live balance and card spending · ether\.fi/.test(await txt(T('about-overview'))));
 
       // ---- encrypted at rest, and the sign-in is kept
       await page.waitForTimeout(500);
@@ -349,17 +384,90 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false, balanc
       await page.waitForTimeout(500);
       c('after Disconnect a reload does not sign in again', log.refresh.length === refreshesBefore && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
     } else {
-      c('non-EUR is blocked with a clear message, no conversion', /reports balances in USD/.test(await txt(T('etherfi-error'))) && !(await page.isVisible(T('etherfi-refresh'))));
-      c('non-EUR: no transactions were requested and no connection is kept', log.txBodies.length === 0);
+      c('an unsupported currency (DAI) is blocked with a clear message, no conversion', /reports balances in DAI/.test(await txt(T('etherfi-error'))) && /EUR, USD, GBP, USDC and USDT/.test(await txt(T('etherfi-error'))) && !(await page.isVisible(T('etherfi-refresh'))));
+      c('unsupported currency: no transactions and no exchange rate were requested', log.txBodies.length === 0 && log.fx === 0);
       await shot('currency-blocked');
     }
   }
   c('callback parameters are gone from the address bar', !/code=|state=|etherfi=/.test(page.url()), page.url());
   await page.waitForTimeout(450);
   const store = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
-  c('token, verifier and balance are in no storage or cookie', !store.includes(TOKEN) && !store.includes(log.tokenBody?.codeVerifier ?? 'no-verifier') && !store.includes('CODE123') && !/1234\.56|1034\.56|103456|ownCents|fetchedAt/.test(store), store.length > 400 ? `${store.length} chars` : store);
+  c('token, verifier and balance are in no storage or cookie', !store.includes(TOKEN) && !store.includes(log.tokenBody?.codeVerifier ?? 'no-verifier') && !store.includes('CODE123') && !/1234\.56|1034\.56|103456|811\.09|81109|ownCents|fetchedAt/.test(store), store.length > 400 ? `${store.length} chars` : store);
   c('balance and transactions never sent to /v1/explain or /v1/stt', noModelCalls(seen) && !seen.requests.some((r) => /\/v1\/(explain|stt)/.test(r.url) || /Corner Market|Pasta Place/.test(r.body)));
   c('no console/page errors', seen.errors.length === 0, seen.errors.join(' | '));
+  await ctx.close();
+}
+
+/** A USD ether.fi account with a USD home currency: no balance conversion, "$" everywhere, spend in other currencies converted. */
+async function usdHomeFlow(browser, scheme) {
+  const label = `usd-home/${scheme}`;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: scheme });
+  const page = await ctx.newPage();
+  const seen = watch(page);
+  const c = (n, ok, d) => check(`${label}: ${n}`, ok, d);
+  const txt = async (s) => ((await page.textContent(s)) ?? '').trim();
+  fs.mkdirSync(CUR_SHOTS, { recursive: true });
+  const shot = async (name) => {
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(CUR_SHOTS, `${scheme}-${name}.png`) });
+  };
+  const origin = new URL(baseUrl).origin;
+  let fx = 0;
+  const j = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(`${origin}/health`, (r) => j(r, 200, { ok: true }));
+  await page.route(`${origin}/v1/fx/rates`, (r) => ((fx += 1), j(r, 200, fxBody())));
+  await page.route(`${origin}/v1/etherfi/register`, (r) => j(r, 200, { clientId: 'client-1' }));
+  await page.route(`${origin}/v1/etherfi/token`, (r) => j(r, 200, { accessToken: TOKEN, expiresIn: 3600, refreshToken: REFRESH(1), scope: SCOPE }));
+  await page.route(`${origin}/v1/etherfi/refresh`, (r) => j(r, 200, { accessToken: TOKEN, expiresIn: 3600, refreshToken: REFRESH(2), scope: SCOPE }));
+  await page.route(`${origin}/v1/etherfi/balance`, (r) => j(r, 200, { hasVault: true, currency: 'USD', totalBalance: '1234.56', availableBalance: '1734.56', creditLimit: '700.00', borrowed: '200.00', tradingPositionsIncluded: false, fetchedAt: new Date().toISOString() }));
+  await page.route(`${origin}/v1/etherfi/transactions`, (r) => j(r, 200, { transactions: TRANSACTIONS, nextPage: null, incomplete: false, fetchedAt: new Date().toISOString() }));
+  await page.route('https://mcp.ether.fi/**', (r) => r.fulfill({ status: 302, headers: { location: `${origin}/?etherfi=callback&code=CODE123&state=${new URL(r.request().url()).searchParams.get('state')}` }, body: '' }));
+  await page.goto(`${root()}?demo=0`);
+  await page.waitForSelector(T('onboarding'));
+  await page.tap(T('onboarding-start'));
+  await page.waitForFunction(() => !document.querySelector('[data-testid="source-etherfi"]')?.disabled);
+  await page.tap(T('source-etherfi'));
+  await page.tap(T('etherfi-connect'));
+  await page.waitForFunction(() => /Connected/.test(document.querySelector('[data-testid="etherfi-status"]')?.textContent ?? ''), null, { timeout: 10000 });
+  c('the picker defaults to USD from the connected ether.fi account', (await page.isChecked(T('currency-USD'))) && /Picked from your ether\.fi account\./.test(await txt(T('currency-note'))));
+  await page.locator(T('currency-picker')).scrollIntoViewIfNeeded();
+  await shot('onboarding-currency-picker-usd');
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-finish'));
+  await page.evaluate(() => (location.hash = '#/app'));
+  await page.waitForSelector(T('home-safe'));
+  await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-chip')?.textContent ?? '').trim()));
+  const safe = await txt(T('home-safe'));
+  c('Home is in dollars: $ and no euro or pound sign anywhere on Home', /^\$/.test(safe) && !/[€£]/.test(await txt(T('section-home'))), safe);
+  c('nothing was converted for the balance: no converted line on Home', !(await page.isVisible(T('home-converted'))));
+  const chipBox = await page.locator('.pc-chip > span').boundingBox();
+  c('header pill "Live · ether.fi" stays on one line at 390px', chipBox !== null && chipBox.height < 34 && (await overflow(page)) <= 0, JSON.stringify(chipBox));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('home-usd');
+  await page.tap(T('home-log-cash'));
+  c('Log cash sheet labels the amount in dollars', /Amount \(\$\)/.test(await page.evaluate(() => [...document.querySelectorAll('label.pc-field')].map((l) => l.textContent).join('|'))));
+  await page.keyboard.press('Escape').catch(() => {});
+  await page.evaluate(() => document.querySelector('[data-testid="cash-sheet-close"]')?.click());
+  await page.tap(T('tab-spending'));
+  // Each liability is converted and rounded up on its own: tx-1 EUR 25.00 -> 31.25 x 1.02 = 31.875 -> 31.88;
+  // tx-2 USDC 10.50 -> 10.71; tx-6 EUR 5.00 -> 6.25 x 1.02 = 6.375 -> 6.38. Total 48.97.
+  c('card spend in other currencies is converted to dollars with the margin: $48.97', /^Spent \$48\.97 so far\.$/.test(await txt(T('summary-total'))), await txt(T('summary-total')));
+  c('Spending carries the quiet converted line', /≈ converted from (EUR|USDC) at the ECB rate of \d{4}-\d{2}-\d{2}, with a 2% safety margin/.test(await txt(T('card-foot'))), await txt(T('card-foot')));
+  await page.evaluate(() => document.querySelector('[data-testid="section-summary"]')?.scrollIntoView());
+  await shot('spending-usd');
+  await page.tap(T('tab-settings'));
+  await page.tap(`${T('settings-source')} > summary`);
+  c('Settings says changing the home currency needs Reset app data', /Home currency: USD\. To change it, use Reset app data in Settings\./.test(await txt(T('home-currency-note'))));
+  c('bank balance is exact, not converted: 1034.56', (await page.inputValue(T('profile-bank'))) === '1034.56', await page.inputValue(T('profile-bank')));
+  c('the exchange rates were fetched (for the card spend only)', fx >= 1, `fx=${fx}`);
+  await page.waitForTimeout(500);
+  const doc = await readDoc(page);
+  c('the encrypted setup remembers the USD home currency (and no live figure)', doc?.app?.setup?.currency === 'USD' && doc.app.setup.accounts.every((a) => a.currency === 'USD') && !/1034|31\.88|4897/.test(JSON.stringify(doc)), String(doc?.app?.setup?.currency));
+  await page.reload();
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+  await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), null, { timeout: 10000 });
+  c('after a reload the profile is still USD and Home still shows $', /^\$/.test(await txt(T('home-safe'))) && (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false', await txt(T('home-safe')));
+  c('no explain/stt call and no console errors', noModelCalls(seen) && seen.errors.length === 0, seen.errors.join(' | '));
   await ctx.close();
 }
 
@@ -439,7 +547,11 @@ async function all(browser, full) {
     await realFlow(browser, { scheme: 'light' });
     await realFlow(browser, { scheme: 'dark' });
     await realFlow(browser, { balancesOnly: true });
-    await realFlow(browser, { currency: 'USD' });
+    await realFlow(browser, { currency: 'DAI' });
+    await realFlow(browser, { currency: 'USD', home: 'EUR', scheme: 'light' });
+    await realFlow(browser, { currency: 'USD', home: 'EUR', scheme: 'dark' });
+    await usdHomeFlow(browser, 'light');
+    await usdHomeFlow(browser, 'dark');
     await realFlow(browser, { tamperState: true });
     await rejectedFlow(browser);
     await memoryOnlyFlow(browser);

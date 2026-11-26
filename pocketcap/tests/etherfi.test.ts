@@ -25,9 +25,13 @@ import {
   stripCallbackParams,
   toLiveBalance,
 } from '../src/sources/etherfi.ts';
+import { convertDecimalToHomeMinor, type FxRates } from '../src/fx/convert.ts';
+import { runCheckout } from '../src/checkout/index.ts';
+import type { EtherfiConnector } from '../src/sources/etherfi.ts';
 import { EtherfiSource } from '../src/sources/moneySource.ts';
 import { BrowserHarnessBridgeAdapter, PocketCapCheckoutSession, PocketCapShellController, SyntheticSessionState, startCheckoutShell } from '../src/shell/index.ts';
 
+const own = (v: { ownDecimal1e18: bigint; currency: string }): number => convertDecimalToHomeMinor(v.ownDecimal1e18, v.currency, 'EUR', null, 'ASSET');
 const ORIGIN = 'https://app.example';
 const TOKEN = 'tok_SECRET_abcdefghijklmnop';
 const BODY = { hasVault: true, currency: 'EUR', totalBalance: '1234.56', availableBalance: '1734.56', creditLimit: '700.00', borrowed: '200.00', tradingPositionsIncluded: false, fetchedAt: '2025-01-01T10:00:00Z' };
@@ -210,11 +214,11 @@ describe('strict decimal to cents and the own-money formula', () => {
     expect(ownMoneyCents({ totalBalance: '500.00', borrowed: '700.00' })).toBe(0);
     expect(ownMoneyCents({ totalBalance: '500.00', borrowed: '0' })).toBe(50000);
     const r = toLiveBalance({ ...BODY, availableBalance: '999999.00', creditLimit: '888888.00' }, false);
-    expect(r.ok && r.value.ownCents).toBe(103456);
+    expect(r.ok && own(r.value)).toBe(103456);
     const r2 = toLiveBalance({ ...BODY, availableBalance: '0', creditLimit: '0' }, false);
-    expect(r2.ok && r2.value.ownCents).toBe(103456);
+    expect(r2.ok && own(r2.value)).toBe(103456);
     const r3 = toLiveBalance({ ...BODY, totalBalance: '100.00', borrowed: '250.00', availableBalance: '5000.00' }, false);
-    expect(r3.ok && r3.value.ownCents).toBe(0);
+    expect(r3.ok && own(r3.value)).toBe(0);
   });
   it('an invalid or negative borrowed amount is refused', () => {
     expect(ownMoneyCents({ totalBalance: '1', borrowed: '-1' })).toBeNull();
@@ -223,19 +227,35 @@ describe('strict decimal to cents and the own-money formula', () => {
     expect(toLiveBalance({ ...BODY, fetchedAt: 'yesterday' }, false).ok).toBe(false);
     expect(toLiveBalance(null, false).ok).toBe(false);
   });
-  it('a non-euro currency is blocked with a clear message and no conversion', () => {
-    const r = toLiveBalance({ ...BODY, currency: 'USD' }, false);
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.failure.kind).toBe('currency');
-      expect(r.failure.message).toMatch(/USD/);
-      expect(r.failure.message).toMatch(/euros only/);
-      expect(r.failure.message).not.toMatch(/\d/);
+  it('accepts EUR, USD, GBP, USDC and USDT accounts and keeps the exact own money in the account currency', () => {
+    for (const currency of ['EUR', 'USD', 'GBP', 'USDC', 'USDT', 'usd']) {
+      const r = toLiveBalance({ ...BODY, currency }, false);
+      expect(r.ok && r.value.currency).toBe(currency.toUpperCase());
+      expect(r.ok && r.value.ownDecimal1e18).toBe(1034_560000000000000000n);
     }
+  });
+  it('any other currency (DAI, ETH, ...) is refused with a clear message and no conversion', () => {
+    for (const currency of ['DAI', 'USDE', 'ETH', 'BTC', 'CHF']) {
+      const r = toLiveBalance({ ...BODY, currency }, false);
+      expect(r.ok).toBe(false);
+      if (!r.ok) {
+        expect(r.failure.kind).toBe('currency');
+        expect(r.failure.message).toContain(currency);
+        expect(r.failure.message).toMatch(/EUR, USD, GBP, USDC and USDT/);
+        expect(r.failure.message).not.toMatch(/\d/);
+      }
+    }
+  });
+  it('own money is computed exactly BEFORE conversion: (total - borrowed) then floor(x * 0.98 * rate)', () => {
+    const r = toLiveBalance({ ...BODY, currency: 'USD', totalBalance: '1000.00', borrowed: '400.00' }, false);
+    if (!r.ok) throw new Error('expected ok');
+    // 600.00 USD -> EUR at 1 USD = 0.5 EUR: 600 * 0.5 * 0.98 = 294.00 EUR (not 1000*0.49 - 400*0.49 with other rounding).
+    const rates = { base: 'EUR', asOfDate: '2026-11-26', publishedAtIso: '2026-11-26T15:00:00Z', fetchedAtIso: '2026-11-26T16:00:00Z', rates: { EUR: '1', USD: '2', GBP: '0.8' } } as const;
+    expect(convertDecimalToHomeMinor(r.value.ownDecimal1e18, r.value.currency, 'EUR', rates, 'ASSET')).toBe(29400);
   });
   it('what the app keeps has no available balance or credit', () => {
     const r = toLiveBalance(BODY, false);
-    expect(r.ok && Object.keys(r.value).sort()).toEqual(['currency', 'fetchedAtIso', 'ownCents', 'sample', 'tradingPositionsIncluded']);
+    expect(r.ok && Object.keys(r.value).sort()).toEqual(['currency', 'fetchedAtIso', 'ownDecimal1e18', 'sample', 'tradingPositionsIncluded']);
   });
 });
 
@@ -380,12 +400,135 @@ describe('EtherfiSource (sample connector, no network)', () => {
   });
   it('a real connector failure leaves sample data and shows the message', async () => {
     const state = new SyntheticSessionState();
-    const r = rig({ ...happy, '/v1/etherfi/balance': () => json(200, { ...BODY, currency: 'USD' }) });
+    const r = rig({ ...happy, '/v1/etherfi/balance': () => json(200, { ...BODY, currency: 'DAI' }) });
     const src = new EtherfiSource(r.connector, state);
     await r.connector.begin();
     await src.handleCallback({ code: 'C', state: new URL(r.navigated[0]!).searchParams.get('state')!, error: null });
     expect(src.status().phase).toBe('available');
-    expect(src.status().message).toMatch(/USD/);
+    expect(src.status().message).toMatch(/DAI/);
     expect(state.hasLiveBalance()).toBe(false);
+  });
+});
+
+// ------------------------------------------------------------------ multi-currency boundary
+
+describe('ether.fi balance in another currency than the home currency', () => {
+  const T0 = Date.parse('2026-11-24T18:00:00Z');
+  const RATES: FxRates = { base: 'EUR', asOfDate: '2026-11-24', publishedAtIso: '2026-11-24T15:00:00Z', fetchedAtIso: '2026-11-24T17:30:00Z', rates: { EUR: '1', USD: '2', GBP: '0.8' } };
+  const usdBody = { ...BODY, currency: 'USD', totalBalance: '1000.00', borrowed: '400.00', fetchedAt: new Date(T0).toISOString() };
+  const connector = (body: Record<string, unknown>): EtherfiConnector =>
+    ({
+      sample: false,
+      probe: async () => true,
+      begin: async () => ({ ok: true, value: 'connected' }),
+      completeCallback: async () => ({ ok: true, value: true }),
+      hasStoredConnection: () => false,
+      resume: async () => ({ ok: true, value: true }),
+      renew: async () => ({ ok: true, value: true }),
+      msUntilRenewal: () => null,
+      readBalance: async () => toLiveBalance(body, false),
+      readTransactions: async () => ({ ok: true, value: { transactions: [], unreadable: 0, incomplete: false } }),
+      hasToken: () => true,
+      pause: () => undefined,
+      disconnect: () => undefined,
+    }) as unknown as EtherfiConnector;
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
+  };
+  const rig2 = async (opts: { fx?: () => Promise<FxRates | null>; home?: 'EUR' | 'USD' | 'GBP'; body?: Record<string, unknown>; now?: () => number }) => {
+    let real = T0;
+    const clock = opts.now ?? (() => real);
+    const state = new SyntheticSessionState({ realNow: clock });
+    if (opts.home !== undefined) expect(state.setHomeCurrency(opts.home).ok).toBe(true);
+    let fxCalls = 0;
+    const src = new EtherfiSource(connector(opts.body ?? usdBody), state, {
+      now: clock,
+      fetchFxRates: async () => {
+        fxCalls += 1;
+        return opts.fx ? opts.fx() : null;
+      },
+    });
+    await src.start();
+    src.connect();
+    await settle();
+    return { state, src, fxCalls: () => fxCalls, advance: (ms: number) => (real += ms) };
+  };
+  const bankCents = (s: SyntheticSessionState): number => s.snapshot().accounts.find((a) => a.type === 'BANK_EUR')!.balanceCents;
+
+  it('USD account, EUR home: own = (1000 - 400) USD first, then floor(600 x 0.5 EUR x 0.98) = EUR 294.00, labelled with the ECB date', async () => {
+    const { state, fxCalls } = await rig2({ fx: async () => RATES });
+    expect(fxCalls()).toBe(1);
+    expect(bankCents(state)).toBe(29400);
+    expect(state.liveBank()).toMatchObject({ currency: 'EUR', convertedFrom: 'USD', fxAsOfDate: '2026-11-24', fxPublishedAtIso: RATES.publishedAtIso, fxMissing: false });
+    expect(state.snapshot().currency).toBe('EUR');
+  });
+  it('USD account, GBP home converts through the same rates (USD->GBP x 0.98 floor)', async () => {
+    const { state } = await rig2({ fx: async () => RATES, home: 'GBP' });
+    // 600 USD / 2 * 0.8 = 240.00 GBP -> x 0.98 = 235.20
+    expect(bankCents(state)).toBe(23520);
+  });
+  it('USD account, USD home: exact 1:1, no rates fetched at all', async () => {
+    const { state, fxCalls } = await rig2({ fx: async () => RATES, home: 'USD' });
+    expect(fxCalls()).toBe(0);
+    expect(bankCents(state)).toBe(60000);
+    expect(state.liveBank()).toMatchObject({ currency: 'USD', convertedFrom: null, fxPublishedAtIso: null });
+  });
+  it('USDC is USD for conversion but still differs from a USD home: rates and the 2% margin apply', async () => {
+    const { state, fxCalls } = await rig2({ fx: async () => RATES, home: 'USD', body: { ...usdBody, currency: 'USDC' } });
+    expect(fxCalls()).toBe(1);
+    expect(bankCents(state)).toBe(58800); // 600.00 x 0.98
+  });
+  it('missing rates: no usable figure, the data is stale and no answer is ever YES', async () => {
+    const { state } = await rig2({ fx: async () => null });
+    expect(state.liveBank()).toMatchObject({ fxMissing: true, ownCents: 0 });
+    expect(state.isStale()).toBe(true);
+    const r = runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'fx-missing', nowIso: state.nowIso() });
+    expect(r.decision).not.toBe('YES');
+  });
+  it('missing rates turn an answer that would be YES on fresh data into REFRESH_REQUIRED', async () => {
+    // Same state, balance big enough for YES: the only difference is the FX gap.
+    const state = new SyntheticSessionState({ realNow: () => T0 });
+    const fresh = { ownCents: 200000, fetchedAtIso: new Date(T0).toISOString(), sample: false, currency: 'EUR' as const };
+    state.setLiveBank({ ...fresh, convertedFrom: 'USD', fxPublishedAtIso: RATES.publishedAtIso, fxAsOfDate: RATES.asOfDate });
+    expect(runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'fx-ok', nowIso: state.nowIso() }).decision).toBe('YES');
+    state.setLiveBank({ ...fresh, convertedFrom: 'USD', fxMissing: true });
+    expect(runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'fx-gap', nowIso: state.nowIso() }).decision).toBe('REFRESH_REQUIRED');
+  });
+  it('stale rates (older than 96 h) are refused at fetch time: REFRESH_REQUIRED', async () => {
+    const old = { ...RATES, publishedAtIso: '2026-11-20T14:59:00Z', asOfDate: '2026-11-20' };
+    const { state } = await rig2({ fx: async () => old });
+    expect(state.liveBank()).toMatchObject({ fxMissing: true });
+    expect(runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'fx-old', nowIso: state.nowIso() }).decision).not.toBe('YES');
+  });
+  it('a conversion goes stale through checkLiveFreshness once its rate passes 96 h, while the balance read is still recent', () => {
+    let now = Date.parse('2026-11-28T14:30:00Z'); // 95 h 30 m after publication
+    const state = new SyntheticSessionState({ realNow: () => now });
+    const live = { ownCents: 200000, fetchedAtIso: new Date(now).toISOString(), sample: false, currency: 'EUR' as const, convertedFrom: 'USD', fxPublishedAtIso: RATES.publishedAtIso, fxAsOfDate: RATES.asOfDate };
+    expect(state.setLiveBank(live).ok).toBe(true);
+    expect(state.isStale()).toBe(false);
+    expect(runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'fx-a', nowIso: state.nowIso() }).decision).toBe('YES');
+    now = Date.parse('2026-11-28T14:59:00Z'); // 95 h 59 m
+    expect(state.checkLiveFreshness()).toBe(false);
+    now = Date.parse('2026-11-28T15:01:00Z'); // 96 h 01 m
+    expect(state.checkLiveFreshness()).toBe(true);
+    expect(state.isStale()).toBe(true);
+    expect(runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'fx-b', nowIso: state.nowIso() }).decision).toBe('REFRESH_REQUIRED');
+    // A refresh with new rates makes it fresh again.
+    expect(state.setLiveBank({ ...live, fetchedAtIso: new Date(now).toISOString(), fxPublishedAtIso: '2026-11-28T15:00:00Z', fxAsOfDate: '2026-11-28' }).ok).toBe(true);
+    expect(state.isStale()).toBe(false);
+  });
+  it('a live balance in another currency than the profile is refused, never relabelled', () => {
+    const state = new SyntheticSessionState();
+    expect(state.setLiveBank({ ownCents: 100, fetchedAtIso: new Date().toISOString(), sample: false, currency: 'USD' })).toMatchObject({ ok: false, code: 'CURRENCY_MISMATCH' });
+  });
+  it('changing the home currency drops the live figures and the source re-applies them in the new currency', async () => {
+    const { state, src } = await rig2({ fx: async () => RATES });
+    expect(bankCents(state)).toBe(29400);
+    expect(state.setHomeCurrency('USD').ok).toBe(true);
+    expect(state.hasLiveBalance()).toBe(false);
+    src.rehome();
+    await settle();
+    expect(bankCents(state)).toBe(60000);
+    expect(state.snapshot().currency).toBe('USD');
   });
 });

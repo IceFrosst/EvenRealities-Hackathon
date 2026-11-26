@@ -138,7 +138,7 @@ describe('onboarding flow and copy', () => {
     m.setAddress(TON);
     m.skip();
     expect(m.step).toBe('done');
-    expect(m.summary()).toMatchObject({ source: 'demo', chain: null, hasAddress: false, skipped: true });
+    expect(m.summary()).toMatchObject({ source: 'demo', chain: null, hasAddress: false, skipped: true, homeCurrency: 'EUR' });
   });
   it('Skip on the glasses tip keeps the chosen source and address (Settings > Change shows the same draft)', () => {
     const m = new OnboardingModel();
@@ -154,10 +154,10 @@ describe('onboarding flow and copy', () => {
   it('a remembered setup restores the choice only: never an address, skipped means sample data', () => {
     const m = new OnboardingModel();
     m.restore({ source: 'wallet', chain: 'ton', skipped: false });
-    expect(m.summary()).toEqual({ step: 'done', source: 'wallet', chain: 'ton', hasAddress: false, skipped: false });
+    expect(m.summary()).toEqual({ step: 'done', source: 'wallet', chain: 'ton', hasAddress: false, skipped: false, homeCurrency: 'EUR' });
     const s = new OnboardingModel();
     s.restore({ source: 'etherfi', chain: 'base', skipped: true });
-    expect(s.summary()).toEqual({ step: 'done', source: 'demo', chain: null, hasAddress: false, skipped: true });
+    expect(s.summary()).toEqual({ step: 'done', source: 'demo', chain: null, hasAddress: false, skipped: true, homeCurrency: 'EUR' });
   });
   it.each([ADDR, SOL, TON])('never exposes the address %s in serialised state', (a) => {
     const m = new OnboardingModel();

@@ -31,7 +31,7 @@ describe('M6 localized lens strings', () => {
 
   it('every clarification line exists, fits one 36-unit lens line and is in the locale script', () => {
     for (const locale of SUPPORTED_LOCALES) {
-      for (const reason of CLARIFY_REASONS) {
+      for (const reason of [...CLARIFY_REASONS, 'NON_HOME_CURRENCY'] as const) {
         const line = clarifyLine(locale, reason);
         expect(line, `${locale}/${reason}`).toBeTruthy();
         expect(measureDisplayUnits(line), `${locale}/${reason}: ${line}`).toBeLessThanOrEqual(MAX_LINE_DISPLAY_UNITS);
@@ -40,7 +40,7 @@ describe('M6 localized lens strings', () => {
         expect(line, `${locale}/${reason} script`).toMatch(SCRIPT[locale]!);
         expect(line).not.toMatch(/\d/); // amounts are rendered separately with exact-unit formatting
       }
-      expect(Object.keys(LOCALE_CLARIFY_LINES[locale]).sort()).toEqual([...CLARIFY_REASONS].sort());
+      expect(Object.keys(LOCALE_CLARIFY_LINES[locale]).sort()).toEqual([...CLARIFY_REASONS, 'NON_HOME_CURRENCY'].sort());
     }
   });
 

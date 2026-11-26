@@ -12,6 +12,7 @@
  * be passed to an explain client: use `outcome.facts` (allowlisted projection).
  */
 import {
+  snapshotCurrency,
   validateBudgetSnapshot,
   validatePurchaseIntent,
   validateVerdictResult,
@@ -31,6 +32,15 @@ import { normalizePhrase, parseTranscript, type ClarifyReason } from './parse.ts
 import { CLARIFY_PROMPTS, renderFactsTemplate } from './templates.ts';
 import { deepFreeze, fingerprintOf } from './util.ts';
 
+/** Parser reasons plus the currency fail-closed rule applied in `runCheckout`. */
+export type CheckoutClarifyReason = ClarifyReason | 'NON_HOME_CURRENCY';
+
+/**
+ * Currency the voice parsers emit. Until they are parameterised by home currency (pass 1b) every
+ * parsed amount is EUR, so a non-EUR home currency must fail closed instead of relabelling it.
+ */
+const PARSER_AMOUNT_CURRENCY = 'EUR' as const;
+
 export interface CheckoutInput {
   /** Speech-to-text result. Kept local; never egressed. */
   readonly transcript: string;
@@ -42,7 +52,7 @@ export interface CheckoutInput {
 }
 
 export type CheckoutClarification =
-  | { readonly source: 'PARSER'; readonly reason: ClarifyReason; readonly candidateCategoryIds: readonly string[] }
+  | { readonly source: 'PARSER'; readonly reason: CheckoutClarifyReason; readonly candidateCategoryIds: readonly string[] }
   | {
       readonly source: 'ENGINE';
       readonly reason: 'AMBIGUOUS_INPUT' | 'UNCERTAIN_DATA';
@@ -132,11 +142,27 @@ export function runCheckout(snapshot: BudgetSnapshot, input: CheckoutInput): Che
     });
   }
 
+  // The single place the intent is built: a parsed amount keeps the currency it was parsed in and
+  // is never silently relabelled as the home currency.
+  const homeCurrency = snapshotCurrency(snap);
+  if (PARSER_AMOUNT_CURRENCY !== homeCurrency) {
+    return deepFreeze({
+      schemaVersion: '1',
+      requestId: input.requestId,
+      decision: 'CLARIFY',
+      snapshotId: snap.snapshotId,
+      snapshotFingerprint: snapshotFingerprint(snap),
+      locale,
+      clarification: { source: 'PARSER', reason: 'NON_HOME_CURRENCY', candidateCategoryIds: parsed.category.candidateCategoryIds },
+      templateText: CLARIFY_PROMPTS.NON_HOME_CURRENCY!,
+      saveForLaterEligible: false,
+    });
+  }
   const intent = validatePurchaseIntent({
     schemaVersion: '1',
     intentId: input.requestId,
     amountCents: parsed.amountCents,
-    currency: 'EUR',
+    currency: PARSER_AMOUNT_CURRENCY,
     categoryId: parsed.category.categoryId,
     categoryConfidence: parsed.category.confidence,
     ...(parsed.category.candidateCategoryIds.length > 0

@@ -1,5 +1,6 @@
 import { cloneLockup } from '../app/brand.ts';
-import { CHAINS, COPY, OnboardingModel, chainById, type SourceChoice } from './model.ts';
+import { CHAINS, COPY, HOME_CURRENCIES, OnboardingModel, chainById, suggestedHomeCurrency, type SourceChoice } from './model.ts';
+import type { SupportedCurrency } from '../contracts/money.ts';
 import type { LiveSourceStatus, LiveSourceUi } from '../sources/moneySource.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string, testId?: string): HTMLElementTagNameMap[K] {
@@ -51,6 +52,8 @@ export interface OnboardingOptions {
   readonly startAtSource?: boolean;
   /** The finished setup changed (finished, skipped, or the source was disconnected): remember it. */
   readonly onSetupChange?: () => void;
+  /** The home currency was picked or suggested by a connected source: apply it to the session. */
+  readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
 }
 
 type Screen = 'welcome' | 'model' | 'tip';
@@ -186,6 +189,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         ),
       );
     }
+    done.append(el('p', 'ob-summary-meta', `Home currency: ${model.homeCurrency}. To change it, use Reset app data in Settings.`, 'home-currency-note'));
     done.append(
       btn(COPY.change, 'onboarding-edit', undefined, () => {
         model.reset();
@@ -309,7 +313,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     fs.append(etherOpt);
     fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet')));
     f.append(fs);
-    if (model.source === 'demo') f.append(el('p', 'ob-note', 'You can change this later in Settings.', 'demo-note'));
+    f.append(currencyPicker(st));
+    if (model.source === 'demo') f.append(el('p', 'ob-note', 'You can change the data source later in Settings.', 'demo-note'));
     if (model.source === 'wallet') f.append(walletPanel());
     if (model.source === 'etherfi' && usable && st) f.append(etherfiPanel(st));
 
@@ -334,6 +339,32 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     foot.append(next);
     f.append(foot);
     return f;
+  };
+
+  const currencyPicker = (st: LiveSourceStatus | null): HTMLElement => {
+    const cf = el('fieldset', 'ob-group ob-currency', undefined, 'currency-picker');
+    cf.append(el('legend', 'ob-legend', COPY.currencyTitle));
+    for (const c of HOME_CURRENCIES) {
+      const l = el('label', 'ob-choice');
+      const i = el('input');
+      i.type = 'radio';
+      i.name = 'home-currency';
+      i.value = c.id;
+      i.checked = model.homeCurrency === c.id;
+      i.disabled = model.homeCurrencyLocked;
+      i.dataset.testid = `currency-${c.id}`;
+      i.addEventListener('change', () => {
+        if (!model.setHomeCurrency(c.id)) return;
+        options.onHomeCurrencyChange?.(c.id);
+        focusAfter = `currency-${c.id}`;
+        render();
+      });
+      l.append(i, el('span', 'ob-chain-name', c.label));
+      cf.append(l);
+    }
+    const fromSource = st?.phase === 'connected' && suggestedHomeCurrency(st.sourceCurrency) === model.homeCurrency;
+    cf.append(el('p', 'ob-note', model.homeCurrencyLocked ? COPY.currencyLocked : fromSource ? `${COPY.currencyFromSource} ${COPY.currencyNote}` : COPY.currencyNote, 'currency-note'));
+    return cf;
   };
 
   const guide = (testId: string, title: string, guideId: string, steps: readonly string[], ...extra: HTMLElement[]): HTMLDetailsElement => {
@@ -463,6 +494,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
 
   render();
   live?.onChange(() => {
+    // A connected account suggests its own currency until the person picks one.
+    const st = liveStatus();
+    if (st?.phase === 'connected' && model.suggestHomeCurrency(suggestedHomeCurrency(st.sourceCurrency))) {
+      options.onHomeCurrencyChange?.(model.homeCurrency);
+    }
     if (model.step === 'done') {
       renderSummary();
       return;

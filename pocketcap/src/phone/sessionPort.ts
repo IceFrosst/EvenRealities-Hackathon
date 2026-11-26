@@ -11,7 +11,7 @@
  *  - Setup edits are validated against the frozen snapshot contract before they apply.
  * No network, no account access, no personal data. Domain refusals are `{ ok: false }`.
  */
-import type { BudgetSnapshot, CashConfirmRequest, CashDraft, CashUndoRequest } from '../contracts/index.ts';
+import { snapshotCurrency, type BudgetSnapshot, type CashConfirmRequest, type CashDraft, type CashUndoRequest } from '../contracts/index.ts';
 import { rememberCategoryCorrection } from '../checkout/index.ts';
 import type { SyntheticSessionState } from '../shell/sessionState.ts';
 import { eur, utcMonthKey } from './format.ts';
@@ -53,8 +53,10 @@ export class SessionPhonePort implements PhonePort {
 
   async readData(): Promise<PortResult<{ readonly data: PhoneData }>> {
     const liveSpending = this.state.liveSpending();
+    const live = this.state.liveBank();
     const data: PhoneData = {
       snapshot: this.state.snapshot(),
+      ...(live?.convertedFrom && live.fxAsOfDate ? { converted: { from: live.convertedFrom, asOfDate: live.fxAsOfDate } } : {}),
       cashEntries: this.state.cashEntries(),
       wishlist: this.state.listWishlist(),
       ...(liveSpending ? { liveSpending } : {}),
@@ -138,7 +140,7 @@ export class SessionPhonePort implements PhonePort {
     const label = typeof edit.label === 'string' ? edit.label.trim() : '';
     if (label.length === 0 || label.length > 30) return fail('INVALID_SETUP', 'Category name: use 1 to 30 characters.');
     if (!Number.isSafeInteger(edit.monthlyLimitCents) || edit.monthlyLimitCents <= 0) {
-      return fail('INVALID_SETUP', 'Monthly limit must be more than €0.00.');
+      return fail('INVALID_SETUP', `Monthly limit must be more than ${eur(0, snapshotCurrency(s))}.`);
     }
     const exists = s.categoryCaps.some((c) => c.categoryId === edit.categoryId);
     if (!exists && !CATEGORY_ID_PATTERN.test(edit.categoryId)) return fail('INVALID_SETUP', 'Category name is not usable.');
@@ -172,7 +174,7 @@ export class SessionPhonePort implements PhonePort {
     if (untracked > 0 && this.state.liveSpending() === null) {
       return fail(
         'CAP_HAS_UNITEMIZED_SPEND',
-        `Removing this limit would drop ${eur(untracked)} of this month's spending from the summary. Change the limit instead. Nothing changed.`,
+        `Removing this limit would drop ${eur(untracked, snapshotCurrency(s))} of this month's spending from the summary. Change the limit instead. Nothing changed.`,
       );
     }
     return this.state.replaceSetup({
