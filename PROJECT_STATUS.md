@@ -16,6 +16,7 @@ _Last updated: 2026-11-26_
 
 - **ChatGPT-plan mode:** The three-seat [local OAuth design](docs/research/TWO_CENTS_SIWC_SPEC.md) is accepted for offline implementation. The current app does not yet invoke the real provider. WSL process preflight passed; system-browser loopback, plan eligibility, and an owner-operated live check remain open. This does not change the separate Revolut testing requirement.
 
+- **Brand (2026-11-26):** Owner-supplied [Two Cents dark logo lockup](docs/brand/README.md) is archived as the original SVG and 2000×1230 PNG. It is the visual reference for the phone companion and demo; not yet wired into the lens or app.
 - **Onboarding planned (2026-11-26):** [Two Cents onboarding](docs/research/TWO_CENTS_ONBOARDING.md) records the money-source guide and AI plan choice. Private ether.fi balance-only access was demonstrated outside the app; no live app integration, wallet onboarding, managed billing or live ChatGPT-plan response is claimed.
 
 ## Validation
