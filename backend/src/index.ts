@@ -9,6 +9,11 @@ import {
 import { MAX_CONNECT_BODY_BYTES, parseConnectBody, runConnect } from './connect.ts';
 import { FxError, getFxRates } from './fx.ts';
 import { explainTextAllowed } from './guard.ts';
+import {
+  ANTHROPIC_URL, ANTHROPIC_VERSION, BODY_PROVIDER, OPENROUTER_REFERER, OPENROUTER_TITLE, OPENROUTER_URL,
+  PLAIN_UPSTREAM_TIMEOUT_MS, buildAnthropicExplain, buildOpenRouterExplain, extractAnthropicText,
+  extractOpenRouterText, mapUpstreamStatus, readUserAi, type UserAi,
+} from './byok.ts';
 import { discard, readCapped } from './limits.ts';
 import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
@@ -145,20 +150,18 @@ async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): 
   return null;
 }
 
-/** Calls OpenAI once (no retry). Returns parsed output JSON or a Response describing the failure. */
-async function callOpenAI(
-  body: unknown, env: Env, cors: Record<string, string>, userKey: string | null = null,
-): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
-  const bearer = userKey ?? env.OPENAI_API_KEY;
-  if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
+/** One upstream call (no retry) to a PINNED url. Returns the parsed JSON payload or a Response describing the failure. */
+async function callUpstream(
+  url: string, headers: Record<string, string>, body: unknown, timeoutMs: number, cors: Record<string, string>, userKey: boolean,
+): Promise<{ ok: true; payload: unknown } | { ok: false; res: Response }> {
   let upstream: Response;
   try {
-    upstream = await fetch(OPENAI_URL, {
+    upstream = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` },
+      headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
       redirect: 'manual',
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     const name = (e as { name?: string })?.name;
@@ -170,16 +173,17 @@ async function callOpenAI(
   if (!upstream.ok) {
     console.warn(JSON.stringify({ evt: 'upstream_status', status: upstream.status }));
     await discard(upstream);
-    if (userKey !== null && upstream.status === 401) return { ok: false, res: json(401, { error: 'key_rejected' }, cors) };
-    if (userKey !== null && upstream.status === 429) return { ok: false, res: json(429, { error: 'key_quota' }, cors) };
+    // Same codes for every provider, only for the tester's own key: 401/403 key_rejected; 429/402 key_quota.
+    if (userKey) {
+      const m = mapUpstreamStatus(upstream.status);
+      if (m.error !== 'upstream_error') return { ok: false, res: json(m.status, { error: m.error }, cors) };
+    }
     return { ok: false, res: json(502, { error: 'upstream_error' }, cors) };
   }
   try {
     const raw = await readCapped(upstream.body, MAX_OPENAI_RESPONSE_BYTES);
     if (raw === null) throw new Error('too large');
-    const text = extractOutputText(JSON.parse(raw));
-    if (text === null) throw new Error('no text');
-    return { ok: true, data: JSON.parse(text) };
+    return { ok: true, payload: JSON.parse(raw) };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     if (name === 'TimeoutError' || name === 'AbortError') return { ok: false, res: json(504, { error: 'upstream_timeout' }, cors) };
@@ -187,20 +191,47 @@ async function callOpenAI(
   }
 }
 
-const USER_KEY_RE = /^sk-[A-Za-z0-9_-]{20,200}$/;
+/** Calls OpenAI (Responses API) once and parses the JSON object the model returned. */
+async function callOpenAI(
+  body: unknown, env: Env, cors: Record<string, string>, userKey: string | null = null,
+): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
+  const bearer = userKey ?? env.OPENAI_API_KEY;
+  if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
+  const r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, body, UPSTREAM_TIMEOUT_MS, cors, userKey !== null);
+  if (!r.ok) return r;
+  try {
+    const text = extractOutputText(r.payload);
+    if (text === null) throw new Error('no text');
+    return { ok: true, data: JSON.parse(text) };
+  } catch {
+    return { ok: false, res: json(502, { error: 'upstream_error' }, cors) };
+  }
+}
 
-/** Optional bring-your-own key header: null = absent, false = malformed (caller returns 400). */
-function readUserKey(request: Request): string | null | false {
-  const v = request.headers.get('x-user-openai-key');
-  if (v === null) return null;
-  return USER_KEY_RE.test(v) ? v : false;
+/** Plain-text explanation from the tester's own Anthropic or OpenRouter key (pinned URL, pinned model). */
+async function callPlainProvider(
+  ai: UserAi, locale: string, facts: unknown, cors: Record<string, string>,
+): Promise<{ ok: true; text: string | null } | { ok: false; res: Response }> {
+  const anthropic = ai.provider === 'anthropic';
+  const r = anthropic
+    ? await callUpstream(
+        ANTHROPIC_URL, { 'x-api-key': ai.key, 'anthropic-version': ANTHROPIC_VERSION },
+        buildAnthropicExplain(locale, facts), PLAIN_UPSTREAM_TIMEOUT_MS, cors, true)
+    : await callUpstream(
+        OPENROUTER_URL, { authorization: `Bearer ${ai.key}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
+        buildOpenRouterExplain(locale, facts), PLAIN_UPSTREAM_TIMEOUT_MS, cors, true);
+  if (!r.ok) return r;
+  return { ok: true, text: anthropic ? extractAnthropicText(r.payload) : extractOpenRouterText(r.payload) };
 }
 
 async function handleInterpret(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
   if (limited) return limited;
-  const userKey = readUserKey(request);
-  if (userKey === false) return json(400, { error: 'invalid_request' }, cors);
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_request' }, cors);
+  // Interpretation (speech to a record) stays OpenAI-only.
+  if (ai !== null && ai.provider !== 'openai') return json(400, { error: 'provider_unsupported' }, cors);
+  const userKey = ai === null ? null : ai.key;
   let input;
   try {
     input = validateInterpretRequest(await readBody(request, MAX_INTERPRET_BODY_BYTES));
@@ -222,23 +253,33 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
 async function handleExplain(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
   if (limited) return limited;
-  const userKey = readUserKey(request);
-  if (userKey === false) return json(400, { error: 'invalid_request' }, cors);
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_request' }, cors);
   let input;
   try {
     input = validateExplainRequest(await readBody(request, MAX_EXPLAIN_BODY_BYTES));
   } catch (e) {
     return badRequest(e, cors);
   }
-  if (input.provider !== 'openai') return json(400, { error: 'invalid_request' }, cors);
-  if (userKey === null) {
-    if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
-    const capped = await dailyCap(env, cors, 'openai');
-    if (capped) return capped;
+  // The body's provider must be the one the key was declared for; without a key only the server's OpenAI route exists.
+  if (input.provider !== (ai === null ? 'openai' : BODY_PROVIDER[ai.provider])) return json(400, { error: 'invalid_request' }, cors);
+  let text: unknown;
+  if (ai !== null && ai.provider !== 'openai') {
+    const p = await callPlainProvider(ai, input.locale, input.facts, cors);
+    if (!p.ok) return p.res;
+    text = p.text;
+  } else {
+    const userKey = ai === null ? null : ai.key;
+    if (userKey === null) {
+      if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
+      const capped = await dailyCap(env, cors, 'openai');
+      if (capped) return capped;
+    }
+    const r = await callOpenAI(buildExplainRequest(input.locale, input.facts), env, cors, userKey);
+    if (!r.ok) return r.res;
+    text = (r.data as { explanationText?: unknown } | null)?.explanationText;
   }
-  const r = await callOpenAI(buildExplainRequest(input.locale, input.facts), env, cors, userKey);
-  if (!r.ok) return r.res;
-  const text = (r.data as { explanationText?: unknown } | null)?.explanationText;
+  // Same output guard for every provider: non-empty, length cap, then the closed-world currency guard.
   if (typeof text !== 'string' || text.trim() === '' || text.length > 600) {
     return json(502, { error: 'upstream_error' }, cors);
   }
@@ -246,7 +287,7 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   const home = String(input.facts.currency);
   if (!explainTextAllowed(text, home, input.locale)) return json(502, { error: 'upstream_error' }, cors);
   return json(200, {
-    schemaVersion: '1', provider: 'openai', locale: input.locale, explanationText: text.trim(), source: 'provider',
+    schemaVersion: '1', provider: input.provider, locale: input.locale, explanationText: text.trim(), source: 'provider',
   }, cors);
 }
 
@@ -367,7 +408,7 @@ export default {
         headers: {
           ...cors,
           'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key',
+          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key',
           'access-control-max-age': '600',
         },
       });

@@ -20,6 +20,7 @@ import { isSupportedCurrency, snapshotCurrency, type BudgetSnapshot, type Suppor
 import type { WishlistRecord } from '../checkout/index.ts';
 import { SyntheticSessionState } from '../shell/sessionState.ts';
 import { ENVELOPE_KEY, type SecureStore } from './secureStore.ts';
+import { isByokKey, parseByokCredential, type ByokCredential } from './byokKeys.ts';
 
 /** The one key (its name carries the format version, and so does the value). */
 export const STORAGE_KEY = ENVELOPE_KEY;
@@ -151,18 +152,31 @@ export function parseConnection(v: unknown): SavedConnection | null {
 export interface SavedDocument {
   readonly app: SavedApp | null;
   readonly connection: SavedConnection | null;
-  /** The tester's own OpenAI API key (BYOK), encrypted with the rest. Never sent anywhere but our /v1/explain header. */
-  readonly openaiKey: string | null;
+  /** The tester's own API provider + key (BYOK), encrypted with the rest. Never sent anywhere but our /v1/explain headers. */
+  readonly byok: ByokCredential | null;
 }
 
-const OPENAI_KEY_RE = /^sk-[A-Za-z0-9_-]{20,200}$/;
-export function parseOpenAiKey(v: unknown): string | null {
-  return typeof v === 'string' && OPENAI_KEY_RE.test(v) ? v : null;
+/** `{provider, key}`; a document from the OpenAI-only version holds a bare `openaiKey` string, migrated to provider openai. */
+export function parseByok(v: { byok?: unknown; openaiKey?: unknown }): ByokCredential | null {
+  const cur = parseByokCredential(v.byok);
+  if (cur) return cur;
+  return isByokKey('openai', v.openaiKey) ? { provider: 'openai', key: v.openaiKey } : null;
+}
+
+/** True when the stored document still has the OpenAI-only `openaiKey` field (to be rewritten as `byok`). */
+function hasLegacyKey(plaintext: string | null): boolean {
+  if (plaintext === null || !plaintext.includes('"openaiKey"')) return false;
+  try {
+    const v = JSON.parse(plaintext) as { byok?: unknown; openaiKey?: unknown };
+    return parseByokCredential(v.byok) === null && isByokKey('openai', v.openaiKey);
+  } catch {
+    return false;
+  }
 }
 
 /** Parses a decrypted document, or a migrated plaintext v1 value (which is just the app part). */
 export function parseDocument(plaintext: string | null): SavedDocument {
-  const none: SavedDocument = { app: null, connection: null, openaiKey: null };
+  const none: SavedDocument = { app: null, connection: null, byok: null };
   if (plaintext === null || plaintext.length === 0 || plaintext.length > 2_000_000) return none;
   let v: unknown;
   try {
@@ -171,9 +185,9 @@ export function parseDocument(plaintext: string | null): SavedDocument {
     return none;
   }
   if (!isObj(v)) return none;
-  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, openaiKey: null };
+  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, byok: null };
   if (v.v !== DOCUMENT_VERSION) return none;
-  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), openaiKey: parseOpenAiKey(v.openaiKey) };
+  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v) };
 }
 
 /** What would be written for this state right now (pure read; no live balance by construction). */
@@ -258,7 +272,7 @@ export class AppPersistence {
   private disabled = false;
   private memory: boolean;
   private conn: SavedConnection | null = null;
-  private apiKey: string | null = null;
+  private cred: ByokCredential | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(memoryOnly: boolean) => void>();
   private readonly delayMs: number;
@@ -290,7 +304,7 @@ export class AppPersistence {
 
   /** The saved document (decrypted; migrated once from v1), or empty. Never throws. */
   async load(): Promise<SavedDocument> {
-    if (!this.store) return { app: null, connection: null, openaiKey: null };
+    if (!this.store) return { app: null, connection: null, byok: null };
     let opened;
     try {
       opened = await this.store.open();
@@ -300,7 +314,9 @@ export class AppPersistence {
     this.setMemory(opened.status !== 'ready');
     const doc = parseDocument(opened.plaintext);
     this.conn = this.memory ? null : doc.connection;
-    this.apiKey = this.memory ? null : doc.openaiKey;
+    this.cred = this.memory ? null : doc.byok;
+    // One-time migration: rewrite the OpenAI-only field as {provider, key} so the old field does not linger.
+    if (this.cred && hasLegacyKey(opened.plaintext)) this.schedule();
     return doc;
   }
 
@@ -319,18 +335,19 @@ export class AppPersistence {
     return this.enqueue();
   }
 
-  /** The saved OpenAI API key (null when none). */
-  openAiKey(): string | null {
-    return this.apiKey;
+  /** The saved provider + API key (null when none). */
+  byok(): ByokCredential | null {
+    return this.cred;
   }
 
   /**
-   * Keeps (or with null deletes) the OpenAI API key and writes at once. False, and nothing kept,
-   * when this phone cannot save encrypted data (the key is never held unencrypted).
+   * Keeps (or with null deletes) the provider + API key and writes at once. False, and nothing kept,
+   * when this phone cannot save encrypted data (the key is never held unencrypted) or the key does not
+   * match the provider's format.
    */
-  async setOpenAiKey(key: string | null): Promise<boolean> {
-    if (key !== null && (this.memory || this.disabled || !this.store || parseOpenAiKey(key) === null)) return false;
-    this.apiKey = key;
+  async setByok(cred: ByokCredential | null): Promise<boolean> {
+    if (cred !== null && (this.memory || this.disabled || !this.store || parseByokCredential(cred) === null)) return false;
+    this.cred = cred === null ? null : { provider: cred.provider, key: cred.key };
     if (this.timer !== null) {
       this.clearTimer(this.timer);
       this.timer = null;
@@ -363,7 +380,7 @@ export class AppPersistence {
     this.timer = null;
     this.disabled = true;
     this.conn = null;
-    this.apiKey = null;
+    this.cred = null;
     await this.chain.catch(() => undefined);
     await this.store?.erase();
   }
@@ -373,7 +390,7 @@ export class AppPersistence {
     const run = async (): Promise<void> => {
       if (this.disabled || this.memory || !this.store) return;
       try {
-        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, openaiKey: this.apiKey };
+        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred };
         await this.store.write(JSON.stringify(doc));
       } catch {
         /* keep working without saving */

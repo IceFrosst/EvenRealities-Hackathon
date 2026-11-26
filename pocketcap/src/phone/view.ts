@@ -12,7 +12,9 @@
  */
 import { CURRENCY_SYMBOLS, snapshotCurrency, type CashEntry, type SupportedCurrency, type VerdictDecision, type WishlistItem } from '../contracts/index.ts';
 import { cloneLockup } from '../app/brand.ts';
-import { BYOK_COPY, BYOK_TEST_TEXT, isOpenAiKey, type ByokHooks } from '../app/byok.ts';
+import {
+  BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
+} from '../app/byok.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
 import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
 import {
@@ -91,7 +93,7 @@ export interface MountOptions {
   readonly sampleCheck?: () => void;
   /** Settings > About this data > Reset app data (after an in-app confirm). Without it the button is not shown. */
   readonly resetData?: () => void;
-  /** Settings > Explanation style > "Use your own OpenAI API key". Without it the block is not shown. */
+  /** Settings > Explanation style > "Explain with AI" (your own OpenAI, Claude or OpenRouter key). Without it the block is not shown. */
   readonly byok?: ByokHooks;
 }
 
@@ -902,22 +904,32 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el('p', { className: 'pc-item-title', text: PLAN_TITLE }),
     el('p', { className: 'pc-item-meta', text: PLAN_DETAIL, testId: 'plan-managed-status' }),
   );
-  // Bring your own OpenAI key: password input, Test key, Remove key. The key is never rendered back:
-  // once saved the field is emptied and only "sk-…last4" is shown.
+  // Bring your own API key (OpenAI, Claude or OpenRouter): provider picker, password input, Save/Test/Remove.
+  // The key is never rendered back: once saved the field is emptied and only "prefix…last4" is shown.
+  const byokProvider = el('select', { testId: 'byok-provider', attrs: { name: 'byok-provider' } });
+  for (const id of BYOK_PROVIDER_IDS) byokProvider.append(el('option', { text: BYOK_PROVIDER_LABEL[id], attrs: { value: id } }));
+  const chosenProvider = (): ByokProviderId => {
+    const v: string = byokProvider.value;
+    return isByokProvider(v) ? v : 'openai';
+  };
   const byokInput = input('byok-input', {
-    type: 'password', name: 'openai-key', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '210', placeholder: 'sk-…',
+    type: 'password', name: 'api-key', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '310', placeholder: 'sk-…',
   });
+  const byokKeyField = field('', byokInput);
   const byokSaved = el('p', { className: 'pc-item-meta', testId: 'byok-saved' });
   const byokStatus = el('p', { className: 'pc-status', testId: 'byok-status', attrs: { role: 'status' } });
+  const byokPrivacy = el('p', { className: 'pc-note', testId: 'byok-privacy' });
+  const byokHint = el('p', { className: 'pc-note', text: BYOK_COPY.hint, testId: 'byok-hint' });
   const byokSave = button('Save key', 'byok-save', () => {
+    const provider = chosenProvider();
     const v = byokInput.value.trim();
-    if (!isOpenAiKey(v)) {
-      setText(byokStatus, 'That does not look like an OpenAI API key (it starts with sk-).');
+    if (!isByokKey(provider, v)) {
+      setText(byokStatus, BYOK_COPY.badKey(provider));
       return;
     }
     setBlocked(byokSave, true);
     void (async () => {
-      const ok = await options.byok!.save(v);
+      const ok = await options.byok!.save(provider, v);
       setBlocked(byokSave, false);
       if (ok) byokInput.value = '';
       renderByok();
@@ -939,21 +951,44 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setText(byokStatus, 'Key removed.');
     });
   });
-  const renderByok = (): void => {
-    const masked = options.byok?.masked() ?? null;
-    setText(byokSaved, masked ? `Key saved: ${masked}` : 'No key saved.');
-    byokTest.hidden = masked === null;
-    byokRemove.hidden = masked === null;
+  /** Provider-specific words (field label, placeholder, billing sentence, the OpenAI-only credits hint). */
+  const renderByokCopy = (): void => {
+    const p = chosenProvider();
+    byokKeyField.firstChild!.textContent = BYOK_COPY.row(p);
+    byokInput.placeholder = BYOK_COPY.placeholder(p);
+    setText(byokPrivacy, BYOK_COPY.privacy(p));
+    byokHint.hidden = p !== 'openai';
   };
+  const renderByok = (): void => {
+    const saved = options.byok?.saved() ?? null;
+    if (saved && saved.provider !== chosenProvider() && byokInput.value === '') {
+      byokProvider.value = saved.provider;
+    }
+    renderByokCopy();
+    if (saved) {
+      // The mask never wraps mid-way ("sk-ant-…" / "WXYZ" on two lines).
+      byokSaved.replaceChildren(
+        document.createTextNode(`Key saved: ${BYOK_PROVIDER_LABEL[saved.provider]} `),
+        el('span', { className: 'pc-nowrap', text: saved.masked }),
+      );
+    } else setText(byokSaved, 'No key saved.');
+    byokTest.hidden = saved === null;
+    byokRemove.hidden = saved === null;
+  };
+  byokProvider.addEventListener('change', () => {
+    setText(byokStatus, '');
+    renderByokCopy();
+  });
   const byokBlock = el(
     'div',
     { className: 'pc-byok', testId: 'byok', attrs: { role: 'group', 'aria-label': BYOK_COPY.title } },
     el('p', { className: 'pc-item-title', text: BYOK_COPY.title }),
-    field(BYOK_COPY.row, byokInput),
+    field(BYOK_COPY.providerLabel, byokProvider),
+    byokKeyField,
     el('div', { className: 'pc-actions pc-wide' }, byokSave, byokTest, byokRemove),
     byokSaved,
-    el('p', { className: 'pc-note', text: BYOK_COPY.privacy, testId: 'byok-privacy' }),
-    el('p', { className: 'pc-note', text: BYOK_COPY.hint, testId: 'byok-hint' }),
+    byokPrivacy,
+    byokHint,
     byokStatus,
   );
   byokBlock.hidden = !options.byok;

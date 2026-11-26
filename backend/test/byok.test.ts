@@ -91,8 +91,8 @@ describe('BYOK x-user-openai-key', () => {
     expect((await run(post('/v1/explain', explainBody(), H))).status).toBe(502);
   });
 
-  it('maps upstream 401 to key_rejected and 429 to key_quota; others stay 502', async () => {
-    const cases: [number, number, string][] = [[401, 401, 'key_rejected'], [429, 429, 'key_quota'], [500, 502, 'upstream_error'], [403, 502, 'upstream_error']];
+  it('maps upstream 401/403 to key_rejected and 429/402 to key_quota; others stay 502', async () => {
+    const cases: [number, number, string][] = [[401, 401, 'key_rejected'], [429, 429, 'key_quota'], [500, 502, 'upstream_error'], [403, 401, 'key_rejected'], [402, 429, 'key_quota']];
     for (const [up, status, error] of cases) {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(`{"error":{"message":"bad ${KEY}"}}`, { status: up }));
       const res = await run(post('/v1/explain', explainBody(), H));

@@ -1,17 +1,26 @@
 /**
- * Bring your own OpenAI key (app side): encrypted storage, Reset, header only when set, no request
- * with live balances, guard fallback, key tests. No network: transports are fakes; crypto is Node's.
+ * Bring your own key (app side; OpenAI, Claude, OpenRouter): key formats and masks, encrypted storage and
+ * migration from the OpenAI-only field, Reset, headers only when set, no request with live balances, guard
+ * fallback, key tests. No network: transports are fakes; crypto is Node's.
  */
 import { webcrypto } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { AppPersistence, collectSaved, parseDocument } from '../src/app/persistence.ts';
 import { SecureStore, type CryptoLike, type KeyStore, type StorageLike } from '../src/app/secureStore.ts';
-import { BYOK_COPY, SAMPLE_FACTS, isOpenAiKey, maskKey, testOpenAiKey } from '../src/app/byok.ts';
-import { BFF_USER_KEY_HEADER, BffClientError, createExplainClient, type BffTransport } from '../src/bff/index.ts';
+import {
+  BYOK_COPY, BYOK_PROVIDER_IDS, SAMPLE_FACTS, isByokKey, maskKey, testByokKey, type ByokCredential, type ByokProviderId,
+} from '../src/app/byok.ts';
+import { BFF_USER_KEY_HEADER, BFF_USER_PROVIDER_HEADER, BffClientError, createExplainClient, type BffTransport } from '../src/bff/index.ts';
 import { CHECKOUT_FIXTURE_PHRASES, PocketCapCheckoutSession, PocketCapShellController, BrowserHarnessBridgeAdapter } from '../src/shell/index.ts';
 import { SyntheticSessionState } from '../src/shell/index.ts';
 
 const KEY = 'sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123-wxyz';
+const KEYS: Record<ByokProviderId, string> = {
+  openai: KEY,
+  claude: 'sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123-wxyz',
+  openrouter: `sk-or-v1-${'0123456789abcdef'.repeat(4)}`,
+};
+const CRED: ByokCredential = { provider: 'openai', key: KEY };
 const CRYPTO = webcrypto as unknown as CryptoLike;
 class Mem implements StorageLike {
   map = new Map<string, string>();
@@ -31,19 +40,32 @@ const persistence = (storage: Mem, keys: Keys) => {
 };
 const phrase = (id: string): string => CHECKOUT_FIXTURE_PHRASES.find((p) => p.id === id)!.transcript;
 const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
-const okBody = (text: string) => ({ schemaVersion: '1', provider: 'openai', locale: 'en', explanationText: text, source: 'provider' });
+const okBody = (text: string, provider: string = 'openai') => ({ schemaVersion: '1', provider, locale: 'en', explanationText: text, source: 'provider' });
 
 describe('BYOK: key format and display', () => {
-  it('uses the Worker format and masks to sk-…last4', () => {
-    expect(isOpenAiKey(KEY)).toBe(true);
-    for (const bad of ['sk-short', 'abc', '', `sk-${'a'.repeat(201)}`, `${KEY} `, 'sk-abcdefghijklmnopqrstu!']) expect(isOpenAiKey(bad)).toBe(false);
-    expect(maskKey(KEY)).toBe('sk-…wxyz');
-    expect(maskKey(KEY)).not.toContain('ABCDEF');
+  it('uses the Worker formats, per provider, and masks to prefix…last4', () => {
+    for (const p of BYOK_PROVIDER_IDS) {
+      expect(isByokKey(p, KEYS[p])).toBe(true);
+      for (const bad of ['sk-short', 'abc', '', `${KEYS[p]} `, `${KEYS[p]}\n`, `${KEYS[p]}!`]) expect(isByokKey(p, bad)).toBe(false);
+      expect(maskKey(p, KEYS[p])).toBe(`${{ openai: 'sk-', claude: 'sk-ant-', openrouter: 'sk-or-' }[p]}…${KEYS[p].slice(-4)}`);
+      expect(maskKey(p, KEYS[p])).not.toContain('ABCDEF');
+    }
+    expect(maskKey('openai', KEY)).toBe('sk-…wxyz');
+    expect(maskKey('claude', KEYS.claude)).toBe('sk-ant-…wxyz');
+    expect(maskKey('openrouter', KEYS.openrouter)).toBe('sk-or-…cdef');
+    expect(isByokKey('openai', `sk-${'a'.repeat(201)}`)).toBe(false);
+  });
+  it('a key only matches its own provider (prefix must match)', () => {
+    for (const p of BYOK_PROVIDER_IDS) for (const q of BYOK_PROVIDER_IDS) expect(isByokKey(p, KEYS[q])).toBe(p === q);
+    expect(isByokKey('openrouter', `sk-or-v1-${'A'.repeat(64)}`)).toBe(false);
+    expect(isByokKey('openrouter', `sk-or-v1-${'a'.repeat(63)}`)).toBe(false);
   });
   it('copy is honest and neutral', () => {
-    expect(BYOK_COPY.privacy).toBe('Your key stays encrypted on this phone. Two Cents passes it to OpenAI for each explanation and never stores it on a server. Usage is billed to your OpenAI account.');
+    expect(BYOK_COPY.privacy('openai')).toBe('Your key stays encrypted on this phone. Two Cents passes it to OpenAI for each explanation and never stores it on a server. Usage is billed to your OpenAI account.');
+    expect(BYOK_COPY.privacy('claude')).toContain('Usage is billed to your Anthropic account.');
+    expect(BYOK_COPY.privacy('openrouter')).toContain('Usage is billed to your OpenRouter account.');
     expect(BYOK_COPY.hint).toBe('ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).');
-    expect(`${BYOK_COPY.title}${BYOK_COPY.row}${BYOK_COPY.privacy}`).not.toMatch(/ChatGPT/);
+    for (const p of BYOK_PROVIDER_IDS) expect(`${BYOK_COPY.title}${BYOK_COPY.row(p)}${BYOK_COPY.privacy(p)}`).not.toMatch(/ChatGPT/);
   });
 });
 
@@ -53,65 +75,114 @@ describe('BYOK: encrypted storage', () => {
     const keys = new Keys();
     const p = persistence(storage, keys);
     await p.load();
-    expect(await p.setOpenAiKey(KEY)).toBe(true);
+    expect(await p.setByok(CRED)).toBe(true);
     const raw = [...storage.map.values()].join('|');
     expect(raw).not.toContain(KEY);
     expect(raw).not.toContain('ABCDEFGHIJKLMNOP');
     expect(raw).not.toContain('sk-');
+    expect(raw).not.toContain('claude');
     const again = persistence(storage, keys);
     const doc = await again.load();
-    expect(doc.openaiKey).toBe(KEY);
-    expect(again.openAiKey()).toBe(KEY);
+    expect(doc.byok).toEqual(CRED);
+    expect(again.byok()).toEqual(CRED);
   });
   it('keeps it in a separate field and later writes keep it', async () => {
     const storage = new Mem();
     const keys = new Keys();
     const p = persistence(storage, keys);
     await p.load();
-    await p.setOpenAiKey(KEY);
+    await p.setByok(CRED);
     p.schedule();
     await p.flush();
-    expect((await persistence(storage, keys).load()).openaiKey).toBe(KEY);
+    expect((await persistence(storage, keys).load()).byok).toEqual(CRED);
   });
   it('Remove deletes it from the encrypted document', async () => {
     const storage = new Mem();
     const keys = new Keys();
     const p = persistence(storage, keys);
     await p.load();
-    await p.setOpenAiKey(KEY);
-    await p.setOpenAiKey(null);
-    expect(p.openAiKey()).toBeNull();
-    expect((await persistence(storage, keys).load()).openaiKey).toBeNull();
+    await p.setByok(CRED);
+    await p.setByok(null);
+    expect(p.byok()).toBeNull();
+    expect((await persistence(storage, keys).load()).byok).toBeNull();
   });
   it('Reset app data clears the key (ciphertext and CryptoKey gone)', async () => {
     const storage = new Mem();
     const keys = new Keys();
     const p = persistence(storage, keys);
     await p.load();
-    await p.setOpenAiKey(KEY);
+    await p.setByok(CRED);
     await p.clear();
-    expect(p.openAiKey()).toBeNull();
+    expect(p.byok()).toBeNull();
     expect(storage.map.size).toBe(0);
     expect(keys.key).toBeNull();
-    expect((await persistence(storage, keys).load()).openaiKey).toBeNull();
+    expect((await persistence(storage, keys).load()).byok).toBeNull();
   });
   it('rejects malformed keys and refuses to hold one when nothing can be encrypted', async () => {
     const p = persistence(new Mem(), new Keys());
     await p.load();
-    expect(await p.setOpenAiKey('nope')).toBe(false);
-    expect(p.openAiKey()).toBeNull();
+    expect(await p.setByok({ provider: 'openai', key: 'nope' })).toBe(false);
+    expect(p.byok()).toBeNull();
     const memOnly = new AppPersistence(null, () => collectSaved(new SyntheticSessionState(), null));
     await memOnly.load();
-    expect(await memOnly.setOpenAiKey(KEY)).toBe(false);
-    expect(memOnly.openAiKey()).toBeNull();
+    expect(await memOnly.setByok(CRED)).toBe(false);
+    expect(memOnly.byok()).toBeNull();
   });
-  it('a tampered key field is dropped, not trusted', () => {
-    const doc = JSON.stringify({ v: 2, app: null, connection: null, openaiKey: 'not a key' });
-    expect(parseDocument(doc).openaiKey).toBeNull();
+  it.each(BYOK_PROVIDER_IDS)('round-trips provider %s with its own key', async (provider) => {
+    const storage = new Mem();
+    const keys = new Keys();
+    const p = persistence(storage, keys);
+    await p.load();
+    expect(await p.setByok({ provider, key: KEYS[provider] })).toBe(true);
+    expect([...storage.map.values()].join('|')).not.toContain(KEYS[provider].slice(0, 12));
+    expect((await persistence(storage, keys).load()).byok).toEqual({ provider, key: KEYS[provider] });
+  });
+  it('refuses a key that does not match the provider', async () => {
+    const p = persistence(new Mem(), new Keys());
+    await p.load();
+    expect(await p.setByok({ provider: 'claude', key: KEY })).toBe(false);
+    expect(await p.setByok({ provider: 'openrouter', key: KEYS.claude })).toBe(false);
+    expect(p.byok()).toBeNull();
+  });
+  it('a tampered or mismatched field is dropped, not trusted', () => {
+    expect(parseDocument(JSON.stringify({ v: 2, app: null, connection: null, byok: { provider: 'openai', key: 'not a key' } })).byok).toBeNull();
+    expect(parseDocument(JSON.stringify({ v: 2, app: null, connection: null, byok: { provider: 'claude', key: KEY } })).byok).toBeNull();
+    expect(parseDocument(JSON.stringify({ v: 2, app: null, connection: null, byok: { provider: 'gemini', key: KEY } })).byok).toBeNull();
+    expect(parseDocument(JSON.stringify({ v: 2, app: null, connection: null, byok: 'sk-x' })).byok).toBeNull();
+    expect(parseDocument(JSON.stringify({ v: 2, app: null, connection: null, openaiKey: 'not a key' })).byok).toBeNull();
   });
 });
 
-describe('BYOK: request header', () => {
+describe('BYOK: migration from the OpenAI-only openaiKey field', () => {
+  it('parses a legacy document as {provider: openai, key}', () => {
+    const doc = parseDocument(JSON.stringify({ v: 2, app: null, connection: null, openaiKey: KEY }));
+    expect(doc.byok).toEqual({ provider: 'openai', key: KEY });
+  });
+  it('a new-format field wins over a stale legacy one', () => {
+    const doc = parseDocument(JSON.stringify({ v: 2, app: null, connection: null, byok: { provider: 'claude', key: KEYS.claude }, openaiKey: KEY }));
+    expect(doc.byok).toEqual({ provider: 'claude', key: KEYS.claude });
+  });
+  it('an encrypted legacy document loads, is rewritten as byok, and drops openaiKey', async () => {
+    const storage = new Mem();
+    const keys = new Keys();
+    const store = new SecureStore({ storage, keys, crypto: CRYPTO });
+    await store.open();
+    await store.write(JSON.stringify({ v: 2, app: null, connection: null, openaiKey: KEY }));
+    const p = persistence(storage, keys);
+    const doc = await p.load();
+    expect(doc.byok).toEqual({ provider: 'openai', key: KEY });
+    expect(p.byok()).toEqual({ provider: 'openai', key: KEY });
+    await tick(30);
+    await p.flush();
+    const plain = (await new SecureStore({ storage, keys, crypto: CRYPTO }).open()).plaintext!;
+    const written = JSON.parse(plain) as Record<string, unknown>;
+    expect(written.byok).toEqual({ provider: 'openai', key: KEY });
+    expect('openaiKey' in written).toBe(false);
+    expect((await persistence(storage, keys).load()).byok).toEqual(CRED);
+  });
+});
+
+describe('BYOK: request headers', () => {
   const recorder = () => {
     const calls: Array<{ path: string; headers?: Record<string, string>; json: unknown }> = [];
     const transport: BffTransport = {
@@ -122,23 +193,32 @@ describe('BYOK: request header', () => {
     };
     return { calls, transport };
   };
-  const req = (provider: 'openai' | 'claude') => ({ schemaVersion: '1' as const, provider, locale: 'en' as const, facts: SAMPLE_FACTS });
-  it('adds x-user-openai-key only while a key is set, only for openai', async () => {
+  const req = (provider: ByokProviderId) => ({ schemaVersion: '1' as const, provider, locale: 'en' as const, facts: SAMPLE_FACTS });
+  it('adds the provider and key headers only while a credential is set, only for that provider', async () => {
     const { calls, transport } = recorder();
-    let key: string | null = null;
-    const client = createExplainClient(transport, () => key);
+    let cred: ByokCredential | null = null;
+    const client = createExplainClient(transport, () => cred);
     const sig = new AbortController().signal;
     await client.explain(req('openai'), { signal: sig });
-    key = KEY;
+    cred = CRED;
     await client.explain(req('openai'), { signal: sig });
     await client.explain(req('claude'), { signal: sig });
     expect(calls[0]!.headers).toBeUndefined();
-    expect(calls[1]!.headers).toEqual({ [BFF_USER_KEY_HEADER]: KEY });
+    expect(calls[1]!.headers).toEqual({ [BFF_USER_PROVIDER_HEADER]: 'openai', [BFF_USER_KEY_HEADER]: KEY });
     expect(calls[2]!.headers).toBeUndefined();
     expect(calls.every((c) => c.path === '/v1/explain')).toBe(true);
     expect(JSON.stringify(calls.map((c) => c.json))).not.toContain(KEY);
   });
-  it('without a key getter the client is unchanged', async () => {
+  it.each([
+    ['openai', 'openai'], ['claude', 'anthropic'], ['openrouter', 'openrouter'],
+  ] as const)('%s is sent as x-user-ai-provider: %s', async (provider, header) => {
+    const { calls, transport } = recorder();
+    const client = createExplainClient(transport, () => ({ provider, key: KEYS[provider] }));
+    await client.explain(req(provider), { signal: new AbortController().signal });
+    expect(calls[0]!.headers).toEqual({ 'x-user-ai-provider': header, 'x-user-ai-key': KEYS[provider] });
+    expect(JSON.stringify(calls[0]!.json)).not.toContain(KEYS[provider]);
+  });
+  it('without a credential getter the client is unchanged', async () => {
     const { calls, transport } = recorder();
     await createExplainClient(transport).explain(req('openai'), { signal: new AbortController().signal });
     expect(calls[0]!.headers).toBeUndefined();
@@ -146,10 +226,10 @@ describe('BYOK: request header', () => {
 });
 
 describe('BYOK: checkout session', () => {
-  const make = (transportFn: BffTransport['post'], live = false) => {
+  const make = (transportFn: BffTransport['post'], live = false, cred: ByokCredential = CRED) => {
     const state = new SyntheticSessionState();
     if (live) expect(state.setLiveBank({ ownCents: 500_000, fetchedAtIso: new Date().toISOString(), sample: false })).toEqual({ ok: true });
-    const client = createExplainClient({ post: transportFn }, () => KEY);
+    const client = createExplainClient({ post: transportFn }, () => cred);
     const session = new PocketCapCheckoutSession(new PocketCapShellController({ adapter: new BrowserHarnessBridgeAdapter() }), {
       sharedState: state, explain: { client, route: 'keyless' },
     });
@@ -176,6 +256,23 @@ describe('BYOK: checkout session', () => {
     expect(x.source).toBe('provider');
     expect(x.text).toBe('That would push you past your dining limit.');
     expect(JSON.stringify(post.mock.calls)).not.toMatch(/balance|iban|transcript/i);
+  });
+  it.each(BYOK_PROVIDER_IDS)('route %s: one request addressed to that provider, guarded text shown', async (provider) => {
+    const post = vi.fn(async (_p: string, payload: unknown) => {
+      const sent = payload as { json: { provider: string }; headers: Record<string, string> };
+      expect(sent.json.provider).toBe(provider);
+      expect(sent.headers['x-user-ai-key']).toBe(KEYS[provider]);
+      return { status: 200, body: okBody('That would push you past your dining limit.', provider) };
+    });
+    const s = make(post as never, false, { provider, key: KEYS[provider] });
+    s.setExplainRoute(provider);
+    await s.submitTranscript(phrase('no'), 'fixture');
+    await tick(20);
+    expect(post).toHaveBeenCalledTimes(1);
+    const x = s.getView().explanation!;
+    expect(x.source).toBe('provider');
+    expect(x.provider).toBe(provider);
+    expect(x.text).toBe('That would push you past your dining limit.');
   });
   it('live balance connected: no request at all, template stays', async () => {
     const post = vi.fn(async () => ({ status: 200, body: okBody('Fits.') }));
@@ -211,24 +308,29 @@ describe('BYOK: checkout session', () => {
 });
 
 describe('BYOK: Test key', () => {
-  const clientFor = (status: number, body: unknown) =>
-    createExplainClient({ post: async () => ({ status, body }) }, () => KEY);
-  it('ok with a guarded sentence', async () => {
-    expect(await testOpenAiKey(clientFor(200, okBody('That fits within your safe spend.')))).toBe('ok');
+  const clientFor = (status: number, body: unknown, provider: ByokProviderId = 'openai') =>
+    createExplainClient({ post: async () => ({ status, body }) }, () => ({ provider, key: KEYS[provider] }));
+  it.each(BYOK_PROVIDER_IDS)('%s: ok with a guarded sentence', async (p) => {
+    expect(await testByokKey(clientFor(200, okBody('That fits within your safe spend.', p), p), p)).toBe('ok');
   });
-  it('maps 401, 429, 503 and bad answers', async () => {
-    expect(await testOpenAiKey(clientFor(401, { error: 'key_rejected' }))).toBe('rejected');
-    expect(await testOpenAiKey(clientFor(429, { error: 'key_quota' }))).toBe('quota');
-    expect(await testOpenAiKey(clientFor(503, {}))).toBe('unavailable');
-    expect(await testOpenAiKey(clientFor(502, {}))).toBe('error');
-    expect(await testOpenAiKey(clientFor(200, okBody('You have €500.00 left.')))).toBe('error');
-    expect(await testOpenAiKey(clientFor(200, { nope: 1 }))).toBe('error');
+  it.each(BYOK_PROVIDER_IDS)('%s: maps 401, 429, 503, 504 and bad answers', async (p) => {
+    expect(await testByokKey(clientFor(401, { error: 'key_rejected' }, p), p)).toBe('rejected');
+    expect(await testByokKey(clientFor(429, { error: 'key_quota' }, p), p)).toBe('quota');
+    expect(await testByokKey(clientFor(503, {}, p), p)).toBe('unavailable');
+    expect(await testByokKey(clientFor(504, {}, p), p)).toBe('unavailable');
+    expect(await testByokKey(clientFor(502, {}, p), p)).toBe('error');
+    expect(await testByokKey(clientFor(200, okBody('You have €500.00 left.', p), p), p)).toBe('error');
+    expect(await testByokKey(clientFor(200, { nope: 1 }, p), p)).toBe('error');
   });
-  it('sends fixed sample facts only (synthetic, one request)', async () => {
-    const post = vi.fn(async () => ({ status: 200, body: okBody('Fits your safe spend.') }));
-    await testOpenAiKey(createExplainClient({ post }, () => KEY));
+  it('a reply naming a different provider is not accepted', async () => {
+    expect(await testByokKey(clientFor(200, okBody('That fits within your safe spend.', 'openai'), 'claude'), 'claude')).toBe('error');
+  });
+  it.each(BYOK_PROVIDER_IDS)('%s: sends fixed sample facts only (synthetic, one request)', async (p) => {
+    const post = vi.fn(async () => ({ status: 200, body: okBody('Fits your safe spend.', p) }));
+    await testByokKey(createExplainClient({ post }, () => ({ provider: p, key: KEYS[p] })), p);
     expect(post).toHaveBeenCalledTimes(1);
-    const sent = (post.mock.calls[0] as unknown as [string, { json: { facts: unknown } }])[1].json;
+    const sent = (post.mock.calls[0] as unknown as [string, { json: { provider: string; facts: unknown } }])[1].json;
+    expect(sent.provider).toBe(p);
     expect(sent.facts).toEqual(SAMPLE_FACTS);
     expect(SAMPLE_FACTS.dataMode).toBe('SYNTHETIC_SESSION');
   });

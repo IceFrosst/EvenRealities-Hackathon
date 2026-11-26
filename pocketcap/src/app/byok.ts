@@ -1,27 +1,39 @@
 /**
- * Bring your own OpenAI API key (testers). The key is kept ENCRYPTED on this phone (persistence.ts,
- * a separate field of the same AES-GCM document) and is sent nowhere except our same-origin
- * /v1/explain as the `x-user-openai-key` header, for the explanations the person asked for.
- * "Test key" sends one tiny explain request with fixed sample facts (never real balances).
+ * Bring your own API key (testers): OpenAI, Claude (Anthropic) or OpenRouter. The key is kept ENCRYPTED
+ * on this phone (persistence.ts, a separate field of the same AES-GCM document) and is sent nowhere except
+ * our same-origin /v1/explain as the `x-user-ai-provider` / `x-user-ai-key` headers, for the explanations
+ * the person asked for. "Test key" sends one tiny explain request with fixed sample facts (never real balances).
  */
 import { BffClientError, type ExplainClient } from '../bff/index.ts';
 import { validateExplainRequest, validateExplainResponse, type VerifiedFactsPayload } from '../contracts/index.ts';
 import { acceptExplanationText } from '../checkout/guard.ts';
+import {
+  BYOK_KEY_PREFIX, BYOK_PROVIDER_IDS, isByokKey, isByokProvider, maskKey, type ByokCredential, type ByokProviderId,
+} from './byokKeys.ts';
 
-/** Same format the Worker enforces. */
-export const OPENAI_KEY_RE = /^sk-[A-Za-z0-9_-]{20,200}$/;
+export { BYOK_KEY_PREFIX, BYOK_PROVIDER_IDS, isByokKey, isByokProvider, maskKey };
+export type { ByokCredential, ByokProviderId };
 
-export const isOpenAiKey = (v: unknown): v is string => typeof v === 'string' && OPENAI_KEY_RE.test(v);
+/** Picker labels (neutral, no model names) and the account name used in the billing sentence. */
+export const BYOK_PROVIDER_LABEL: Record<ByokProviderId, string> = {
+  openai: 'OpenAI', claude: 'Claude (Anthropic)', openrouter: 'OpenRouter',
+};
+export const BYOK_BILLING_NAME: Record<ByokProviderId, string> = { openai: 'OpenAI', claude: 'Anthropic', openrouter: 'OpenRouter' };
 
-/** The only form in which a saved key is ever shown. */
-export const maskKey = (key: string): string => `sk-…${key.slice(-4)}`;
+const KEY_ROW: Record<ByokProviderId, string> = {
+  openai: 'Your OpenAI API key', claude: 'Your Anthropic API key', openrouter: 'Your OpenRouter API key',
+};
 
 export const BYOK_COPY = {
   title: 'Explain with AI',
-  row: 'Use your own OpenAI API key',
-  privacy:
-    'Your key stays encrypted on this phone. Two Cents passes it to OpenAI for each explanation and never stores it on a server. Usage is billed to your OpenAI account.',
+  providerLabel: 'Provider',
+  row: (p: ByokProviderId): string => KEY_ROW[p],
+  placeholder: (p: ByokProviderId): string => `${BYOK_KEY_PREFIX[p]}…`,
+  privacy: (p: ByokProviderId): string =>
+    `Your key stays encrypted on this phone. Two Cents passes it to ${BYOK_BILLING_NAME[p]} for each explanation and never stores it on a server. Usage is billed to your ${BYOK_BILLING_NAME[p]} account.`,
+  /** Shown only when OpenAI is the selected provider. */
   hint: 'ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).',
+  badKey: (p: ByokProviderId): string => `That does not look like a valid ${BYOK_PROVIDER_LABEL[p]} key (it should start with ${BYOK_KEY_PREFIX[p]}).`,
 } as const;
 
 /** Fixed, made-up facts for "Test key": the same shape the app sends for a sample check. */
@@ -43,26 +55,26 @@ export type ByokTestResult = 'ok' | 'rejected' | 'quota' | 'unavailable' | 'erro
 
 export const BYOK_TEST_TEXT: Record<ByokTestResult, string> = {
   ok: 'Key works.',
-  rejected: 'OpenAI did not accept this key.',
+  rejected: 'The provider did not accept this key.',
   quota: 'This key has no quota left or hit a rate limit.',
   unavailable: 'Could not reach the explain service. Try again later.',
   error: 'The test did not return a usable answer.',
 };
 
-export async function testOpenAiKey(client: ExplainClient, timeoutMs = 15_000): Promise<ByokTestResult> {
+export async function testByokKey(client: ExplainClient, provider: ByokProviderId, timeoutMs = 15_000): Promise<ByokTestResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const request = validateExplainRequest({ schemaVersion: '1', provider: 'openai', locale: 'en', facts: SAMPLE_FACTS });
+    const request = validateExplainRequest({ schemaVersion: '1', provider, locale: 'en', facts: SAMPLE_FACTS });
     const raw = await client.explain(request, { signal: controller.signal });
     const res = validateExplainResponse(raw);
-    if (res.source !== 'provider' || res.provider !== 'openai' || res.locale !== 'en') return 'error';
+    if (res.source !== 'provider' || res.provider !== provider || res.locale !== 'en') return 'error';
     return acceptExplanationText(res.explanationText, SAMPLE_FACTS, 'en').ok ? 'ok' : 'error';
   } catch (e) {
     if (e instanceof BffClientError) {
       if (e.status === 401) return 'rejected';
       if (e.status === 429) return 'quota';
-      if (e.status === 503 || e.status === 0) return 'unavailable';
+      if (e.status === 503 || e.status === 504 || e.status === 0) return 'unavailable';
     }
     return 'error';
   } finally {
@@ -72,10 +84,10 @@ export async function testOpenAiKey(client: ExplainClient, timeoutMs = 15_000): 
 
 /** What Settings talks to. The host (main.ts) owns the key and the encrypted write. */
 export interface ByokHooks {
-  /** `sk-…last4`, or null when no key is saved. */
-  masked(): string | null;
+  /** The saved provider and its `prefix…last4` mask, or null when no key is saved. */
+  saved(): { readonly provider: ByokProviderId; readonly masked: string } | null;
   /** Validates, saves encrypted, and turns "Explain with AI" on. Returns false when it could not be saved. */
-  save(key: string): Promise<boolean>;
+  save(provider: ByokProviderId, key: string): Promise<boolean>;
   test(): Promise<ByokTestResult>;
   remove(): Promise<void>;
 }

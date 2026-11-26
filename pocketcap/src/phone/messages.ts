@@ -104,10 +104,9 @@ export function profileNoteText(source: DataSourceView): string {
     : 'Bank balance comes from ether.fi and can’t be edited here. Payday and goal are made up; change them freely.';
 }
 
-/** Settings > Explanations. Only "On this phone" is available; the rest are labelled as coming. */
+/** Settings > Explanations. "On this phone" is the default; your own provider key lives in the "Explain with AI" block below. */
 export const EXPLANATION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly detail: string; readonly status: string }> = [
   { id: 'device', title: 'On this phone', detail: 'Fast, private and free.', status: 'In use' },
-  { id: 'openrouter', title: 'OpenRouter', detail: 'Use credits on your OpenRouter account.', status: 'Soon' },
 ];
 
 /** The paid plan is mentioned here only, as not yet available. */

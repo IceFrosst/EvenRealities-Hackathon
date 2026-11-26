@@ -20,7 +20,7 @@ import {
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
-import { maskKey, testOpenAiKey, type ByokHooks } from './app/byok.ts';
+import { BYOK_BILLING_NAME, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
 import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
@@ -96,7 +96,7 @@ function explanationSource(v: CheckoutView): string {
   if (!v.result) return '';
   if (!x) return 'From your numbers';
   // Hosted build: the only provider route is the tester's own OpenAI key, labelled neutrally.
-  const name = x.provider ? (MOCK_ROUTES ? PROVIDER_NAMES[x.provider] : 'AI (your OpenAI key)') : '';
+  const name = x.provider ? (MOCK_ROUTES ? PROVIDER_NAMES[x.provider] : `AI (your ${BYOK_BILLING_NAME[x.provider]} key)`) : '';
   const via = MOCK_ROUTES ? ' (mock route)' : '';
   if (x.status === 'PENDING') return `Waiting for ${name}${via}…`;
   if (x.source === 'provider') return `Explained with ${name}${via}`;
@@ -128,7 +128,7 @@ function toLastAnswer(v: CheckoutView): LastAnswer | null {
 interface AppMemory {
   /** The finished first run from an earlier launch, or null (show the first run). */
   readonly onboarding: SavedOnboarding | null;
-  /** Settings > Explanation style > your own OpenAI key (encrypted on this phone). */
+  /** Settings > Explanation style > your own OpenAI, Claude or OpenRouter key (encrypted on this phone). */
   readonly byok: ByokHooks;
   remember(onboarding: SavedOnboarding): void;
   reset(): void;
@@ -722,12 +722,12 @@ async function boot(root: HTMLElement): Promise<void> {
   const controller = new PocketCapShellController();
   // Provider routes only in the MOCK build: same-origin /v1/explain, no credentials. Otherwise no
   // client is created at all and the app never requests /v1.
-  // The hosted build also gets a client for the tester's OWN OpenAI key, but the route stays 'keyless'
-  // (zero requests to /v1) until a key is saved. The key lives only in memory here (decrypted from
-  // the encrypted document) and goes out only as the x-user-openai-key header on /v1/explain.
-  let byokKey: string | null = null;
+  // The hosted build also gets a client for the tester's OWN OpenAI/Claude/OpenRouter key, but the route stays
+  // 'keyless' (zero requests to /v1) until a key is saved. The credential lives only in memory here (decrypted
+  // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain.
+  let byokCred: ByokCredential | null = null;
   const transport = createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }));
-  const explainClient = createExplainClient(transport, () => byokKey);
+  const explainClient = createExplainClient(transport, () => byokCred);
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
     explain: { client: explainClient, route: 'keyless' },
@@ -743,8 +743,8 @@ async function boot(root: HTMLElement): Promise<void> {
     () => collectSaved(state, rememberedOnboarding),
   );
   const loaded = await persistence.load();
-  byokKey = persistence.openAiKey();
-  if (byokKey !== null) session.setExplainRoute('openai');
+  byokCred = persistence.byok();
+  if (byokCred !== null) session.setExplainRoute(byokCred.provider);
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
@@ -759,18 +759,19 @@ async function boot(root: HTMLElement): Promise<void> {
       void persistence.clear().finally(() => window.location.reload());
     },
     byok: {
-      masked: () => (byokKey === null ? null : maskKey(byokKey)),
-      save: async (key) => {
-        if (!(await persistence.setOpenAiKey(key))) return false;
-        byokKey = key;
-        session.setExplainRoute('openai');
+      saved: () => (byokCred === null ? null : { provider: byokCred.provider, masked: maskKey(byokCred.provider, byokCred.key) }),
+      save: async (provider, key) => {
+        const cred: ByokCredential = { provider, key };
+        if (!(await persistence.setByok(cred))) return false;
+        byokCred = cred;
+        session.setExplainRoute(provider);
         return true;
       },
-      test: () => (byokKey === null ? Promise.resolve('error' as const) : testOpenAiKey(explainClient)),
+      test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
       remove: async () => {
-        byokKey = null;
+        byokCred = null;
         session.setExplainRoute('keyless');
-        await persistence.setOpenAiKey(null);
+        await persistence.setByok(null);
       },
     },
     memoryOnly: persistence.memoryOnly,

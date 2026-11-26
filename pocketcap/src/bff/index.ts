@@ -6,6 +6,7 @@
  * Nothing here runs automatically: callers must construct a client and call it.
  */
 import type { ExplainRequest } from '../contracts/index.ts';
+import { BYOK_HEADER_PROVIDER, type ByokCredential } from '../app/byokKeys.ts';
 import { MAX_MIC_CAPTURE_MS, PCM_BYTES_PER_SAMPLE, PCM_SAMPLE_RATE_HZ } from '../shell/constants.ts';
 
 export const M5_BFF_STATUS = 'IMPLEMENTED_M5' as const;
@@ -55,18 +56,23 @@ export class BffClientError extends Error {
   }
 }
 
-/** Header carrying the tester's own OpenAI key to our same-origin /v1/explain (one request, never stored server-side). */
-export const BFF_USER_KEY_HEADER = 'x-user-openai-key' as const;
+/** Headers carrying the tester's own provider + key to our same-origin /v1/explain (one request, never stored server-side). */
+export const BFF_USER_PROVIDER_HEADER = 'x-user-ai-provider' as const;
+export const BFF_USER_KEY_HEADER = 'x-user-ai-key' as const;
 
 /**
- * `userKey` is read at call time. The header is added only for the `openai` provider and only
- * while a key is set; with no key the request is byte-for-byte what it was before.
+ * `credential` is read at call time. The headers are added only while a credential is set and only
+ * for a request addressed to that credential's provider; with none the request is byte-for-byte what
+ * it was before.
  */
-export function createExplainClient(transport: BffTransport, userKey?: () => string | null): ExplainClient {
+export function createExplainClient(transport: BffTransport, credential?: () => ByokCredential | null): ExplainClient {
   return {
     async explain(request, options) {
-      const key = request.provider === 'openai' ? (userKey?.() ?? null) : null;
-      const payload = key === null ? { json: request } : { json: request, headers: { [BFF_USER_KEY_HEADER]: key } };
+      const c = credential?.() ?? null;
+      const send = c !== null && request.provider === c.provider;
+      const payload = send
+        ? { json: request, headers: { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } }
+        : { json: request };
       const res = await transport.post(BFF_EXPLAIN_PATH, payload, options.signal);
       if (res.status !== 200) throw new BffClientError('explain failed', res.status);
       return res.body;
