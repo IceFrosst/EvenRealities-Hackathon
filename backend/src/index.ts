@@ -6,7 +6,9 @@ import {
   TOKEN_RE, REFRESH_RE, cachedClientId, exchangeToken, fetchBalance, fetchTransactions, isAllowedRedirectUri, refreshToken,
   registerClient, validTxQuery,
 } from './etherfi.ts';
+import { MAX_CONNECT_BODY_BYTES, parseConnectBody, runConnect } from './connect.ts';
 import { discard, readCapped } from './limits.ts';
+import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
   MAX_EXPLAIN_BODY_BYTES, MAX_INTERPRET_BODY_BYTES, ValidationError, validateExplainRequest,
   validateInterpretRequest,
@@ -16,6 +18,8 @@ export interface Env {
   OPENAI_API_KEY?: string;
   ALLOWED_ORIGINS?: string;
   DAILY_REQUEST_CAP?: string;
+  /** Separate global daily cap for /v1/connect/* (fails closed with 503 if unset/invalid). */
+  CONNECT_DAILY_CAP?: string;
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   DAILY_CAP?: DurableObjectNamespace;
 }
@@ -24,7 +28,7 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'etherfi';
+export type CapKind = 'openai' | 'etherfi' | 'connect';
 
 /**
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
@@ -58,7 +62,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'etherfi') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'etherfi' && kind !== 'connect') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -122,7 +126,7 @@ async function gate(request: Request, env: Env, cors: Record<string, string>): P
 
 async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): Promise<Gate> {
   try {
-    const cap = Number(env.DAILY_REQUEST_CAP);
+    const cap = Number(kind === 'connect' ? env.CONNECT_DAILY_CAP : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
     const res = await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) });
@@ -280,6 +284,22 @@ async function handleEtherfi(
   return fetchBalance(token, cors);
 }
 
+async function handleConnect(
+  provider: ConnectProvider, op: ConnectOp, request: Request, env: Env, cors: Record<string, string>,
+): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  let input;
+  try {
+    input = parseConnectBody(provider, op, await readBody(request, MAX_CONNECT_BODY_BYTES));
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  const capped = await dailyCap(env, cors, 'connect'); // separate c:connect counter
+  if (capped) return capped;
+  return runConnect(provider, op, input, cors);
+}
+
 function badRequest(e: unknown, cors: Record<string, string>): Response {
   if (e instanceof TooLarge) return json(413, { error: 'payload_too_large' }, cors);
   return json(400, { error: 'invalid_request' }, cors); // never echo input or field details
@@ -322,6 +342,12 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return handleEtherfi(ef[1]!, request, env, cors, url.origin);
+    }
+    const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);
+    if (cn) {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      return handleConnect(cn[1] as ConnectProvider, cn[2] as ConnectOp, request, env, cors);
     }
     return json(404, { error: 'not_found' }, cors);
   },

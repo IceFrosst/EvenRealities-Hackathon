@@ -29,6 +29,7 @@ export function makeEnv(over: Partial<Env> & { capAllowed?: boolean } = {}): Env
     OPENAI_API_KEY: SECRET,
     ALLOWED_ORIGINS: ORIGIN,
     DAILY_REQUEST_CAP: '100',
+    CONNECT_DAILY_CAP: '100',
     RATE_LIMITER: { limit: async () => ({ success: true }) },
     DAILY_CAP: {
       idFromName: () => ({}),
