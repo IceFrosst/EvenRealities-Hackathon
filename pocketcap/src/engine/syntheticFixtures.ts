@@ -250,7 +250,7 @@ export const SYNTHETIC_YES_SCENARIO: SyntheticScenario = {
     categoryId: 'groceries',
     categoryConfidence: 'HIGH',
     locale: 'en',
-    spokenTranscript: 'Groceries eighteen fifty',
+    spokenTranscript: 'Groceries eighteen euros fifty',
     requestedAtIso: '2026-11-24T18:06:00Z',
   },
 };

@@ -1,0 +1,128 @@
+{
+  "fixedNowIso": "2026-11-25T12:00:00Z",
+  "note": "Independently authored SYNTHETIC snapshots for matcher A/B only. Not real budget data. Never shown to the B participant.",
+  "snapshots": [
+    {
+      "schemaVersion": "1",
+      "snapshotId": "abx-roomy",
+      "dataMode": "SYNTHETIC_SESSION",
+      "asOfIso": "2026-11-25T11:30:00Z",
+      "nextPaydayIso": "2026-11-30T08:00:00Z",
+      "freshnessMaxAgeSeconds": 86400,
+      "accounts": [
+        { "id": "acc-r1", "name": "Synthetic Bank", "type": "BANK_EUR", "currency": "EUR", "balanceCents": 300000, "includedInSpendable": true }
+      ],
+      "activeHolds": [],
+      "postedDebits": [],
+      "recurringBills": [
+        { "id": "bill-r-rent", "label": "Synthetic Rent", "amountCents": 50000, "dueAtIso": "2026-11-28T08:00:00Z", "status": "CONFIRMED", "categoryId": "housing" }
+      ],
+      "protectedGoals": [],
+      "categoryCaps": [
+        { "categoryId": "groceries", "label": "Groceries", "monthlyLimitCents": 40000, "spentCents": 15000 },
+        { "categoryId": "dining", "label": "Dining", "monthlyLimitCents": 30000, "spentCents": 10000 },
+        { "categoryId": "transport", "label": "Transport", "monthlyLimitCents": 15000, "spentCents": 3000 },
+        { "categoryId": "electronics", "label": "Electronics", "monthlyLimitCents": 60000, "spentCents": 0 },
+        { "categoryId": "entertainment", "label": "Entertainment", "monthlyLimitCents": 10000, "spentCents": 2000 },
+        { "categoryId": "health", "label": "Health", "monthlyLimitCents": 10000, "spentCents": 0 },
+        { "categoryId": "shopping", "label": "Shopping", "monthlyLimitCents": 20000, "spentCents": 5000 },
+        { "categoryId": "discretionary", "label": "Discretionary", "monthlyLimitCents": 10000, "spentCents": 4000 }
+      ],
+      "userCategoryCorrections": []
+    },
+    {
+      "schemaVersion": "1",
+      "snapshotId": "abx-tight",
+      "dataMode": "SYNTHETIC_SESSION",
+      "asOfIso": "2026-11-25T11:30:00Z",
+      "nextPaydayIso": "2026-11-30T08:00:00Z",
+      "freshnessMaxAgeSeconds": 86400,
+      "accounts": [
+        { "id": "acc-t1", "name": "Synthetic Bank", "type": "BANK_EUR", "currency": "EUR", "balanceCents": 100000, "includedInSpendable": true }
+      ],
+      "activeHolds": [],
+      "postedDebits": [],
+      "recurringBills": [
+        { "id": "bill-t-phone", "label": "Synthetic Phone Plan", "amountCents": 4000, "dueAtIso": "2026-11-27T08:00:00Z", "status": "CONFIRMED", "categoryId": "utilities" }
+      ],
+      "protectedGoals": [
+        { "id": "goal-t-trip", "name": "Trip", "targetCents": 120000, "allocatedCents": 90000, "dueAtIso": "2027-01-15T00:00:00Z", "protected": true }
+      ],
+      "categoryCaps": [
+        { "categoryId": "dining", "label": "Dining", "monthlyLimitCents": 12000, "spentCents": 11400 },
+        { "categoryId": "groceries", "label": "Groceries", "monthlyLimitCents": 20000, "spentCents": 12000 },
+        { "categoryId": "discretionary", "label": "Discretionary", "monthlyLimitCents": 5000, "spentCents": 4500 },
+        { "categoryId": "electronics", "label": "Electronics", "monthlyLimitCents": 20000, "spentCents": 17000 },
+        { "categoryId": "transport", "label": "Transport", "monthlyLimitCents": 6000, "spentCents": 4000 },
+        { "categoryId": "entertainment", "label": "Entertainment", "monthlyLimitCents": 4000, "spentCents": 2500 },
+        { "categoryId": "shopping", "label": "Shopping", "monthlyLimitCents": 10000, "spentCents": 9000 }
+      ],
+      "userCategoryCorrections": []
+    },
+    {
+      "schemaVersion": "1",
+      "snapshotId": "abx-uncertain",
+      "dataMode": "SYNTHETIC_SESSION",
+      "asOfIso": "2026-11-25T11:30:00Z",
+      "nextPaydayIso": "2026-11-30T08:00:00Z",
+      "freshnessMaxAgeSeconds": 86400,
+      "accounts": [
+        { "id": "acc-u1", "name": "Synthetic Bank", "type": "BANK_EUR", "currency": "EUR", "balanceCents": 20000, "includedInSpendable": true }
+      ],
+      "activeHolds": [],
+      "postedDebits": [],
+      "recurringBills": [
+        { "id": "bill-u-gym", "label": "Synthetic Membership", "amountCents": 5000, "dueAtIso": "2026-11-27T08:00:00Z", "status": "CONFIRMED", "categoryId": "health" },
+        { "id": "bill-u-maybe", "label": "Suggested Renewal", "amountCents": 6000, "dueAtIso": "2026-11-28T08:00:00Z", "status": "SUGGESTED", "categoryId": "discretionary" }
+      ],
+      "protectedGoals": [],
+      "categoryCaps": [
+        { "categoryId": "dining", "label": "Dining", "monthlyLimitCents": 20000, "spentCents": 0 }
+      ],
+      "userCategoryCorrections": []
+    },
+    {
+      "schemaVersion": "1",
+      "snapshotId": "abx-corrections",
+      "dataMode": "SYNTHETIC_SESSION",
+      "asOfIso": "2026-11-25T11:30:00Z",
+      "nextPaydayIso": "2026-11-30T08:00:00Z",
+      "freshnessMaxAgeSeconds": 86400,
+      "accounts": [
+        { "id": "acc-c1", "name": "Synthetic Bank", "type": "BANK_EUR", "currency": "EUR", "balanceCents": 200000, "includedInSpendable": true }
+      ],
+      "activeHolds": [],
+      "postedDebits": [],
+      "recurringBills": [],
+      "protectedGoals": [],
+      "categoryCaps": [
+        { "categoryId": "groceries", "label": "Groceries", "monthlyLimitCents": 30000, "spentCents": 29000 },
+        { "categoryId": "shopping", "label": "Shopping", "monthlyLimitCents": 30000, "spentCents": 5000 },
+        { "categoryId": "transport", "label": "Transport", "monthlyLimitCents": 10000, "spentCents": 8500 },
+        { "categoryId": "entertainment", "label": "Entertainment", "monthlyLimitCents": 5000, "spentCents": 4200 },
+        { "categoryId": "dining", "label": "Dining", "monthlyLimitCents": 30000, "spentCents": 5000 },
+        { "categoryId": "electronics", "label": "Electronics", "monthlyLimitCents": 50000, "spentCents": 0 },
+        { "categoryId": "health", "label": "Health", "monthlyLimitCents": 20000, "spentCents": 0 },
+        { "categoryId": "discretionary", "label": "Discretionary", "monthlyLimitCents": 10000, "spentCents": 2000 },
+        { "categoryId": "pets", "label": "Pets", "monthlyLimitCents": 6000, "spentCents": 4000 }
+      ],
+      "userCategoryCorrections": [
+        { "phraseNormalized": "corner shop", "categoryId": "groceries", "updatedAtIso": "2026-11-01T10:00:00Z" },
+        { "phraseNormalized": "shop", "categoryId": "shopping", "updatedAtIso": "2026-10-01T10:00:00Z" },
+        { "phraseNormalized": "bolt", "categoryId": "transport", "updatedAtIso": "2026-10-15T10:00:00Z" },
+        { "phraseNormalized": "gym", "categoryId": "health", "updatedAtIso": "2026-10-01T10:00:00Z" },
+        { "phraseNormalized": "gym", "categoryId": "entertainment", "updatedAtIso": "2026-11-10T10:00:00Z" },
+        { "phraseNormalized": "market", "categoryId": "groceries", "updatedAtIso": "2026-11-05T09:00:00Z" },
+        { "phraseNormalized": "market", "categoryId": "discretionary", "updatedAtIso": "2026-11-05T09:00:00Z" },
+        { "phraseNormalized": "vet", "categoryId": "pets", "updatedAtIso": "2026-11-03T10:00:00Z" },
+        { "phraseNormalized": "apple", "categoryId": "groceries", "updatedAtIso": "2026-11-04T10:00:00Z" },
+        { "phraseNormalized": "el chino", "categoryId": "groceries", "updatedAtIso": "2026-11-06T10:00:00Z" },
+        { "phraseNormalized": "boulangerie", "categoryId": "groceries", "updatedAtIso": "2026-11-06T10:00:00Z" },
+        { "phraseNormalized": "小卖部", "categoryId": "groceries", "updatedAtIso": "2026-11-06T10:00:00Z" },
+        { "phraseNormalized": "दूधवाला", "categoryId": "groceries", "updatedAtIso": "2026-11-06T10:00:00Z" },
+        { "phraseNormalized": "দোকান", "categoryId": "groceries", "updatedAtIso": "2026-11-06T10:00:00Z" },
+        { "phraseNormalized": "البقال", "categoryId": "groceries", "updatedAtIso": "2026-11-06T10:00:00Z" }
+      ]
+    }
+  ]
+}

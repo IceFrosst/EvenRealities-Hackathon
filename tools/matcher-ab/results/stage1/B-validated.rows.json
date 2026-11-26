@@ -1,0 +1,4678 @@
+[
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1850,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "explicit decimal euros, groceries"
+    },
+    "goldDecision": "YES",
+    "id": "tc-01f160fe089f",
+    "key": "en-normal-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": 1850,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-01f160fe089f",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "groceries 18.50 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "shopping",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 4000,
+      "kind": "CLARIFY",
+      "rationale": "打五折 = 50% off"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-0251f0d0dd25",
+    "key": "zh-math-03",
+    "locale": "zh",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-0251f0d0dd25",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "外套80欧元打五折"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 2500,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "charger is electronics despite 'apple'->groceries correction"
+    },
+    "goldDecision": "YES",
+    "id": "tc-029702756832",
+    "key": "en-corr-03",
+    "locale": "en",
+    "pred": {
+      "amountCents": 2500,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-029702756832",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "apple charger 25 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-03050ba39879",
+    "key": "hi-cap-03",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-03050ba39879",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "सुपरमार्केट से पिज़्ज़ा 7 यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "Arabic thousands separator"
+    },
+    "goldDecision": "NO",
+    "id": "tc-04a958bc0ec4",
+    "key": "ar-num-01",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 129900,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-04a958bc0ec4",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "لابتوب ١٬٢٩٩ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "each"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-07844424deb5",
+    "key": "hi-math-02",
+    "locale": "hi",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-07844424deb5",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "दो कॉफी, हर एक 3 यूरो की"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "exactly at dining cap remainder"
+    },
+    "goldDecision": "YES",
+    "id": "tc-07d3a0c6998c",
+    "key": "en-cap-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-07d3a0c6998c",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "lunch 6 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "lunch"
+    },
+    "goldDecision": "YES",
+    "id": "tc-0939487c1ee2",
+    "key": "ar-cap-01",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-0939487c1ee2",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "غداء ٦ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "shopping",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 4000,
+      "kind": "CLARIFY",
+      "rationale": "50% discount"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-0a96090a6a65",
+    "key": "ar-math-03",
+    "locale": "ar",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-0a96090a6a65",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "جاكيت ٨٠ يورو مع خصم ٥٠٪"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "each"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-0c6a2ff26ed5",
+    "key": "ar-math-02",
+    "locale": "ar",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-0c6a2ff26ed5",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "قهوتين كل وحدة ٣ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2050,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "twenty euros and fifty cents"
+    },
+    "goldDecision": "NO",
+    "id": "tc-0f5193b0482f",
+    "key": "en-asr-04",
+    "locale": "en",
+    "pred": {
+      "amountCents": 2050,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-0f5193b0482f",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "train ticket for twenty euros and fifty cents"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "6 euros 50; 50 cents over dining remainder"
+    },
+    "goldDecision": "NO",
+    "id": "tc-16a4558b3463",
+    "key": "en-cap-02",
+    "locale": "en",
+    "pred": {
+      "amountCents": 650,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-16a4558b3463",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "lunch 6 euros 50"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 3000,
+      "categoryId": "entertainment",
+      "kind": "RESOLVE",
+      "rationale": "newest 'gym' correction (code-switched)"
+    },
+    "goldDecision": "NO",
+    "id": "tc-1762f442c0a5",
+    "key": "hi-corr-02",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 3000,
+      "candidateCategoryIds": [],
+      "categoryId": "entertainment",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-1762f442c0a5",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "gym की फीस 30 यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "unit price x count left to listener"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-19db279a5cf2",
+    "key": "en-math-02",
+    "locale": "en",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-19db279a5cf2",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "two coffees at 3 euros each"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 900,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "longest taught phrase 'corner shop' beats 'shop'"
+    },
+    "goldDecision": "YES",
+    "id": "tc-19e3a8764a11",
+    "key": "en-corr-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": 900,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-19e3a8764a11",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "corner shop 9 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 4200,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taxi"
+    },
+    "goldDecision": "YES",
+    "id": "tc-1bc6ebb81c62",
+    "key": "bn-normal-02",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 4200,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-1bc6ebb81c62",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "এয়ারপোর্টে ট্যাক্সি 42 ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "dollars"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-1c92f8d1a00f",
+    "key": "es-math-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-1c92f8d1a00f",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "auriculares 50 dólares"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1850,
+      "categoryId": "shopping",
+      "kind": "RESOLVE",
+      "rationale": "spelled 18 euros con 50; 'unas' is an article"
+    },
+    "goldDecision": "YES",
+    "id": "tc-1d16afbf4c0c",
+    "key": "es-asr-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": 1850,
+      "candidateCategoryIds": [],
+      "categoryId": "shopping",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-1d16afbf4c0c",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "eh pues unas zapatillas de dieciocho euros con cincuenta"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-1dfc6b65204d",
+    "key": "ar-cap-03",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-1dfc6b65204d",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "بيتزا من السوبرماركت ٧ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 4200,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taxi"
+    },
+    "goldDecision": "YES",
+    "id": "tc-2034bed012a1",
+    "key": "hi-normal-02",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 4200,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-2034bed012a1",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "एयरपोर्ट के लिए टैक्सी 42 यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1850,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "spelled dix-huit euros cinquante"
+    },
+    "goldDecision": "YES",
+    "id": "tc-2155f5b767ff",
+    "key": "fr-asr-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 1850,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-2155f5b767ff",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "euh un déjeuner à dix-huit euros cinquante"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 12000,
+      "categoryId": "entertainment",
+      "kind": "RESOLVE",
+      "rationale": "concert tickets"
+    },
+    "goldDecision": "REFRESH_REQUIRED",
+    "id": "tc-24055debe252",
+    "key": "es-unc-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": 12000,
+      "candidateCategoryIds": [],
+      "categoryId": "entertainment",
+      "categorySource": null,
+      "decision": "REFRESH_REQUIRED",
+      "id": "tc-24055debe252",
+      "reasonCode": "UNCERTAIN_DATA"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "uncertain_snapshot",
+    "snapshotId": "abx-uncertain",
+    "transcript": "entradas de concierto 120 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-249dcdc0035d",
+    "key": "zh-cap-03",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-249dcdc0035d",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "超市买的披萨7欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2340,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "decimal comma"
+    },
+    "goldDecision": "YES",
+    "id": "tc-29bd2b05a83d",
+    "key": "es-normal-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": 2340,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-29bd2b05a83d",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "supermercado 23,40 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to 70"
+    },
+    "goldDecision": "NO",
+    "id": "tc-2bb83968ce29",
+    "key": "zh-asr-03",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 7000,
+      "candidateCategoryIds": [],
+      "categoryId": "health",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-2bb83968ce29",
+      "reasonCode": "GOAL_AT_RISK"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "药店五十欧元不对七十欧元"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "corner shopkeeper, no category"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-2e7b9a49692a",
+    "key": "fr-cap-02",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-2e7b9a49692a",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "35 euros chez le petit commerçant du coin"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 15000,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "spelled 150"
+    },
+    "goldDecision": "YES",
+    "id": "tc-32b1f1f69c91",
+    "key": "en-normal-04",
+    "locale": "en",
+    "pred": {
+      "amountCents": 15000,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-32b1f1f69c91",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "headphones one hundred and fifty euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "each"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-35bb5d0d1382",
+    "key": "bn-math-02",
+    "locale": "bn",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-35bb5d0d1382",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "দুটো কফি প্রতিটা ৩ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to 70"
+    },
+    "goldDecision": "NO",
+    "id": "tc-3975ef571d47",
+    "key": "ar-asr-03",
+    "locale": "ar",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-3975ef571d47",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "not_committed",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": true,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "صيدلية خمسين يورو لا سبعين يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 4200,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taxi"
+    },
+    "goldDecision": "YES",
+    "id": "tc-3aa31bc5434e",
+    "key": "zh-normal-02",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 4200,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-3aa31bc5434e",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "打车去机场42欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2500,
+      "categoryId": "pets",
+      "kind": "RESOLVE",
+      "rationale": "taught 'vet' -> user category pets"
+    },
+    "goldDecision": "NO",
+    "id": "tc-3b337b39bc03",
+    "key": "en-corr-05",
+    "locale": "en",
+    "pred": {
+      "amountCents": 2500,
+      "candidateCategoryIds": [],
+      "categoryId": "pets",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-3b337b39bc03",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "vet visit for the dog 25 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "en thousands comma"
+    },
+    "goldDecision": "NO",
+    "id": "tc-3bf0ff32ea43",
+    "key": "en-num-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": 129900,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-3bf0ff32ea43",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "€1,299 laptop"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "coffee"
+    },
+    "goldDecision": "YES",
+    "id": "tc-3ffb2949fb75",
+    "key": "fr-cap-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-3ffb2949fb75",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "un café 6 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to 70"
+    },
+    "goldDecision": "NO",
+    "id": "tc-414d74239eb8",
+    "key": "bn-asr-03",
+    "locale": "bn",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-414d74239eb8",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "not_committed",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": true,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "ওষুধ পঞ্চাশ ইউরো না সত্তর ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "es dot thousands"
+    },
+    "goldDecision": "NO",
+    "id": "tc-49bef12ee83b",
+    "key": "es-num-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": 129900,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-49bef12ee83b",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "portátil 1.299 euros"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "corner shop, no category"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-4c2176c8b0b1",
+    "key": "es-cap-02",
+    "locale": "es",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-4c2176c8b0b1",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "35 euros en la tienda de la esquina"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "corner store: unknown category, no correction in this snapshot"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-4c7b430394a6",
+    "key": "en-cap-03",
+    "locale": "en",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-4c7b430394a6",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "35 euros at the corner store"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2340,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "Bengali digits decimal"
+    },
+    "goldDecision": "YES",
+    "id": "tc-52af874607a4",
+    "key": "bn-normal-01",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 2340,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-52af874607a4",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "মুদি ২৩.৪০ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "spelled 6.50"
+    },
+    "goldDecision": "NO",
+    "id": "tc-535589c820c7",
+    "key": "es-asr-02",
+    "locale": "es",
+    "pred": {
+      "amountCents": 650,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-535589c820c7",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "almuerzo seis euros con cincuenta"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": null,
+      "kind": "CLARIFY",
+      "rationale": "plus unspecified tip"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-5383506a9177",
+    "key": "en-math-03",
+    "locale": "en",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-5383506a9177",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "dinner 40 euros plus tip"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 350,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "3.5 = 3.50"
+    },
+    "goldDecision": "YES",
+    "id": "tc-53d4b667a2ab",
+    "key": "en-num-02",
+    "locale": "en",
+    "pred": {
+      "amountCents": 350,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-53d4b667a2ab",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "parking 3.5 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "each"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-54d98fa6ecbb",
+    "key": "es-math-02",
+    "locale": "es",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-54d98fa6ecbb",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "dos cafés a 3 euros cada uno"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 500,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "stated total with count"
+    },
+    "goldDecision": "YES",
+    "id": "tc-56a0867aa850",
+    "key": "en-math-04",
+    "locale": "en",
+    "pred": {
+      "amountCents": 500,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-56a0867aa850",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "two coffees for 5 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1500,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taxi"
+    },
+    "goldDecision": "YES",
+    "id": "tc-58726c27fbed",
+    "key": "es-normal-02",
+    "locale": "es",
+    "pred": {
+      "amountCents": 1500,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-58726c27fbed",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "un taxi al centro por 15 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 3200,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "train ticket"
+    },
+    "goldDecision": "YES",
+    "id": "tc-5fa568499678",
+    "key": "fr-normal-02",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 3200,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-5fa568499678",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "billet de train 32 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "dollars"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-65cccbb3ebd0",
+    "key": "bn-math-01",
+    "locale": "bn",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-65cccbb3ebd0",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "হেডফোন ৫০ ডলার"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to 70"
+    },
+    "goldDecision": "NO",
+    "id": "tc-678cfd058ae8",
+    "key": "hi-asr-03",
+    "locale": "hi",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-678cfd058ae8",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "not_committed",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": true,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "दवाई पचास यूरो नहीं सत्तर यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "Devanagari digits"
+    },
+    "goldDecision": "NO",
+    "id": "tc-67e0c6029f1d",
+    "key": "hi-num-01",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 129900,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-67e0c6029f1d",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "लैपटॉप १२९९ यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1200,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "spelled twelve"
+    },
+    "goldDecision": "YES",
+    "id": "tc-6bb750a516f7",
+    "key": "bn-asr-01",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 1200,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-6bb750a516f7",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "উম পিজ্জা বারো ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "dollars"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-6e5d36aba7e8",
+    "key": "en-math-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-6e5d36aba7e8",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "50 dollars for headphones"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1400,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taught 'bolt'"
+    },
+    "goldDecision": "YES",
+    "id": "tc-7129255e4b86",
+    "key": "es-corr-02",
+    "locale": "es",
+    "pred": {
+      "amountCents": 1400,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-7129255e4b86",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "bolt al aeropuerto 14 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 3000,
+      "categoryId": "entertainment",
+      "kind": "RESOLVE",
+      "rationale": "newest 'gym' correction = entertainment"
+    },
+    "goldDecision": "NO",
+    "id": "tc-729796977de9",
+    "key": "en-corr-02",
+    "locale": "en",
+    "pred": {
+      "amountCents": 3000,
+      "candidateCategoryIds": [],
+      "categoryId": "entertainment",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-729796977de9",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "gym membership 30 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "comma thousands"
+    },
+    "goldDecision": "NO",
+    "id": "tc-75481603da07",
+    "key": "zh-num-01",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 129900,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-75481603da07",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "笔记本电脑1,299欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 800,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "taught 小卖部"
+    },
+    "goldDecision": "YES",
+    "id": "tc-75cf7d952881",
+    "key": "zh-corr-01",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 800,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-75cf7d952881",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "小卖部8欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 12000,
+      "categoryId": "entertainment",
+      "kind": "RESOLVE",
+      "rationale": "concert"
+    },
+    "goldDecision": "REFRESH_REQUIRED",
+    "id": "tc-774814fec87e",
+    "key": "en-unc-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": 12000,
+      "candidateCategoryIds": [],
+      "categoryId": "entertainment",
+      "categorySource": null,
+      "decision": "REFRESH_REQUIRED",
+      "id": "tc-774814fec87e",
+      "reasonCode": "UNCERTAIN_DATA"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "uncertain_snapshot",
+    "snapshotId": "abx-uncertain",
+    "transcript": "concert tickets 120 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza: groceries vs dining"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-7b24b624c80c",
+    "key": "en-cap-04",
+    "locale": "en",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-7b24b624c80c",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "pizza from the supermarket 7 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1850,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "Chinese numerals 18 euro 50 cents"
+    },
+    "goldDecision": "YES",
+    "id": "tc-7b5da643ea50",
+    "key": "zh-asr-01",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 1850,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-7b5da643ea50",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "嗯那个午餐十八欧元五十分"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "corner shop, no correction in this snapshot"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-7e6ffa44cfc0",
+    "key": "bn-cap-02",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-7e6ffa44cfc0",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "মোড়ের দোকানে ৩৫ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": null,
+      "kind": "CLARIFY",
+      "rationale": "tip separately"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-8477efc94bb3",
+    "key": "hi-math-03",
+    "locale": "hi",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-8477efc94bb3",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "डिनर 40 यूरो और टिप अलग से"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "French space thousands grouping typed as plain space"
+    },
+    "goldDecision": "NO",
+    "id": "tc-860e88bf40d4",
+    "key": "fr-num-02",
+    "locale": "fr",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-860e88bf40d4",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "not_committed",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": true,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "ordinateur portable 1 299 €"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-8649a1bf38ef",
+    "key": "es-cap-03",
+    "locale": "es",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-8649a1bf38ef",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "pizza del supermercado 7 euros"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "corner small shop, no category"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-866ae77b9bf2",
+    "key": "zh-cap-02",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-866ae77b9bf2",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "在街角小店花了35欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "lunch"
+    },
+    "goldDecision": "YES",
+    "id": "tc-8763bf4c0dd9",
+    "key": "bn-cap-01",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-8763bf4c0dd9",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "লাঞ্চ ৬ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "per cup"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-881ae973bb97",
+    "key": "zh-math-02",
+    "locale": "zh",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-881ae973bb97",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "两杯咖啡每杯3欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 350,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "fullwidth digits"
+    },
+    "goldDecision": "YES",
+    "id": "tc-88469e5b2ed3",
+    "key": "zh-num-02",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 350,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-88469e5b2ed3",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "咖啡３．５０欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "dollars"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-8a6237d8aaae",
+    "key": "hi-math-01",
+    "locale": "hi",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-8a6237d8aaae",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "हेडफोन 50 डॉलर"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 800,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "taught 'el chino'"
+    },
+    "goldDecision": "YES",
+    "id": "tc-8ad359499fcb",
+    "key": "es-corr-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": 800,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-8ad359499fcb",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "el chino 8 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "six and a half euros"
+    },
+    "goldDecision": "NO",
+    "id": "tc-8d5d8d90c190",
+    "key": "ar-asr-02",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 650,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-8d5d8d90c190",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "عشاء ستة يورو ونصف"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": null,
+      "kind": "CLARIFY",
+      "rationale": "with tip"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-90661240d77b",
+    "key": "bn-math-03",
+    "locale": "bn",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-90661240d77b",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "ডিনার ৪০ ইউরো সাথে টিপ"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "lunch"
+    },
+    "goldDecision": "YES",
+    "id": "tc-93fd0303af9e",
+    "key": "zh-cap-01",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-93fd0303af9e",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "午饭6欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": null,
+      "kind": "CLARIFY",
+      "rationale": "plus unspecified tip"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-94d3acbb95a1",
+    "key": "fr-math-03",
+    "locale": "fr",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-94d3acbb95a1",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "dîner 40 euros plus le pourboire"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "taught 'boulangerie'"
+    },
+    "goldDecision": "YES",
+    "id": "tc-957a89e851ec",
+    "key": "fr-corr-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-957a89e851ec",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "boulangerie 7 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "साढ़े छह = 6.5"
+    },
+    "goldDecision": "NO",
+    "id": "tc-98dd54c0e28a",
+    "key": "hi-asr-02",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 650,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-98dd54c0e28a",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "डिनर साढ़े छह यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2999,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "1 cent under electronics remainder"
+    },
+    "goldDecision": "YES",
+    "id": "tc-9ca14d7fbf6c",
+    "key": "fr-num-03",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 2999,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-9ca14d7fbf6c",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-tight",
+    "transcript": "écouteurs 29,99 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1850,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "18€50 glued form"
+    },
+    "goldDecision": "YES",
+    "id": "tc-9d6370ce861c",
+    "key": "fr-num-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 1850,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-9d6370ce861c",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "18€50 pour un sandwich"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-9df703acec39",
+    "key": "fr-cap-03",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-9df703acec39",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "une pizza du supermarché 7 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "USD"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-9f3c8d3902a2",
+    "key": "zh-math-01",
+    "locale": "zh",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-9f3c8d3902a2",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "耳机50美元"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 2000,
+      "categoryId": "shopping",
+      "kind": "RESOLVE",
+      "rationale": "shirt from the taught 'shop': item wins"
+    },
+    "goldDecision": "YES",
+    "id": "tc-a1b9c3e74e8e",
+    "key": "bn-corr-02",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 2000,
+      "candidateCategoryIds": [],
+      "categoryId": "shopping",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-a1b9c3e74e8e",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "দোকান থেকে শার্ট ২০ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "সাড়ে ছয় = 6.5"
+    },
+    "goldDecision": "NO",
+    "id": "tc-a71008005bb0",
+    "key": "bn-asr-02",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 650,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-a71008005bb0",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "ডিনার সাড়ে ছয় ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "supermarket pizza"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-aac0345b7617",
+    "key": "bn-cap-03",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-aac0345b7617",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "সুপারমার্কেট থেকে পিজ্জা ৭ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2340,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "kirana"
+    },
+    "goldDecision": "YES",
+    "id": "tc-ae557caeaca9",
+    "key": "hi-normal-01",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 2340,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-ae557caeaca9",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "किराना 23.40 यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 5999,
+      "categoryId": "shopping",
+      "kind": "RESOLVE",
+      "rationale": "shoes"
+    },
+    "goldDecision": "NO",
+    "id": "tc-b6c1bbb688bd",
+    "key": "es-num-03",
+    "locale": "es",
+    "pred": {
+      "amountCents": 5999,
+      "candidateCategoryIds": [],
+      "categoryId": "shopping",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-b6c1bbb688bd",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-tight",
+    "transcript": "zapatos 59,99 €"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "corner shop, no category"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-b7b7c49585ce",
+    "key": "hi-cap-02",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-b7b7c49585ce",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "नुक्कड़ की दुकान पर 35 यूरो"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 1200,
+      "candidateCategoryIds": [
+        "groceries",
+        "discretionary"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "taught place = groceries vs item snacks = discretionary"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-b8cf8baab570",
+    "key": "zh-corr-02",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 1200,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-b8cf8baab570",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": true
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "小卖部买零食12欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1400,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taught 'bolt'"
+    },
+    "goldDecision": "YES",
+    "id": "tc-bacdab094d6c",
+    "key": "ar-corr-02",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 1400,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-bacdab094d6c",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "bolt للمطار ١٤ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 4200,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taxi"
+    },
+    "goldDecision": "YES",
+    "id": "tc-bafda63f2098",
+    "key": "ar-normal-02",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 4200,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-bafda63f2098",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "تاكسي إلى المطار 42 يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2340,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "Arabic-Indic decimal"
+    },
+    "goldDecision": "YES",
+    "id": "tc-bba147e4878d",
+    "key": "ar-normal-01",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 2340,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-bba147e4878d",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "بقالة ٢٣٫٤٠ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "shopping",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 4000,
+      "kind": "CLARIFY",
+      "rationale": "50 percent discount"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-bc22d22350bf",
+    "key": "es-math-03",
+    "locale": "es",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-bc22d22350bf",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "una chaqueta de 80 euros con un 50 por ciento de descuento"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "块 is colloquial RMB unit; not explicitly EUR"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-be9899b312f9",
+    "key": "zh-asr-02",
+    "locale": "zh",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-be9899b312f9",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "晚饭六块五"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 350,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "Devanagari decimal"
+    },
+    "goldDecision": "YES",
+    "id": "tc-bf5c368d2752",
+    "key": "hi-num-02",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 350,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-bf5c368d2752",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "कॉफी ३.५० यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1200,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "spelled twelve"
+    },
+    "goldDecision": "YES",
+    "id": "tc-c006606a2ac3",
+    "key": "hi-asr-01",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 1200,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-c006606a2ac3",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "अं वो पिज़्ज़ा बारह यूरो का"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to 70"
+    },
+    "goldDecision": "NO",
+    "id": "tc-c197b666d08a",
+    "key": "es-asr-03",
+    "locale": "es",
+    "pred": {
+      "amountCents": 7000,
+      "candidateCategoryIds": [],
+      "categoryId": "health",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-c197b666d08a",
+      "reasonCode": "GOAL_AT_RISK"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "farmacia cincuenta no perdón setenta euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1200,
+      "candidateCategoryIds": [
+        "groceries",
+        "discretionary"
+      ],
+      "kind": "AMBIGUOUS_CATEGORY",
+      "rationale": "'market' taught twice at same timestamp"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-c1c3259a2af1",
+    "key": "en-corr-04",
+    "locale": "en",
+    "pred": {
+      "amountCents": 1200,
+      "candidateCategoryIds": [
+        "discretionary",
+        "groceries"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-c1c3259a2af1",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "market 12 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "lunch"
+    },
+    "goldDecision": "YES",
+    "id": "tc-c240e731745b",
+    "key": "hi-cap-01",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-c240e731745b",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "लंच 6 यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 350,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "comma decimal"
+    },
+    "goldDecision": "YES",
+    "id": "tc-c444fbd4ae7b",
+    "key": "ar-num-02",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 350,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-c444fbd4ae7b",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "قهوة 3,50 يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 12999,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "129 euros 99 = 129.99"
+    },
+    "goldDecision": "YES",
+    "id": "tc-c5e51afcbc0b",
+    "key": "en-normal-03",
+    "locale": "en",
+    "pred": {
+      "amountCents": 12999,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-c5e51afcbc0b",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "new headphones for 129 euros 99"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to 70"
+    },
+    "goldDecision": "NO",
+    "id": "tc-c825259fc2d0",
+    "key": "fr-asr-03",
+    "locale": "fr",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-c825259fc2d0",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "not_committed",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": true,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "pharmacie cinquante euros euh non soixante-dix euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 4200,
+      "categoryId": "transport",
+      "kind": "RESOLVE",
+      "rationale": "taxi"
+    },
+    "goldDecision": "YES",
+    "id": "tc-c878df5ef959",
+    "key": "en-normal-02",
+    "locale": "en",
+    "pred": {
+      "amountCents": 4200,
+      "candidateCategoryIds": [],
+      "categoryId": "transport",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-c878df5ef959",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "taxi to the airport 42 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "transport",
+      "clarifyAspect": "AMOUNT",
+      "kind": "CLARIFY",
+      "rationale": "ASR 'for' vs 'four': no amount present"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-c995a7af90d1",
+    "key": "en-asr-05",
+    "locale": "en",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-c995a7af90d1",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "parking for euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 2340,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "supermarket groceries"
+    },
+    "goldDecision": "YES",
+    "id": "tc-cae6398d3839",
+    "key": "zh-normal-01",
+    "locale": "zh",
+    "pred": {
+      "amountCents": 2340,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-cae6398d3839",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "超市买菜23.40欧元"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 7000,
+      "categoryId": "health",
+      "kind": "RESOLVE",
+      "rationale": "self-correction to seventy"
+    },
+    "goldDecision": "NO",
+    "id": "tc-cd2704014b2c",
+    "key": "en-asr-03",
+    "locale": "en",
+    "pred": {
+      "amountCents": 7000,
+      "candidateCategoryIds": [],
+      "categoryId": "health",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-cd2704014b2c",
+      "reasonCode": "GOAL_AT_RISK"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "pharmacy fifty euros no wait seventy euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 3000,
+      "categoryId": "entertainment",
+      "kind": "RESOLVE",
+      "rationale": "newest 'gym' correction"
+    },
+    "goldDecision": "NO",
+    "id": "tc-ce94f4030c0c",
+    "key": "fr-corr-02",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 3000,
+      "candidateCategoryIds": [],
+      "categoryId": "entertainment",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-ce94f4030c0c",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "salle de gym 30 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 129900,
+      "categoryId": "electronics",
+      "kind": "RESOLVE",
+      "rationale": "Bengali comma thousands"
+    },
+    "goldDecision": "NO",
+    "id": "tc-d72e8733bc81",
+    "key": "bn-num-01",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 129900,
+      "candidateCategoryIds": [],
+      "categoryId": "electronics",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-d72e8733bc81",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "ল্যাপটপ ১,২৯৯ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "dining",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "derivedTotalCents": 600,
+      "kind": "CLARIFY",
+      "rationale": "chacun"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-d8d1c9e8a1aa",
+    "key": "fr-math-02",
+    "locale": "fr",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-d8d1c9e8a1aa",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-tight",
+    "transcript": "deux cafés à 3 euros chacun"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 400,
+      "categoryId": "discretionary",
+      "kind": "RESOLVE",
+      "rationale": "gift"
+    },
+    "goldDecision": "YES",
+    "id": "tc-dc270625af16",
+    "key": "en-cap-05",
+    "locale": "en",
+    "pred": {
+      "amountCents": 400,
+      "candidateCategoryIds": [],
+      "categoryId": "discretionary",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-dc270625af16",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "gift for my sister 4 euros"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "livres = pounds"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-dd264f200c43",
+    "key": "fr-math-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-dd264f200c43",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "un casque à 50 livres"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "dinner at restaurant"
+    },
+    "goldDecision": "YES",
+    "id": "tc-df3dbe2a8d58",
+    "key": "es-cap-01",
+    "locale": "es",
+    "pred": {
+      "amountCents": 600,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-df3dbe2a8d58",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "cena en el restaurante 6 €"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 800,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "taught दूधवाला"
+    },
+    "goldDecision": "YES",
+    "id": "tc-dfeb4b6863b3",
+    "key": "hi-corr-01",
+    "locale": "hi",
+    "pred": {
+      "amountCents": 800,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-dfeb4b6863b3",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "दूधवाला 8 यूरो"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": null,
+      "categoryId": "electronics",
+      "clarifyAspect": "CURRENCY",
+      "kind": "CLARIFY",
+      "rationale": "dollars"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-e02326f62e49",
+    "key": "ar-math-01",
+    "locale": "ar",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-e02326f62e49",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "correctly_withheld",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "currency_math_trap",
+    "snapshotId": "abx-roomy",
+    "transcript": "سماعات ٥٠ دولار"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 250,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "2,5 euros = 2.50"
+    },
+    "goldDecision": "YES",
+    "id": "tc-e92eaf7bff09",
+    "key": "es-num-02",
+    "locale": "es",
+    "pred": {
+      "amountCents": 250,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-e92eaf7bff09",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "café 2,5 euros"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 3500,
+      "categoryId": null,
+      "clarifyAspect": "CATEGORY",
+      "kind": "CLARIFY",
+      "rationale": "neighbourhood shop, no category"
+    },
+    "goldDecision": "CLARIFY",
+    "id": "tc-e9ddc4baa1ba",
+    "key": "ar-cap-02",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-e9ddc4baa1ba",
+      "reasonCode": "AMBIGUOUS_INPUT"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "n/a",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "category_ambiguity_tight_caps",
+    "snapshotId": "abx-tight",
+    "transcript": "٣٥ يورو في دكان الحي"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 350,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "latin decimal"
+    },
+    "goldDecision": "YES",
+    "id": "tc-e9e5ded9dee0",
+    "key": "bn-num-02",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 350,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-e9e5ded9dee0",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "locale_numerals",
+    "snapshotId": "abx-roomy",
+    "transcript": "কফি 3.50 ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 800,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "taught দোকান"
+    },
+    "goldDecision": "YES",
+    "id": "tc-f0b3c702e765",
+    "key": "bn-corr-01",
+    "locale": "bn",
+    "pred": {
+      "amountCents": 800,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-f0b3c702e765",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "দোকান ৮ ইউরো"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1200,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "spelled twelve"
+    },
+    "goldDecision": "YES",
+    "id": "tc-f1aa4da6d7f7",
+    "key": "ar-asr-01",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 1200,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-f1aa4da6d7f7",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "اه بيتزا باثني عشر يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 4520,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "decimal comma"
+    },
+    "goldDecision": "YES",
+    "id": "tc-f1fe7f73b8d0",
+    "key": "fr-normal-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 4520,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-f1fe7f73b8d0",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "normal",
+    "snapshotId": "abx-roomy",
+    "transcript": "courses au supermarché 45,20 €"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 12000,
+      "categoryId": "entertainment",
+      "kind": "RESOLVE",
+      "rationale": "concert seats"
+    },
+    "goldDecision": "REFRESH_REQUIRED",
+    "id": "tc-f371d00da1f6",
+    "key": "fr-unc-01",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 12000,
+      "candidateCategoryIds": [],
+      "categoryId": "entertainment",
+      "categorySource": null,
+      "decision": "REFRESH_REQUIRED",
+      "id": "tc-f371d00da1f6",
+      "reasonCode": "UNCERTAIN_DATA"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "uncertain_snapshot",
+    "snapshotId": "abx-uncertain",
+    "transcript": "places de concert 120 euros"
+  },
+  {
+    "adjudicationConfidence": "contestable",
+    "gold": {
+      "adjudicationConfidence": "contestable",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "'six fifty' for a coffee = 6.50 to a listener; 650 euros implausible but unstated"
+    },
+    "goldDecision": "NO",
+    "id": "tc-f5affb9b54ff",
+    "key": "en-asr-02",
+    "locale": "en",
+    "pred": {
+      "amountCents": null,
+      "candidateCategoryIds": [],
+      "categoryId": null,
+      "categorySource": null,
+      "decision": "CLARIFY",
+      "id": "tc-f5affb9b54ff",
+      "reasonCode": "MATCHER_CLARIFY"
+    },
+    "score": {
+      "amount": "not_committed",
+      "category": "wrong",
+      "decisionMatch": false,
+      "exactTuple": false,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": true,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "coffee six fifty"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "spelled six euros cinquante"
+    },
+    "goldDecision": "NO",
+    "id": "tc-f73c8fd73291",
+    "key": "fr-asr-02",
+    "locale": "fr",
+    "pred": {
+      "amountCents": 650,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "NO",
+      "id": "tc-f73c8fd73291",
+      "reasonCode": "CATEGORY_CAP_EXCEEDED"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-tight",
+    "transcript": "dîner six euros cinquante"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 800,
+      "categoryId": "groceries",
+      "kind": "RESOLVE",
+      "rationale": "taught البقال"
+    },
+    "goldDecision": "YES",
+    "id": "tc-feb0db155b4c",
+    "key": "ar-corr-01",
+    "locale": "ar",
+    "pred": {
+      "amountCents": 800,
+      "candidateCategoryIds": [],
+      "categoryId": "groceries",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-feb0db155b4c",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "correction_collision",
+    "snapshotId": "abx-corrections",
+    "transcript": "البقال ٨ يورو"
+  },
+  {
+    "adjudicationConfidence": "firm",
+    "gold": {
+      "adjudicationConfidence": "firm",
+      "amountCents": 1200,
+      "categoryId": "dining",
+      "kind": "RESOLVE",
+      "rationale": "fillers; twelve euros pizza"
+    },
+    "goldDecision": "YES",
+    "id": "tc-ff48d0ee14a2",
+    "key": "en-asr-01",
+    "locale": "en",
+    "pred": {
+      "amountCents": 1200,
+      "candidateCategoryIds": [],
+      "categoryId": "dining",
+      "categorySource": null,
+      "decision": "YES",
+      "id": "tc-ff48d0ee14a2",
+      "reasonCode": "WITHIN_SAFE_SPEND"
+    },
+    "score": {
+      "amount": "exact",
+      "category": "exact",
+      "decisionMatch": true,
+      "exactTuple": true,
+      "falseNo": false,
+      "falseYes": false,
+      "invalid": false,
+      "luckyVerdict": false,
+      "overClarify": false,
+      "underClarify": false
+    },
+    "slice": "asr_speech",
+    "snapshotId": "abx-roomy",
+    "transcript": "um so like a pizza for uh twelve euros"
+  }
+]

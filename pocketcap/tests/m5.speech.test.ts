@@ -552,20 +552,20 @@ describe('M5 speech path: a clip in flight is superseded by any newer user or se
     const rig = await makeRig({ consent: true });
     const release = await clipInFlight(rig);
     const submits = spySubmits(rig);
-    const typed = await rig.session.submitTranscript('Groceries eighteen fifty euros', 'typed');
+    const typed = await rig.session.submitTranscript('Groceries eighteen euros fifty', 'typed');
     expect(typed.result?.decision).toBe('YES');
     const lens = rig.controller.getSnapshot().card;
     release();
     await tick(100);
     const v = rig.session.getView();
     expect(v.inputSource).toBe('typed');
-    expect(v.transcript).toBe('Groceries eighteen fifty euros');
+    expect(v.transcript).toBe('Groceries eighteen euros fifty');
     expect(v.result?.decision).toBe('YES');
     expect(rig.controller.getSnapshot().card).toBe(lens);
     expect(rig.controller.getSnapshot().state).toBe('CHECKOUT');
     expect(rig.speech.getView()).toMatchObject({ status: 'IDLE', transcript: null, failure: null });
     expect(upstream.speechCalls).toHaveLength(1);
-    expect(submits).toEqual(['typed:Groceries eighteen fifty euros']); // no second (spoken) checkout ran
+    expect(submits).toEqual(['typed:Groceries eighteen euros fifty']); // no second (spoken) checkout ran
   });
 
   it('T1.2 a late transcript does not overwrite a glasses recheck of a saved item', async () => {
@@ -1007,14 +1007,14 @@ describe('M5 speech path: a NEWER card render that is still pending is never pai
 
 describe('mock runner POCKETCAP_MOCK_STT_SCRIPT parser', () => {
   it('parses phrases and !<failure> steps in order; phrases exclude failures', () => {
-    const raw = 'Headphones for 150 euros|Groceries eighteen fifty euros|!http_error|35 euros';
+    const raw = 'Headphones for 150 euros|Groceries eighteen euros fifty|!http_error|35 euros';
     expect(parseMockSttSteps(raw)).toEqual([
       { phrase: 'Headphones for 150 euros', failure: null },
-      { phrase: 'Groceries eighteen fifty euros', failure: null },
+      { phrase: 'Groceries eighteen euros fifty', failure: null },
       { phrase: null, failure: 'http_error' },
       { phrase: '35 euros', failure: null },
     ]);
-    expect(parseMockSttScript(raw)).toEqual(['Headphones for 150 euros', 'Groceries eighteen fifty euros', '35 euros']);
+    expect(parseMockSttScript(raw)).toEqual(['Headphones for 150 euros', 'Groceries eighteen euros fifty', '35 euros']);
   });
 
   it('blank, undefined and failure-only scripts fall back to the default phrases', () => {

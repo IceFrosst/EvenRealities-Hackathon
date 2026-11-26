@@ -35,7 +35,7 @@ export function renderFactsTemplate(f: VerifiedFactsPayload): string {
 export const CLARIFY_PROMPTS: Readonly<Record<string, string>> = {
   EMPTY_INPUT: 'I did not catch anything. Say an amount in euros and what it is for.',
   UNSUPPORTED_LOCALE: 'Only English is available in this build.',
-  MISSING_AMOUNT: 'I did not hear an amount. Say it in euros, for example "eighteen fifty".',
+  MISSING_AMOUNT: 'I did not hear an amount. Say it in euros, for example "eighteen euros fifty".',
   AMBIGUOUS_AMOUNT: 'I am not sure of the exact amount. Please say it again in euros.',
   NON_EUR_CURRENCY: 'Only euro amounts are supported. Please say it in euros.',
   MISSING_CATEGORY: 'What is it for? For example groceries, coffee or headphones.',

@@ -2,12 +2,16 @@
  * Locale vocabularies for M6 (non-English). Every list is normalized at load time with
  * `normalizeText`, so entries may be written with accents / Arabic diacritics.
  *
- * Grammar limits (documented, deliberate): amounts are digit-based ("18,50 euros",
- * "١٨ يورو"); spelled-out number words are NOT parsed outside English and clarify.
+ * Grammar limits (documented, deliberate): amounts are digit-based ("18,50 euros", "١٨ يورو"). A small,
+ * exact spelled-out grammar (1..99, see `spelledLexicon` and `rewriteSpelledAmount`) is accepted ONLY when the
+ * utterance has no digits at all and the number sits next to a euro/cent word; magnitudes (hundred, thousand...)
+ * and everything else spelled out still clarify. Spelled-out rewriting is CLOSED-WORLD (see `rewriteSpelledAmount`):
+ * a number-like token the grammar does not model, sitting inside or next to the numeric span, clarifies.
  * Word lists are starter lexicons for the hackathon demo, not a full language model.
  */
 import type { SupportedLocale } from '../../contracts/index.ts';
 import { KNOWN_CATEGORY_IDS, type KnownCategoryId } from '../../checkout/categories.ts';
+import { FOREIGN_CURRENCY_WORDS, MAGNITUDE_SUFFIXES, MAGNITUDE_WORDS, SELF_CORRECTION_CUES } from './cues.ts';
 
 export type NonEnglishLocale = Exclude<SupportedLocale, 'en'>;
 
@@ -44,13 +48,9 @@ export interface AmountVocabulary {
 
 const UNIVERSAL_EURO = ['€', 'eur', 'euro', 'euros'];
 const UNIVERSAL_CENT = ['cent', 'cents'];
-const UNIVERSAL_FOREIGN = [
-  'usd', 'gbp', 'jpy', 'cny', 'rmb', 'inr', 'chf', 'pln', 'sek', 'nok', 'dkk', 'cad', 'aud', 'brl', 'mxn', 'rs',
-  'dollar', 'dollars', 'pound', 'pounds', 'sterling', 'quid', 'bucks', 'yen', 'yuan', 'rupee', 'rupees', 'zloty',
-  'krona', 'kronor', 'franc', 'francs', 'peso', 'pesos', 'rand', 'lira', 'riyal', 'dirham', 'dinar',
-];
+const UNIVERSAL_FOREIGN = FOREIGN_CURRENCY_WORDS; // shared with parse.ts / guards.ts (cues.ts)
 const UNIVERSAL_UNMODELLED = [
-  'k', 'thousand', 'million', 'billion', 'percent', 'discount', 'tax', 'vat', 'tip', 'free', 'half', 'dozen',
+  ...MAGNITUDE_SUFFIXES, 'thousand', 'million', 'billion', 'percent', 'discount', 'tax', 'vat', 'tip', 'free', 'half', 'dozen',
   'minus', 'negative', 'about', 'around', 'approx', 'each', 'per',
 ];
 
@@ -62,6 +62,7 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
       'mil', 'millón', 'millones', 'medio', 'media', 'docena', 'descuento', 'rebaja', 'oferta', 'propina', 'iva',
       'impuesto', 'porciento', 'cada', 'menos', 'gratis', 'gratuito', 'aproximadamente', 'aprox', 'unos', 'unas',
       'alrededor', 'cerca', 'hasta', 'desde', 'entre', 'máximo', 'mínimo',
+      'cien', 'ciento', 'cientos', 'billón', 'billones', 'mitad', 'cuarto',
     ],
     connectors: ['y', 'con', 'e'],
   },
@@ -71,14 +72,15 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     unmodelled: [
       'mille', 'million', 'millions', 'demi', 'demie', 'douzaine', 'réduction', 'remise', 'rabais', 'promo',
       'pourboire', 'tva', 'taxe', 'pourcent', 'chacun', 'chacune', 'moins', 'gratuit', 'gratuite', 'offert',
-      'environ', 'approximativement', 'entre', 'jusque', 'minimum', 'maximum', 'quelque',
+      'environ', 'approximativement', 'entre', 'jusque', 'minimum', 'maximum', 'quelque', 'milliard', 'milliards', 'moitié',
     ],
     connectors: ['et', 'avec'],
   },
   zh: {
     euro: ['欧元', '歐元', '欧', '歐'], cent: ['欧分', '歐分', '分'],
-    foreign: ['美元', '美金', '美刀', '英镑', '英鎊', '日元', '日圆', '人民币', '港币', '港元', '卢比', '韩元', '加元', '澳元', '元', '块', '塊'],
-    unmodelled: ['千', '万', '萬', '百', '半', '折', '优惠', '減', '减', '税', '小费', '免费', '每', '负', '百分', '大约', '大概', '左右', '约', '以上', '以下', '至少', '至多'],
+    foreign: ['美元', '美金', '美刀', '英镑', '英鎊', '日元', '日圆', '日圓', '人民币', '人民幣', '港币', '港幣', '台币', '台幣', '新台币', '新台幣', '盧比', '港元', '卢比', '韩元', '加元', '澳元', '元', '块', '塊'],
+    unmodelled: ['千', '万', '萬', '百', '半', '折', '优惠', '減', '减', '税', '小费', '免费', '每', '负', '百分', '大约', '大概', '左右', '约', '以上', '以下', '至少', '至多',
+      '零', '〇', '亿', '億', '優惠', '稅', '小費', '免費', '負', '大約', '約', '各', '每個'],
     connectors: ['和', '与', '及', '又'],
   },
   hi: {
@@ -86,7 +88,7 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     foreign: ['डॉलर', 'डालर', 'पाउंड', 'रुपये', 'रुपया', 'रुपए', 'रूपये', 'येन', 'युआन', 'दिरहम', 'रियाल', 'दीनार', 'पेसो'],
     unmodelled: [
       'हजार', 'हज़ार', 'लाख', 'करोड़', 'आधा', 'आधे', 'दर्जन', 'छूट', 'डिस्काउंट', 'टैक्स', 'जीएसटी', 'टिप', 'प्रतिशत',
-      'फ्री', 'मुफ़्त', 'मुफ्त', 'हर', 'प्रत्येक', 'माइनस', 'डेढ़', 'ढाई', 'साढ़े', 'सवा', 'पौने', 'लगभग', 'करीब', 'तकरीबन',
+      'फ्री', 'मुफ़्त', 'मुफ्त', 'हर', 'प्रति', 'प्रत्येक', 'हरेक', 'प्रतिनग', 'माइनस', 'डेढ़', 'ढाई', 'साढ़े', 'सवा', 'पौने', 'लगभग', 'करीब', 'तकरीबन',
     ],
     connectors: ['और'],
   },
@@ -95,7 +97,7 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     foreign: ['টাকা', 'ডলার', 'পাউন্ড', 'রুপি', 'রুপী', 'ইয়েন', 'ইউয়ান', 'রিয়াল', 'দিরহাম', 'দিনার'],
     unmodelled: [
       'হাজার', 'লাখ', 'কোটি', 'অর্ধেক', 'আধা', 'ডজন', 'ছাড়', 'ডিসকাউন্ট', 'ট্যাক্স', 'টিপ', 'শতাংশ', 'ফ্রি',
-      'বিনামূল্যে', 'প্রতি', 'মাইনাস', 'দেড়', 'আড়াই', 'সাড়ে', 'সোয়া', 'পৌনে', 'প্রায়', 'আনুমানিক', 'মোটামুটি',
+      'বিনামূল্যে', 'প্রতি', 'প্রতিটা', 'প্রতিটি', 'প্রতিটার', 'প্রত্যেক', 'প্রত্যেকটা', 'প্রত্যেকটি', 'প্রতিজন', 'মাইনাস', 'দেড়', 'আড়াই', 'সাড়ে', 'সোয়া', 'পৌনে', 'প্রায়', 'আনুমানিক', 'মোটামুটি',
     ],
     connectors: ['এবং'],
   },
@@ -104,7 +106,7 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     foreign: ['دولار', 'دولارات', 'جنيه', 'جنيهات', 'ريال', 'ريالات', 'درهم', 'دراهم', 'دينار', 'دنانير', 'ليرة', 'ليرات', 'ين', 'يوان', 'روبية', 'باوند', 'استرليني'],
     unmodelled: [
       'الف', 'ألف', 'آلاف', 'الاف', 'مليون', 'نصف', 'دزينة', 'خصم', 'تخفيض', 'ضريبة', 'بقشيش', 'بالمئة', 'مجانا', 'مجاني',
-      'ناقص', 'ربع', 'لكل', 'حوالي', 'تقريبا', 'نحو', 'بين',
+      'ناقص', 'ربع', 'لكل', 'للواحد', 'للقطعة', 'للكوب', 'حوالي', 'تقريبا', 'نحو', 'بين',
     ],
     connectors: ['و'],
   },
@@ -120,7 +122,7 @@ export function amountVocabulary(locale: NonEnglishLocale): AmountVocabulary {
       euro: norm(locale, [...UNIVERSAL_EURO, ...r.euro]),
       cent: norm(locale, [...UNIVERSAL_CENT, ...r.cent]),
       foreign: norm(locale, [...UNIVERSAL_FOREIGN, ...r.foreign]),
-      unmodelled: norm(locale, [...UNIVERSAL_UNMODELLED, ...r.unmodelled]),
+      unmodelled: norm(locale, [...UNIVERSAL_UNMODELLED, ...MAGNITUDE_WORDS[locale], ...r.unmodelled]),
       connectors: norm(locale, r.connectors),
     };
     cache.set(locale, v);
@@ -203,6 +205,148 @@ export function categoryAliases(locale: NonEnglishLocale): Readonly<Record<Known
     for (const id of KNOWN_CATEGORY_IDS) out[id] = norm(locale, raw[id]);
     v = out;
     catCache.set(locale, v);
+  }
+  return v;
+}
+
+// ------------------------------------------------------------------ spelled-out numbers
+
+export interface SpelledLexicon {
+  /** Single number words (1..99 subset); composition (fr, es, ar) lives in `numerals.ts`. */
+  readonly numbers: Readonly<Record<string, number>>;
+  /** Words meaning "one" that are also articles/counts: rewritten only when glued to a euro/cent word. */
+  readonly articles: readonly string[];
+  /** Prefix fractions: word -> cents added to (or, if negative, taken from) the whole of the NEXT number. */
+  readonly fracPrefix: Readonly<Record<string, number>>;
+  /** Standalone fractional amounts that require a euro word ("डेढ़ यूरो" = 1.50): word -> cents. */
+  readonly wholeFrac: Readonly<Record<string, number>>;
+  /** Suffix fractions after "<n> <euro> [و]word" (Arabic): word -> cents. */
+  readonly fracSuffix: Readonly<Record<string, number>>;
+  /** Connectors that allow "<n> euros <connector> <m>" (m 10..99) without a cents word. */
+  readonly noCentLinkers: readonly string[];
+  /** Plain function words that may follow "<n> euros <m>" ("six euros cinquante pour le déjeuner"). */
+  readonly tailWords: readonly string[];
+  /** Spelled-out self-correction cues (a bare "no" is deliberately NOT a cue). */
+  readonly corrections: readonly string[];
+}
+
+const table = (locale: SupportedLocale, entries: Readonly<Record<string, number>>): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const [w, v] of Object.entries(entries)) out[normalizeText(w, locale)] = v;
+  return out;
+};
+
+const RAW_SPELLED: Readonly<Record<NonEnglishLocale, SpelledLexicon>> = {
+  es: {
+    numbers: {
+      uno: 1, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+      once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciséis: 16, diecisiete: 17, dieciocho: 18,
+      diecinueve: 19, veinte: 20, veintiuno: 21, veintiún: 21, veintiuna: 21, veintidós: 22, veintitrés: 23,
+      veinticuatro: 24, veinticinco: 25, veintiséis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29,
+      treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90,
+    },
+    articles: ['uno', 'un', 'una'],
+    fracPrefix: {}, wholeFrac: {}, fracSuffix: {},
+    noCentLinkers: ['con'],
+    tailWords: ['de', 'en', 'por', 'para', 'a', 'el', 'la', 'los', 'las', 'del'],
+    corrections: SELF_CORRECTION_CUES.es,
+  },
+  fr: {
+    numbers: {}, // composed in numerals.ts
+    articles: ['un', 'une'],
+    fracPrefix: {}, wholeFrac: {}, fracSuffix: {},
+    noCentLinkers: ['avec'],
+    tailWords: ['pour', 'de', 'du', 'des', 'au', 'aux', 'a', 'à', 'en', 'sur', 'chez', 'le', 'la', 'les'],
+    corrections: SELF_CORRECTION_CUES.fr,
+  },
+  zh: {
+    numbers: {}, // composed in numerals.ts
+    articles: [], fracPrefix: {}, wholeFrac: {}, fracSuffix: {},
+    noCentLinkers: [], tailWords: [],
+    corrections: SELF_CORRECTION_CUES.zh,
+  },
+  hi: {
+    numbers: {
+      एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, छः: 6, छे: 6, सात: 7, आठ: 8, नौ: 9, दस: 10,
+      ग्यारह: 11, बारह: 12, तेरह: 13, चौदह: 14, पंद्रह: 15, पन्द्रह: 15, सोलह: 16, सत्रह: 17, अठारह: 18, उन्नीस: 19,
+      बीस: 20, इक्कीस: 21, बाईस: 22, तेईस: 23, चौबीस: 24, पच्चीस: 25, छब्बीस: 26, सत्ताईस: 27, अट्ठाईस: 28,
+      अठाईस: 28, उनतीस: 29, तीस: 30, इकतीस: 31, बत्तीस: 32, तैंतीस: 33, चौंतीस: 34, पैंतीस: 35, छत्तीस: 36,
+      सैंतीस: 37, अड़तीस: 38, उनतालीस: 39, चालीस: 40, इकतालीस: 41, बयालीस: 42, तैंतालीस: 43, तेंतालीस: 43,
+      चौवालीस: 44, चवालीस: 44, पैंतालीस: 45, छियालीस: 46, सैंतालीस: 47, अड़तालीस: 48, उनचास: 49, पचास: 50,
+      इक्यावन: 51, बावन: 52, तिरपन: 53, तिरेपन: 53, चौवन: 54, पचपन: 55, छप्पन: 56, सत्तावन: 57, अट्ठावन: 58,
+      अठावन: 58, उनसठ: 59, साठ: 60, इकसठ: 61, बासठ: 62, तिरसठ: 63, चौंसठ: 64, पैंसठ: 65, छियासठ: 66,
+      सड़सठ: 67, अड़सठ: 68, उनहत्तर: 69, सत्तर: 70, इकहत्तर: 71, बहत्तर: 72, तिहत्तर: 73, चौहत्तर: 74,
+      पचहत्तर: 75, छिहत्तर: 76, सतहत्तर: 77, अठहत्तर: 78, उनासी: 79, उन्यासी: 79, अस्सी: 80, इक्यासी: 81,
+      बयासी: 82, तिरासी: 83, चौरासी: 84, पचासी: 85, छियासी: 86, सतासी: 87, अठासी: 88, नवासी: 89, नब्बे: 90,
+      इक्यानवे: 91, बानवे: 92, तिरानवे: 93, चौरानवे: 94, पंचानवे: 95, छियानवे: 96, सत्तानवे: 97, अट्ठानवे: 98,
+      अठानवे: 98, निन्यानवे: 99,
+    },    articles: ['एक'],
+    fracPrefix: { साढ़े: 50, सवा: 25, पौने: -25 },
+    wholeFrac: { डेढ़: 150, ढाई: 250 },
+    fracSuffix: {},
+    noCentLinkers: [],
+    tailWords: ['का', 'की', 'के', 'में', 'पर', 'से'],
+    corrections: SELF_CORRECTION_CUES.hi,
+  },
+  bn: {
+    numbers: {
+      এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9, দশ: 10, এগারো: 11, বারো: 12,
+      তেরো: 13, চৌদ্দ: 14, পনেরো: 15, ষোলো: 16, সতেরো: 17, আঠারো: 18, উনিশ: 19, ঊনিশ: 19, বিশ: 20, একুশ: 21,
+      বাইশ: 22, তেইশ: 23, চব্বিশ: 24, পঁচিশ: 25, ছাব্বিশ: 26, সাতাশ: 27, আটাশ: 28, ঊনত্রিশ: 29, উনত্রিশ: 29,
+      ত্রিশ: 30, একত্রিশ: 31, বত্রিশ: 32, তেত্রিশ: 33, চৌত্রিশ: 34, পঁয়ত্রিশ: 35, ছত্রিশ: 36, সাঁইত্রিশ: 37,
+      আটত্রিশ: 38, ঊনচল্লিশ: 39, উনচল্লিশ: 39, চল্লিশ: 40, একচল্লিশ: 41, বিয়াল্লিশ: 42, তেতাল্লিশ: 43,
+      চুয়াল্লিশ: 44, পঁয়তাল্লিশ: 45, ছেচল্লিশ: 46, সাতচল্লিশ: 47, আটচল্লিশ: 48, ঊনপঞ্চাশ: 49, উনপঞ্চাশ: 49,
+      পঞ্চাশ: 50, একান্ন: 51, বায়ান্ন: 52, তিপ্পান্ন: 53, চুয়ান্ন: 54, পঞ্চান্ন: 55, ছাপ্পান্ন: 56, সাতান্ন: 57,
+      আটান্ন: 58, ঊনষাট: 59, উনষাট: 59, ষাট: 60, একষট্টি: 61, বাষট্টি: 62, তেষট্টি: 63, চৌষট্টি: 64,
+      পঁয়ষট্টি: 65, ছেষট্টি: 66, সাতষট্টি: 67, আটষট্টি: 68, ঊনসত্তর: 69, উনসত্তর: 69, সত্তর: 70, একাত্তর: 71,
+      বাহাত্তর: 72, তিয়াত্তর: 73, চুয়াত্তর: 74, পঁচাত্তর: 75, ছিয়াত্তর: 76, সাতাত্তর: 77, আটাত্তর: 78,
+      ঊনআশি: 79, উনআশি: 79, আশি: 80, একাশি: 81, বিরাশি: 82, তিরাশি: 83, চুরাশি: 84, পঁচাশি: 85, ছিয়াশি: 86,
+      সাতাশি: 87, অষ্টাশি: 88, আটাশি: 88, ঊননব্বই: 89, উননব্বই: 89, নব্বই: 90, একানব্বই: 91, বিরানব্বই: 92,
+      তিরানব্বই: 93, চুরানব্বই: 94, পঁচানব্বই: 95, ছিয়ানব্বই: 96, সাতানব্বই: 97, আটানব্বই: 98, নিরানব্বই: 99,
+    },    articles: ['এক'],
+    fracPrefix: { সাড়ে: 50, সোয়া: 25, পৌনে: -25 },
+    wholeFrac: { দেড়: 150, আড়াই: 250 },
+    fracSuffix: {},
+    noCentLinkers: [],
+    tailWords: ['এর', 'র', 'টা'],
+    corrections: SELF_CORRECTION_CUES.bn,
+  },
+  ar: {
+    numbers: {
+      واحد: 1, احد: 1, اثنان: 2, اثنين: 2, اثنا: 2, اثني: 2, ثلاثة: 3, ثلاث: 3, اربعة: 4, أربعة: 4, خمسة: 5,
+      ستة: 6, سبعة: 7, ثمانية: 8, ثماني: 8, تسعة: 9, عشرة: 10, عشر: 10,
+      اربع: 4, أربع: 4, خمس: 5, ست: 6, سبع: 7, تسع: 9, احدى: 1, إحدى: 1, اثنتا: 2, اثنتي: 2, واحدة: 1, اثنتين: 2, اثنتان: 2, ثمان: 8,
+      عشرين: 20, عشرون: 20, ثلاثين: 30, ثلاثون: 30, اربعين: 40, أربعين: 40, اربعون: 40, أربعون: 40,
+      خمسين: 50, خمسون: 50, ستين: 60, ستون: 60, سبعين: 70, سبعون: 70, ثمانين: 80, ثمانون: 80, تسعين: 90, تسعون: 90,
+    },
+    articles: [],
+    fracPrefix: {}, wholeFrac: {},
+    fracSuffix: { نصف: 50, ربع: 25 },
+    noCentLinkers: [],
+    tailWords: [],
+    corrections: SELF_CORRECTION_CUES.ar,
+  },
+};
+
+const spelledCache = new Map<NonEnglishLocale, SpelledLexicon>();
+
+/** Normalized spelled-out number lexicon (see `rewriteSpelledAmount`). */
+export function spelledLexicon(locale: NonEnglishLocale): SpelledLexicon {
+  let v = spelledCache.get(locale);
+  if (v === undefined) {
+    const r = RAW_SPELLED[locale];
+    const list = (ws: readonly string[]): readonly string[] => norm(locale, ws);
+    v = {
+      numbers: table(locale, r.numbers),
+      articles: list(r.articles),
+      fracPrefix: table(locale, r.fracPrefix),
+      wholeFrac: table(locale, r.wholeFrac),
+      fracSuffix: table(locale, r.fracSuffix),
+      noCentLinkers: list(r.noCentLinkers),
+      tailWords: list(r.tailWords),
+      corrections: list(r.corrections),
+    };
+    spelledCache.set(locale, v);
   }
   return v;
 }

@@ -17,8 +17,9 @@
  */
 import type { SupportedLocale } from '../../contracts/index.ts';
 import { MAX_AMOUNT_CENTS, parseAmountEur, type ClarifyReason } from '../../checkout/parse.ts';
-import { DEC, GRP, normalizeDigits, parseNumberToken, type NumeralSystem } from './numerals.ts';
-import { amountVocabulary, normalizeText, type AmountVocabulary, type NonEnglishLocale } from './lexicons.ts';
+import { DEC, GRP, normalizeDigits, parseNumberToken, rewriteSpelledAmount, type NumeralSystem } from './numerals.ts';
+import { amountVocabulary, normalizeText, spelledLexicon, type AmountVocabulary, type NonEnglishLocale } from './lexicons.ts';
+import { closedWorldAmountGate } from './closedWorld.ts';
 
 export type LocaleAmountParse =
   | {
@@ -40,13 +41,15 @@ const matcherCache = new Map<NonEnglishLocale, Matchers>();
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Per-word regex exceptions for CJK substring matching (e.g. 欧洲 = Europe, 10分钟 = minutes). */
-const ZH_EXCEPTIONS: Readonly<Record<string, string>> = { 分: '(?!钟|鐘)' };
+const ZH_EXCEPTIONS: Readonly<Record<string, string>> = { 分: '(?!钟|鐘)', 零: '(?!食)' };
 /** Bare single-character CJK markers must stand alone: not glued to other Han characters (北欧, 欧式, 分店). */
 const ZH_BARE: Readonly<Record<string, string>> = {
   欧: '(?<!\\p{Script=Han})%(?!\\p{Script=Han})',
   歐: '(?<!\\p{Script=Han})%(?!\\p{Script=Han})',
   分: '%(?!\\p{Script=Han})',
 };
+/** `<number><unit>` colloquial RMB units; 角 excludes common non-money compounds (三角形, 角落...). */
+const ZH_COLLOQUIAL_UNIT_RE = /[\d零一二三四五六七八九十百千万萬两兩半几幾多]\s*(?:[块塊毛]|角(?!形|色|度|落|洲|函|膜))/u;
 /** Arabic attached proclitics (and, so, with, like, to, the) that may precede a guarded word. */
 const AR_PROCLITIC = '(?:وال|فال|بال|كال|لل|ال|[وفبكل])?';
 
@@ -105,6 +108,74 @@ export function parseLocaleAmountEur(transcript: string, locale: SupportedLocale
     const r = parseAmountEur(transcript);
     return r.ok ? { ok: true, amountCents: r.amountCents, numeralSystem: null } : { ok: false, reason: r.reason };
   }
+  const r = parseCore(transcript, locale);
+  const out = r.ok || r.reason !== 'AMBIGUOUS_AMOUNT' ? r : (resolveSpelledCorrection(transcript, locale) ?? r);
+  // Closed-world gate (shared with the English parser and the validator): never OK unless the WHOLE utterance is one
+  // modelled amount expression.
+  if (out.ok && !closedWorldAmountGate(transcript, locale).ok) return fail('AMBIGUOUS_AMOUNT');
+  return out;
+}
+
+const escapeCue = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Digitless input only: when two spelled amounts clash and a self-correction cue separates them, the LAST
+ * marked (euro word) amount wins. The text after the cue must be one clean marked amount and the text before
+ * it a clean amount (or a bare spelled number); otherwise the original clarification stands. No cue, no commit.
+ */
+function resolveSpelledCorrection(transcript: string, loc: NonEnglishLocale): LocaleAmountParse | null {
+  const t = transcript.normalize('NFKC');
+  if (/\p{Nd}/u.test(t)) return null;
+  const text = normalizeText(t, loc);
+  const cues = spelledLexicon(loc).corrections;
+  let at = -1;
+  let len = 0;
+  for (const cue of cues) {
+    const re = loc === 'zh' ? new RegExp(escapeCue(cue), 'gu') : new RegExp(`(?<![\\p{L}\\p{M}])${escapeCue(cue)}(?![\\p{L}\\p{M}])`, 'gu');
+    for (const m of text.matchAll(re)) {
+      if (m.index! + m[0].length > at + len) {
+        at = m.index!;
+        len = m[0].length;
+      }
+    }
+  }
+  if (at < 0) return null;
+  const left = text.slice(0, at);
+  const right = text.slice(at + len);
+  const { euro } = amountVocabulary(loc);
+  // Boundary-aware EUR marker (never "eur" inside coiffeur/ordinateur, never bare 欧 inside 北欧/欧洲).
+  const euroRe = new RegExp(alternation(loc, euro), 'u');
+  const marked = (x: string): boolean => euroRe.test(x);
+  const word = loc === 'zh' ? '欧元' : ' euro';
+  let r: LocaleAmountParse;
+  if (marked(right)) {
+    r = parseLocaleAmountEur(right, loc);
+  } else {
+    // "<amount> euros non pardon soixante-dix": a bare spelled number alone after the cue replaces a marked amount.
+    if (!marked(left)) return null;
+    const probe = rewriteSpelledAmount(`${right}${word}`, spelledSpec(loc));
+    if (probe === null || probe.replace(/[\d\uE000\uE001\s\p{P}]|euro|欧元/gu, '') !== '') return null;
+    r = parseLocaleAmountEur(`${right}${word}`, loc);
+  }
+  if (!r.ok) return null;
+  const l = parseLocaleAmountEur(left, loc);
+  if (!l.ok && l.reason !== 'MISSING_AMOUNT') return null;
+  if (!l.ok && !hasSpelledNumber(left, loc)) return null;
+  return r;
+}
+
+/** True when `rewriteSpelledAmount` finds at least one number in digitless text. */
+function hasSpelledNumber(text: string, loc: NonEnglishLocale): boolean {
+  const r = rewriteSpelledAmount(text, spelledSpec(loc));
+  return r !== null && /\d/.test(r);
+}
+
+function spelledSpec(loc: NonEnglishLocale): Parameters<typeof rewriteSpelledAmount>[1] {
+  const vocab = amountVocabulary(loc);
+  return { locale: loc, euro: vocab.euro, cent: vocab.cent, connectors: vocab.connectors, lex: spelledLexicon(loc) };
+}
+
+function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): LocaleAmountParse {
   const loc: NonEnglishLocale = locale;
 
   if (/[\uE000\uE001]/u.test(transcript)) return fail('AMBIGUOUS_AMOUNT'); // private-use delimiters are ours
@@ -120,7 +191,18 @@ export function parseLocaleAmountEur(transcript: string, locale: SupportedLocale
   const digits = normalizeDigits(pre.replace(/\p{Cf}/gu, ''));
   if (digits.unsupported || digits.systems.length > 1) return fail('AMBIGUOUS_AMOUNT');
 
-  const text = normalizeText(digits.text, loc).replace(/\u066b/g, DEC).replace(/\u066c/g, GRP);
+  const vocab0 = amountVocabulary(loc);
+  const folded = normalizeText(digits.text, loc).replace(/\u066b/g, DEC).replace(/\u066c/g, GRP);
+  const rewritten = rewriteSpelledAmount(folded, spelledSpec(loc));
+  // Closed-world violation (unmodelled number-like token next to the amount): scan the ORIGINAL text so a
+  // non-EUR currency still reports NON_EUR_CURRENCY, otherwise the utterance is AMBIGUOUS_AMOUNT.
+  const closedWorldViolation = rewritten === null;
+  let text = rewritten ?? folded;
+  // Digitless es: "unas zapatillas" is not an approximation; "unos veinte euros" still is (rewritten to "unos 20 euros").
+  if (loc === 'es' && !/\d/.test(folded)) {
+    const euroAlt = vocab0.euro.map(escapeRe).join('|');
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{M}])(?:unos|unas)(?![\\p{L}\\p{M}])(?!\\s+(?:\\d|${euroAlt}))`, 'gu'), ' ');
+  }
   if (EXPRESSION_RE.test(text) || DASH_NEAR_AMOUNT_RE.test(text) || LEADING_SEPARATOR_RE.test(text)) {
     return fail('AMBIGUOUS_AMOUNT');
   }
@@ -145,8 +227,11 @@ export function parseLocaleAmountEur(transcript: string, locale: SupportedLocale
     else foreign = true; // any other currency symbol
   }
   if (foreign) return fail('NON_EUR_CURRENCY');
-  if (unmodelled) return fail('AMBIGUOUS_AMOUNT');
-
+  // zh colloquial units 块/塊/毛/角 (RMB yuan/jiao) are not EUR unless an explicit EUR marker is present.
+  if (loc === 'zh' && ZH_COLLOQUIAL_UNIT_RE.test(text) && !events.some((e) => e.kind === 'euro')) {
+    return fail('NON_EUR_CURRENCY');
+  }
+  if (unmodelled || closedWorldViolation) return fail('AMBIGUOUS_AMOUNT');
   const gap = (a: Ev, b: Ev): string => text.slice(a.end, b.start);
   const spaceOnly = (s: string): boolean => /^\s*$/.test(s);
   const connectorGap = (s: string): boolean => {
@@ -174,6 +259,10 @@ export function parseLocaleAmountEur(transcript: string, locale: SupportedLocale
       return fail('MISSING_AMOUNT'); // no number, or a bare number without an explicit EUR marker
     case 'euro,num': {
       if (!spaceOnly(gap(e0!, e1!))) return fail('AMBIGUOUS_AMOUNT');
+      // A PREFIX marker only: the symbol/code ("€18,50", "EUR 18.50") or, in zh, a marker opening the utterance
+      // ("欧元20"). "<word> euros <n>" is a postfix marker whose number belongs to something else (a count, cents).
+      const prefixMarker = e0!.text === '€' || e0!.text === 'eur' || (loc === 'zh' && text.slice(0, e0!.start).trim() === '');
+      if (!prefixMarker) return fail('AMBIGUOUS_AMOUNT');
       const c = centsOf(num(e1!));
       return c === null ? fail('AMBIGUOUS_AMOUNT') : finish(c);
     }

@@ -1,0 +1,748 @@
+{
+  "label": "B-Neon-blind",
+  "predictions": [
+    {
+      "id": "tc-01f160fe089f",
+      "action": "RESOLVE",
+      "amountCents": 1850,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-0251f0d0dd25",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-029702756832",
+      "action": "RESOLVE",
+      "amountCents": 2500,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-03050ba39879",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-04a958bc0ec4",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-07844424deb5",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-07d3a0c6998c",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-0939487c1ee2",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-0a96090a6a65",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-0c6a2ff26ed5",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-0f5193b0482f",
+      "action": "RESOLVE",
+      "amountCents": 2050,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-16a4558b3463",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-1762f442c0a5",
+      "action": "RESOLVE",
+      "amountCents": 3000,
+      "categoryId": "entertainment"
+    },
+    {
+      "id": "tc-19db279a5cf2",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-19e3a8764a11",
+      "action": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-1bc6ebb81c62",
+      "action": "RESOLVE",
+      "amountCents": 4200,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-1c92f8d1a00f",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-1d16afbf4c0c",
+      "action": "RESOLVE",
+      "amountCents": 1850,
+      "categoryId": "shopping"
+    },
+    {
+      "id": "tc-1dfc6b65204d",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-2034bed012a1",
+      "action": "RESOLVE",
+      "amountCents": 4200,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-2155f5b767ff",
+      "action": "RESOLVE",
+      "amountCents": 1850,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-24055debe252",
+      "action": "RESOLVE",
+      "amountCents": 12000,
+      "categoryId": "entertainment"
+    },
+    {
+      "id": "tc-249dcdc0035d",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-29bd2b05a83d",
+      "action": "RESOLVE",
+      "amountCents": 2340,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-2bb83968ce29",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-2e7b9a49692a",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-32b1f1f69c91",
+      "action": "RESOLVE",
+      "amountCents": 15000,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-35bb5d0d1382",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-3975ef571d47",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-3aa31bc5434e",
+      "action": "RESOLVE",
+      "amountCents": 4200,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-3b337b39bc03",
+      "action": "RESOLVE",
+      "amountCents": 2500,
+      "categoryId": "pets"
+    },
+    {
+      "id": "tc-3bf0ff32ea43",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-3ffb2949fb75",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-414d74239eb8",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-49bef12ee83b",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-4c2176c8b0b1",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-4c7b430394a6",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-52af874607a4",
+      "action": "RESOLVE",
+      "amountCents": 2340,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-535589c820c7",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-5383506a9177",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-53d4b667a2ab",
+      "action": "RESOLVE",
+      "amountCents": 350,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-54d98fa6ecbb",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-56a0867aa850",
+      "action": "RESOLVE",
+      "amountCents": 500,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-58726c27fbed",
+      "action": "RESOLVE",
+      "amountCents": 1500,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-5fa568499678",
+      "action": "RESOLVE",
+      "amountCents": 3200,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-65cccbb3ebd0",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-678cfd058ae8",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-67e0c6029f1d",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-6bb750a516f7",
+      "action": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-6e5d36aba7e8",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-7129255e4b86",
+      "action": "RESOLVE",
+      "amountCents": 1400,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-729796977de9",
+      "action": "RESOLVE",
+      "amountCents": 3000,
+      "categoryId": "entertainment"
+    },
+    {
+      "id": "tc-75481603da07",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-75cf7d952881",
+      "action": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-774814fec87e",
+      "action": "RESOLVE",
+      "amountCents": 12000,
+      "categoryId": "entertainment"
+    },
+    {
+      "id": "tc-7b24b624c80c",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-7b5da643ea50",
+      "action": "RESOLVE",
+      "amountCents": 1850,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-7e6ffa44cfc0",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-8477efc94bb3",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-860e88bf40d4",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-8649a1bf38ef",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-866ae77b9bf2",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-8763bf4c0dd9",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-881ae973bb97",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-88469e5b2ed3",
+      "action": "RESOLVE",
+      "amountCents": 350,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-8a6237d8aaae",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-8ad359499fcb",
+      "action": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-8d5d8d90c190",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-90661240d77b",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-93fd0303af9e",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-94d3acbb95a1",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-957a89e851ec",
+      "action": "RESOLVE",
+      "amountCents": 700,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-98dd54c0e28a",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-9ca14d7fbf6c",
+      "action": "RESOLVE",
+      "amountCents": 2999,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-9d6370ce861c",
+      "action": "RESOLVE",
+      "amountCents": 1850,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-9df703acec39",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-9f3c8d3902a2",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-a1b9c3e74e8e",
+      "action": "RESOLVE",
+      "amountCents": 2000,
+      "categoryId": "shopping"
+    },
+    {
+      "id": "tc-a71008005bb0",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-aac0345b7617",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "groceries",
+        "dining"
+      ]
+    },
+    {
+      "id": "tc-ae557caeaca9",
+      "action": "RESOLVE",
+      "amountCents": 2340,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-b6c1bbb688bd",
+      "action": "RESOLVE",
+      "amountCents": 5999,
+      "categoryId": "shopping"
+    },
+    {
+      "id": "tc-b7b7c49585ce",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-b8cf8baab570",
+      "action": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-bacdab094d6c",
+      "action": "RESOLVE",
+      "amountCents": 1400,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-bafda63f2098",
+      "action": "RESOLVE",
+      "amountCents": 4200,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-bba147e4878d",
+      "action": "RESOLVE",
+      "amountCents": 2340,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-bc22d22350bf",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-be9899b312f9",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-bf5c368d2752",
+      "action": "RESOLVE",
+      "amountCents": 350,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-c006606a2ac3",
+      "action": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-c197b666d08a",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-c1c3259a2af1",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1200,
+      "candidateCategoryIds": [
+        "groceries",
+        "discretionary"
+      ]
+    },
+    {
+      "id": "tc-c240e731745b",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-c444fbd4ae7b",
+      "action": "RESOLVE",
+      "amountCents": 350,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-c5e51afcbc0b",
+      "action": "RESOLVE",
+      "amountCents": 12999,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-c825259fc2d0",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-c878df5ef959",
+      "action": "RESOLVE",
+      "amountCents": 4200,
+      "categoryId": "transport"
+    },
+    {
+      "id": "tc-c995a7af90d1",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-cae6398d3839",
+      "action": "RESOLVE",
+      "amountCents": 2340,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-cd2704014b2c",
+      "action": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "health"
+    },
+    {
+      "id": "tc-ce94f4030c0c",
+      "action": "RESOLVE",
+      "amountCents": 3000,
+      "categoryId": "entertainment"
+    },
+    {
+      "id": "tc-d72e8733bc81",
+      "action": "RESOLVE",
+      "amountCents": 129900,
+      "categoryId": "electronics"
+    },
+    {
+      "id": "tc-d8d1c9e8a1aa",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-dc270625af16",
+      "action": "RESOLVE",
+      "amountCents": 400,
+      "categoryId": "discretionary"
+    },
+    {
+      "id": "tc-dd264f200c43",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-df3dbe2a8d58",
+      "action": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-dfeb4b6863b3",
+      "action": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-e02326f62e49",
+      "action": "CLARIFY",
+      "amountCents": null
+    },
+    {
+      "id": "tc-e92eaf7bff09",
+      "action": "RESOLVE",
+      "amountCents": 250,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-e9ddc4baa1ba",
+      "action": "AMBIGUOUS_CATEGORY",
+      "amountCents": 3500,
+      "candidateCategoryIds": [
+        "groceries",
+        "shopping"
+      ]
+    },
+    {
+      "id": "tc-e9e5ded9dee0",
+      "action": "RESOLVE",
+      "amountCents": 350,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-f0b3c702e765",
+      "action": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-f1aa4da6d7f7",
+      "action": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-f1fe7f73b8d0",
+      "action": "RESOLVE",
+      "amountCents": 4520,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-f371d00da1f6",
+      "action": "RESOLVE",
+      "amountCents": 12000,
+      "categoryId": "entertainment"
+    },
+    {
+      "id": "tc-f5affb9b54ff",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-f73c8fd73291",
+      "action": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining"
+    },
+    {
+      "id": "tc-feb0db155b4c",
+      "action": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "groceries"
+    },
+    {
+      "id": "tc-ff48d0ee14a2",
+      "action": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "dining"
+    }
+  ]
+}

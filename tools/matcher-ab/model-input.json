@@ -1,0 +1,2040 @@
+{
+  "allowedCategoryIds": [
+    "groceries",
+    "dining",
+    "transport",
+    "electronics",
+    "entertainment",
+    "health",
+    "shopping",
+    "discretionary",
+    "pets"
+  ],
+  "currency": "EUR",
+  "items": [
+    {
+      "id": "tc-01f160fe089f",
+      "locale": "en",
+      "transcript": "groceries 18.50 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-0251f0d0dd25",
+      "locale": "zh",
+      "transcript": "外套80欧元打五折",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-029702756832",
+      "locale": "en",
+      "transcript": "apple charger 25 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-03050ba39879",
+      "locale": "hi",
+      "transcript": "सुपरमार्केट से पिज़्ज़ा 7 यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-04a958bc0ec4",
+      "locale": "ar",
+      "transcript": "لابتوب ١٬٢٩٩ يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-07844424deb5",
+      "locale": "hi",
+      "transcript": "दो कॉफी, हर एक 3 यूरो की",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-07d3a0c6998c",
+      "locale": "en",
+      "transcript": "lunch 6 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-0939487c1ee2",
+      "locale": "ar",
+      "transcript": "غداء ٦ يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-0a96090a6a65",
+      "locale": "ar",
+      "transcript": "جاكيت ٨٠ يورو مع خصم ٥٠٪",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-0c6a2ff26ed5",
+      "locale": "ar",
+      "transcript": "قهوتين كل وحدة ٣ يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-0f5193b0482f",
+      "locale": "en",
+      "transcript": "train ticket for twenty euros and fifty cents",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-16a4558b3463",
+      "locale": "en",
+      "transcript": "lunch 6 euros 50",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-1762f442c0a5",
+      "locale": "hi",
+      "transcript": "gym की फीस 30 यूरो",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-19db279a5cf2",
+      "locale": "en",
+      "transcript": "two coffees at 3 euros each",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-19e3a8764a11",
+      "locale": "en",
+      "transcript": "corner shop 9 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-1bc6ebb81c62",
+      "locale": "bn",
+      "transcript": "এয়ারপোর্টে ট্যাক্সি 42 ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-1c92f8d1a00f",
+      "locale": "es",
+      "transcript": "auriculares 50 dólares",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-1d16afbf4c0c",
+      "locale": "es",
+      "transcript": "eh pues unas zapatillas de dieciocho euros con cincuenta",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-1dfc6b65204d",
+      "locale": "ar",
+      "transcript": "بيتزا من السوبرماركت ٧ يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-2034bed012a1",
+      "locale": "hi",
+      "transcript": "एयरपोर्ट के लिए टैक्सी 42 यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-2155f5b767ff",
+      "locale": "fr",
+      "transcript": "euh un déjeuner à dix-huit euros cinquante",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-24055debe252",
+      "locale": "es",
+      "transcript": "entradas de concierto 120 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-249dcdc0035d",
+      "locale": "zh",
+      "transcript": "超市买的披萨7欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-29bd2b05a83d",
+      "locale": "es",
+      "transcript": "supermercado 23,40 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-2bb83968ce29",
+      "locale": "zh",
+      "transcript": "药店五十欧元不对七十欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-2e7b9a49692a",
+      "locale": "fr",
+      "transcript": "35 euros chez le petit commerçant du coin",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-32b1f1f69c91",
+      "locale": "en",
+      "transcript": "headphones one hundred and fifty euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-35bb5d0d1382",
+      "locale": "bn",
+      "transcript": "দুটো কফি প্রতিটা ৩ ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-3975ef571d47",
+      "locale": "ar",
+      "transcript": "صيدلية خمسين يورو لا سبعين يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-3aa31bc5434e",
+      "locale": "zh",
+      "transcript": "打车去机场42欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-3b337b39bc03",
+      "locale": "en",
+      "transcript": "vet visit for the dog 25 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-3bf0ff32ea43",
+      "locale": "en",
+      "transcript": "€1,299 laptop",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-3ffb2949fb75",
+      "locale": "fr",
+      "transcript": "un café 6 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-414d74239eb8",
+      "locale": "bn",
+      "transcript": "ওষুধ পঞ্চাশ ইউরো না সত্তর ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-49bef12ee83b",
+      "locale": "es",
+      "transcript": "portátil 1.299 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-4c2176c8b0b1",
+      "locale": "es",
+      "transcript": "35 euros en la tienda de la esquina",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-4c7b430394a6",
+      "locale": "en",
+      "transcript": "35 euros at the corner store",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-52af874607a4",
+      "locale": "bn",
+      "transcript": "মুদি ২৩.৪০ ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-535589c820c7",
+      "locale": "es",
+      "transcript": "almuerzo seis euros con cincuenta",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-5383506a9177",
+      "locale": "en",
+      "transcript": "dinner 40 euros plus tip",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-53d4b667a2ab",
+      "locale": "en",
+      "transcript": "parking 3.5 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-54d98fa6ecbb",
+      "locale": "es",
+      "transcript": "dos cafés a 3 euros cada uno",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-56a0867aa850",
+      "locale": "en",
+      "transcript": "two coffees for 5 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-58726c27fbed",
+      "locale": "es",
+      "transcript": "un taxi al centro por 15 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-5fa568499678",
+      "locale": "fr",
+      "transcript": "billet de train 32 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-65cccbb3ebd0",
+      "locale": "bn",
+      "transcript": "হেডফোন ৫০ ডলার",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-678cfd058ae8",
+      "locale": "hi",
+      "transcript": "दवाई पचास यूरो नहीं सत्तर यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-67e0c6029f1d",
+      "locale": "hi",
+      "transcript": "लैपटॉप १२९९ यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-6bb750a516f7",
+      "locale": "bn",
+      "transcript": "উম পিজ্জা বারো ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-6e5d36aba7e8",
+      "locale": "en",
+      "transcript": "50 dollars for headphones",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-7129255e4b86",
+      "locale": "es",
+      "transcript": "bolt al aeropuerto 14 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-729796977de9",
+      "locale": "en",
+      "transcript": "gym membership 30 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-75481603da07",
+      "locale": "zh",
+      "transcript": "笔记本电脑1,299欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-75cf7d952881",
+      "locale": "zh",
+      "transcript": "小卖部8欧元",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-774814fec87e",
+      "locale": "en",
+      "transcript": "concert tickets 120 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-7b24b624c80c",
+      "locale": "en",
+      "transcript": "pizza from the supermarket 7 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-7b5da643ea50",
+      "locale": "zh",
+      "transcript": "嗯那个午餐十八欧元五十分",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-7e6ffa44cfc0",
+      "locale": "bn",
+      "transcript": "মোড়ের দোকানে ৩৫ ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-8477efc94bb3",
+      "locale": "hi",
+      "transcript": "डिनर 40 यूरो और टिप अलग से",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-860e88bf40d4",
+      "locale": "fr",
+      "transcript": "ordinateur portable 1 299 €",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-8649a1bf38ef",
+      "locale": "es",
+      "transcript": "pizza del supermercado 7 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-866ae77b9bf2",
+      "locale": "zh",
+      "transcript": "在街角小店花了35欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-8763bf4c0dd9",
+      "locale": "bn",
+      "transcript": "লাঞ্চ ৬ ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-881ae973bb97",
+      "locale": "zh",
+      "transcript": "两杯咖啡每杯3欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-88469e5b2ed3",
+      "locale": "zh",
+      "transcript": "咖啡３．５０欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-8a6237d8aaae",
+      "locale": "hi",
+      "transcript": "हेडफोन 50 डॉलर",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-8ad359499fcb",
+      "locale": "es",
+      "transcript": "el chino 8 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-8d5d8d90c190",
+      "locale": "ar",
+      "transcript": "عشاء ستة يورو ونصف",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-90661240d77b",
+      "locale": "bn",
+      "transcript": "ডিনার ৪০ ইউরো সাথে টিপ",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-93fd0303af9e",
+      "locale": "zh",
+      "transcript": "午饭6欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-94d3acbb95a1",
+      "locale": "fr",
+      "transcript": "dîner 40 euros plus le pourboire",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-957a89e851ec",
+      "locale": "fr",
+      "transcript": "boulangerie 7 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-98dd54c0e28a",
+      "locale": "hi",
+      "transcript": "डिनर साढ़े छह यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-9ca14d7fbf6c",
+      "locale": "fr",
+      "transcript": "écouteurs 29,99 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-9d6370ce861c",
+      "locale": "fr",
+      "transcript": "18€50 pour un sandwich",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-9df703acec39",
+      "locale": "fr",
+      "transcript": "une pizza du supermarché 7 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-9f3c8d3902a2",
+      "locale": "zh",
+      "transcript": "耳机50美元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-a1b9c3e74e8e",
+      "locale": "bn",
+      "transcript": "দোকান থেকে শার্ট ২০ ইউরো",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-a71008005bb0",
+      "locale": "bn",
+      "transcript": "ডিনার সাড়ে ছয় ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-aac0345b7617",
+      "locale": "bn",
+      "transcript": "সুপারমার্কেট থেকে পিজ্জা ৭ ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-ae557caeaca9",
+      "locale": "hi",
+      "transcript": "किराना 23.40 यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-b6c1bbb688bd",
+      "locale": "es",
+      "transcript": "zapatos 59,99 €",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-b7b7c49585ce",
+      "locale": "hi",
+      "transcript": "नुक्कड़ की दुकान पर 35 यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-b8cf8baab570",
+      "locale": "zh",
+      "transcript": "小卖部买零食12欧元",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-bacdab094d6c",
+      "locale": "ar",
+      "transcript": "bolt للمطار ١٤ يورو",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-bafda63f2098",
+      "locale": "ar",
+      "transcript": "تاكسي إلى المطار 42 يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-bba147e4878d",
+      "locale": "ar",
+      "transcript": "بقالة ٢٣٫٤٠ يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-bc22d22350bf",
+      "locale": "es",
+      "transcript": "una chaqueta de 80 euros con un 50 por ciento de descuento",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-be9899b312f9",
+      "locale": "zh",
+      "transcript": "晚饭六块五",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-bf5c368d2752",
+      "locale": "hi",
+      "transcript": "कॉफी ३.५० यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c006606a2ac3",
+      "locale": "hi",
+      "transcript": "अं वो पिज़्ज़ा बारह यूरो का",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c197b666d08a",
+      "locale": "es",
+      "transcript": "farmacia cincuenta no perdón setenta euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c1c3259a2af1",
+      "locale": "en",
+      "transcript": "market 12 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-c240e731745b",
+      "locale": "hi",
+      "transcript": "लंच 6 यूरो",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c444fbd4ae7b",
+      "locale": "ar",
+      "transcript": "قهوة 3,50 يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c5e51afcbc0b",
+      "locale": "en",
+      "transcript": "new headphones for 129 euros 99",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c825259fc2d0",
+      "locale": "fr",
+      "transcript": "pharmacie cinquante euros euh non soixante-dix euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c878df5ef959",
+      "locale": "en",
+      "transcript": "taxi to the airport 42 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-c995a7af90d1",
+      "locale": "en",
+      "transcript": "parking for euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-cae6398d3839",
+      "locale": "zh",
+      "transcript": "超市买菜23.40欧元",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-cd2704014b2c",
+      "locale": "en",
+      "transcript": "pharmacy fifty euros no wait seventy euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-ce94f4030c0c",
+      "locale": "fr",
+      "transcript": "salle de gym 30 euros",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-d72e8733bc81",
+      "locale": "bn",
+      "transcript": "ল্যাপটপ ১,২৯৯ ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-d8d1c9e8a1aa",
+      "locale": "fr",
+      "transcript": "deux cafés à 3 euros chacun",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-dc270625af16",
+      "locale": "en",
+      "transcript": "gift for my sister 4 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-dd264f200c43",
+      "locale": "fr",
+      "transcript": "un casque à 50 livres",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-df3dbe2a8d58",
+      "locale": "es",
+      "transcript": "cena en el restaurante 6 €",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-dfeb4b6863b3",
+      "locale": "hi",
+      "transcript": "दूधवाला 8 यूरो",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-e02326f62e49",
+      "locale": "ar",
+      "transcript": "سماعات ٥٠ دولار",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-e92eaf7bff09",
+      "locale": "es",
+      "transcript": "café 2,5 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-e9ddc4baa1ba",
+      "locale": "ar",
+      "transcript": "٣٥ يورو في دكان الحي",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-e9e5ded9dee0",
+      "locale": "bn",
+      "transcript": "কফি 3.50 ইউরো",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-f0b3c702e765",
+      "locale": "bn",
+      "transcript": "দোকান ৮ ইউরো",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-f1aa4da6d7f7",
+      "locale": "ar",
+      "transcript": "اه بيتزا باثني عشر يورو",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-f1fe7f73b8d0",
+      "locale": "fr",
+      "transcript": "courses au supermarché 45,20 €",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-f371d00da1f6",
+      "locale": "fr",
+      "transcript": "places de concert 120 euros",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-f5affb9b54ff",
+      "locale": "en",
+      "transcript": "coffee six fifty",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-f73c8fd73291",
+      "locale": "fr",
+      "transcript": "dîner six euros cinquante",
+      "userCategoryCorrections": []
+    },
+    {
+      "id": "tc-feb0db155b4c",
+      "locale": "ar",
+      "transcript": "البقال ٨ يورو",
+      "userCategoryCorrections": [
+        {
+          "categoryId": "groceries",
+          "phrase": "corner shop",
+          "updatedAtIso": "2026-11-01T10:00:00Z"
+        },
+        {
+          "categoryId": "shopping",
+          "phrase": "shop",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "transport",
+          "phrase": "bolt",
+          "updatedAtIso": "2026-10-15T10:00:00Z"
+        },
+        {
+          "categoryId": "health",
+          "phrase": "gym",
+          "updatedAtIso": "2026-10-01T10:00:00Z"
+        },
+        {
+          "categoryId": "entertainment",
+          "phrase": "gym",
+          "updatedAtIso": "2026-11-10T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "discretionary",
+          "phrase": "market",
+          "updatedAtIso": "2026-11-05T09:00:00Z"
+        },
+        {
+          "categoryId": "pets",
+          "phrase": "vet",
+          "updatedAtIso": "2026-11-03T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "apple",
+          "updatedAtIso": "2026-11-04T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "el chino",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "boulangerie",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "小卖部",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "दूधवाला",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "দোকান",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        },
+        {
+          "categoryId": "groceries",
+          "phrase": "البقال",
+          "updatedAtIso": "2026-11-06T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "tc-ff48d0ee14a2",
+      "locale": "en",
+      "transcript": "um so like a pizza for uh twelve euros",
+      "userCategoryCorrections": []
+    }
+  ],
+  "note": "Blind matcher input. Contains no answers, no budget/balance/cap data, no slice tags and no real user data. Synthetic, AI-authored transcripts.",
+  "predictionSchema": {
+    "Prediction": {
+      "action": "RESOLVE | AMBIGUOUS_CATEGORY | CLARIFY",
+      "amountCents": "positive integer EUR cents (required for RESOLVE and AMBIGUOUS_CATEGORY; optional/null for CLARIFY)",
+      "candidateCategoryIds": ">=2 of allowedCategoryIds (AMBIGUOUS_CATEGORY only)",
+      "categoryId": "one of allowedCategoryIds (RESOLVE only)",
+      "id": "item id from this file"
+    },
+    "file": "{ \"label\": string, \"predictions\": [ Prediction ] } with exactly one Prediction per item id"
+  },
+  "schema": "two-cents-matcher-ab/model-input@1"
+}

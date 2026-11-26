@@ -12,7 +12,8 @@ const FIXTURES: readonly Row[] = [
   ['en', 'that is €0.05 for a sweet', 5],
   ['en', '0.50 euros for a coffee', 50],
   ['en', '€0.99 snack', 99],
-  ['en', 'eighteen fifty for lunch', 1850],
+  ['en', 'eighteen euros fifty for lunch', 1850],
+  ['en', 'eighteen fifty for lunch', 'AMBIGUOUS_AMOUNT'],
   ['en', '18 euros 50', 1850],
   ['en', '1,250 euros for the laptop', 125000],
   ['en', '.50 euros', 'AMBIGUOUS_AMOUNT'],
@@ -49,7 +50,8 @@ const FIXTURES: readonly Row[] = [
   ['es', 'entre 20 y 30 euros', 'AMBIGUOUS_AMOUNT'],
   // Documented limit: spelled-out counts are ordinary words (only digit counts clarify), so the one
   // marked price wins; "cada"/"each" and similar per-unit words are caught by the unmodelled list.
-  ['es', 'dos cafés por 5 euros', 500],
+  ['es', 'dos cafés por 5 euros', 'AMBIGUOUS_AMOUNT'], // count + price (round 5 closed-world gate)
+  ['es', 'cafés por 5 euros', 500],
   ['es', 'dos cafés a 5 euros cada uno', 'AMBIGUOUS_AMOUNT'],
   ['es', '2 cafés por 5 euros', 'AMBIGUOUS_AMOUNT'],
   ['es', 'aproximadamente 20 euros', 'AMBIGUOUS_AMOUNT'],
@@ -72,7 +74,7 @@ const FIXTURES: readonly Row[] = [
   ['es', '20 USD', 'NON_EUR_CURRENCY'],
   ['es', 'café', 'MISSING_AMOUNT'],
   ['es', '20 para el café', 'MISSING_AMOUNT'],
-  ['es', 'veinte euros', 'MISSING_AMOUNT'],
+  ['es', 'veinte euros', 2000],
   ['es', 'euros', 'MISSING_AMOUNT'],
   ['es', '   ', 'EMPTY_INPUT'],
   ['es', '', 'EMPTY_INPUT'],
@@ -136,7 +138,7 @@ const FIXTURES: readonly Row[] = [
   ['zh', '20美元', 'NON_EUR_CURRENCY'],
   ['zh', '20欧元和30美元', 'NON_EUR_CURRENCY'],
   ['zh', '20欧洲', 'MISSING_AMOUNT'], // 欧洲 = Europe, not a euro marker
-  ['zh', '十八欧元', 'MISSING_AMOUNT'],
+  ['zh', '十八欧元', 1800],
   ['zh', '咖啡', 'MISSING_AMOUNT'],
   // ---- Hindi (Devanagari numerals and Latin digits)
   ['hi', '१८.५० यूरो', 1850],
@@ -163,7 +165,7 @@ const FIXTURES: readonly Row[] = [
   ['hi', '२० रुपये', 'NON_EUR_CURRENCY'],
   ['hi', '२० डॉलर', 'NON_EUR_CURRENCY'],
   ['hi', 'चाय', 'MISSING_AMOUNT'],
-  ['hi', 'बीस यूरो', 'MISSING_AMOUNT'],
+  ['hi', 'बीस यूरो', 2000],
   // ---- Bengali
   ['bn', '১৮.৫০ ইউরো', 1850],
   ['bn', '১৮,৫০ ইউরো', 1850],
@@ -208,7 +210,7 @@ const FIXTURES: readonly Row[] = [
   ['ar', '٢٠ جنيه', 'NON_EUR_CURRENCY'],
   ['ar', '٢٠ ريال', 'NON_EUR_CURRENCY'],
   ['ar', 'قهوة', 'MISSING_AMOUNT'],
-  ['ar', 'عشرون يورو', 'MISSING_AMOUNT'],
+  ['ar', 'عشرون يورو', 2000],
 ];
 
 describe('M6 locale EUR amount parsing (fixtures)', () => {
@@ -285,9 +287,9 @@ describe('M6 numerals, bidi and exact units', () => {
     }
   });
 
-  it('tolerates bidi marks around, but not inside, a number', () => {
-    expect(parseLocaleAmountEur('\u200f١٨\u200f يورو\u200f', 'ar')).toMatchObject({ ok: true, amountCents: 1800 });
-    expect(parseLocaleAmountEur('\u2067١٨٫٥٠ يورو\u2069', 'ar')).toMatchObject({ ok: true, amountCents: 1850 });
+  it('round 6: any \\p{Cf} (bidi marks, zero-width) clarifies, around or inside a number', () => {
+    expect(parseLocaleAmountEur('\u200f١٨\u200f يورو\u200f', 'ar')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+    expect(parseLocaleAmountEur('\u2067١٨٫٥٠ يورو\u2069', 'ar')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
     expect(parseLocaleAmountEur('١\u200f٨ يورو', 'ar')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
     expect(parseLocaleAmountEur('1\u200b8 euros', 'es')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
     expect(parseLocaleAmountEur('18,\u200f50 euros', 'es')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
@@ -352,5 +354,199 @@ describe('M6 review-fix regressions', () => {
     expect(parseLocaleAmountEur('١٨ يورو و٥٠ سنت', 'ar')).toMatchObject({ ok: true, amountCents: 1850 });
     expect(parseLocaleAmountEur('18,50 €', 'fr')).toMatchObject({ ok: true, amountCents: 1850 });
     expect(parseLocaleAmountEur('-', 'es')).toMatchObject(amb.ok === false ? { ok: false } : {});
+  });
+});
+
+describe('Stage 1 hardening: derived-total cues and zh colloquial units', () => {
+  const clarifies: ReadonlyArray<readonly [SupportedLocale, string, ClarifyReason]> = [
+    ['bn', 'দুটো কফি প্রতিটা ৩ ইউরো', 'AMBIGUOUS_AMOUNT'],
+    ['bn', 'প্রতিটি ৩ ইউরো', 'AMBIGUOUS_AMOUNT'],
+    ['bn', 'প্রত্যেকটা ৩ ইউরো', 'AMBIGUOUS_AMOUNT'],
+    ['hi', 'दो कॉफी प्रति 3 यूरो', 'AMBIGUOUS_AMOUNT'],
+    ['ar', 'قهوتين للواحد 3 يورو', 'AMBIGUOUS_AMOUNT'],
+    ['zh', '两杯咖啡每个3欧元', 'AMBIGUOUS_AMOUNT'],
+    ['es', 'dos cafés cada uno 3 euros', 'AMBIGUOUS_AMOUNT'],
+    ['fr', 'deux cafés chacun 3 euros', 'AMBIGUOUS_AMOUNT'],
+    ['zh', '晚饭6块5', 'NON_EUR_CURRENCY'],
+    ['zh', '晚饭6塊', 'NON_EUR_CURRENCY'],
+    ['zh', '晚饭六毛', 'NON_EUR_CURRENCY'],
+    ['zh', '晚饭5角', 'NON_EUR_CURRENCY'],
+    ['zh', '外套一百块', 'NON_EUR_CURRENCY'],
+    ['zh', '电脑两千塊', 'NON_EUR_CURRENCY'],
+    ['zh', '二十多块', 'NON_EUR_CURRENCY'],
+  ];
+  it.each(clarifies)('%s "%s" clarifies', (loc, text, reason) => {
+    expect(parseLocaleAmountEur(text, loc)).toEqual({ ok: false, reason });
+  });
+
+  it('does not clarify non-money 毛/角 compounds when an explicit EUR amount is stated', () => {
+    expect(parseLocaleAmountEur('毛衣50欧元', 'zh')).toMatchObject({ ok: true, amountCents: 5000 });
+    expect(parseLocaleAmountEur('三角形的贴纸2欧元', 'zh')).toMatchObject({ ok: true, amountCents: 200 });
+  });
+});
+
+describe('Traditional Chinese non-EUR currency names', () => {
+  it.each(['外套100人民幣', '外套100港幣', '外套100台幣', '外套100新台幣', '外套100日圓'])('%s -> NON_EUR_CURRENCY', (t) => {
+    expect(parseLocaleAmountEur(t, 'zh')).toEqual({ ok: false, reason: 'NON_EUR_CURRENCY' });
+  });
+});
+
+// ---------------------------------------------------------------------------- spelled-out amounts (digitless)
+type Spoken = readonly [locale: SupportedLocale, text: string, expected: number | ClarifyReason];
+const SPOKEN: readonly Spoken[] = [
+  // en
+  ['en', 'coffee six fifty', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'six euros fifty', 650],
+  ['en', 'a euro fifty', 150],
+  ['en', 'nine ninety nine', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'eighteen fifty euros', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'laptop for eighteen fifty', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'twelve euros and thirty cents', 1230],
+  ['en', 'one fifty', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'five fifty euros', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'ten euros twenty coffees', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'fifty euros no wait seventy euros', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'fifty euros actually seventy', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'fifty euros then seventy euros', 'AMBIGUOUS_AMOUNT'],
+  ['en', 'fifty euros no seventy euros', 'AMBIGUOUS_AMOUNT'],
+  // fr
+  ['fr', 'six euros cinquante', 650],
+  ['fr', 'dix-huit euros cinquante', 1850],
+  ['fr', 'vingt-cinq euros', 2500],
+  ['fr', 'vingt et un euros', 2100],
+  ['fr', 'soixante-dix euros', 7000],
+  ['fr', 'quatre-vingt-quinze euros', 9500],
+  ['fr', 'euh un déjeuner à dix-huit euros cinquante', 1850],
+  ['fr', 'un euro cinquante', 150],
+  ['fr', 'six euros cinquante centimes', 650],
+  ['fr', 'cinquante euros non pardon soixante-dix', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'cinquante euros non pardon soixante-dix euros', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'cinquante euros euh non soixante-dix euros', 'AMBIGUOUS_AMOUNT'], // no cue -> no commit
+  ['fr', 'dix euros vingt cafés', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'dix-huit cinquante', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'quarante - cinquante euros', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'cent euros', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'mille euros', 'AMBIGUOUS_AMOUNT'],
+  ['fr', 'vingt dollars', 'NON_EUR_CURRENCY'],
+  // es
+  ['es', 'seis euros con cincuenta', 650],
+  ['es', 'veinte euros', 2000],
+  ['es', 'treinta y cinco euros', 3500],
+  ['es', 'veintiún euros', 2100],
+  ['es', 'un euro con cincuenta', 150],
+  ['es', 'eh pues unas zapatillas de dieciocho euros con cincuenta', 1850],
+  ['es', 'seis euros con cincuenta céntimos', 650],
+  ['es', 'farmacia cincuenta no perdón setenta euros', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'cincuenta euros setenta euros', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'unos veinte euros', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'veinte euros con descuento', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'seis euros y cincuenta', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'dos cafés seis euros', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'cien euros', 'AMBIGUOUS_AMOUNT'],
+  ['es', 'veinte dólares', 'NON_EUR_CURRENCY'],
+  // hi
+  ['hi', 'साढ़े छह यूरो', 650],
+  ['hi', 'सवा दो यूरो', 225],
+  ['hi', 'पौने तीन यूरो', 275],
+  ['hi', 'डेढ़ यूरो', 150],
+  ['hi', 'ढाई यूरो', 250],
+  ['hi', 'बारह यूरो', 1200],
+  ['hi', 'पच्चीस यूरो', 2500],
+  ['hi', 'अं वो पिज़्ज़ा बारह यूरो का', 1200],
+  ['hi', 'छह यूरो पचास सेंट', 650],
+  ['hi', 'पचास यूरो मतलब सत्तर यूरो', 'AMBIGUOUS_AMOUNT'],
+  ['hi', 'पचास यूरो नहीं सत्तर यूरो', 'AMBIGUOUS_AMOUNT'], // bare नहीं is not a cue
+  ['hi', 'साढ़े छह', 'AMBIGUOUS_AMOUNT'],
+  ['hi', 'साढ़े तीन सौ यूरो', 'AMBIGUOUS_AMOUNT'],
+  ['hi', 'बीस हजार यूरो', 'AMBIGUOUS_AMOUNT'],
+  ['hi', 'बीस डॉलर', 'NON_EUR_CURRENCY'],
+  // bn
+  ['bn', 'সাড়ে ছয় ইউরো', 650],
+  ['bn', 'সোয়া দুই ইউরো', 225],
+  ['bn', 'পৌনে তিন ইউরো', 275],
+  ['bn', 'দেড় ইউরো', 150],
+  ['bn', 'আড়াই ইউরো', 250],
+  ['bn', 'বারো ইউরো', 1200],
+  ['bn', 'পঁচিশ ইউরো', 2500],
+  ['bn', 'পঞ্চাশ ইউরো মানে সত্তর ইউরো', 'AMBIGUOUS_AMOUNT'],
+  ['bn', 'পঞ্চাশ ইউরো না সত্তর ইউরো', 'AMBIGUOUS_AMOUNT'],
+  ['bn', 'সাড়ে ছয়', 'AMBIGUOUS_AMOUNT'],
+  ['bn', 'বিশ টাকা', 'NON_EUR_CURRENCY'],
+  // ar
+  ['ar', 'ستة يورو ونصف', 650],
+  ['ar', 'ستة ونصف يورو', 650],
+  ['ar', 'ستة يورو وربع', 625],
+  ['ar', 'خمسة وعشرون يورو', 2500],
+  ['ar', 'ثمانية عشر يورو', 1800],
+  ['ar', 'اه بيتزا باثني عشر يورو', 1200],
+  ['ar', 'ستة يورو وخمسين سنت', 650],
+  ['ar', 'ستة يورو وخمسين', 'AMBIGUOUS_AMOUNT'],
+  ['ar', 'نصف يورو', 'AMBIGUOUS_AMOUNT'],
+  ['ar', 'خمسين يورو لا سبعين يورو', 'AMBIGUOUS_AMOUNT'],
+  ['ar', 'خمسين يورو اقصد سبعين يورو', 'AMBIGUOUS_AMOUNT'],
+  ['ar', 'عشرين دولار', 'NON_EUR_CURRENCY'],
+  // zh
+  ['zh', '六欧元五十', 650],
+  ['zh', '十八欧元五十分', 1850],
+  ['zh', '二十五欧元', 2500],
+  ['zh', '嗯那个午餐十八欧元五十分', 1850],
+  ['zh', '三明治十八欧元', 1800],
+  ['zh', '药店五十欧元不对七十欧元', 'AMBIGUOUS_AMOUNT'],
+  ['zh', '晚饭六块五', 'NON_EUR_CURRENCY'], // 块 is RMB: must stay a currency clarification
+  ['zh', '六欧元五', 'AMBIGUOUS_AMOUNT'],
+  ['zh', '两杯咖啡六欧元', 'AMBIGUOUS_AMOUNT'],
+  ['zh', '一百欧元', 'AMBIGUOUS_AMOUNT'],
+  ['zh', '五十欧元七十欧元', 'AMBIGUOUS_AMOUNT'],
+];
+
+describe('M6 spelled-out amounts (digitless, exact cents)', () => {
+  it.each(SPOKEN)('%s: "%s" -> %s', (locale, text, expected) => {
+    const r = parseLocaleAmountEur(text, locale);
+    if (typeof expected === 'number') expect(r).toMatchObject({ ok: true, amountCents: expected });
+    else expect(r).toEqual({ ok: false, reason: expected });
+  });
+  it('never rewrites spelled words when digits are present', () => {
+    expect(parseLocaleAmountEur('साढ़े 6 यूरो', 'hi')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+  });
+});
+
+// ---------------------------------------------------------------------------- closed-world spelled rewriting (round 3)
+describe('closed-world spelled-out rewriting: unmodelled number-like tokens clarify, never truncate', () => {
+  const ambiguous: ReadonlyArray<readonly [SupportedLocale, string]> = [
+    ['es', 'portátil ciento cincuenta euros'], ['es', 'portátil novecientos veinte euros'], ['es', 'portátil doscientas cincuenta euros'],
+    ['es', 'yate un billón cincuenta euros'], ['es', 'portátil cien euros'],
+    ['fr', 'veste trois cents'], ['fr', 'ordinateur dix-huit cents'], ['fr', 'veste trois cents euros'],
+    ['fr', 'yacht un milliard cinquante euros'],
+    ['hi', 'लैपटॉप एक सौ पचास यूरो'], ['hi', 'लैपटॉप दो सौ पचास यूरो'],
+    ['bn', 'ল্যাপটপ একশো পঞ্চাশ ইউরো'], ['bn', 'ল্যাপটপ পাঁচশো বিশ ইউরো'], ['bn', 'ল্যাপটপ দুশো পঞ্চাশ ইউরো'],
+    ['ar', 'لابتوب مئة وخمسين يورو'], ['ar', 'لابتوب مائة وخمسين يورو'], ['ar', 'لابتوب ألفين وخمسين يورو'],
+    ['ar', 'لابتوب ثلاثمئة وخمسين يورو'],
+    ['zh', '电脑一零五欧元'], ['zh', '电脑二零五欧元'], ['zh', '游艇一亿五十欧元'], ['zh', '游艇一億五十歐元'],
+    ['zh', '外套80歐元小費'], ['zh', '外套80欧元各'], ['zh', '外套80歐元每個'], ['zh', '外套優惠80歐元'], ['zh', '外套80歐元稅'],
+  ];
+  it.each(ambiguous)('%s "%s" -> AMBIGUOUS_AMOUNT (never a smaller amount)', (loc, t) => {
+    expect(parseLocaleAmountEur(t, loc)).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+  });
+  it('digit "5 cents" in French stays exact; centime words still work digitless', () => {
+    expect(parseLocaleAmountEur('5 cents', 'fr')).toMatchObject({ ok: true, amountCents: 5 });
+    expect(parseLocaleAmountEur('six euros cinquante centimes', 'fr')).toMatchObject({ ok: true, amountCents: 650 });
+  });
+  it('legit modelled forms and ordinary neighbours still resolve exactly', () => {
+    expect(parseLocaleAmountEur('portátil cincuenta euros', 'es')).toMatchObject({ ok: true, amountCents: 5000 });
+    expect(parseLocaleAmountEur('غداء خمس وعشرين يورو', 'ar')).toMatchObject({ ok: true, amountCents: 2500 });
+    expect(parseLocaleAmountEur('غداء خمس عشرة يورو', 'ar')).toMatchObject({ ok: true, amountCents: 1500 });
+    expect(parseLocaleAmountEur('买一欧式沙发五十欧元', 'zh')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' }); // round 6: lone 一 counts
+    expect(parseLocaleAmountEur('零食五欧元', 'zh')).toMatchObject({ ok: true, amountCents: 500 });
+    expect(parseLocaleAmountEur('零食5欧元', 'zh')).toMatchObject({ ok: true, amountCents: 500 });
+  });
+  it('a single unknown token between a number run and its marker is inside the span', () => {
+    expect(parseLocaleAmountEur('cincuenta xyzzy euros', 'es')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+  });
+  it('spelled correction needs a boundary-aware EUR marker (no "eur" inside coiffeur/ordinateur, no 欧 inside 北欧)', () => {
+    for (const t of ['coiffeur cinquante pardon soixante-dix', 'ordinateur cinquante pardon soixante-dix', 'chargeur cinquante pardon soixante-dix']) {
+      expect(parseLocaleAmountEur(t, 'fr'), t).not.toMatchObject({ ok: true });
+    }
+    expect(parseLocaleAmountEur('北欧五十不对七十', 'zh')).not.toMatchObject({ ok: true });
+    expect(parseLocaleAmountEur('cinquante euros pardon soixante-dix', 'fr')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' }); // round 6: any cue clarifies
   });
 });

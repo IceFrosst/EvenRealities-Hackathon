@@ -6,8 +6,10 @@
  *  - several different amounts, a bare "one fifty", a decimal comma ("1,5"),
  *    more than two decimals, or a non-EUR currency word/symbol.
  * Accepted forms: "€18.50", "150 euros", "18 euros 50", "50 cents",
- * "eighteen fifty" (two spoken numbers, both 10..99), "one hundred and fifty euros",
- * "two thousand five hundred". Amounts marked with a euro word win over bare numbers
+ * "eighteen euros fifty", "one hundred and fifty euros", "two thousand five hundred".
+ * POLICY (locked): an UNMARKED spoken pair ("eighteen fifty", "six fifty", "nine ninety nine",
+ * "eighteen fifty euros") is 100x magnitude-ambiguous (18.50 vs 1,850) and always clarifies.
+ * Amounts marked with a euro word win over bare numbers
  * ("2 coffees for 5 euros" -> 500).
  *
  * Category: remembered exact corrections first (longest contiguous token phrase,
@@ -15,6 +17,17 @@
  */
 import type { UserCategoryCorrection } from '../contracts/index.ts';
 import { ENGLISH_CATEGORY_LEXICON, KNOWN_CATEGORY_IDS } from './categories.ts';
+import {
+  FOREIGN_CURRENCY_WORDS as SHARED_FOREIGN,
+  MAGNITUDE_SUFFIXES,
+  MAGNITUDE_WORDS,
+  MULTIPLIER_RE,
+  PAIR_TAIL_WORDS as SHARED_TAIL,
+  SELF_CORRECTION_CUES,
+  EN_EURO_WORDS,
+  EN_CENT_WORDS,
+} from '../i18n/checkout/cues.ts';
+import { closedWorldAmountGate } from '../i18n/checkout/closedWorld.ts';
 
 export const CLARIFY_REASONS = [
   'EMPTY_INPUT',
@@ -62,29 +75,28 @@ const TEENS: Record<string, number> = {
 const TENS: Record<string, number> = {
   twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
-const EURO_WORDS = new Set(['euro', 'euros', 'eur']);
-const CENT_WORDS = new Set(['cent', 'cents']);
+export const EURO_WORDS = EN_EURO_WORDS;
+export const CENT_WORDS = EN_CENT_WORDS;
 /** Words that change a number's magnitude/sign in ways this parser does not model: never guess. */
 const UNMODELLED_NUMBER_WORDS = new Set([
+  ...MAGNITUDE_WORDS.en,
   'thousand', 'million', 'billion', 'k', 'grand', 'half', 'dozen', 'point', 'minus', 'negative',
   'double', 'triple', 'zero', 'percent', 'per', 'off', 'discount', 'discounted', 'plus', 'times',
-  'each', 'tax', 'vat', 'tip',
+  'each', 'tax', 'vat', 'tip', 'tips', 'apiece', 'every', 'discounts', 'percentage', 'pct', 'less',
 ]);
 /** Plain function words that may follow "<n> euros <m>" ("18 euros 50 for lunch"). */
-const PAIR_TAIL_WORDS = new Set(['for', 'on', 'at', 'in']);
+const PAIR_TAIL_WORDS = new Set(SHARED_TAIL.en);
 /** Words that join/alternate two numbers ("20 or 30", "between 20 and 30"). */
 const CONNECTOR_WORDS = new Set(['or', 'to', 'and', 'plus', 'between', 'through', 'till', 'until', 'either', 'from']);
-const FOREIGN_CURRENCY_WORDS = new Set([
-  'dollar', 'dollars', 'usd', 'pound', 'pounds', 'gbp', 'quid', 'bucks', 'yen', 'jpy', 'rupee', 'rupees',
-  'zloty', 'zlotys', 'pln', 'sek', 'krona', 'kronor', 'chf', 'franc', 'francs',
-]);
+/** Shared with the locale parser and the guards (i18n/checkout/cues.ts) so the arms cannot drift. */
+const FOREIGN_CURRENCY_WORDS = new Set([...SHARED_FOREIGN, 'zlotys']);
 
 /** Lowercases, NFKC-normalizes and splits to word / number tokens. Exported for tests and corrections. */
-export function tokenize(text: string): string[] {
+export function tokenize(text: string, symbolWord = 'euro'): string[] {
   const prepared = text
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/€/g, ' euro ')
+    .replace(/€/g, ` ${symbolWord} `)
     .replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   return prepared.match(/\d+(?:[.,]\d+)?|[a-z]+(?:'[a-z]+)?/g) ?? [];
 }
@@ -96,7 +108,7 @@ export function normalizePhrase(text: string): string {
 
 type Item =
   | { kind: 'num'; cents: number; decimal: boolean; words: boolean; whole: number }
-  | { kind: 'euro' }
+  | { kind: 'euro'; prefix: boolean }
   | { kind: 'cent' }
   | { kind: 'and' }
   | { kind: 'word'; text: string };
@@ -181,13 +193,19 @@ function toItems(tokens: readonly string[]): Item[] | { error: ClarifyReason } {
       i += 1;
       continue;
     }
+    // "a euro fifty": the article before a euro word is the number one (never "a" + a stray fifty euros).
+    if (tok === 'a' && EURO_WORDS.has(tokens[i + 1] ?? '')) {
+      items.push({ kind: 'num', cents: 100, decimal: false, words: true, whole: 1 });
+      i += 1;
+      continue;
+    }
     const wn = wordNumber(tokens, i);
     if (wn !== null) {
       items.push({ kind: 'num', cents: wn.value * 100, decimal: false, words: true, whole: wn.value });
       i = wn.next;
       continue;
     }
-    if (EURO_WORDS.has(tok)) items.push({ kind: 'euro' });
+    if (EURO_WORDS.has(tok)) items.push({ kind: 'euro', prefix: tok === 'eur' });
     else if (CENT_WORDS.has(tok)) items.push({ kind: 'cent' });
     else if (tok === 'and') items.push({ kind: 'and' });
     else if (FOREIGN_CURRENCY_WORDS.has(tok)) return { error: 'NON_EUR_CURRENCY' };
@@ -207,15 +225,74 @@ function malformedAmountSyntax(normalized: string): boolean {
   if (/[-\u2010-\u2015\u2212]/.test(n) && /(\d|€)\s*[-\u2010-\u2015\u2212]|[-\u2010-\u2015\u2212]\s*(\d|€)/.test(n)) return true; // negative, range, "18-50"
   if (/(^|\s)[-\u2010-\u2015\u2212]\s?[a-z]/.test(n)) return true; // "-twenty euros"
   if (/[%+*\u00d7\u00f7=\/]/.test(n)) return true; // percentages, discounts, arithmetic, alternatives
+  if (MULTIPLIER_RE.test(n)) return true; // "2x coffee", "x2"
+  if (new RegExp(`(?<![a-z])\\d+(?:\\.\\d+)?\\s*(?:${MAGNITUDE_SUFFIXES.join('|')})(?![a-z])`).test(n)) return true; // "5k", "2bn", "3mio"
+  // Clause punctuation between a price and the next number ("5 euros, 20", "5 euros. 20", "5, 20"): the digits are
+  // separate mentions, never one price (tokenize() drops punctuation, so it must be checked on the raw text).
+  if (/(?:euros?|eur|cents?|€)\s*[,;:.!?]\s*\d(?!\d*\s*cents?(?![a-z]))|\d\s*[,;:.!?]\s+\d/.test(n)) return true;
   if (/(^|[^\d])[.,]\d/.test(n)) return true; // ".50", ",5"
   if (/\d[.,]\d+[.,]\d/.test(n.replace(/(\d),(?=\d{3}(?!\d))/g, '$1'))) return true; // "18.50.25", "1.5.2"
   return false;
 }
 
+/**
+ * Spelled-out self-correction cues (English). Deliberately narrow: "rather" ("fifty rather than seventy") and
+ * a bare "no" are NOT cues because they do not reliably retract the earlier amount.
+ */
+const EN_CORRECTION_CUE_RE = new RegExp(
+  `(?<![a-z])(?:${SELF_CORRECTION_CUES.en.map((c) => c.replace(/ /g, '\\s+')).join('|')})(?![a-z])`,
+  'g',
+);
+const EN_EURO_MARK_RE = /(?<![a-z])(?:euros?|eur)(?![a-z])|€/;
+
+/**
+ * Digitless input only: when several spelled amounts clash and a self-correction cue separates them, the LAST
+ * marked (euro word) amount wins. Both halves must themselves be clean single amounts; otherwise unchanged.
+ */
+function resolveSpelledCorrection(transcript: string): AmountParse | null {
+  const lower = transcript.normalize('NFKC').toLowerCase();
+  if (/\p{Nd}/u.test(lower)) return null;
+  let last: RegExpMatchArray | null = null;
+  for (const m of lower.matchAll(EN_CORRECTION_CUE_RE)) last = m;
+  if (last === null) return null;
+  const left = lower.slice(0, last.index!);
+  const right = lower.slice(last.index! + last[0].length);
+  let r: AmountParse;
+  if (EN_EURO_MARK_RE.test(right)) {
+    r = parseAmountEur(right);
+  } else {
+    // "fifty euros no wait seventy": a bare spelled number alone after the cue replaces a marked amount.
+    if (!EN_EURO_MARK_RE.test(left)) return null;
+    const rt = tokenize(right);
+    for (let i = 0; i < rt.length; ) {
+      const wn = wordNumber(rt, i);
+      if (wn === null) return null;
+      i = wn.next;
+    }
+    if (rt.length === 0) return null;
+    r = parseAmountEur(`${right} euros`);
+  }
+  if (!r.ok) return null;
+  const l = parseAmountEur(left);
+  if (!l.ok && !(l.reason === 'MISSING_AMOUNT' && tokenize(left).some((t) => /^\d/.test(t) || wordNumber([t], 0) !== null))) {
+    return null;
+  }
+  return r;
+}
+
 export function parseAmountEur(transcript: string): AmountParse {
+  const r = parseAmountCore(transcript);
+  const out = r.ok || r.reason !== 'AMBIGUOUS_AMOUNT' ? r : (resolveSpelledCorrection(transcript) ?? r);
+  // Closed-world gate (shared with the locale parser and the validator): never OK unless the WHOLE utterance is one
+  // modelled amount expression. Reasons that already explain the failure (currency, empty...) are kept.
+  if (out.ok && !closedWorldAmountGate(transcript, 'en').ok) return { ok: false, reason: 'AMBIGUOUS_AMOUNT' };
+  return out;
+}
+
+function parseAmountCore(transcript: string): AmountParse {
   const normalized = transcript.normalize('NFKC');
   if (/(?!€)\p{Sc}/u.test(normalized)) return { ok: false, reason: 'NON_EUR_CURRENCY' };
-  const tokens = tokenize(transcript);
+  const tokens = tokenize(transcript, 'eur'); // a symbol is a PREFIX marker: only it (and "eur") may mark the NEXT number
   if (tokens.length === 0) return { ok: false, reason: 'EMPTY_INPUT' };
   if (malformedAmountSyntax(normalized)) return { ok: false, reason: 'AMBIGUOUS_AMOUNT' };
   const items = toItems(tokens);
@@ -247,7 +324,8 @@ export function parseAmountEur(transcript: string): AmountParse {
       i += 1;
       continue;
     }
-    const prevEuro = i > 0 && items[i - 1]!.kind === 'euro';
+    const prevItem = i > 0 ? items[i - 1]! : undefined;
+    const prevEuro = prevItem !== undefined && prevItem.kind === 'euro' && prevItem.prefix;
     const next = items[i + 1];
 
     if (next?.kind === 'cent') {
@@ -294,21 +372,8 @@ export function parseAmountEur(transcript: string): AmountParse {
         }
       } else if (sawEuro && sawAnd) {
         return { ok: false, reason: 'AMBIGUOUS_AMOUNT' }; // "20 euros and 10 coffees"
-      } else if (
-        it.words && second.words && j === i + 1 &&
-        it.whole >= 10 && it.whole <= 99 && second.whole >= 10 && second.whole <= 99
-      ) {
-        // spoken "eighteen fifty" -> 18.50 (marked when a euro word follows it)
-        const cents = it.whole * 100 + second.whole;
-        if (items[j + 1]?.kind === 'euro') {
-          pushMarked(cents);
-          i = j + 2;
-        } else {
-          pushBare(it, cents, i, j + 1);
-          i = j + 1;
-        }
-        continue;
       }
+      // POLICY: an unmarked spoken pair ("eighteen fifty", "six fifty") is never paired: both stay bare -> ambiguous.
     }
     if (sawEuro || prevEuro) {
       pushMarked(it.cents);

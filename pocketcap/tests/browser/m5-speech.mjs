@@ -7,7 +7,7 @@
  *
  * MODE mock (dev server with the mock flag, proxied to a MOCK BFF with a scripted speech run):
  *   (cd pocketcap && POCKETCAP_BFF_PORT=8787 POCKETCAP_MOCK_STT=1 \
- *      POCKETCAP_MOCK_STT_SCRIPT="Headphones for 150 euros|Groceries eighteen fifty euros|!http_error|35 euros" \
+ *      POCKETCAP_MOCK_STT_SCRIPT="Headphones for 150 euros|Groceries eighteen euros fifty|!http_error|35 euros" \
  *      ./node_modules/.bin/vite-node scripts/mock-bff.ts) &
  *   (cd pocketcap && POCKETCAP_BFF_PROXY_TARGET=http://127.0.0.1:8787 VITE_POCKETCAP_BFF=mock \
  *      ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort) &
@@ -78,7 +78,7 @@ const ON_LINE = 'Speech on (mock): hold press-to-talk, then release.';
 const KEYLESS_LINE = 'Speech not available in this build.';
 const CONSENT_LABEL = 'Send my press-to-talk clips to the speech route';
 const FIRST_PHRASE = 'Headphones for 150 euros';
-const SECOND_PHRASE = 'Groceries eighteen fifty euros';
+const SECOND_PHRASE = 'Groceries eighteen euros fifty';
 const THIRD_FAILURE_LINE = 'Nothing was checked.';
 const NO_LENS = 'NO · €150.00 · Electronics';
 

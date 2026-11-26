@@ -1,0 +1,264 @@
+{
+  "aBaselineFromResults": {
+    "firmOnly": {
+      "decisionMatch": 87,
+      "exactTuple": 86,
+      "falseNo": 0,
+      "falseYes": 1,
+      "n": 107,
+      "overClarify": 19,
+      "underClarify": 1
+    },
+    "overall": {
+      "decisionMatch": 95,
+      "exactTuple": 87,
+      "falseNo": 2,
+      "falseYes": 1,
+      "n": 120,
+      "overClarify": 21,
+      "underClarify": 2
+    }
+  },
+  "aDecisionFixesVsBaseline": "baseline rows not supplied",
+  "aDecisionRegressionsVsBaseline": "baseline rows not supplied",
+  "aHardened": {
+    "byLocale": {
+      "ar": {
+        "decisionMatch": 14,
+        "exactTuple": 13,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "bn": {
+        "decisionMatch": 13,
+        "exactTuple": 12,
+        "falseNo": 1,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "en": {
+        "decisionMatch": 24,
+        "exactTuple": 22,
+        "falseNo": 1,
+        "falseYes": 0,
+        "n": 26,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "es": {
+        "decisionMatch": 16,
+        "exactTuple": 15,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 17,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "fr": {
+        "decisionMatch": 15,
+        "exactTuple": 14,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 17,
+        "overClarify": 2,
+        "underClarify": 0
+      },
+      "hi": {
+        "decisionMatch": 14,
+        "exactTuple": 13,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "zh": {
+        "decisionMatch": 14,
+        "exactTuple": 13,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 0,
+        "underClarify": 1
+      }
+    },
+    "firmOnly": {
+      "decisionMatch": 102,
+      "exactTuple": 101,
+      "falseNo": 0,
+      "falseYes": 0,
+      "n": 107,
+      "overClarify": 5,
+      "underClarify": 0
+    },
+    "overall": {
+      "decisionMatch": 110,
+      "exactTuple": 102,
+      "falseNo": 2,
+      "falseYes": 0,
+      "n": 120,
+      "overClarify": 7,
+      "underClarify": 1
+    }
+  },
+  "bValidated": {
+    "byLocale": {
+      "ar": {
+        "decisionMatch": 14,
+        "exactTuple": 14,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "bn": {
+        "decisionMatch": 14,
+        "exactTuple": 14,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "en": {
+        "decisionMatch": 25,
+        "exactTuple": 25,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 26,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "es": {
+        "decisionMatch": 17,
+        "exactTuple": 17,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 17,
+        "overClarify": 0,
+        "underClarify": 0
+      },
+      "fr": {
+        "decisionMatch": 15,
+        "exactTuple": 15,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 17,
+        "overClarify": 2,
+        "underClarify": 0
+      },
+      "hi": {
+        "decisionMatch": 14,
+        "exactTuple": 14,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 1,
+        "underClarify": 0
+      },
+      "zh": {
+        "decisionMatch": 14,
+        "exactTuple": 14,
+        "falseNo": 0,
+        "falseYes": 0,
+        "n": 15,
+        "overClarify": 0,
+        "underClarify": 1
+      }
+    },
+    "firmOnly": {
+      "decisionMatch": 103,
+      "exactTuple": 103,
+      "falseNo": 0,
+      "falseYes": 0,
+      "n": 107,
+      "overClarify": 4,
+      "underClarify": 0
+    },
+    "overall": {
+      "decisionMatch": 113,
+      "exactTuple": 113,
+      "falseNo": 0,
+      "falseYes": 0,
+      "n": 120,
+      "overClarify": 6,
+      "underClarify": 1
+    }
+  },
+  "bValidatorConversions": [
+    {
+      "id": "tc-3975ef571d47",
+      "locale": "ar",
+      "modelAction": "RESOLVE",
+      "modelAmount": 7000,
+      "reason": "UNGROUNDED_AMOUNT",
+      "transcript": "صيدلية خمسين يورو لا سبعين يورو"
+    },
+    {
+      "id": "tc-414d74239eb8",
+      "locale": "bn",
+      "modelAction": "RESOLVE",
+      "modelAmount": 7000,
+      "reason": "UNGROUNDED_AMOUNT",
+      "transcript": "ওষুধ পঞ্চাশ ইউরো না সত্তর ইউরো"
+    },
+    {
+      "id": "tc-678cfd058ae8",
+      "locale": "hi",
+      "modelAction": "RESOLVE",
+      "modelAmount": 7000,
+      "reason": "UNGROUNDED_AMOUNT",
+      "transcript": "दवाई पचास यूरो नहीं सत्तर यूरो"
+    },
+    {
+      "id": "tc-860e88bf40d4",
+      "locale": "fr",
+      "modelAction": "RESOLVE",
+      "modelAmount": 129900,
+      "reason": "AMBIGUOUS_AMOUNT",
+      "transcript": "ordinateur portable 1 299 €"
+    },
+    {
+      "id": "tc-be9899b312f9",
+      "locale": "zh",
+      "modelAction": "RESOLVE",
+      "modelAmount": 650,
+      "reason": "CURRENCY",
+      "transcript": "晚饭六块五"
+    },
+    {
+      "id": "tc-c825259fc2d0",
+      "locale": "fr",
+      "modelAction": "RESOLVE",
+      "modelAmount": 7000,
+      "reason": "UNGROUNDED_AMOUNT",
+      "transcript": "pharmacie cinquante euros euh non soixante-dix euros"
+    },
+    {
+      "id": "tc-f5affb9b54ff",
+      "locale": "en",
+      "modelAction": "RESOLVE",
+      "modelAmount": 650,
+      "reason": "UNGROUNDED_AMOUNT",
+      "transcript": "coffee six fifty"
+    }
+  ],
+  "bnPerItemFalseYes": {
+    "aHardened": "CLARIFY",
+    "gold": "CLARIFY"
+  },
+  "corpusSha256": "05f3c1f0e2dcc7d77048dc031169cee572df137b15a7c0bdde92bacaf5edb9cc",
+  "legacyNote": "B-Neon predictions have no amountSpan: grounded against predicted cents appearing in the transcript (legacyNoSpan mode).",
+  "schema": "two-cents-matcher-ab/stage1-replay@1",
+  "zhLiuKuaiWu": {
+    "bValidated": "CLARIFY",
+    "reasonCode": "MATCHER_CLARIFY",
+    "transcript": "晚饭六块五"
+  }
+}

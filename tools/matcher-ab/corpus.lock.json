@@ -1,0 +1,46 @@
+{
+  "corpusSha256": "05f3c1f0e2dcc7d77048dc031169cee572df137b15a7c0bdde92bacaf5edb9cc",
+  "counts": {
+    "byConfidence": {
+      "contestable": 13,
+      "firm": 107
+    },
+    "byGoldKind": {
+      "AMBIGUOUS_CATEGORY": 9,
+      "CLARIFY/AMOUNT": 1,
+      "CLARIFY/CATEGORY": 7,
+      "CLARIFY/CURRENCY": 8,
+      "CLARIFY/DERIVED_TOTAL": 14,
+      "RESOLVE": 81
+    },
+    "byLocale": {
+      "ar": 15,
+      "bn": 15,
+      "en": 26,
+      "es": 17,
+      "fr": 17,
+      "hi": 15,
+      "zh": 15
+    },
+    "bySlice": {
+      "asr_speech": 23,
+      "category_ambiguity_tight_caps": 23,
+      "correction_collision": 17,
+      "currency_math_trap": 22,
+      "locale_numerals": 16,
+      "normal": 16,
+      "uncertain_snapshot": 3
+    },
+    "total": 120
+  },
+  "files": {
+    "RUBRIC.md": "068f3367645a0b76494f19b6a4f2546b0896763166aa62069e6271902784f076",
+    "corpus/cases.json": "78cfa64667170e8c45413894776e2f4084efac42119ed274a0d928e3cc8a1b6d",
+    "corpus/snapshots.json": "68197676ac37e4afc5b9efff9cb26c35b297caceac7a726ba3fc7f6fc4a0fcc4",
+    "holdout/gold.json": "1e28930c0dca2f6f3d9a58ef7a5563198cca078d2c5630d07bcc9802e0f33f82",
+    "holdout/key-map.json": "e878b32132b3a8012bac15fef6c99c77007e3af0a4d16216c80c957c7df0c7d8",
+    "model-input.json": "38f87cb9af366029b53bceb4481311aa68f8703b8d7b50fafbc79a381460f5e8"
+  },
+  "schema": "two-cents-matcher-ab/lock@1",
+  "statement": "Written by tools/freeze.mjs before any prediction (baseline A, oracle, or B) was computed. tools/score.mjs refuses to run if any listed file changes."
+}

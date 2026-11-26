@@ -52,7 +52,7 @@ export function mockSpeechEnv(): BffEnv {
  */
 export const DEFAULT_MOCK_SPEECH_SCRIPT: readonly string[] = Object.freeze([
   'Headphones for 150 euros',
-  'Groceries eighteen fifty euros',
+  'Groceries eighteen euros fifty',
   '35 euros',
 ]);
 
