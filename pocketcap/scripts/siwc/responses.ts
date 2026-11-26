@@ -95,6 +95,19 @@ const ERROR_STATUS: Record<string, FailureStatus> = {
 const httpStatus = (code: number): FailureStatus | undefined =>
   code === 401 ? 'reauth' : code === 403 ? 'forbidden' : code === 429 ? 'quota' : code === 400 ? 'unsupported' : code === 503 ? 'unavailable' : undefined;
 
+
+type BadFn = (status: FailureStatus, reason: string) => Result;
+/** Validates a completed Response object (from the SSE `response.completed` event or a plain JSON reply) and extracts the one assistant text. */
+function fromResponse(response: Record<string, any> | undefined, bad: BadFn): Result {
+  if (response?.status !== 'completed' || !Array.isArray(response.output)) return bad('failed', 'bad-response-shape');
+  const message = response.output.find((i: { type?: unknown; role?: unknown }) => i?.type === 'message' && i?.role === 'assistant');
+  if (!message || message.status !== 'completed' || !Array.isArray(message.content) || message.content.length !== 1) return bad('failed', 'bad-message-shape');
+  const content = message.content[0];
+  if (content.type === 'refusal') return bad('refused', 'refusal');
+  if (content.type !== 'output_text' || typeof content.text !== 'string') return bad('failed', 'bad-content-shape');
+  return { status: 'completed', text: content.text } as Result;
+}
+
 export class Responses {
   private fence = new GenerationFence();
   constructor(private readonly fetcher: Transport, private readonly sessions: SessionManager, private readonly deadlineMs = 10_000, private readonly log: (line: string) => void = () => {}) {}
@@ -163,12 +176,40 @@ export class Responses {
         const rid = requestIdOf(r); if (rid) d.requestId = rid;
         const bad = (status: FailureStatus, reason: string) => { d.reason = reason; this.log(`/v1/responses ${status}: reason=${reason}.`); return { status } as Result; };
         const ct = (r.headers.get('content-type') ?? '').toLowerCase();
-        if (r.redirected || !ct.includes('text/event-stream') || !r.body) {
-          // Record only the media type (sanitised), never the body: it tells us what the route actually returned.
-          const mt = ct.split(';')[0]!.trim();
-          return bad('failed', /^[a-z0-9.+\/-]{1,40}$/.test(mt) ? `not-event-stream:${mt}` : 'not-event-stream');
+        const mt = ct.split(';')[0]!.trim();
+        const mtLabel = /^[a-z0-9.+\/-]{1,40}$/.test(mt) ? mt : 'none';
+        if (r.redirected || !r.body) return bad('failed', 'not-event-stream:no-body');
+        let resp: Response = r;
+        if (!ct.includes('text/event-stream')) {
+          // The route answered 200 but without an event-stream media type. Do not guess blindly: read a bounded body and
+          // either treat it as SSE (header wrong), as a plain Response object (stream flag ignored), or describe its SHAPE
+          // (media type, top-level key names, error code/param) - never any text of the body.
+          const rd = r.body.getReader(); const dec = new TextDecoder('utf-8', { fatal: false });
+          let text = '', n = 0;
+          while (true) { const c = await rd.read(); if (c.done) break; n += c.value.byteLength; if (n > MAX_STREAM_BYTES) { void rd.cancel().catch(() => {}); return bad('oversize', 'stream-limit'); } text += dec.decode(c.value, { stream: true }); }
+          if (!valid()) return { status: 'disconnected' } as Result;
+          const t = text.trimStart();
+          if (/^(event:|data:|:)/.test(t)) resp = new Response(text, { headers: { 'content-type': 'text/event-stream' } });
+          else {
+            let obj: unknown; try { obj = JSON.parse(t); } catch { obj = undefined; }
+            if (obj !== null && typeof obj === 'object' && !Array.isArray(obj)) {
+              const o2 = obj as Record<string, any>;
+              const ok = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v);
+              const e = o2.error ?? o2.response?.error;
+              if (e && typeof e === 'object') {
+                if (ok(e.code)) d.errorCode = e.code; if (ok(e.param)) d.errorParam = e.param; if (ok(e.type)) d.reason = `error-type:${e.type}`;
+                return { status: (ok(e.code) && Object.hasOwn(ERROR_STATUS, e.code) ? ERROR_STATUS[e.code] : 'failed') as FailureStatus };
+              }
+              const rsp = (o2.type === 'response.completed' ? o2.response : o2) as Record<string, any>;
+              if (rsp?.status === 'completed' && Array.isArray(rsp.output)) { const res = fromResponse(rsp, bad); return valid() ? res : { status: 'disconnected' } as Result; }
+              const keys = Object.keys(o2).filter(k => /^[A-Za-z0-9_]{1,32}$/.test(k)).slice(0, 12).join(',');
+              return bad('failed', `not-event-stream:${mtLabel}:json-keys=${keys || '-'}:status=${ok(rsp?.status) ? rsp.status : '-'}`);
+            }
+            const kind = t.length === 0 ? 'empty' : t.startsWith('<') ? 'html' : t.startsWith('[') ? 'json-array' : 'text';
+            return bad('failed', `not-event-stream:${mtLabel}:body=${kind}:bytes=${n}`);
+          }
         }
-        const reader = r.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
+        const reader = resp.body!.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
         const abort = () => { void reader.cancel().catch(() => {}); };
         signal.addEventListener('abort', abort, { once: true });
         let buffer = '', bytes = 0;
@@ -198,14 +239,7 @@ export class Responses {
             }
             if (event.type === 'response.incomplete') return bad('failed', 'incomplete');
             if (event.type !== 'response.completed') continue;
-            const response = event.response;
-            if (response?.status !== 'completed' || !Array.isArray(response.output)) return bad('failed', 'bad-response-shape');
-            const message = response.output.find((i: { type?: unknown; role?: unknown }) => i?.type === 'message' && i?.role === 'assistant');
-            if (!message || message.status !== 'completed' || !Array.isArray(message.content) || message.content.length !== 1) return bad('failed', 'bad-message-shape');
-            const content = message.content[0];
-            if (content.type === 'refusal') return bad('refused', 'refusal');
-            if (content.type !== 'output_text' || typeof content.text !== 'string') return bad('failed', 'bad-content-shape');
-            return valid() ? { status: 'completed', text: content.text } : { status: 'disconnected' };
+            { const res = fromResponse(event.response, bad); return valid() ? res : { status: 'disconnected' } as Result; }
           }
         } } finally { signal.removeEventListener('abort', abort); void reader.cancel().catch(() => {}); }
       }, o.deadlineMs ?? this.deadlineMs);

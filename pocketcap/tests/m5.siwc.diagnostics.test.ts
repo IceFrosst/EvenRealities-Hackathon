@@ -189,6 +189,39 @@ describe('Responses diagnostics', () => {
     const r = await new Responses(t, s.rt.sessions).complete(m => ({ model: m }), { model: 'm' });
     expect(r).toEqual({ status: 'completed', text: 'hello' });
   });
+  describe('a 200 reply without an event-stream media type is read, not rejected blindly', () => {
+    const completed = { status: 'completed', output: [{ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'hi' }] }] };
+    const run = async (make: () => Response) => {
+      const s = await setup();
+      await get(s.port, `/auth/callback?state=${s.state}&code=c&client_id=oaiapp_issued`);
+      await s.started.done;
+      const logs: string[] = [];
+      const r = await new Responses(vi.fn<typeof fetch>(async () => make()), s.rt.sessions, 5000, l => logs.push(l)).complete(m => ({ model: m }), { model: 'm' });
+      return { r, logs };
+    };
+    it('SSE body with a wrong or missing media type is still parsed', async () => {
+      const { r } = await run(() => new Response(`data: ${JSON.stringify({ type: 'response.completed', response: completed })}\n\n`));
+      expect(r).toEqual({ status: 'completed', text: 'hi' });
+    });
+    it('a plain JSON Response object (stream flag ignored) is accepted', async () => {
+      const { r } = await run(() => new Response(JSON.stringify(completed), { headers: { 'Content-Type': 'application/json' } }));
+      expect(r).toEqual({ status: 'completed', text: 'hi' });
+    });
+    it('a JSON error body surfaces only the sanitised code and param', async () => {
+      const { r, logs } = await run(() => new Response(JSON.stringify({ error: { code: 'subscription_sharing_unsupported_capability', param: 'text.format', message: 'raw text SECRET' } }), { headers: { 'Content-Type': 'application/json' } }));
+      expect(r).toEqual({ status: 'unsupported' });
+      expect(logs.join('\n')).not.toContain('SECRET');
+    });
+    it('an unknown JSON shape is described by key names only; an HTML body by its kind', async () => {
+      const a = await run(() => new Response(JSON.stringify({ foo: 1, bar: { secret: 'S3CRET' } }), { headers: { 'Content-Type': 'application/json' } }));
+      expect(a.r).toEqual({ status: 'failed' });
+      expect(a.logs.join('\n')).toContain('json-keys=foo,bar');
+      expect(a.logs.join('\n')).not.toContain('S3CRET');
+      const b = await run(() => new Response('<html>SECRET</html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+      expect(b.logs.join('\n')).toContain('not-event-stream:text/html:body=html');
+      expect(b.logs.join('\n')).not.toContain('SECRET');
+    });
+  });
   it('logs HTTP status and request id for a failing /v1/responses call, no body', async () => {
     const s = await setup();
     await get(s.port, `/auth/callback?state=${s.state}&code=c&client_id=oaiapp_issued`);

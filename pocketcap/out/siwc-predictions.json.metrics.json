@@ -1,5 +1,5 @@
 {
-  "model": "gpt-6.2-sol",
+  "model": "gpt-6-luna",
   "requested": 1,
   "attempted": 1,
   "valid": 0,
@@ -10,16 +10,16 @@
   "stoppedBy": null,
   "concurrency": 1,
   "latencyMs": {
-    "p50": 1480,
-    "p95": 1480,
-    "max": 1480
+    "p50": 1399,
+    "p95": 1399,
+    "max": 1399
   },
-  "wallSeconds": 1.5,
+  "wallSeconds": 1.4,
   "cases": [
     {
       "id": "tc-007c075f7cc5",
       "status": "failed",
-      "latencyMs": 1480
+      "latencyMs": 1399
     }
   ],
   "stage": "done",
