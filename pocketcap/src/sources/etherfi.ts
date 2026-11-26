@@ -1,21 +1,33 @@
 /**
  * Read-only ether.fi connection, client side.
  *
- *  - OAuth 2 authorization code + PKCE (S256, WebCrypto) against https://mcp.ether.fi with the single
- *    scope `balances:read`. The Two Cents server (same origin as this app, relative `/v1/...` URLs)
- *    registers the public client, exchanges the code and makes the one read-only balance call.
- *  - Storage: ONLY the PKCE verifier, the `state` value and the public client id are kept in
- *    sessionStorage, and only while the browser is away at ether.fi; they are removed when the
- *    callback is handled (success or failure). The access token lives in this module's memory only:
- *    never in localStorage, sessionStorage, cookies, the URL or logs. Closing the app forgets it.
+ *  - OAuth 2 authorization code + PKCE (S256, WebCrypto) against https://mcp.ether.fi with the
+ *    read-only scopes `balances:read transactions:read`. The Two Cents server (same origin as this
+ *    app, relative `/v1/...` URLs) registers the public client, exchanges the code and makes the
+ *    read-only balance and transactions calls.
+ *  - Storage: the PKCE verifier, the `state` value and the public client id are kept in
+ *    sessionStorage only while the browser is away at ether.fi; they are removed when the callback
+ *    is handled (success or failure). The access token lives in this module's memory only: never in
+ *    localStorage, sessionStorage, cookies, the URL or logs. To stay signed in for the 90-day
+ *    connection, the app keeps `{clientId, refreshToken, scope, connectedAt}` through the injected
+ *    `onConnection` sink (the encrypted store in src/app); a rotated refresh token replaces it, a
+ *    `token_rejected` deletes it. Balances and transactions are never stored.
  *  - Money: balances arrive as decimal strings and are parsed strictly (no floats) into integer cents.
  *    The bank balance Two Cents uses is own money = max(0, totalBalance - borrowed); never
  *    availableBalance and never the credit limit.
  *  - Nothing here talks to a model or the explanation route.
  */
 
+import { parseTransactionsResponse, type EtherfiTransaction } from './etherfiSpending.ts';
+
 export const ETHERFI_AUTHORIZE_URL = 'https://mcp.ether.fi/oauth2/authorize';
-export const ETHERFI_SCOPE = 'balances:read';
+export const ETHERFI_SCOPE = 'balances:read transactions:read';
+export const SCOPE_BALANCES = 'balances:read';
+export const SCOPE_TRANSACTIONS = 'transactions:read';
+/** The access token is renewed when it has less than this left. */
+export const RENEW_MARGIN_MS = 60_000;
+/** Transactions are followed for at most this many pages. */
+export const MAX_TRANSACTION_PAGES = 5;
 export const ETHERFI_RESOURCE = 'https://mcp.ether.fi/mcp';
 /** The only currency the deterministic checker compares in today. */
 export const SUPPORTED_CURRENCY = 'EUR';
@@ -24,6 +36,7 @@ export const PENDING_KEY = 'twocents.etherfi.pending';
 /** A sign-in that takes longer than this is treated as expired. */
 export const PENDING_MAX_AGE_MS = 15 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const REFRESH_RE = /^[A-Za-z0-9\-._~+/]{8,4096}=*$/;
 
 const CLIENT_ID_RE = /^[A-Za-z0-9._~:-]{1,256}$/;
 const CODE_RE = /^[\x21-\x7e]{1,2048}$/;
@@ -202,6 +215,7 @@ export interface LiveBalance {
 
 export type EtherfiFailureKind =
   | 'reconnect'
+  | 'spending_scope'
   | 'cancelled'
   | 'state'
   | 'scope'
@@ -235,6 +249,8 @@ export const MESSAGES = Object.freeze({
   network: 'Could not reach the Two Cents server. Check your connection and try again.',
   invalid: 'Something went wrong talking to ether.fi. Nothing changed.',
   badBalance: 'ether.fi sent a balance Two Cents could not read. Nothing changed.',
+  badTransactions: 'ether.fi sent card spending Two Cents could not read. Nothing changed.',
+  spendingNotShared: 'Card spending not shared. Reconnect to include it.',
 });
 
 export function currencyMessage(currency: string): string {
@@ -242,10 +258,14 @@ export function currencyMessage(currency: string): string {
 }
 
 /** Maps a server reply `{ error: code }` with its HTTP status to a plain failure. */
-export function mapEtherfiError(stage: 'register' | 'token' | 'balance', status: number, code: string | null): EtherfiFailure {
+export function mapEtherfiError(stage: 'register' | 'token' | 'refresh' | 'balance' | 'transactions', status: number, code: string | null): EtherfiFailure {
   if (status === 401 || (status === 400 && code === 'token_rejected')) {
-    return stage === 'balance' ? { kind: 'reconnect', message: MESSAGES.reconnect } : { kind: 'reconnect', message: MESSAGES.tokenRejected };
+    return stage === 'token' || stage === 'register'
+      ? { kind: 'reconnect', message: MESSAGES.tokenRejected }
+      : { kind: 'reconnect', message: MESSAGES.reconnect };
   }
+  // A balances-only grant: the balance still works, card spending is simply not shared.
+  if (status === 403 && code === 'scope_not_allowed' && stage === 'transactions') return { kind: 'spending_scope', message: MESSAGES.spendingNotShared };
   if (status === 403 && code === 'scope_not_allowed') return { kind: 'scope', message: MESSAGES.scope };
   if (status === 429) return { kind: 'busy', message: MESSAGES.busy };
   if (status === 503 || (status === 403 && code === 'origin_not_allowed') || status === 404 || status === 405) {
@@ -259,6 +279,23 @@ export function mapEtherfiError(stage: 'register' | 'token' | 'balance', status:
 
 // ------------------------------------------------------------------ connector
 
+/** The sign-in kept between launches (by the encrypted store). Never the access token. */
+export interface StoredConnection {
+  readonly clientId: string;
+  readonly refreshToken: string;
+  readonly scope: string;
+  /** ISO time of the first connection. */
+  readonly connectedAt: string;
+}
+
+/** One month of card transactions, newest page first, as the server returned them. */
+export interface TransactionsRead {
+  readonly transactions: readonly EtherfiTransaction[];
+  readonly unreadable: number;
+  /** More pages exist that were not read (page cap, or a nextPage that did not advance). */
+  readonly incomplete: boolean;
+}
+
 /** Everything a connector can do; the real one and the labelled sample one share this shape. */
 export interface EtherfiConnector {
   /** True for the labelled sample account (never a real ether.fi account). */
@@ -269,10 +306,22 @@ export interface EtherfiConnector {
   begin(): Promise<Outcome<'redirect' | 'connected'>>;
   /** Handles `?etherfi=callback`: checks `state`, exchanges the code, keeps the token in memory. */
   completeCallback(params: CallbackParams): Promise<Outcome<true>>;
+  /** True when a refresh token from an earlier launch is kept (the app can sign back in on its own). */
+  hasStoredConnection(): boolean;
+  /** Signs back in with the stored refresh token (rotating it). `token_rejected` deletes the stored connection. */
+  resume(): Promise<Outcome<true>>;
+  /** Renews the access token when it is about to end. A no-op while it is still good. */
+  renew(): Promise<Outcome<true>>;
+  /** Milliseconds until the access token should be renewed, or null when there is nothing to renew. */
+  msUntilRenewal(): number | null;
   /** One read-only balance call with the in-memory token. */
   readBalance(): Promise<Outcome<LiveBalance>>;
+  /** The month's card transactions (first pages only). Fails with `spending_scope` on a balances-only grant. */
+  readTransactions(range: { readonly from: string; readonly to: string }): Promise<Outcome<TransactionsRead>>;
   hasToken(): boolean;
-  /** Forgets the token (memory only; there is nothing stored to clear). */
+  /** Forgets the access token only (the stored connection stays, so it can be resumed). */
+  pause(): void;
+  /** Forgets the token AND deletes the stored connection. */
   disconnect(): void;
 }
 
@@ -290,6 +339,10 @@ export interface EtherfiConnectorEnv {
   readonly navigate: (url: string) => void;
   readonly now?: () => number;
   readonly timeoutMs?: number;
+  /** The connection kept from an earlier launch (decrypted by the store), if any. */
+  readonly connection?: StoredConnection | null;
+  /** Called whenever the kept connection changes (new, rotated) or is deleted (null). */
+  readonly onConnection?: (connection: StoredConnection | null) => void;
 }
 
 interface Pending {
@@ -328,6 +381,23 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
   const redirectUri = redirectUriFor(env.origin);
   /** The access token: in this closure only. */
   let token: { readonly value: string; readonly expiresAt: number } | null = null;
+  let grantedScope = '';
+  let conn: StoredConnection | null = env.connection ?? null;
+  let renewing: Promise<Outcome<true>> | null = null;
+
+  const setConn = (c: StoredConnection | null): void => {
+    conn = c;
+    try {
+      env.onConnection?.(c);
+    } catch {
+      /* the sink must never break a sign-in */
+    }
+  };
+  const dropAll = (): void => {
+    token = null;
+    grantedScope = '';
+    if (conn !== null) setConn(null);
+  };
 
   type Reply = { readonly status: number; readonly body: unknown };
   const call = async (path: string, init: RequestInit): Promise<Reply> => {
@@ -352,6 +422,78 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
   const errorCode = (body: unknown): string | null => (isObj(body) && typeof body.error === 'string' ? body.error : null);
   const post = (path: string, body: unknown): Promise<Reply> =>
     call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  /** Takes a token response: the access token (memory), the scope, and a rotated or new refresh token (kept). */
+  const acceptToken = (body: unknown, clientId: string): boolean => {
+    const at = isObj(body) ? body.accessToken : undefined;
+    const exp = isObj(body) ? body.expiresIn : undefined;
+    const rt = isObj(body) ? body.refreshToken : undefined;
+    const scope = isObj(body) && typeof body.scope === 'string' && /^[a-z:_ ]{1,100}$/.test(body.scope) ? body.scope : SCOPE_BALANCES;
+    if (typeof at !== 'string' || !TOKEN_RE.test(at) || typeof exp !== 'number' || !Number.isFinite(exp) || exp <= 0) return false;
+    if (rt !== undefined && (typeof rt !== 'string' || !REFRESH_RE.test(rt))) return false;
+    token = { value: at, expiresAt: now() + Math.floor(exp) * 1000 };
+    grantedScope = scope;
+    const refreshToken = typeof rt === 'string' ? rt : conn?.refreshToken;
+    if (refreshToken) {
+      const next: StoredConnection = { clientId, refreshToken, scope, connectedAt: conn?.connectedAt ?? new Date(now()).toISOString() };
+      if (!conn || conn.refreshToken !== next.refreshToken || conn.scope !== next.scope || conn.clientId !== next.clientId) setConn(next);
+    }
+    return true;
+  };
+
+  /** One refresh with the stored token. Single flight; `token_rejected` deletes the stored connection. */
+  const refreshNow = (): Promise<Outcome<true>> => {
+    if (renewing) return renewing;
+    const c = conn;
+    if (!c) return Promise.resolve(fail('reconnect', MESSAGES.reconnect));
+    const run = async (): Promise<Outcome<true>> => {
+      const r = await post('/v1/etherfi/refresh', { clientId: c.clientId, refreshToken: c.refreshToken, redirectUri });
+      if (r.status !== 200) {
+        const failure = mapEtherfiError('refresh', r.status, errorCode(r.body));
+        if (failure.kind === 'reconnect') dropAll();
+        return { ok: false, failure };
+      }
+      if (!acceptToken(r.body, c.clientId)) return fail('invalid', MESSAGES.invalid);
+      return { ok: true, value: true };
+    };
+    renewing = run().finally(() => {
+      renewing = null;
+    });
+    return renewing;
+  };
+
+  const valid = (): boolean => token !== null && now() < token.expiresAt;
+  const nearEnd = (): boolean => token === null || now() >= token.expiresAt - RENEW_MARGIN_MS;
+
+  /** A usable access token: kept as is, renewed from the refresh token, or a reconnect request. */
+  const ensure = async (force = false): Promise<Outcome<true>> => {
+    if (!force && !nearEnd()) return { ok: true, value: true };
+    if (conn) {
+      const r = await refreshNow();
+      if (r.ok || force || !valid()) return r;
+      return { ok: true, value: true }; // still good for a moment; a transient renew failure retries next time
+    }
+    if (!force && valid()) return { ok: true, value: true };
+    token = null;
+    return fail('reconnect', MESSAGES.reconnect);
+  };
+
+  /** An authorised read: one retry with a fresh token when the access token was refused. */
+  const authed = async (path: string, stage: 'balance' | 'transactions', body?: unknown): Promise<{ ok: true; reply: Reply } | { ok: false; failure: EtherfiFailure }> => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const e = await ensure(attempt > 0);
+      if (!e.ok) return e;
+      const headers: Record<string, string> = { authorization: `Bearer ${token!.value}` };
+      if (body !== undefined) headers['content-type'] = 'application/json';
+      const r = await call(path, { method: 'POST', headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+      if (r.status === 401 && attempt === 0 && conn) continue;
+      if (r.status === 200) return { ok: true, reply: r };
+      const failure = mapEtherfiError(stage, r.status, errorCode(r.body));
+      if (failure.kind === 'reconnect') dropAll();
+      return { ok: false, failure };
+    }
+    return fail('reconnect', MESSAGES.reconnect);
+  };
 
   return {
     sample: false,
@@ -402,33 +544,81 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
       if (params.code === null || !CODE_RE.test(params.code)) return fail('state', MESSAGES.state);
       const r = await post('/v1/etherfi/token', { clientId: pending.clientId, code: params.code, codeVerifier: pending.verifier, redirectUri });
       if (r.status !== 200) return { ok: false, failure: mapEtherfiError('token', r.status, errorCode(r.body)) };
-      const at = isObj(r.body) ? r.body.accessToken : undefined;
-      const exp = isObj(r.body) ? r.body.expiresIn : undefined;
-      if (typeof at !== 'string' || !TOKEN_RE.test(at) || typeof exp !== 'number' || !Number.isFinite(exp) || exp <= 0) {
-        return fail('invalid', MESSAGES.invalid);
-      }
-      token = { value: at, expiresAt: now() + Math.floor(exp) * 1000 };
+      // A new sign-in replaces any earlier connection; without a refresh token there is nothing to keep.
+      if (conn !== null) setConn(null);
+      if (!acceptToken(r.body, pending.clientId)) return fail('invalid', MESSAGES.invalid);
       return { ok: true, value: true };
     },
 
+    hasStoredConnection() {
+      return conn !== null;
+    },
+
+    async resume() {
+      if (!conn) return fail('reconnect', MESSAGES.reconnect);
+      return refreshNow();
+    },
+
+    async renew() {
+      if (!conn || !nearEnd()) return { ok: true, value: true };
+      return refreshNow();
+    },
+
+    msUntilRenewal() {
+      if (!conn || !token) return null;
+      return Math.max(0, token.expiresAt - RENEW_MARGIN_MS - now());
+    },
+
     async readBalance() {
-      if (token && now() >= token.expiresAt) token = null;
-      if (!token) return fail('reconnect', MESSAGES.reconnect);
-      const r = await call('/v1/etherfi/balance', { method: 'POST', headers: { authorization: `Bearer ${token.value}` } });
-      if (r.status !== 200) {
-        const failure = mapEtherfiError('balance', r.status, errorCode(r.body));
-        if (failure.kind === 'reconnect') token = null;
-        return { ok: false, failure };
+      const r = await authed('/v1/etherfi/balance', 'balance');
+      if (!r.ok) return r;
+      return toLiveBalance(r.reply.body, false);
+    },
+
+    async readTransactions(range) {
+      const first = await ensure();
+      if (!first.ok) return first;
+      if (!grantedScope.split(' ').includes(SCOPE_TRANSACTIONS)) return fail('spending_scope', MESSAGES.spendingNotShared);
+      const all: EtherfiTransaction[] = [];
+      const ids = new Set<string>();
+      let unreadable = 0;
+      let incomplete = false;
+      let page = 1;
+      for (;;) {
+        const r = await authed('/v1/etherfi/transactions', 'transactions', page === 1 ? { from: range.from, to: range.to } : { from: range.from, to: range.to, page });
+        if (!r.ok) return r;
+        const parsed = parseTransactionsResponse(r.reply.body);
+        if (!parsed) return fail('invalid', MESSAGES.badTransactions);
+        for (const t of parsed.transactions) {
+          if (ids.has(t.id)) continue;
+          ids.add(t.id);
+          all.push(t);
+        }
+        unreadable += parsed.unreadable;
+        if (parsed.incomplete) incomplete = true;
+        if (parsed.nextPage === null) break;
+        // Hard stop: the page cap, or a nextPage that does not move forward.
+        if (parsed.nextPage <= page || page >= MAX_TRANSACTION_PAGES) {
+          incomplete = true;
+          break;
+        }
+        page = parsed.nextPage;
       }
-      return toLiveBalance(r.body, false);
+      return { ok: true, value: { transactions: all, unreadable, incomplete } };
     },
 
     hasToken() {
-      return token !== null && now() < token.expiresAt;
+      return valid();
+    },
+
+    pause() {
+      token = null;
     },
 
     disconnect() {
       token = null;
+      grantedScope = '';
+      if (conn !== null) setConn(null);
     },
   };
 }
@@ -459,6 +649,28 @@ export const SAMPLE_ETHERFI_BALANCE = Object.freeze({
  * no ether.fi. It returns the fixed SAMPLE_ETHERFI_BALANCE and is labelled as a sample everywhere.
  */
 export function createSampleEtherfiConnector(options: { readonly now?: () => number } = {}): EtherfiConnector {
+  const sampleTransactions = (from: string): EtherfiTransaction[] => {
+    const month = from.slice(0, 7);
+    const tx = (id: string, day: string, type: string, status: string, amount: string, merchant: string, category: string | null, direction = 'outflow'): EtherfiTransaction => ({
+      id: `sample-${id}`,
+      date: `${month}-${day}T10:00:00Z`,
+      type,
+      direction,
+      status,
+      amount,
+      currency: 'EUR',
+      merchant,
+      category,
+    });
+    return [
+      tx('1', '03', 'spend', 'completed', '18.40', 'Sample Market', 'groceries'),
+      tx('2', '05', 'spend', 'completed', '9.60', 'Sample Café', 'food_dining'),
+      tx('3', '06', 'spend', 'settled', '12.00', 'Sample Taxi', 'rideshare_delivery'),
+      tx('4', '07', 'spend', 'pending', '24.00', 'Sample Shop', 'retail'),
+      tx('5', '04', 'top_up', 'completed', '100.00', 'Card top-up', null, 'inflow'),
+      tx('6', '08', 'adjustment', 'completed', '3.00', 'Sample adjustment', null),
+    ];
+  };
   const now = options.now ?? (() => Date.now());
   let connected = false;
   return {
@@ -477,8 +689,27 @@ export function createSampleEtherfiConnector(options: { readonly now?: () => num
       if (!connected) return fail('reconnect', MESSAGES.reconnect);
       return toLiveBalance({ ...SAMPLE_ETHERFI_BALANCE, fetchedAt: new Date(now()).toISOString() }, true);
     },
+    async readTransactions(range) {
+      if (!connected) return fail('reconnect', MESSAGES.reconnect);
+      return { ok: true, value: { transactions: sampleTransactions(range.from), unreadable: 0, incomplete: false } };
+    },
+    hasStoredConnection() {
+      return false;
+    },
+    async resume() {
+      return fail('reconnect', MESSAGES.reconnect);
+    },
+    async renew() {
+      return { ok: true, value: true };
+    },
+    msUntilRenewal() {
+      return null;
+    },
     hasToken() {
       return connected;
+    },
+    pause() {
+      connected = false;
     },
     disconnect() {
       connected = false;

@@ -43,9 +43,17 @@ import {
   statusLines,
   type DataSourceView,
 } from './messages.ts';
+
+/** What Spending > Month shows about card activity (in memory only; set by the host). */
+export type CardSpendingPanel =
+  | { readonly state: 'none' }
+  /** A balances-only grant, or the read failed: one plain sentence. */
+  | { readonly state: 'notShared' | 'error'; readonly message: string }
+  | { readonly state: 'ready'; readonly spending: CardSpending; readonly message: string | null };
 import { DECISION_WORDS, displayedCashCents, nextSelection, postedCashView, wishlistRowView } from './viewModel.ts';
 import { PHONE_CSS, PHONE_STYLE_ID } from './styles.ts';
 import type { PhoneData } from './port.ts';
+import type { CardSpending, SpendingRow } from '../sources/etherfiSpending.ts';
 
 /** The latest answer the glasses gave, as the Home card shows it (plain words, no codes). */
 export interface LastAnswer {
@@ -98,6 +106,10 @@ export interface PhoneMount {
   setMoneySourceSummary(text: string): void;
   /** Where the bank balance comes from: updates the Home chip, About this data and the profile. */
   setDataSource(source: DataSourceView): void;
+  /** Card transactions for Spending > Month (merchant names stay in this view; never sent anywhere). */
+  setCardSpending(panel: CardSpendingPanel): void;
+  /** False when nothing can be saved on this phone: About this data then says so instead of claiming encryption. */
+  setSaveStatus(saved: boolean): void;
   destroy(): void;
 }
 
@@ -322,6 +334,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   sampleChip.setAttribute('aria-haspopup', 'dialog');
   const chipText = sampleChip.firstElementChild as HTMLElement;
   let dataSource: DataSourceView = { kind: 'sample' };
+  let saveOk = true;
+  let cardPanel: CardSpendingPanel = { state: 'none' };
   const appbar = el('header', { className: 'pc-appbar' }, brand, sampleChip);
 
   const screens = el('div', { className: 'pc-screens' });
@@ -618,6 +632,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const summaryTotal = el('p', { className: 'pc-lead', testId: 'summary-total' });
   const summaryTransfers = el('p', { className: 'pc-note', testId: 'summary-transfers' });
   const summaryBars = el('ul', { className: 'pc-bars', testId: 'summary', attrs: { 'aria-label': 'Spending by category' } });
+  const cardNote = el('p', { className: 'pc-note', testId: 'card-note' });
+  cardNote.hidden = true;
+  const cardHeading = el('h3', { text: 'Card transactions', attrs: { id: 'pc-h-card' } });
+  const cardList = el('ul', { className: 'pc-list', testId: 'card-transactions', attrs: { 'aria-labelledby': 'pc-h-card' } });
+  const cardFoot = el('p', { className: 'pc-note', testId: 'card-foot' });
+  const notCountedHeading = el('h3', { text: 'Not counted', attrs: { id: 'pc-h-notcounted' } });
+  const notCountedNote = el('p', { className: 'pc-note', text: 'These did not count toward your spending.' });
+  const notCountedList = el('ul', { className: 'pc-list', testId: 'card-not-counted', attrs: { 'aria-labelledby': 'pc-h-notcounted' } });
+  const cardBlock = el('div', { className: 'pc-card-block', testId: 'card-block' }, cardHeading, cardList, cardFoot, notCountedHeading, notCountedNote, notCountedList);
+  cardBlock.hidden = true;
   const cashEntries = el('ul', { className: 'pc-list', testId: 'cash-entries', attrs: { 'aria-labelledby': 'pc-h-cash-history' } });
   const cashEntriesEmpty = el('p', { className: 'pc-empty', text: 'No cash logged yet. Use Log cash on Home.', testId: 'cash-entries-empty' });
   const summarySection = el(
@@ -627,6 +651,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     summaryTotal,
     summaryBars,
     summaryTransfers,
+    cardNote,
+    cardBlock,
     el('h3', { text: 'Cash you logged', attrs: { id: 'pc-h-cash-history' } }),
     cashEntriesEmpty,
     cashEntries,
@@ -908,6 +934,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const aboutList = aboutSection.querySelector('[data-testid="about-lines"]') as HTMLElement;
 
   /** The real/sample split is stated at once in the chip, its sheet, About and the profile. */
+  const setSaveStatus = (saved: boolean): void => {
+    saveOk = saved;
+    setDataSource(dataSource);
+  };
   const setDataSource = (source: DataSourceView): void => {
     dataSource = source;
     const chip = sourceChipText(source);
@@ -915,11 +945,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     sampleChip.setAttribute('aria-label', `${chip}: about your data`);
     sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.sample ? 'etherfi-sample' : 'etherfi';
     setText(aboutMeta, aboutMetaText(source));
-    const lines = aboutLines(source);
+    const lines = aboutLines(source, saveOk);
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
       aboutList.replaceChildren(...lines.map((t) => el('li', { text: t })));
     }
-    const status = statusLines(source);
+    const status = statusLines(source, saveOk);
     if (Array.from(statusLinesList.children).map((li) => li.textContent).join('\n') !== status.join('\n')) {
       statusLinesList.replaceChildren(...status.map((t) => el('li', { text: t })));
     }
@@ -1375,15 +1405,18 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
 
   const renderSummary = (data: PhoneData): void => {
-    const s = buildMonthlySummary(data.snapshot, data.cashEntries);
-    setText(summaryTitle, monthLabel(data.snapshot.asOfIso));
+    const s = buildMonthlySummary(data.snapshot, data.cashEntries, data.liveSpending);
+    const card = cardPanel.state === 'ready' ? cardPanel.spending : null;
+    setText(summaryTitle, monthLabel(card && data.liveSpending ? `${card.monthKey}-01T00:00:00Z` : data.snapshot.asOfIso));
     setText(
       summaryTotal,
       `Spent ${eur(s.totalSpentCents)} so far${s.totalCashCents > 0 ? `, ${eur(s.totalCashCents)} of it in cash` : ''}.`,
     );
     setText(
       summaryTransfers,
-      s.ownTransfersCents > 0
+      data.liveSpending
+        ? 'Only completed card purchases count. Top-ups, withdrawals, borrows, repayments and cashback never do.'
+        : s.ownTransfersCents > 0
         ? `${eur(s.ownTransfersCents)} moved between your own accounts, like ATM withdrawals, isn’t counted as spending.`
         : 'Moves between your own accounts never count as spending.',
     );
@@ -1416,6 +1449,75 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         extra!.hidden = parts.length === 0;
       },
     );
+  };
+
+  const dayOf = (r: SpendingRow): string => (r.dateIso ? shortDay(r.dateIso) : 'No date');
+  const rowAmount = (r: SpendingRow): string => (r.cents === null ? '' : eur(r.cents));
+  const renderCard = (fresh?: PhoneData): void => {
+    const data = fresh ?? profileData;
+    const panel = cardPanel;
+    const message = panel.state === 'none' ? '' : panel.state === 'ready' ? (panel.message ?? '') : panel.message;
+    setText(cardNote, message);
+    cardNote.hidden = message === '';
+    cardNote.dataset.state = panel.state;
+    const spending = panel.state === 'ready' ? panel.spending : null;
+    cardBlock.hidden = !spending || !data;
+    if (!spending || !data) return;
+    const label = (id: string): string => categoryLabel(data.snapshot, id);
+    syncList<SpendingRow>(
+      cardList,
+      [...spending.rows],
+      (r) => r.id,
+      (r) => {
+        const tag = el('span', { className: 'pc-tag', testId: `card-tag-${r.id}` });
+        return el('li', { testId: `card-tx-${r.id}` }, el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title' }), el('span', { className: 'pc-item-meta' })), el('div', { className: 'pc-tx-side' }, el('span', { className: 'pc-money' }), tag));
+      },
+      (row, r) => {
+        row.dataset.kind = r.kind;
+        const [item, side] = Array.from(row.children) as HTMLElement[];
+        const [title, meta] = Array.from(item!.children) as HTMLElement[];
+        const [amount, tag] = Array.from(side!.children) as HTMLElement[];
+        setText(title!, r.merchant);
+        setText(meta!, r.kind === 'nonspending' ? `${dayOf(r)} · ${r.rawType}` : `${dayOf(r)} · ${label(r.categoryId)}`);
+        setText(amount!, rowAmount(r));
+        setText(tag!, r.kind === 'pending' ? 'Pending' : r.kind === 'nonspending' ? 'Not spending' : '');
+        tag!.hidden = r.kind === 'counted';
+      },
+    );
+    cardList.hidden = spending.rows.length === 0;
+    const foot: string[] = [];
+    if (spending.rows.length === 0 && spending.notCounted.length === 0) foot.push('No card transactions this month yet.');
+    if (spending.pendingCents > 0) foot.push(`${eur(spending.pendingCents)} pending is not counted until it completes.`);
+    if (spending.incomplete) foot.push('Only the most recent card activity was loaded.');
+    if (spending.currencyNote) foot.push(spending.currencyNote);
+    setText(cardFoot, foot.join(' '));
+    cardFoot.hidden = foot.length === 0;
+    const unread = spending.unreadable;
+    notCountedHeading.hidden = notCountedNote.hidden = notCountedList.hidden = spending.notCounted.length === 0 && unread === 0;
+    syncList<SpendingRow>(
+      notCountedList,
+      [...spending.notCounted],
+      (r) => r.id,
+      () => el('li', { testId: 'card-nc' }, el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title' }), el('span', { className: 'pc-item-meta' })), el('span', { className: 'pc-money' })),
+      (row, r) => {
+        const [item, amount] = Array.from(row.children) as HTMLElement[];
+        const [title, meta] = Array.from(item!.children) as HTMLElement[];
+        row.dataset.rawType = r.rawType;
+        setText(title!, r.merchant);
+        setText(meta!, `${dayOf(r)} · ${r.rawType}${r.note ? ` (${r.note})` : ''}`);
+        setText(amount!, rowAmount(r));
+      },
+    );
+    if (unread > 0) {
+      notCountedNote.textContent = `These did not count toward your spending.${unread > 0 ? ` ${unread === 1 ? '1 item' : `${unread} items`} could not be read.` : ''}`;
+    } else {
+      notCountedNote.textContent = 'These did not count toward your spending.';
+    }
+  };
+  const setCardSpending = (panel: CardSpendingPanel): void => {
+    cardPanel = panel;
+    if (profileData) renderSummary(profileData);
+    renderCard();
   };
 
   const renderBills = (data: PhoneData): void => {
@@ -1579,6 +1681,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     renderCash(state, data, categories);
     renderWishlist(state, data);
     renderSummary(data);
+    renderCard(data);
     renderBills(data);
     renderCaps(categories);
     renderCorrections(data, categories);
@@ -1634,6 +1737,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     },
     setMoneySourceSummary: (text) => setText(sourceMeta, text),
     setDataSource,
+    setCardSpending,
+    setSaveStatus,
     destroy: () => {
       unsubscribe();
       unsubscribeAnswer?.();

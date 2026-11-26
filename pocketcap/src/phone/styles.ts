@@ -132,14 +132,17 @@ export const PHONE_CSS = `
 }
 .pc-phone .pc-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pc-phone .pc-brand-icon { width: 28px; height: 28px; border-radius: 7px; flex: 0 0 auto; }
-.pc-phone .pc-brand-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; }
+.pc-phone .pc-brand-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; }
 .pc-phone button.pc-chip {
   min-height: 44px; padding: 0 4px; background: transparent; border: 0; color: var(--pc-muted); font-size: 13px; font-weight: 600;
 }
 .pc-phone button.pc-chip > span {
   display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px;
-  background: var(--pc-surface); border: 1px solid var(--pc-rule);
+  background: var(--pc-surface); border: 1px solid var(--pc-rule); line-height: 1.2;
 }
+/* The longest pill ("Live balance and card spending · ether.fi") wraps to two lines inside its own rounded box. */
+.pc-phone button.pc-chip { min-width: 0; text-align: center; }
+.pc-phone button.pc-chip > span { padding-top: 3px; padding-bottom: 3px; border-radius: 14px; }
 .pc-phone button.pc-chip:hover { background: transparent; color: var(--pc-ink); }
 .pc-phone button.pc-chip:hover > span { border-color: var(--pc-control-border); }
 .pc-phone .pc-harness {
@@ -384,6 +387,13 @@ export const PHONE_CSS = `
 .pc-phone .pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-phone .pc-tag { font-size: 13px; font-weight: 550; color: var(--pc-muted); }
 .pc-phone li[data-state='SUGGESTED'] .pc-tag { color: var(--pc-pending); }
+.pc-phone .pc-card-block > p.pc-note { margin-top: 10px; }
+.pc-phone .pc-card-block > h3 { margin-top: 18px; }
+.pc-phone .pc-tx-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.pc-phone .pc-tx-side .pc-money { font-weight: 600; }
+.pc-phone li[data-kind='pending'] .pc-tag { color: var(--pc-pending); }
+.pc-phone li[data-kind='pending'] .pc-item-title, .pc-phone li[data-kind='nonspending'] .pc-item-title { color: var(--pc-muted); font-weight: 500; }
+.pc-phone [data-testid='card-not-counted'] .pc-money { color: var(--pc-muted); font-size: 14px; }
 .pc-phone li[data-status='UNDONE'] .pc-item-title { text-decoration: line-through; color: var(--pc-muted); }
 /* Empty states invite the next step: a quiet solid surface. */
 .pc-phone .pc-empty {

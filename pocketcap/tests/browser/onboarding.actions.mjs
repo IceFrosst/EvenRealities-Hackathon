@@ -189,7 +189,7 @@ async function flow(browser, label, viewport, touch) {
   await page.click(`${T('settings-source')} > summary`);
   c('relaunch keeps the choice: wallet on Base, address not kept', /wallet on Base/.test(await txt(T('source-overview'))) && /address isn’t kept/.test(await txt(T('onboarding-draft'))));
   const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-  c('one versioned key, no address in it', JSON.stringify(Object.keys(JSON.parse(kept))) === '["two-cents:app:v1"]' && !SECRETS.some((x) => kept.includes(x)));
+  c('one versioned key, no address in it', JSON.stringify(Object.keys(JSON.parse(kept))) === '["two-cents:app:v2"]' && !SECRETS.some((x) => kept.includes(x)));
 
   // Skip on the glasses tip keeps the wallet draft, and Settings > Change shows exactly that draft.
   await freshLaunch(page);

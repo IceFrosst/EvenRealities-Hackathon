@@ -52,10 +52,12 @@ export class SessionPhonePort implements PhonePort {
   constructor(private readonly state: SyntheticSessionState) {}
 
   async readData(): Promise<PortResult<{ readonly data: PhoneData }>> {
+    const liveSpending = this.state.liveSpending();
     const data: PhoneData = {
       snapshot: this.state.snapshot(),
       cashEntries: this.state.cashEntries(),
       wishlist: this.state.listWishlist(),
+      ...(liveSpending ? { liveSpending } : {}),
     };
     return ok({ data });
   }
@@ -166,7 +168,8 @@ export class SessionPhonePort implements PhonePort {
     // Starter fixture limits carry month-to-date spending that is not itemized as debits.
     // Removing such a limit would silently drop that spending from the monthly summary.
     const untracked = cap.spentCents - postedMonthSpend(s, categoryId);
-    if (untracked > 0) {
+    // With real card spending the sample month numbers are not in use, so nothing is dropped.
+    if (untracked > 0 && this.state.liveSpending() === null) {
       return fail(
         'CAP_HAS_UNITEMIZED_SPEND',
         `Removing this limit would drop ${eur(untracked)} of this month's spending from the summary. Change the limit instead. Nothing changed.`,

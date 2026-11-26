@@ -151,14 +151,14 @@ async function mainFlow(browser, profile, contextOptions) {
   // The chip opens the "Your data" sheet; its About this data shortcut lists the limitations.
   await page.click(T('phone-banner'));
   await page.waitForSelector(T('data-status-sheet'), { state: 'visible' });
-  check(p('chip opens the Your data sheet'), /saved on this phone only, not encrypted/.test(await text(page, T('data-status-lines'))));
+  check(p('chip opens the Your data sheet'), /Couldn't save on this phone; changes last until you close the app/.test(await text(page, T('data-status-lines'))));
   await page.click(T('data-status-about'));
   await page.waitForSelector(T('screen-settings'), { state: 'visible' });
   check(p('sheet leads to About this data'), (await page.getAttribute(T('limitations'), 'open')) !== null);
   const limits = await text(page, T('limitations'));
   check(p('About says not financial advice'), /Budget arithmetic only, not financial advice\./.test(limits));
   check(p('no Reset button in the isolated harness (nothing is stored here)'), (await page.locator(`${T('reset-block')}:visible`).count()) === 0);
-  for (const needle of ['No bank or wallet is connected', 'leaves the phone', 'saved on this phone, not encrypted', 'lowers cash on hand only', 'never logs spending']) {
+  for (const needle of ['No bank or wallet is connected', 'leaves the phone', "Couldn't save on this phone; changes last until you close the app", 'lowers cash on hand only', 'never logs spending']) {
     check(p(`limitation shown: ${needle}`), limits.includes(needle));
   }
   await goTab(page, 'home');

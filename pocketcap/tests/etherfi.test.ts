@@ -83,7 +83,7 @@ describe('PKCE and URLs', () => {
     const u = new URL(buildAuthorizeUrl({ clientId: 'c1', redirectUri, codeChallenge: 'CH', state: 'ST' }));
     expect(`${u.origin}${u.pathname}`).toBe(ETHERFI_AUTHORIZE_URL);
     expect(Object.fromEntries(u.searchParams)).toEqual({
-      response_type: 'code', client_id: 'c1', redirect_uri: redirectUri, scope: 'balances:read',
+      response_type: 'code', client_id: 'c1', redirect_uri: redirectUri, scope: 'balances:read transactions:read',
       resource: 'https://mcp.ether.fi/mcp', code_challenge: 'CH', code_challenge_method: 'S256', state: 'ST',
     });
     expect(u.search).toContain('resource=https%3A%2F%2Fmcp.ether.fi%2Fmcp');

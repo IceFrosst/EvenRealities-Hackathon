@@ -273,7 +273,7 @@ async function walk({ page, viewport }) {
     await page.click(T('phone-banner'));
     await page.waitForSelector(`${T('data-status-sheet')}:not([hidden])`);
     check(p('the chip opens a short "Your data" sheet, heading focused, app inert'), (await active()) === 'pc-h-status' && (await page.evaluate(() => document.querySelector('.pc-screens').inert)));
-    check(p('Your data: sample status + saved on this phone, not encrypted'), /sample month/.test(await text(T('data-status-lines'))) && /not encrypted/.test(await text(T('data-status-lines'))) && (await page.locator(`${T('data-status-lines')} li`).count()) <= 3);
+    check(p('Your data: sample status + saved on this phone, encrypted'), /sample month/.test(await text(T('data-status-lines'))) && /Saved on this phone, encrypted with a key that stays on this phone\./.test(await text(T('data-status-lines'))) && (await page.locator(`${T('data-status-lines')} li`).count()) <= 3);
     await screenChecks(page, check, p('data status sheet'));
     await shot(`app-${scheme}-data-status`);
     await page.click(T('data-status-source'));
@@ -290,7 +290,7 @@ async function walk({ page, viewport }) {
     check(p('…and About this data, focused'), (await page.getAttribute(T('limitations'), 'open')) !== null && (await page.evaluate(() => document.activeElement?.closest('[data-testid="limitations"]') !== null)));
     const about = await text(T('limitations'));
     check(p('About: plain words, no build words'), /sample month/.test(about) && !INTERNAL.test(about));
-    check(p('About: saved on this phone, not encrypted; Reset app data; not financial advice (once)'), /saved on this phone, not encrypted/.test(about) && (about.match(/not financial advice/g) ?? []).length === 1 && (await page.isVisible(T('reset-app-data'))));
+    check(p('About: saved on this phone, encrypted; Reset app data; not financial advice (once)'), /Saved on this phone, encrypted with a key that stays on this phone\./.test(about) && (about.match(/not financial advice/g) ?? []).length === 1 && (await page.isVisible(T('reset-app-data'))));
     await page.click(T('reset-app-data'));
     check(p('Reset asks first, in the app'), (await page.isVisible(T('reset-confirm'))) && (await active()) === 'reset-cancel');
     await screenChecks(page, check, p('about'));

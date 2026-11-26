@@ -38,10 +38,12 @@ for (const spec of (params.get('fail') ?? '').split(',').filter(Boolean)) {
 const root = document.getElementById('phone');
 if (root) {
   const controller = new PhoneController(port, { now: () => FIXTURE_CLOCK_ISO });
-  mountPhoneSetup(root, controller, {
+  const mount = mountPhoneSetup(root, controller, {
     harnessNotice:
       'Test harness: actions go to a fixture double, not the PocketCap cash ledger. The app itself runs this screen on the real session state.',
   });
+  // The fixture harness stores nothing, so it never claims to.
+  mount.setSaveStatus(false);
   void controller.load();
   // Exposed for browser assertions only (fixture call log / posted count).
   (window as unknown as { __pocketcapPhoneFixture: FixturePhonePort }).__pocketcapPhoneFixture = port;

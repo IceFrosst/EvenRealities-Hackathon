@@ -125,8 +125,15 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       done.append(
         sum,
         el('p', 'ob-summary-meta', st.sample ? COPY.etherfiSampleNote : 'Your bank balance is what you own on ether.fi: balance minus what you have borrowed. Bills and goals are still a sample.', 'etherfi-summary-note'),
-        el('p', 'ob-summary-meta', COPY.etherfiSignInAgain, 'etherfi-signin-note'),
+        el('p', 'ob-summary-meta', COPY.etherfiStaysConnected, 'etherfi-signin-note'),
       );
+      const spendingText =
+        st.spending === 'ready'
+          ? 'Card spending this month is counted from completed card purchases.'
+          : st.spending === 'loading'
+            ? 'Loading card spending…'
+            : st.spendingMessage;
+      if (spendingText) done.append(el('p', 'ob-summary-meta', spendingText, 'etherfi-spending-note'));
       if (st.message) {
         const m = el('p', 'ob-error', st.message, 'etherfi-error');
         m.setAttribute('role', 'alert');
@@ -146,10 +153,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       );
       done.append(row);
     } else if (waiting && live) {
-      // A remembered ether.fi choice: the balance itself is never kept, so it needs a new sign-in.
+      // A remembered ether.fi choice whose kept sign-in is gone or could not be used: sign in again.
       const sum = el('p', 'ob-summary-text', COPY.etherfiReconnectSummary, 'onboarding-summary');
       sum.tabIndex = -1;
-      done.append(sum, el('p', 'ob-summary-meta', COPY.etherfiSignInAgain, 'etherfi-signin-note'));
+      done.append(sum);
       if (st?.message) {
         const m = el('p', 'ob-error', st.message, 'etherfi-error');
         m.setAttribute('role', 'alert');
@@ -347,7 +354,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const ol = el('ol');
     for (const t of COPY.etherfiGuide) ol.append(el('li', undefined, t));
     g.append(ol);
-    w.append(g, el('p', 'ob-note', COPY.etherfiSignInAgain, 'etherfi-signin-note'));
+    w.append(g, el('p', 'ob-note', COPY.etherfiStaysConnected, 'etherfi-signin-note'));
     if (st.sample) w.append(el('p', 'ob-note', COPY.etherfiSampleNote, 'etherfi-sample-note'));
     const connected = st.phase === 'connected' && st.updatedAtIso !== null;
     const statusText = connected

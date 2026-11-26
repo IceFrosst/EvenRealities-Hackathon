@@ -14,7 +14,8 @@
  *
  * Optional live layer: `setLiveBank` replaces the first BANK_EUR balance with own money read from a
  * connected money source (ether.fi, see src/sources/), stamped with its fetch time. Bills, payday,
- * goals and limits stay the sample setup. While a live balance is applied the session clock also
+ * goals and limits stay the sample setup, except that `setLiveSpending` replaces each limit's
+ * month-to-date spend with real card spending totals (never merchants). While a live balance is applied the session clock also
  * carries the real age of that read (frozen, updated by `checkLiveFreshness`), so the existing
  * freshness rule (REFRESH_REQUIRED) applies to it; a successful refresh makes it fresh again.
  *
@@ -94,6 +95,8 @@ export class SyntheticSessionState {
   private live: LiveBank | null = null;
   /** Real age of the live read, frozen once it passed the freshness limit (0 while fresh). */
   private liveAgeMs = 0;
+  /** This month's card spending per category (cents) from a connected money source; null while the sample numbers are used. */
+  private liveSpend: Readonly<Record<string, number>> | null = null;
   private readonly realNow: () => number;
   private cached: { readonly revision: number; readonly snapshot: BudgetSnapshot } | undefined;
 
@@ -171,6 +174,11 @@ export class SyntheticSessionState {
   /** The applied live balance, or null while the bank balance is the sample one. */
   liveBank(): LiveBank | null {
     return this.live;
+  }
+
+  /** This month's live card spending per category, or null while the sample month spending is used. */
+  liveSpending(): Readonly<Record<string, number>> | null {
+    return this.liveSpend;
   }
 
   /** True while a balance from a connected money source is applied (the labelled sample account included). */
@@ -304,10 +312,36 @@ export class SyntheticSessionState {
       this.live = Object.freeze({ ownCents: live.ownCents, fetchedAtIso: clean(new Date(fetched).toISOString()), sample: live.sample });
     } else {
       this.live = null;
+      this.liveSpend = null;
     }
     this.depositCents = 0;
     this.liveAgeMs = 0;
     this.ageLive();
+    this.changed();
+    return { ok: true };
+  }
+
+  /**
+   * Applies (or, with null, removes) this month's card spending per category from a connected
+   * money source. While applied, each category limit's month-to-date spend is this total (not the
+   * sample number), so "can I afford this" respects the limits against real spending; cash logged
+   * in the app is still added on top by the ledger. Totals only: no merchant or transaction ever
+   * enters this state. Needs a live balance.
+   */
+  setLiveSpending(byCategory: Readonly<Record<string, number>> | null): SetupResult {
+    if (byCategory !== null) {
+      if (this.live === null) return { ok: false, code: 'NO_LIVE_SOURCE', message: 'Card spending needs a connected money source. Nothing changed.' };
+      const clean: Record<string, number> = {};
+      for (const [id, cents] of Object.entries(byCategory)) {
+        if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || !Number.isSafeInteger(cents) || cents < 0) {
+          return { ok: false, code: 'INVALID_LIVE_SPENDING', message: 'That spending could not be used. Nothing changed.' };
+        }
+        clean[id] = cents;
+      }
+      this.liveSpend = Object.freeze(clean);
+    } else {
+      this.liveSpend = null;
+    }
     this.changed();
     return { ok: true };
   }
@@ -356,7 +390,12 @@ export class SyntheticSessionState {
     const id = snap.accounts.find((a) => a.type === 'BANK_EUR')?.id;
     const live = this.live;
     if (live) {
-      return { ...snap, accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: live.ownCents } : a)) };
+      const spend = this.liveSpend;
+      return {
+        ...snap,
+        accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: live.ownCents } : a)),
+        ...(spend ? { categoryCaps: snap.categoryCaps.map((c) => ({ ...c, spentCents: spend[c.categoryId] ?? 0 })) } : {}),
+      };
     }
     if (this.depositCents === 0) return snap;
     return {

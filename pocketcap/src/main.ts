@@ -20,7 +20,8 @@ import {
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
-import { AppPersistence, browserStorage, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
+import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
+import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
 import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
 import { cloneLockup } from './app/brand.ts';
 import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
@@ -124,6 +125,9 @@ interface AppMemory {
   readonly onboarding: SavedOnboarding | null;
   remember(onboarding: SavedOnboarding): void;
   reset(): void;
+  /** Nothing can be saved on this phone this session (no encryption available, key missing, unreadable value). */
+  readonly memoryOnly: boolean;
+  onMemoryOnlyChange(listener: (memoryOnly: boolean) => void): () => void;
 }
 
 /** The finished choice to remember: never an address, never a connection. */
@@ -438,12 +442,31 @@ function renderApp(
   if (returning) onboardingModel.setSource('etherfi');
   else if (memory.onboarding) onboardingModel.restore(memory.onboarding);
   // The Home chip, its sheet, About this data and the profile follow the real source.
+  mount.setSaveStatus(!memory.memoryOnly);
+  memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
   const showSource = (): void => {
     const st = etherfi.status();
+    const connected = st.phase === 'connected';
+    const card = etherfi.cardSpending();
     mount.setDataSource(
-      st.phase === 'connected'
-        ? { kind: 'etherfi', sample: st.sample, ...(st.updatedAtIso ? { updated: etherfi.formatUpdated(st.updatedAtIso) } : {}) }
+      connected
+        ? {
+            kind: 'etherfi',
+            sample: st.sample,
+            spending: st.spending === 'ready' && card !== null,
+            ...(st.updatedAtIso ? { updated: etherfi.formatUpdated(st.updatedAtIso) } : {}),
+          }
         : { kind: 'sample' },
+    );
+    // Card transactions (merchants included) go to this phone's Spending screen only.
+    mount.setCardSpending(
+      !connected
+        ? { state: 'none' }
+        : st.spending === 'ready' && card
+          ? { state: 'ready', spending: card, message: st.spendingMessage }
+          : st.spending === 'not_shared' || st.spending === 'error'
+            ? { state: st.spending === 'not_shared' ? 'notShared' : 'error', message: st.spendingMessage ?? '' }
+            : { state: 'none' },
     );
   };
   etherfi.onChange(showSource);
@@ -676,7 +699,9 @@ function attachBenchHook(
 }
 
 const root = document.getElementById('app');
-if (root) {
+if (root) void boot(root);
+
+async function boot(root: HTMLElement): Promise<void> {
   // ONE authoritative in-memory synthetic state for the whole session (glasses + phone).
   const state = new SyntheticSessionState();
   const controller = new PocketCapShellController();
@@ -693,16 +718,20 @@ if (root) {
       })
     : new PocketCapCheckoutSession(controller, { sharedState: state });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
-  // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run);
-  // never the ether.fi token or balance. An unusable value is dropped and the app starts fresh.
+  // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
+  // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
+  // transactions. An unusable value (no encryption, key missing, tampered) starts the app fresh in
+  // memory and nothing is saved this session.
   let rememberedOnboarding: SavedOnboarding | null = null;
-  const persistence = new AppPersistence(browserStorage(), () => collectSaved(state, rememberedOnboarding));
-  const saved = persistence.load();
-  if (saved && restoreSaved(state, saved)) rememberedOnboarding = saved.onboarding;
-  else if (saved) persistence.discard();
+  const persistence = new AppPersistence(
+    new SecureStore({ storage: browserStorage(), keys: indexedDbKeyStore(), crypto: browserCrypto() }),
+    () => collectSaved(state, rememberedOnboarding),
+  );
+  const loaded = await persistence.load();
+  if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
   state.subscribe(() => persistence.schedule());
-  window.addEventListener('pagehide', () => persistence.flush());
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && persistence.flush());
+  window.addEventListener('pagehide', () => void persistence.flush());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void persistence.flush());
   const memory: AppMemory = {
     onboarding: rememberedOnboarding,
     remember: (o) => {
@@ -710,9 +739,10 @@ if (root) {
       persistence.schedule();
     },
     reset: () => {
-      persistence.clear();
-      window.location.reload();
+      void persistence.clear().finally(() => window.location.reload());
     },
+    memoryOnly: persistence.memoryOnly,
+    onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
   };
   // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
@@ -733,6 +763,8 @@ if (root) {
         origin: window.location.origin,
         storage: window.sessionStorage,
         navigate: (url) => window.location.assign(url),
+        connection: loaded.connection,
+        onConnection: (c) => void persistence.setConnection(c),
       });
   const etherfi = new EtherfiSource(connector, state);
   const callback: CallbackParams | null = useSample ? null : readCallbackParams(window.location.search);
@@ -743,7 +775,12 @@ if (root) {
   }
   renderApp(root, controller, session, phone, speech, etherfi, callback !== null, memory);
   if (callback) void etherfi.handleCallback(callback);
-  else void etherfi.start();
+  else if (etherfi.canResume() && rememberedOnboarding?.source === 'etherfi') void etherfi.resume();
+  else {
+    // A kept sign-in whose first run was never finished with ether.fi is not used: delete it.
+    if (etherfi.canResume()) etherfi.disconnect();
+    void etherfi.start();
+  }
   // A live balance ages: once it passes the freshness limit answers ask for a refresh.
   const checkFresh = (): void => void state.checkLiveFreshness();
   window.setInterval(checkFresh, 30_000);

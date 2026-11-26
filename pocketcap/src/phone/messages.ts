@@ -5,10 +5,16 @@
  * of the app discloses it once per surface (Welcome sentence, the Home "Sample data" chip and its
  * short "Your data" sheet).
  */
+/** The one claim about saving: encrypted at rest, key stays on this phone. */
+export const ENCRYPTED_LINE = 'Saved on this phone, encrypted with a key that stays on this phone.';
+
+/** Shown instead of the line above when nothing can be saved (no encryption available, key missing, unreadable value). */
+export const NOT_SAVED_LINE = "Couldn't save on this phone; changes last until you close the app";
+
 export const PHONE_LIMITATIONS: readonly string[] = [
   'Balances, bills and goals are a sample month, not your money.',
   'No bank or wallet is connected, and nothing on this screen leaves the phone.',
-  'Your changes are saved on this phone, not encrypted. Reset app data clears them.',
+  ENCRYPTED_LINE,
   'Logging cash lowers cash on hand only; ATM withdrawals count as transfers, not spending.',
   'Asking your glasses about a price never logs spending.',
 ];
@@ -17,7 +23,7 @@ export const PHONE_LIMITATIONS: readonly string[] = [
 export const NOT_ADVICE = 'Budget arithmetic only, not financial advice.';
 
 /** The in-app confirm behind Settings > About this data > Reset app data. */
-export const RESET_QUESTION = 'Erase everything saved on this phone (setup, edits, bills, saved items and logged cash) and start over?';
+export const RESET_QUESTION = 'Erase everything saved on this phone (setup, edits, bills, saved items, logged cash and your ether.fi connection) and start over?';
 
 /** Home, under the figure, when the numbers are past their freshness limit (answers say "needs fresh data"). */
 export const STALE_NOTE = 'Balances are out of date; refresh before relying on this number.';
@@ -28,49 +34,66 @@ export const HOW_TO_ASK = 'On your glasses, hold the temple or ring and say the 
 /** Where the bank balance on the phone comes from (set by main.ts from the shared session state). */
 export type DataSourceView =
   | { readonly kind: 'sample' }
-  | { readonly kind: 'etherfi'; readonly sample: boolean; /** "14:05" or "24 Nov, 14:05" */ readonly updated?: string };
+  | {
+      readonly kind: 'etherfi';
+      readonly sample: boolean;
+      /** "14:05" or "24 Nov, 14:05" */
+      readonly updated?: string;
+      /** This month's card spending is in use (not shared, failed or still loading: false). */
+      readonly spending?: boolean;
+    };
 
-const LIVE_COMMON: readonly string[] = [
-  'Bills, payday, goals and limits are still a sample month until you change them.',
-  'The balance is read through the Two Cents server, never stored and never sent to an AI.',
-  'Your changes are saved on this phone, not encrypted; the balance is not, so you’ll reconnect ether.fi next time.',
-  'Asking your glasses about a price never logs spending.',
-];
+/** `persist` false: nothing can be saved on this phone, so the encryption claim is not made. */
+const savedLine = (persist: boolean): string => (persist ? ENCRYPTED_LINE : NOT_SAVED_LINE);
 
 /** The "Your data" sheet behind the app-bar chip: three short lines. */
-export function statusLines(source: DataSourceView): readonly string[] {
-  const saved = 'Your changes are saved on this phone only, not encrypted.';
+export function statusLines(source: DataSourceView, persist = true): readonly string[] {
+  const saved = savedLine(persist);
   if (source.kind === 'sample') {
     return ['Answers use a sample month: balances, bills and a savings goal. Nothing is connected.', saved];
   }
   const when = source.updated ? `, updated ${source.updated}` : '';
   return [
     source.sample ? `Bank balance: a sample ether.fi account${when}. It is not your money.` : `Bank balance: your ether.fi account${when}.`,
-    'Bills, payday and goals are still a sample month.',
-    `${saved} The ether.fi balance is never saved.`,
+    source.spending
+      ? 'Card spending this month comes from ether.fi. Bills, payday and goals are still a sample month. The balance and card spending are never saved.'
+      : 'Bills, payday and goals are still a sample month. The balance is never saved.',
+    saved,
   ];
 }
 
 /** About this data, for the current source: which parts are real and which are sample. */
-export function aboutLines(source: DataSourceView): readonly string[] {
-  if (source.kind === 'sample') return PHONE_LIMITATIONS;
+export function aboutLines(source: DataSourceView, persist = true): readonly string[] {
+  if (source.kind === 'sample') return persist ? PHONE_LIMITATIONS : PHONE_LIMITATIONS.map((t) => (t === ENCRYPTED_LINE ? NOT_SAVED_LINE : t));
   return [
     source.sample
       ? 'Bank balance comes from a sample ether.fi account for this preview, not your money.'
       : 'Bank balance is what you own on ether.fi: your balance minus what you’ve borrowed.',
-    ...LIVE_COMMON,
+    ...(source.spending
+      ? [
+          source.sample
+            ? 'Card spending is sample card activity for this preview. Only completed card purchases count; top-ups, withdrawals, borrows, repayments and cashback never do.'
+            : 'Card spending is this month’s ether.fi card activity. Only completed card purchases count; top-ups, withdrawals, borrows, repayments and cashback never do, and anything unrecognised is listed as not counted.',
+        ]
+      : []),
+    'Bills, payday, goals and limits are still a sample month until you change them.',
+    'The balance and card activity are read through the Two Cents server, never saved and never sent to an AI. Only your ether.fi sign-in is kept, so you stay connected.',
+    savedLine(persist),
+    'Asking your glasses about a price never logs spending.',
   ];
 }
 
 /** The Home chip (and its short form in About this data). */
 export function sourceChipText(source: DataSourceView): string {
   if (source.kind === 'sample') return 'Sample data';
-  return source.sample ? 'Sample balance · ether.fi' : 'Live balance · ether.fi';
+  if (source.sample) return source.spending ? 'Sample balance and spending · ether.fi' : 'Sample balance · ether.fi';
+  return source.spending ? 'Live balance and card spending · ether.fi' : 'Live balance · ether.fi';
 }
 
 export function aboutMetaText(source: DataSourceView): string {
   if (source.kind === 'sample') return 'Sample month, nothing connected';
-  return source.sample ? 'Sample ether.fi balance, sample bills and goals' : 'Live ether.fi balance, sample bills and goals';
+  if (source.sample) return source.spending ? 'Sample ether.fi balance and spending, sample bills and goals' : 'Sample ether.fi balance, sample bills and goals';
+  return source.spending ? 'Live balance and card spending · ether.fi' : 'Live ether.fi balance, sample bills and goals';
 }
 
 /** Settings > Sample profile note. */

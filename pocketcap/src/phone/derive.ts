@@ -132,7 +132,11 @@ export function deriveBills(snapshot: BudgetSnapshot): readonly BillRow[] {
  * debits of capped categories are NOT added again. Uncapped categories: this month's posted
  * non-transfer debits plus this month's POSTED cash entries. Own transfers never count.
  */
-export function buildMonthlySummary(snapshot: BudgetSnapshot, cashEntries: readonly CashEntry[]): MonthlySummary {
+export function buildMonthlySummary(
+  snapshot: BudgetSnapshot,
+  cashEntries: readonly CashEntry[],
+  liveSpending?: Readonly<Record<string, number>>,
+): MonthlySummary {
   const month = utcMonthKey(snapshot.asOfIso);
   const capped = new Map(snapshot.categoryCaps.map((c) => [c.categoryId, c]));
   const cashBy = new Map<string, number>();
@@ -143,7 +147,11 @@ export function buildMonthlySummary(snapshot: BudgetSnapshot, cashEntries: reado
   }
   const uncapped = new Map<string, number>();
   let ownTransfersCents = 0;
-  for (const d of snapshot.postedDebits) {
+  // Real card spending replaces the sample month's bank debits (the capped rows already carry it).
+  if (liveSpending) {
+    for (const [id, cents] of Object.entries(liveSpending)) if (!capped.has(id) && cents > 0) uncapped.set(id, cents);
+  }
+  for (const d of liveSpending ? [] : snapshot.postedDebits) {
     if (utcMonthKey(d.postedAtIso) !== month) continue;
     if (d.isOwnTransfer) {
       ownTransfersCents += d.amountCents;

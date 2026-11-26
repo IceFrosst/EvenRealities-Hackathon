@@ -222,7 +222,7 @@ describe('sample data is disclosed once per surface', () => {
     expect(phoneView).toContain("'data-status-source'");
     for (const src of [statusLines({ kind: 'sample' }), statusLines({ kind: 'etherfi', sample: false, updated: '14:05' })]) {
       expect(src.length).toBeLessThanOrEqual(3);
-      expect(src.join(' ')).toMatch(/saved on this phone only, not encrypted/);
+      expect(src.join(' ')).toMatch(/Saved on this phone, encrypted with a key that stays on this phone\./);
     }
     expect(statusLines({ kind: 'etherfi', sample: false, updated: '14:05' }).join(' ')).toMatch(/updated 14:05[^]*never saved/);
   });
@@ -234,10 +234,13 @@ describe('sample data is disclosed once per surface', () => {
     for (const line of PHONE_LIMITATIONS) expect(line.length).toBeLessThanOrEqual(100);
     for (const lines of [PHONE_LIMITATIONS, aboutLines({ kind: 'etherfi', sample: false })]) {
       const all = lines.join(' ');
-      expect(all).toMatch(/saved on this phone, not encrypted/);
-      expect(all).not.toMatch(/until you close the app/);
+      expect(all).toContain('Saved on this phone, encrypted with a key that stays on this phone.');
+      expect(all).not.toMatch(/until you close the app|not encrypted/);
     }
-    expect(PHONE_LIMITATIONS.join(' ')).toMatch(/Reset app data clears them/);
+    // Nothing saved: the claim is replaced by one quiet line, never both.
+    const unsaved = aboutLines({ kind: 'sample' }, false).join(' ');
+    expect(unsaved).toContain("Couldn't save on this phone; changes last until you close the app");
+    expect(unsaved).not.toContain('encrypted');
     // "Budget arithmetic only, not financial advice." appears once, in About this data.
     expect(NOT_ADVICE).toBe('Budget arithmetic only, not financial advice.');
     expect(phoneView.match(/NOT_ADVICE/g)?.length).toBe(2); // import + one use
