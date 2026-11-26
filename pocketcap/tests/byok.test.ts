@@ -338,3 +338,90 @@ describe('BYOK: Test key', () => {
     expect(new BffClientError('x', 401).status).toBe(401);
   });
 });
+
+describe('BYOK: durable-write failure is reported and rolled back', () => {
+  class FailingMem extends Mem {
+    failWrites = false;
+    setItem(k: string, v: string) {
+      if (this.failWrites) throw new Error('quota');
+      super.setItem(k, v);
+    }
+  }
+  it('a failed save returns false, keeps nothing and does not resurrect after reload', async () => {
+    const storage = new FailingMem();
+    const keys = new Keys();
+    const p = persistence(storage, keys);
+    await p.load();
+    storage.failWrites = true;
+    expect(await p.setByok(CRED)).toBe(false);
+    expect(p.byok()).toBeNull();
+    storage.failWrites = false;
+    expect((await persistence(storage, keys).load()).byok).toBeNull();
+  });
+  it('a failed save keeps the previously saved credential (memory matches storage)', async () => {
+    const storage = new FailingMem();
+    const keys = new Keys();
+    const p = persistence(storage, keys);
+    await p.load();
+    expect(await p.setByok(CRED)).toBe(true);
+    storage.failWrites = true;
+    expect(await p.setByok({ provider: 'claude', key: KEYS.claude })).toBe(false);
+    expect(p.byok()).toEqual(CRED);
+    storage.failWrites = false;
+    expect((await persistence(storage, keys).load()).byok).toEqual(CRED);
+  });
+  it('a failed removal returns false and the key stays saved (honest: it is still on disk)', async () => {
+    const storage = new FailingMem();
+    const keys = new Keys();
+    const p = persistence(storage, keys);
+    await p.load();
+    await p.setByok(CRED);
+    storage.failWrites = true;
+    expect(await p.setByok(null)).toBe(false);
+    expect(p.byok()).toEqual(CRED);
+    storage.failWrites = false;
+    expect((await persistence(storage, keys).load()).byok).toEqual(CRED);
+    expect(await p.setByok(null)).toBe(true);
+    expect((await persistence(storage, keys).load()).byok).toBeNull();
+  });
+  it('removal on a phone that cannot store is trivially complete', async () => {
+    const memOnly = new AppPersistence(null, () => collectSaved(new SyntheticSessionState(), null));
+    expect(await memOnly.setByok(null)).toBe(true);
+  });
+});
+
+describe('financial egress: explanation facts only for sample data, all providers', () => {
+  const makeFor = (live: boolean | 'sample', provider: ByokProviderId) => {
+    const post = vi.fn(async () => ({ status: 200, body: okBody('That would push you past your dining limit.') }));
+    const state = new SyntheticSessionState();
+    if (live) {
+      expect(state.setLiveBank({ ownCents: 500_000, fetchedAtIso: new Date().toISOString(), sample: live === 'sample' })).toEqual({ ok: true });
+    }
+    const client = createExplainClient({ post } as never, () => ({ provider, key: KEYS[provider] }));
+    const s = new PocketCapCheckoutSession(new PocketCapShellController({ adapter: new BrowserHarnessBridgeAdapter() }), {
+      sharedState: state, explain: { client, route: provider },
+    });
+    return { s, post };
+  };
+  it.each(BYOK_PROVIDER_IDS)('%s: sample data sends the facts once', async (provider) => {
+    const { s, post } = makeFor(false, provider);
+    await s.submitTranscript(phrase('no'), 'fixture');
+    await tick(20);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+  it.each(BYOK_PROVIDER_IDS)('%s: a live source (ether.fi or wallet, sample account too) sends no explanation facts at all', async (provider) => {
+    for (const live of [true, 'sample'] as const) {
+      const { s, post } = makeFor(live, provider);
+      await s.submitTranscript(phrase('no'), 'fixture');
+      await tick(20);
+      expect(post).not.toHaveBeenCalled();
+      expect(s.getView().explanation!.providerCalled).toBe(false);
+    }
+  });
+  it('the policy is stated in the Settings copy', () => {
+    expect(BYOK_COPY.egress).toMatch(/only while the app shows sample data/);
+    expect(BYOK_COPY.egress).toMatch(/stay on this phone/);
+    expect(BYOK_COPY.sectionNote).not.toMatch(/only changes the wording/);
+    expect(BYOK_COPY.sectionNote).toMatch(/reads what you say/);
+  });
+});

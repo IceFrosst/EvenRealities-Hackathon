@@ -10,7 +10,7 @@ import { EGRESS_DTO_KEYS } from '../src/interpret/index.ts';
 import { runCheckout } from '../src/checkout/index.ts';
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../src/engine/index.ts';
 import type { ByokCredential } from '../src/app/byokKeys.ts';
-import { BrowserHarnessBridgeAdapter, PocketCapCheckoutSession, PocketCapShellController, startCheckoutShell } from '../src/shell/index.ts';
+import { BrowserHarnessBridgeAdapter, PocketCapCheckoutSession, PocketCapShellController, SyntheticSessionState, startCheckoutShell } from '../src/shell/index.ts';
 
 const KEYS: Record<ByokCredential['provider'], string> = {
   openai: 'sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123-abcd',
@@ -213,5 +213,61 @@ describe('what leaves the phone', () => {
     expect(JSON.stringify(calls[0]!.json)).not.toMatch(/7777|15554|62777|12777/);
     expect(view.interpretation?.mode).toBe('READ_BY_PROVIDER');
     expect(view.result?.amountCents).toBe(1850);
+  });
+});
+
+describe('state changes while the model is answering', () => {
+  const cred = () => ({ provider: 'openai' as const, key: KEYS.openai });
+  const AMOUNT = { transcript: 'groceries 400 euros', body: good({ amountCents: 40_000, amountSpan: '400 euros' }) };
+
+  it('the intent is re-evaluated on the CURRENT snapshot, never an old evaluation stamped with the new key', async () => {
+    // Reference A: nothing changes. Reference B: the change happens BEFORE the check.
+    const a = await makeSession({ transport: fakeTransport(() => ok200(AMOUNT.body)).transport, cred });
+    const before = (await a.submitTranscript(AMOUNT.transcript)).result!;
+    const b = await makeSession({ transport: fakeTransport(() => ok200(AMOUNT.body)).transport, cred });
+    b.applySyntheticChange('ADD_CASH');
+    const after = (await b.submitTranscript(AMOUNT.transcript)).result!;
+    expect(JSON.stringify(after)).not.toBe(JSON.stringify(before)); // the change is observable in the result
+
+    // Actual: the change lands while the request is in flight.
+    let racing: PocketCapCheckoutSession | null = null;
+    const { transport } = fakeTransport(() => {
+      racing!.applySyntheticChange('ADD_CASH');
+      return ok200(AMOUNT.body);
+    });
+    racing = await makeSession({ transport, cred });
+    const view = await racing.submitTranscript(AMOUNT.transcript);
+    expect(JSON.stringify(view.result)).toBe(JSON.stringify(after));
+    expect(view.interpretation?.mode).toBe('READ_BY_PROVIDER');
+  });
+
+  it('a NO shown after such a change is still saveable (its state key is the current one)', async () => {
+    let racing: PocketCapCheckoutSession | null = null;
+    const { transport } = fakeTransport(() => {
+      racing!.applySyntheticChange('ADD_CASH');
+      return ok200(good({ amountCents: 9_999_900, amountSpan: '99999 euros' }));
+    });
+    racing = await makeSession({ transport, cred });
+    const view = await racing.submitTranscript('groceries 99999 euros');
+    expect(view.result?.decision).toBe('NO');
+    expect((await racing.save()).saveStatus).toBe('SAVED');
+  });
+
+  it('currency check is repeated: an intent is never evaluated against a snapshot of another currency', async () => {
+    let racing: PocketCapCheckoutSession | null = null;
+    const state = new SyntheticSessionState();
+    const { transport } = fakeTransport(() => {
+      state.setHomeCurrency('USD');
+      return ok200(good());
+    });
+    const controller = new PocketCapShellController({ adapter: new BrowserHarnessBridgeAdapter() });
+    racing = new PocketCapCheckoutSession(controller, {
+      sharedState: state,
+      interpret: { client: createInterpretClient(transport, cred), credential: cred },
+    });
+    await startCheckoutShell(controller, racing);
+    const view = await racing.submitTranscript(TRANSCRIPT);
+    expect(view.result?.decision).toBe('CLARIFY');
+    expect(view.result?.amountCents).toBeNull();
   });
 });

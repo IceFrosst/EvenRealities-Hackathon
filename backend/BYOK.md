@@ -6,6 +6,17 @@ headers to this Worker's `/v1/explain` and `/v1/interpret`; the Worker uses it f
 Whichever key the tester brings powers BOTH the explanation and the interpretation of the spoken purchase (no provider is explanation-only).
 It is never logged, stored or echoed. Code: `src/byok.ts`, `src/index.ts` (`handleExplain`).
 
+## Financial-egress policy (decision)
+
+- **Interpretation** (`/v1/interpret`) never sends snapshot amounts: only transcript, locale, home currency and allowed category ids.
+- **Explanations** send verified facts (amount, category, safe-spend before/after, shortfalls, goal impact) to a model ONLY while
+  the snapshot is sample/synthetic data. With any live source (ether.fi, wallet; the labelled sample ether.fi account included)
+  the explanation stays on the device (local template); no explain request is made. Enforced in the phone
+  (`planExplanation` in `pocketcap/src/shell/checkoutSession.ts`, tested for all three providers in `pocketcap/tests/byok.test.ts`)
+  and stated in Settings (Explanation style).
+- A BYOK interpretation that comes back after the state changed is re-evaluated on the current snapshot (currency check repeated);
+  it is never published with an old evaluation.
+
 ## Worker contract
 
 | Header | Value |
@@ -23,7 +34,12 @@ It is never logged, stored or echoed. Code: `src/byok.ts`, `src/index.ts` (`hand
   otherwise `400`. Without BYOK headers only the server's OpenAI route exists (unchanged).
 - One host per provider, constants in `src/byok.ts` / `src/shared/openai.mjs`. Nothing from the request reaches a
   URL, a model id or any other upstream header. `redirect: 'manual'`, 2.5 s timeout (OpenAI route: 2 s, as before).
-- BYOK requests skip the daily cap and the server key; the per-IP rate limiter still runs.
+- BYOK requests skip the server key and the OpenAI daily cap (the tester pays), but are not free for Worker resources:
+  the normal per-IP rate limiter still runs, and then EITHER a separate per-IP limiter (optional binding
+  `BYOK_RATE_LIMITER`, used when present) OR, by default, a separate generous daily counter `byok` in `DailyCap`
+  (`BYOK_DAILY_CAP`, default 20000/day, independent of the openai/etherfi/connect/fx counters; 429 `daily_cap_reached` when
+  spent, fails closed with 503 when neither is available). This bounds Worker/upstream-call volume from random well-formed keys
+  (a key is only syntax-checked here, not authenticated). It is a resource bound, not a spend bound.
 - `/v1/interpret` works for all three providers (see "Interpretation" below); `provider_unsupported` no longer exists.
 - Errors, same for every provider (only when a tester key was used): upstream 401/403 → `401 key_rejected`;
   429 or 402 (credits/billing) → `429 key_quota`; anything else → `502 upstream_error`.
@@ -39,11 +55,11 @@ It is never logged, stored or echoed. Code: `src/byok.ts`, `src/index.ts` (`hand
 
 Same body (`locale`, `transcript`, `allowedCategoryIds`, `userCategoryCorrections`, optional `homeCurrency`), same key headers,
 same key-format checks, same error mapping (`key_rejected` / `key_quota` / 502 `upstream_error`, 504 `upstream_timeout`),
-same 2 s upstream timeout, 256 KB response cap, `redirect: 'manual'`, per-IP limiter; BYOK skips the daily cap and the server key.
+same 2 s upstream timeout, 256 KB response cap, `redirect: 'manual'`, per-IP limiter; BYOK skips the OpenAI daily cap and the server key but uses the BYOK limiter/counter above.
 Never a budget, balance or verdict: only the transcript, locale, home currency and allowed category ids are sent.
 The request comes from `src/shared/providers.mjs` (also used by `scripts/eval-holdout.mjs`), reusing `interpretSystemPrompt`,
 `interpretUserMessage` and `INTERPRET_SCHEMA` from `src/shared/openai.mjs` unchanged. Every provider's reply goes through the
-same `normalizeInterpretation`. A reply that is unparseable or fails it is `502 {"error":"invalid_output"}`: the model answered
+same `normalizeInterpretation`. A reply that is unparseable, whose 2xx body is not JSON or exceeds the 256 KB cap, or that fails it is `502 {"error":"invalid_output"}`: the model answered
 but the output is unusable, so the phone CLARIFIES (it must not fall back to the local parser). Any other failure is a transport
 error and the phone falls back to the local parser (ADR: validation failure → CLARIFY; transport error/timeout → Arm A).
 

@@ -34,6 +34,11 @@ export const BYOK_COPY = {
   /** One line, shown with the key: the same key also reads the spoken purchase. */
   interpret: (p: ByokProviderId): string =>
     `Your ${BYOK_BILLING_NAME[p]} key also reads what you say on the glasses; Two Cents still checks every amount itself.`,
+  /** The section line above the explanation options: the verdict is never the model's. */
+  sectionNote: 'The yes or no always comes from your numbers. With your own API key the AI also reads what you say and words the explanation; Two Cents checks every amount itself.',
+  /** Financial-egress policy, shown with the key. */
+  egress:
+    'Explanation facts (amounts, safe-to-spend, shortfall) go to the AI only while the app shows sample data. Once a balance from ether.fi or a wallet is connected, explanations stay on this phone. Reading what you say never sends your balances or budgets.',
   /** Shown only when OpenAI is the selected provider. */
   hint: 'ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).',
   badKey: (p: ByokProviderId): string => `That does not look like a valid ${BYOK_PROVIDER_LABEL[p]} key (it should start with ${BYOK_KEY_PREFIX[p]}).`,
@@ -92,5 +97,6 @@ export interface ByokHooks {
   /** Validates, saves encrypted, and turns "Explain with AI" on. Returns false when it could not be saved. */
   save(provider: ByokProviderId, key: string): Promise<boolean>;
   test(): Promise<ByokTestResult>;
-  remove(): Promise<void>;
+  /** Deletes the key from this session and the encrypted store. False when the stored copy could not be deleted (the key stays saved). */
+  remove(): Promise<boolean>;
 }

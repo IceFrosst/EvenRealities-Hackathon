@@ -134,6 +134,9 @@ export async function run({ page, viewport }) {
   check('"Explain with AI" is the neutral title, no ChatGPT branding outside the OpenAI hint', (await text(`${T('byok')} > p.pc-item-title`)) === 'Explain with AI'
     && !/ChatGPT/.test((await text(T('byok'))).replace('ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).', '')));
 
+  check('Settings copy states the egress policy and no longer says "only changes the wording"', /only while the app shows sample data/.test(await text(T('byok-egress')))
+    && /stay on this phone/.test(await text(T('byok-egress'))) && !/only changes the wording/.test(await text(T('section-explain'))));
+
   for (const [i, P] of PROVIDERS.entries()) {
     const tag = P.id;
     const c0 = calls.length;

@@ -920,6 +920,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const byokStatus = el('p', { className: 'pc-status', testId: 'byok-status', attrs: { role: 'status' } });
   const byokPrivacy = el('p', { className: 'pc-note', testId: 'byok-privacy' });
   const byokInterpret = el('p', { className: 'pc-note', testId: 'byok-interpret' });
+  const byokEgress = el('p', { className: 'pc-note', text: BYOK_COPY.egress, testId: 'byok-egress' });
   const byokHint = el('p', { className: 'pc-note', text: BYOK_COPY.hint, testId: 'byok-hint' });
   const byokSave = button('Save key', 'byok-save', () => {
     const provider = chosenProvider();
@@ -934,7 +935,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setBlocked(byokSave, false);
       if (ok) byokInput.value = '';
       renderByok();
-      setText(byokStatus, ok ? 'Saved on this phone, encrypted.' : 'This phone cannot save an encrypted key, so it was not kept.');
+      setText(byokStatus, ok ? 'Saved on this phone, encrypted.' : 'The key could not be saved encrypted on this phone, so it was not kept or used.');
     })();
   });
   const byokTest = button('Test key', 'byok-test', () => {
@@ -946,10 +947,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     });
   });
   const byokRemove = button('Remove key', 'byok-remove', () => {
-    void options.byok!.remove().then(() => {
-      byokInput.value = '';
+    void options.byok!.remove().then((ok) => {
+      if (ok) byokInput.value = '';
       renderByok();
-      setText(byokStatus, 'Key removed.');
+      setText(byokStatus, ok ? 'Key removed.' : 'Could not delete the saved key from this phone. It is still saved; try again.');
     });
   });
   /** Provider-specific words (field label, placeholder, billing sentence, the OpenAI-only credits hint). */
@@ -991,6 +992,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     byokSaved,
     byokPrivacy,
     byokInterpret,
+    byokEgress,
     byokHint,
     byokStatus,
   );
@@ -1005,7 +1007,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'pc-h-explain',
       'Explanation style',
       el('span', { className: 'pc-summary-meta', text: 'On this phone' }),
-      el('p', { className: 'pc-note', text: 'The yes or no always comes from your numbers; this only changes the wording.' }),
+      el('p', { className: 'pc-note', text: BYOK_COPY.sectionNote, testId: 'explain-section-note' }),
       explainRows,
       byokBlock,
       plan,

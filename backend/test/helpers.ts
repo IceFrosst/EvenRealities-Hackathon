@@ -23,8 +23,8 @@ export const explainBody = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-export function makeEnv(over: Partial<Env> & { capAllowed?: boolean } = {}): Env {
-  const { capAllowed = true, ...rest } = over;
+export function makeEnv(over: Partial<Env> & { capAllowed?: boolean; byokAllowed?: boolean } = {}): Env {
+  const { capAllowed = true, byokAllowed = true, ...rest } = over;
   return {
     OPENAI_API_KEY: SECRET,
     ALLOWED_ORIGINS: ORIGIN,
@@ -33,7 +33,10 @@ export function makeEnv(over: Partial<Env> & { capAllowed?: boolean } = {}): Env
     RATE_LIMITER: { limit: async () => ({ success: true }) },
     DAILY_CAP: {
       idFromName: () => ({}),
-      get: () => ({ fetch: async () => Response.json({ allowed: capAllowed }) }),
+      get: () => ({
+        fetch: async (_u: string, init?: RequestInit) =>
+          Response.json({ allowed: JSON.parse(String(init?.body)).kind === 'byok' ? byokAllowed : capAllowed }),
+      }),
     } as unknown as DurableObjectNamespace,
     ...rest,
   };

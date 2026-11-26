@@ -30,6 +30,10 @@ export interface Env {
   DAILY_REQUEST_CAP?: string;
   /** Separate global daily cap for /v1/connect/* (fails closed with 503 if unset/invalid). */
   CONNECT_DAILY_CAP?: string;
+  /** Generous separate daily counter for BYOK requests (default 20000); bounds Worker resources, not spend (the tester pays). */
+  BYOK_DAILY_CAP?: string;
+  /** Optional separate per-IP limiter for BYOK requests. When bound it is used instead of the 'byok' daily counter. */
+  BYOK_RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   DAILY_CAP?: DurableObjectNamespace;
   /** ether.fi egress relay (https only). Set both to route all ether.fi calls via the relay; unset = direct. */
@@ -42,7 +46,8 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'etherfi' | 'connect' | 'fx';
+export type CapKind = 'openai' | 'etherfi' | 'connect' | 'fx' | 'byok';
+const BYOK_DAILY_CAP_DEFAULT = 20000;
 
 /**
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
@@ -76,7 +81,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -141,7 +146,10 @@ async function gate(request: Request, env: Env, cors: Record<string, string>): P
 async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): Promise<Gate> {
   try {
     // 'fx' shares the DAILY_REQUEST_CAP value but has its own counter.
-    const cap = Number(kind === 'connect' ? env.CONNECT_DAILY_CAP : env.DAILY_REQUEST_CAP);
+    const cap = Number(
+      kind === 'connect' ? env.CONNECT_DAILY_CAP
+        : kind === 'byok' ? (env.BYOK_DAILY_CAP ?? BYOK_DAILY_CAP_DEFAULT)
+          : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
     const res = await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) });
@@ -153,9 +161,26 @@ async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): 
   return null;
 }
 
+/**
+ * BYOK requests skip the server-key daily cap (the tester pays) but must not be free for Worker resources: random
+ * well-formed keys would otherwise be unbounded. Separate per-IP limiter when bound, else the generous 'byok' counter.
+ */
+async function byokGate(request: Request, env: Env, cors: Record<string, string>): Promise<Gate> {
+  if (env.BYOK_RATE_LIMITER) {
+    try {
+      const { success } = await env.BYOK_RATE_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+      if (!success) return json(429, { error: 'rate_limited' }, { ...cors, 'retry-after': '60' });
+    } catch {
+      return json(503, { error: 'unavailable' }, cors);
+    }
+    return null;
+  }
+  return dailyCap(env, cors, 'byok');
+}
+
 /** One upstream call (no retry) to a PINNED url. Returns the parsed JSON payload or a Response describing the failure. */
 async function callUpstream(
-  url: string, headers: Record<string, string>, body: unknown, timeoutMs: number, cors: Record<string, string>, userKey: boolean,
+  url: string, headers: Record<string, string>, body: unknown, timeoutMs: number, cors: Record<string, string>, userKey: boolean, unusableBody: 'upstream_error' | 'invalid_output' = 'upstream_error',
 ): Promise<{ ok: true; payload: unknown } | { ok: false; res: Response }> {
   let upstream: Response;
   try {
@@ -190,6 +215,9 @@ async function callUpstream(
   } catch (e) {
     const name = (e as { name?: string })?.name;
     if (name === 'TimeoutError' || name === 'AbortError') return { ok: false, res: json(504, { error: 'upstream_timeout' }, cors) };
+    // The model answered with a 2xx but the body is oversized or not JSON: for interpretation that is unusable output
+    // (the phone CLARIFIES), not a transport failure (which falls back to the local parser).
+    if (unusableBody === 'invalid_output') return { ok: true, payload: undefined };
     return { ok: false, res: json(502, { error: 'upstream_error' }, cors) };
   }
 }
@@ -241,17 +269,17 @@ async function callInterpretProvider(
   if (provider === 'anthropic') {
     r = await callUpstream(
       ANTHROPIC_URL, { 'x-api-key': ai!.key, 'anthropic-version': ANTHROPIC_VERSION },
-      buildAnthropicInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true);
+      buildAnthropicInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
     text = extractAnthropicJsonText;
   } else if (provider === 'openrouter') {
     r = await callUpstream(
       OPENROUTER_URL, { authorization: `Bearer ${ai!.key}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
-      buildOpenRouterInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true);
+      buildOpenRouterInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
     text = extractOpenRouterJsonText;
   } else {
     const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
-    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, ai !== null);
+    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, ai !== null, 'invalid_output');
     text = extractOutputText;
   }
   if (!r.ok) return r;
@@ -274,8 +302,12 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
   } catch (e) {
     return badRequest(e, cors);
   }
-  // BYOK requests skip the server key and the daily cap (the tester pays); without a key only the server's OpenAI route exists.
-  if (ai === null) {
+  // BYOK requests skip the server key and the OpenAI daily cap (the tester pays) but count toward the separate BYOK
+  // limiter/counter; without a key only the server's OpenAI route exists.
+  if (ai !== null) {
+    const g = await byokGate(request, env, cors);
+    if (g) return g;
+  } else {
     if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
     const capped = await dailyCap(env, cors, 'openai');
     if (capped) return capped;
@@ -302,6 +334,10 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   }
   // The body's provider must be the one the key was declared for; without a key only the server's OpenAI route exists.
   if (input.provider !== (ai === null ? 'openai' : BODY_PROVIDER[ai.provider])) return json(400, { error: 'invalid_request' }, cors);
+  if (ai !== null) {
+    const g = await byokGate(request, env, cors);
+    if (g) return g;
+  }
   let text: unknown;
   if (ai !== null && ai.provider !== 'openai') {
     const p = await callPlainProvider(ai, input.locale, input.facts, cors);

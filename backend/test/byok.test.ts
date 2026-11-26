@@ -36,13 +36,13 @@ describe('BYOK x-user-openai-key', () => {
 
   it('explain: uses the user key as the sole bearer, only toward OPENAI_URL, skips the daily cap', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk({ explanationText: 'Over the dining cap.' }));
-    const capFetch = vi.fn(async () => Response.json({ allowed: false }));
+    const capFetch = vi.fn(async (_u: string, init?: RequestInit) => Response.json({ allowed: JSON.parse(String(init?.body)).kind === 'byok' }));
     const env = makeEnv({
       DAILY_CAP: { idFromName: () => ({}), get: () => ({ fetch: capFetch }) } as unknown as DurableObjectNamespace,
     });
     const res = await run(post('/v1/explain', explainBody(), { ...H, origin: ORIGIN }), env);
     expect(res.status).toBe(200);
-    expect(capFetch).not.toHaveBeenCalled();
+    expect(capFetch.mock.calls.map((c) => JSON.parse(String(c[1]?.body)).kind)).not.toContain('openai');
     expect(f).toHaveBeenCalledTimes(1);
     const [url, init] = f.mock.calls[0]!;
     expect(url).toBe('https://api.openai.com/v1/responses');
@@ -54,10 +54,11 @@ describe('BYOK x-user-openai-key', () => {
     expect([...res.headers.values()].join('|')).not.toContain(KEY);
   });
 
-  it('works without a server key and without the cap namespace (503 only for the keyless path)', async () => {
+  it('works without a server key and without the cap namespace when the BYOK limiter is bound (503 for the keyless path; fails closed with neither)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk({ explanationText: 'Over the dining cap.' }));
-    const env = makeEnv({ OPENAI_API_KEY: undefined, DAILY_CAP: undefined });
+    const env = makeEnv({ OPENAI_API_KEY: undefined, DAILY_CAP: undefined, BYOK_RATE_LIMITER: { limit: async () => ({ success: true }) } });
     expect((await run(post('/v1/explain', explainBody(), H), env)).status).toBe(200);
+    expect((await run(post('/v1/explain', explainBody(), H), makeEnv({ DAILY_CAP: undefined }))).status).toBe(503);
     expect((await run(post('/v1/explain', explainBody()), env)).status).toBe(503);
   });
 

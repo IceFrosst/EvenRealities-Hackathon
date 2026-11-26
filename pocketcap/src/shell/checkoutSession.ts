@@ -34,6 +34,7 @@ import {
   type VerdictDecision,
   type WishlistItem,
 } from '../contracts/index.ts';
+import type { InterpretOutcome } from '../interpret/validator.ts';
 import {
   WishlistStore,
   runCheckout,
@@ -649,6 +650,9 @@ export class PocketCapCheckoutSession {
    * Decides, synchronously, whether the explanation can leave the device at all. Only a
    * YES/NO checkout with facts, an English locale, non-fixture data, a client and a provider
    * route starts a call (explain.ts re-enforces all but the route/locale gate).
+   * Financial-egress policy: explanation facts (including derived safe-spend and shortfall amounts) may reach a model
+   * ONLY when the snapshot is sample/synthetic data. Any live source (ether.fi, wallet) keeps the explanation on the
+   * device. Interpretation never sends snapshot amounts at all.
    * Called in the same step that replaces `shown`, so no view of the new result is ever
    * emitted with a settled-looking explanation that later turns into PENDING. Returns the
    * provider to call, or null when the explanation is local and already final.
@@ -853,10 +857,14 @@ export class PocketCapCheckoutSession {
     // can never create a second wishlist item.
     // English keeps the exact pre-M6 id. Other locales carry the locale in the id itself, so no
     // text (whatever separators it contains) and no hash collision can make two locales share one.
-    const hash = fnv1a(`${this.snapshot.snapshotId}|${this.nowIso()}|${text.toLowerCase()}`);
-    const requestId = locale === 'en' ? `m3-${hash}` : `m3-${locale}-${hash}`;
+    const requestIdFor = (): string => {
+      const hash = fnv1a(`${this.snapshot.snapshotId}|${this.nowIso()}|${text.toLowerCase()}`);
+      return locale === 'en' ? `m3-${hash}` : `m3-${locale}-${hash}`;
+    };
+    let requestId = requestIdFor();
     const mySubmit = ++this.submitSeq;
-    const input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
+    let input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
+    const keyBefore = this.stateKey();
     const byok = this.byokProvider();
     let outcome: CheckoutOutcome;
     let interpretation: InterpretationView | null = null;
@@ -869,6 +877,14 @@ export class PocketCapCheckoutSession {
       if (mySubmit !== this.submitSeq) return this.getView(); // a newer check started meanwhile
       outcome = r.outcome;
       interpretation = r.interpretation;
+      // The model answered after a wait. If the snapshot or the clock moved meanwhile, the outcome above was computed
+      // on the OLD state and must never be published as current: re-evaluate the already-validated intent on the
+      // current snapshot (currency check repeated), under a request id for the current state.
+      if (this.stateKey() !== keyBefore) {
+        requestId = requestIdFor();
+        input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
+        outcome = this.reevaluateOnCurrentState(input, r.interpreted);
+      }
     }
     this.interpretation = interpretation;
     this.shown = { kind: 'CHECKOUT', outcome };
@@ -923,6 +939,24 @@ export class PocketCapCheckoutSession {
   }
 
   /**
+   * Evaluates an already-validated interpretation on the CURRENT snapshot. The currency check is repeated: a model
+   * intent is EUR, so if the home currency is no longer EUR it becomes the same CLARIFY the EUR-only voice path gives
+   * (and the engine is never called with a mismatched currency).
+   */
+  private reevaluateOnCurrentState(
+    input: { readonly transcript: string; readonly requestId: string; readonly nowIso: string; readonly locale: SupportedLocale },
+    res: InterpretOutcome,
+  ): CheckoutOutcome {
+    const snap = this.snapshot;
+    if (res.kind === 'INTENT' && res.intent.currency !== snapshotCurrency(snap)) {
+      return checkoutFromInterpretation(snap, input, {
+        kind: 'CLARIFY', reason: 'NON_EUR_CURRENCY', candidateCategoryIds: [], source: res.source,
+      });
+    }
+    return checkoutFromInterpretation(snap, input, res);
+  }
+
+  /**
    * Arm B: the model proposes (through /v1/interpret with the tester's key), the deterministic validator and the
    * closed-world gate decide, then the unchanged `evaluatePurchase`. A response that fails validation -> CLARIFY.
    * Transport error or timeout -> the local parser (Arm A). Only the egress DTO leaves; the snapshot never does.
@@ -930,7 +964,7 @@ export class PocketCapCheckoutSession {
   private async interpretWithKey(
     input: { readonly transcript: string; readonly requestId: string; readonly nowIso: string; readonly locale: SupportedLocale },
     provider: ExplainProvider,
-  ): Promise<{ readonly outcome: CheckoutOutcome; readonly interpretation: InterpretationView }> {
+  ): Promise<{ readonly outcome: CheckoutOutcome; readonly interpreted: InterpretOutcome; readonly interpretation: InterpretationView }> {
     const cfg = this.interpretConfig as CheckoutInterpretConfig;
     const snap = this.snapshot;
     const interpreter = selectInterpreter({
@@ -948,6 +982,7 @@ export class PocketCapCheckoutSession {
     });
     return {
       outcome: checkoutFromInterpretation(snap, input, res),
+      interpreted: res,
       interpretation: { provider, mode: res.source === 'MODEL_VALIDATED' ? 'READ_BY_PROVIDER' : 'LOCAL_FALLBACK' },
     };
   }

@@ -332,7 +332,7 @@ export class AppPersistence {
       this.clearTimer(this.timer);
       this.timer = null;
     }
-    return this.enqueue();
+    return this.enqueue().then(() => undefined);
   }
 
   /** The saved provider + API key (null when none). */
@@ -347,13 +347,22 @@ export class AppPersistence {
    */
   async setByok(cred: ByokCredential | null): Promise<boolean> {
     if (cred !== null && (this.memory || this.disabled || !this.store || parseByokCredential(cred) === null)) return false;
+    // Nothing durable can exist on a phone that cannot store: removal is trivially complete.
+    if (cred === null && (this.memory || this.disabled || !this.store)) {
+      this.cred = null;
+      return true;
+    }
+    const previous = this.cred;
     this.cred = cred === null ? null : { provider: cred.provider, key: cred.key };
     if (this.timer !== null) {
       this.clearTimer(this.timer);
       this.timer = null;
     }
-    await this.enqueue();
-    return true;
+    // True only when the encrypted write really succeeded. On failure the old credential is restored so memory and
+    // storage agree (a failed save is not kept; a failed removal is reported, and the saved key is still shown).
+    if (await this.enqueue()) return true;
+    this.cred = previous;
+    return false;
   }
 
   /** Schedules one write after the quiet period (repeated calls collapse into one). */
@@ -371,7 +380,7 @@ export class AppPersistence {
     if (this.timer === null) return this.chain.then(() => undefined);
     this.clearTimer(this.timer);
     this.timer = null;
-    return this.enqueue();
+    return this.enqueue().then(() => undefined);
   }
 
   /** Reset app data: deletes the ciphertext AND the key (and the connection), and stops writing. */
@@ -385,19 +394,22 @@ export class AppPersistence {
     await this.store?.erase();
   }
 
-  private enqueue(): Promise<void> {
-    if (this.disabled || this.memory || !this.store) return Promise.resolve();
-    const run = async (): Promise<void> => {
-      if (this.disabled || this.memory || !this.store) return;
+  /** Queues one write; resolves true when the document was durably written, false when it was not (never throws). */
+  private enqueue(): Promise<boolean> {
+    if (this.disabled || this.memory || !this.store) return Promise.resolve(false);
+    const run = async (): Promise<boolean> => {
+      if (this.disabled || this.memory || !this.store) return false;
       try {
         const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred };
-        await this.store.write(JSON.stringify(doc));
+        // SecureStore.write reports failure by returning false (encrypt/storage error), not by throwing.
+        return (await this.store.write(JSON.stringify(doc))) === true;
       } catch {
         /* keep working without saving */
+        return false;
       }
     };
     const next = this.chain.then(run, run);
-    this.chain = next;
+    this.chain = next.then(() => undefined);
     return next;
   }
 

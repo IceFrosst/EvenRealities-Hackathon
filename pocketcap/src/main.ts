@@ -785,9 +785,11 @@ async function boot(root: HTMLElement): Promise<void> {
       },
       test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
       remove: async () => {
+        // Only forget the key in this session once the encrypted store no longer holds it.
+        if (!(await persistence.setByok(null))) return false;
         byokCred = null;
         session.setExplainRoute('keyless');
-        await persistence.setByok(null);
+        return true;
       },
     },
     memoryOnly: persistence.memoryOnly,

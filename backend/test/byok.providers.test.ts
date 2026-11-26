@@ -83,14 +83,14 @@ describe('key formats (strict, prefix tied to provider)', () => {
 describe('Anthropic', () => {
   it('pinned URL, headers, request shape (plain text, no tools), no server key or cap used', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(anthropicOk());
-    const capFetch = vi.fn(async () => Response.json({ allowed: false }));
+    const capFetch = vi.fn(async (_u: string, init?: RequestInit) => Response.json({ allowed: JSON.parse(String(init?.body)).kind === 'byok' }));
     const env = makeEnv({
       OPENAI_API_KEY: undefined,
       DAILY_CAP: { idFromName: () => ({}), get: () => ({ fetch: capFetch }) } as unknown as DurableObjectNamespace,
     });
     const res = await run(post('/v1/explain', explainBody({ provider: 'claude' }), { ...hdr('anthropic'), origin: ORIGIN }), env);
     expect(res.status).toBe(200);
-    expect(capFetch).not.toHaveBeenCalled();
+    expect(capFetch.mock.calls.map((c) => JSON.parse(String(c[1]?.body)).kind)).not.toContain('openai');
     expect(f).toHaveBeenCalledTimes(1);
     const [url, init] = f.mock.calls[0]!;
     expect(url).toBe('https://api.anthropic.com/v1/messages');
@@ -328,4 +328,84 @@ it('provider_unsupported no longer exists for /v1/interpret', async () => {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(interpOk('anthropic'));
   const res = await interpret('anthropic');
   expect(await res.text()).not.toContain('provider_unsupported');
+});
+
+describe('BYOK resource bound (separate limiter/counter)', () => {
+  const kinds = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.map((c) => JSON.parse(String(c[1]?.body)).kind);
+  const capEnv = (allowed: boolean, extra: Record<string, unknown> = {}) => {
+    const capFetch = vi.fn(async (_u: string, _i?: RequestInit) => Response.json({ allowed }));
+    const env = makeEnv({
+      DAILY_CAP: { idFromName: () => ({}), get: () => ({ fetch: capFetch }) } as unknown as DurableObjectNamespace,
+      ...extra,
+    });
+    return { capFetch, env };
+  };
+
+  it.each(['openai', 'anthropic', 'openrouter'] as P[])('%s: counts toward the byok counter on explain and interpret; 429 when spent, no upstream call', async (p) => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(p === 'openai' ? openaiOk(goodInterp) : interpOk(p, goodInterp));
+    const a = capEnv(true);
+    expect((await run(post('/v1/interpret', interpretBody(), hdr(p)), a.env)).status).toBe(200);
+    expect(kinds(a.capFetch)).toEqual(['byok']);
+    const b = capEnv(false);
+    f.mockClear();
+    const r1 = await run(post('/v1/interpret', interpretBody(), hdr(p)), b.env);
+    expect(r1.status).toBe(429);
+    expect(await r1.json()).toEqual({ error: 'daily_cap_reached' });
+    const r2 = await run(post('/v1/explain', explainBody({ provider: BODY[p] }), hdr(p)), b.env);
+    expect(r2.status).toBe(429);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('uses the separate per-IP BYOK limiter instead of the counter when bound', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(goodInterp));
+    const limit = vi.fn(async () => ({ success: true }));
+    const a = capEnv(false, { BYOK_RATE_LIMITER: { limit } });
+    const req = () => post('/v1/interpret', interpretBody(), { ...hdr('openai'), 'cf-connecting-ip': '1.2.3.4' });
+    expect((await run(req(), a.env)).status).toBe(200);
+    expect(limit).toHaveBeenCalledWith({ key: '1.2.3.4' });
+    expect(a.capFetch).not.toHaveBeenCalled();
+    const denied = capEnv(true, { BYOK_RATE_LIMITER: { limit: async () => ({ success: false }) } });
+    expect((await run(req(), denied.env)).status).toBe(429);
+  });
+
+  it('the server-key path never touches the byok counter', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(goodInterp));
+    const a = capEnv(true);
+    expect((await run(post('/v1/interpret', interpretBody()), a.env)).status).toBe(200);
+    expect(kinds(a.capFetch)).toEqual(['openai']);
+  });
+
+  it('DailyCap keeps a separate, independent "byok" counter', async () => {
+    const { DailyCap } = await import('../src/index.ts');
+    const store = new Map<string, unknown>();
+    const state = { storage: { get: async (k: string) => store.get(k), put: async (k: string, v: unknown) => void store.set(k, v) } };
+    const dc = new DailyCap(state as never);
+    const hit = async (kind: string, cap: number) =>
+      ((await (await dc.fetch(new Request('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) }))).json()) as { allowed: boolean }).allowed;
+    expect(await hit('byok', 2)).toBe(true);
+    expect(await hit('byok', 2)).toBe(true);
+    expect(await hit('byok', 2)).toBe(false);
+    expect(await hit('openai', 2)).toBe(true);
+  });
+});
+
+describe('oversized / malformed successful interpretation response -> invalid_output', () => {
+  it.each(['openai', 'anthropic', 'openrouter'] as P[])('%s: 200 with a non-JSON body and 200 over the 256 KB cap are 502 invalid_output; transport errors stay upstream_error', async (p) => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    f.mockResolvedValue(new Response('<html>not json', { status: 200 }));
+    let res = await run(post('/v1/interpret', interpretBody(), hdr(p)));
+    expect([res.status, await res.json()]).toEqual([502, { error: 'invalid_output' }]);
+    f.mockResolvedValue(new Response(JSON.stringify({ pad: 'x'.repeat(300 * 1024) }), { status: 200 }));
+    res = await run(post('/v1/interpret', interpretBody(), hdr(p)));
+    expect([res.status, await res.json()]).toEqual([502, { error: 'invalid_output' }]);
+    f.mockRejectedValue(new Error('net'));
+    res = await run(post('/v1/interpret', interpretBody(), hdr(p)));
+    expect([res.status, await res.json()]).toEqual([502, { error: 'upstream_error' }]);
+  });
+
+  it('explain keeps upstream_error for a malformed 200 body', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 200 }));
+    const res = await run(post('/v1/explain', explainBody({ provider: 'claude' }), hdr('anthropic')));
+    expect([res.status, await res.json()]).toEqual([502, { error: 'upstream_error' }]);
+  });
 });
