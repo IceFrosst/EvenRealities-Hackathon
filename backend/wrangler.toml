@@ -12,6 +12,15 @@ ALLOWED_ORIGINS = "http://localhost:8081"
 # 2000 req * ~$0.0003 worst case ~= $0.60/day (assumption: gpt-6-luna $0.10/M in, $0.50/M out).
 DAILY_REQUEST_CAP = "2000"
 
+# Serve the built web app from the same origin (Workers Static Assets). Build it first:
+#   (cd ../pocketcap && npx expo export --platform web)   # outputs ../pocketcap/dist
+# Only /v1/* and /health run the Worker first; everything else is served from assets, with
+# SPA fallback to index.html for unknown paths (e.g. /?etherfi=callback).
+[assets]
+directory = "../pocketcap/dist"
+run_worker_first = ["/v1/*", "/health"]
+not_found_handling = "single-page-application"
+
 # Secret (never in this file): wrangler secret put OPENAI_API_KEY
 
 [[durable_objects.bindings]]

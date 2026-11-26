@@ -2,6 +2,7 @@ import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
   normalizeInterpretation,
 } from './shared/openai.mjs';
+import { TOKEN_RE, exchangeToken, fetchBalance, isAllowedRedirectUri, registerClient } from './etherfi.ts';
 import {
   MAX_EXPLAIN_BODY_BYTES, MAX_INTERPRET_BODY_BYTES, ValidationError, validateExplainRequest,
   validateInterpretRequest,
@@ -15,6 +16,8 @@ export interface Env {
   DAILY_CAP?: DurableObjectNamespace;
 }
 
+const MAX_ETHERFI_BODY_BYTES = 4096;
+
 /**
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
  * Chosen over KV because KV is eventually consistent and cannot increment atomically;
@@ -23,6 +26,18 @@ export interface Env {
 export class DailyCap {
   constructor(private state: DurableObjectState) {}
   async fetch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    // ether.fi dynamic-client-registration cache: one client_id per redirect URI (put-if-absent, serialised by the DO).
+    if (path === '/client/get' || path === '/client/put') {
+      const b = (await request.json()) as { redirectUri: string; clientId?: string };
+      const key = `etherfi:client:${b.redirectUri}`;
+      const existing = await this.state.storage.get<string>(key);
+      if (path === '/client/put' && existing === undefined && typeof b.clientId === 'string') {
+        await this.state.storage.put(key, b.clientId);
+        return Response.json({ clientId: b.clientId });
+      }
+      return Response.json({ clientId: existing ?? null });
+    }
     const { cap } = (await request.json()) as { cap: number };
     const day = new Date().toISOString().slice(0, 10);
     const cur = (await this.state.storage.get<{ day: string; count: number }>('c')) ?? { day, count: 0 };
@@ -169,6 +184,50 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   }, cors);
 }
 
+const str = (v: unknown, re: RegExp): v is string => typeof v === 'string' && re.test(v);
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+async function handleEtherfi(
+  route: string, request: Request, env: Env, cors: Record<string, string>, selfOrigin: string,
+): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  let input: Record<string, unknown> = {};
+  let token = '';
+  try {
+    if (route === 'balance') {
+      const m = /^Bearer ([^\s]+)$/.exec(request.headers.get('authorization') ?? '');
+      if (!m || !TOKEN_RE.test(m[1]!)) return json(401, { error: 'unauthorized' }, cors);
+      token = m[1]!;
+    } else {
+      const b = await readBody(request, MAX_ETHERFI_BODY_BYTES);
+      if (!isRec(b)) throw new ValidationError('shape');
+      input = b;
+      const keys = Object.keys(b).sort().join(',');
+      if (!isAllowedRedirectUri(b.redirectUri, env, selfOrigin)) throw new ValidationError('redirectUri');
+      if (route === 'register') {
+        if (keys !== 'redirectUri') throw new ValidationError('keys');
+      } else {
+        if (keys !== 'clientId,code,codeVerifier,redirectUri') throw new ValidationError('keys');
+        if (!str(b.clientId, /^[A-Za-z0-9._~:-]{1,256}$/) || !str(b.code, /^[\x21-\x7e]{1,2048}$/)
+          || !str(b.codeVerifier, /^[A-Za-z0-9\-._~]{43,128}$/)) throw new ValidationError('fields');
+      }
+    }
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  const capped = await dailyCap(env, cors);
+  if (capped) return capped;
+  if (route === 'register') return registerClient(input.redirectUri as string, env, cors);
+  if (route === 'token') {
+    return exchangeToken({
+      clientId: input.clientId as string, code: input.code as string,
+      codeVerifier: input.codeVerifier as string, redirectUri: input.redirectUri as string,
+    }, cors);
+  }
+  return fetchBalance(token, cors);
+}
+
 function badRequest(e: unknown, cors: Record<string, string>): Response {
   if (e instanceof TooLarge) return json(413, { error: 'payload_too_large' }, cors);
   return json(400, { error: 'invalid_request' }, cors); // never echo input or field details
@@ -178,8 +237,10 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get('origin');
-    const cors = corsHeaders(origin, env);
-    const originOk = origin === null || allowedOrigins(env).includes(origin);
+    // The Worker's own origin (static app served via Workers Assets) is always same-origin and allowed.
+    const env2: Env = { ...env, ALLOWED_ORIGINS: [...allowedOrigins(env), url.origin].join(',') };
+    const cors = corsHeaders(origin, env2);
+    const originOk = origin === null || allowedOrigins(env2).includes(origin);
 
     if (request.method === 'OPTIONS') {
       if (!originOk) return new Response(null, { status: 403, headers: cors });
@@ -188,7 +249,7 @@ export default {
         headers: {
           ...cors,
           'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type',
+          'access-control-allow-headers': 'content-type, authorization',
           'access-control-max-age': '600',
         },
       });
@@ -200,6 +261,12 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
+    }
+    const ef = /^\/v1\/etherfi\/(register|token|balance)$/.exec(url.pathname);
+    if (ef) {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      return handleEtherfi(ef[1]!, request, env, cors, url.origin);
     }
     return json(404, { error: 'not_found' }, cors);
   },
