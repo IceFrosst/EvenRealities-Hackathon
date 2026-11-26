@@ -2,7 +2,10 @@ import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
   normalizeInterpretation,
 } from './shared/openai.mjs';
-import { TOKEN_RE, exchangeToken, fetchBalance, isAllowedRedirectUri, registerClient } from './etherfi.ts';
+import {
+  TOKEN_RE, cachedClientId, exchangeToken, fetchBalance, isAllowedRedirectUri, registerClient,
+} from './etherfi.ts';
+import { discard, readCapped } from './limits.ts';
 import {
   MAX_EXPLAIN_BODY_BYTES, MAX_INTERPRET_BODY_BYTES, ValidationError, validateExplainRequest,
   validateInterpretRequest,
@@ -17,6 +20,10 @@ export interface Env {
 }
 
 const MAX_ETHERFI_BODY_BYTES = 4096;
+const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
+const MAX_CLIENT_KEYS = 16;
+const CLIENT_PREFIX = 'etherfi:client:';
+export type CapKind = 'openai' | 'etherfi';
 
 /**
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
@@ -30,21 +37,27 @@ export class DailyCap {
     // ether.fi dynamic-client-registration cache: one client_id per redirect URI (put-if-absent, serialised by the DO).
     if (path === '/client/get' || path === '/client/put') {
       const b = (await request.json()) as { redirectUri: string; clientId?: string };
-      const key = `etherfi:client:${b.redirectUri}`;
+      const key = `${CLIENT_PREFIX}${b.redirectUri}`;
       const existing = await this.state.storage.get<string>(key);
       if (path === '/client/put' && existing === undefined && typeof b.clientId === 'string') {
+        // Hard bound on stored keys so the singleton DO cannot be flooded.
+        const keys = await this.state.storage.list({ prefix: CLIENT_PREFIX, limit: MAX_CLIENT_KEYS });
+        if (keys.size >= MAX_CLIENT_KEYS) return Response.json({ clientId: null, full: true });
         await this.state.storage.put(key, b.clientId);
         return Response.json({ clientId: b.clientId });
       }
       return Response.json({ clientId: existing ?? null });
     }
-    const { cap } = (await request.json()) as { cap: number };
+    const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
+    if (kind !== 'openai' && kind !== 'etherfi') return Response.json({ allowed: false });
+    // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
+    const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
-    const cur = (await this.state.storage.get<{ day: string; count: number }>('c')) ?? { day, count: 0 };
+    const cur = (await this.state.storage.get<{ day: string; count: number }>(ck)) ?? { day, count: 0 };
     const state = cur.day === day ? cur : { day, count: 0 };
     if (!Number.isSafeInteger(cap) || cap < 1 || state.count >= cap) return Response.json({ allowed: false });
     state.count += 1;
-    await this.state.storage.put('c', state);
+    await this.state.storage.put(ck, state);
     return Response.json({ allowed: true });
   }
 }
@@ -70,9 +83,12 @@ function corsHeaders(origin: string | null, env: Env): Record<string, string> {
 
 async function readBody(request: Request, max: number): Promise<unknown> {
   const declared = request.headers.get('content-length');
-  if (declared !== null && Number(declared) > max) throw new TooLarge();
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > max) throw new TooLarge();
+  if (declared !== null) {
+    if (!/^\d{1,15}$/.test(declared)) throw new ValidationError('content-length');
+    if (Number(declared) > max) throw new TooLarge();
+  }
+  const text = await readCapped(request.body, max);
+  if (text === null) throw new TooLarge();
   try {
     return JSON.parse(text);
   } catch {
@@ -95,12 +111,12 @@ async function gate(request: Request, env: Env, cors: Record<string, string>): P
   return null;
 }
 
-async function dailyCap(env: Env, cors: Record<string, string>): Promise<Gate> {
+async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): Promise<Gate> {
   try {
     const cap = Number(env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
-    const res = await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap }) });
+    const res = await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) });
     const out = (await res.json()) as { allowed?: boolean };
     if (out.allowed !== true) return json(429, { error: 'daily_cap_reached' }, { ...cors, 'retry-after': '3600' });
   } catch {
@@ -120,6 +136,7 @@ async function callOpenAI(
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
       body: JSON.stringify(body),
+      redirect: 'manual',
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch (e) {
@@ -131,10 +148,13 @@ async function callOpenAI(
   }
   if (!upstream.ok) {
     console.warn(JSON.stringify({ evt: 'upstream_status', status: upstream.status }));
+    await discard(upstream);
     return { ok: false, res: json(502, { error: 'upstream_error' }, cors) };
   }
   try {
-    const text = extractOutputText(await upstream.json());
+    const raw = await readCapped(upstream.body, MAX_OPENAI_RESPONSE_BYTES);
+    if (raw === null) throw new Error('too large');
+    const text = extractOutputText(JSON.parse(raw));
     if (text === null) throw new Error('no text');
     return { ok: true, data: JSON.parse(text) };
   } catch (e) {
@@ -153,7 +173,8 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
   } catch (e) {
     return badRequest(e, cors);
   }
-  const capped = await dailyCap(env, cors);
+  if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
+  const capped = await dailyCap(env, cors, 'openai');
   if (capped) return capped;
   const r = await callOpenAI(buildInterpretRequest(input), env, cors);
   if (!r.ok) return r.res;
@@ -171,7 +192,9 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   } catch (e) {
     return badRequest(e, cors);
   }
-  const capped = await dailyCap(env, cors);
+  if (input.provider !== 'openai') return json(400, { error: 'invalid_request' }, cors);
+  if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
+  const capped = await dailyCap(env, cors, 'openai');
   if (capped) return capped;
   const r = await callOpenAI(buildExplainRequest(input.locale, input.facts), env, cors);
   if (!r.ok) return r.res;
@@ -216,9 +239,18 @@ async function handleEtherfi(
   } catch (e) {
     return badRequest(e, cors);
   }
-  const capped = await dailyCap(env, cors);
+  if (route === 'register') {
+    // Cached hits are free; only a cache miss (an upstream registration) consumes the ether.fi counter.
+    return registerClient(input.redirectUri as string, env, cors, () => dailyCap(env, cors, 'etherfi'));
+  }
+  if (route === 'token') {
+    // Fail closed unless clientId is the one this Worker registered for this redirectUri.
+    let cached: string | null;
+    try { cached = await cachedClientId(input.redirectUri as string, env); } catch { return json(503, { error: 'unavailable' }, cors); }
+    if (cached === null || cached !== input.clientId) return json(400, { error: 'invalid_request' }, cors);
+  }
+  const capped = await dailyCap(env, cors, 'etherfi');
   if (capped) return capped;
-  if (route === 'register') return registerClient(input.redirectUri as string, env, cors);
   if (route === 'token') {
     return exchangeToken({
       clientId: input.clientId as string, code: input.code as string,
@@ -238,7 +270,9 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get('origin');
     // The Worker's own origin (static app served via Workers Assets) is always same-origin and allowed.
-    const env2: Env = { ...env, ALLOWED_ORIGINS: [...allowedOrigins(env), url.origin].join(',') };
+    // Only auto-allowed over https (or loopback for local dev), never plain http on a real host.
+    const selfOk = url.protocol === 'https:' || url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    const env2: Env = { ...env, ALLOWED_ORIGINS: [...allowedOrigins(env), ...(selfOk ? [url.origin] : [])].join(',') };
     const cors = corsHeaders(origin, env2);
     const originOk = origin === null || allowedOrigins(env2).includes(origin);
 

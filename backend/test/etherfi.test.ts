@@ -10,22 +10,24 @@ const VERIFIER = 'a'.repeat(43);
 const TOKEN = 'tok_SECRET_abcdefghijkl';
 const tokenBody = (o: Record<string, unknown> = {}) => ({ clientId: 'cid1', code: 'code123', codeVerifier: VERIFIER, redirectUri: REDIRECT, ...o });
 
-function envWithStore(over: Partial<Env> = {}) {
+function envWithStore(over: Partial<Env> = {}, seed = false) {
   const store = new Map<string, string>();
+  const hits: string[] = [];
+  if (seed) store.set(REDIRECT, 'cid1');
   const ns = {
     idFromName: () => ({}),
     get: () => ({
       fetch: async (url: string, init: RequestInit) => {
         const path = new URL(url).pathname;
         const b = JSON.parse(init.body as string);
-        if (path === '/hit') return Response.json({ allowed: true });
+        if (path === '/hit') { hits.push(b.kind); return Response.json({ allowed: true }); }
         const k = b.redirectUri as string;
         if (path === '/client/put' && !store.has(k)) store.set(k, b.clientId);
         return Response.json({ clientId: store.get(k) ?? null });
       },
     }),
   } as unknown as DurableObjectNamespace;
-  return { env: makeEnv({ DAILY_CAP: ns, ...over }), store };
+  return { env: makeEnv({ DAILY_CAP: ns, ...over }), store, hits };
 }
 const run = (req: Request, env: Env) => worker.fetch(req, env);
 
@@ -87,20 +89,46 @@ describe('register', () => {
   });
 });
 
+const doStorage = (m: Map<string, unknown>) => ({
+  get: async (k: string) => m.get(k),
+  put: async (k: string, v: unknown) => { m.set(k, v); },
+  list: async (o: { prefix: string; limit: number }) =>
+    new Map([...m].filter(([k]) => k.startsWith(o.prefix)).slice(0, o.limit)),
+});
+
 describe('DailyCap DO client cache', () => {
   it('put-if-absent returns first winner', async () => {
     const m = new Map<string, unknown>();
-    const d = new DailyCap({ storage: { get: async (k: string) => m.get(k), put: async (k: string, v: unknown) => { m.set(k, v); } } } as unknown as DurableObjectState);
+    const d = new DailyCap({ storage: doStorage(m) } as unknown as DurableObjectState);
     const call = async (p: string, b: unknown) => (await (await d.fetch(new Request(`https://cap${p}`, { method: 'POST', body: JSON.stringify(b) }))).json()) as { clientId: string | null };
     expect((await call('/client/get', { redirectUri: 'u' })).clientId).toBeNull();
     expect((await call('/client/put', { redirectUri: 'u', clientId: 'a' })).clientId).toBe('a');
     expect((await call('/client/put', { redirectUri: 'u', clientId: 'b' })).clientId).toBe('a');
   });
+  it('bounds stored client keys at 16', async () => {
+    const m = new Map<string, unknown>();
+    const d = new DailyCap({ storage: doStorage(m) } as unknown as DurableObjectState);
+    const call = async (p: string, b: unknown) => (await (await d.fetch(new Request(`https://cap${p}`, { method: 'POST', body: JSON.stringify(b) }))).json()) as { clientId: string | null };
+    for (let i = 0; i < 16; i++) expect((await call('/client/put', { redirectUri: `u${i}`, clientId: 'a' })).clientId).toBe('a');
+    expect((await call('/client/put', { redirectUri: 'u16', clientId: 'a' })).clientId).toBeNull();
+    expect(m.size).toBe(16);
+    expect((await call('/client/get', { redirectUri: 'u3' })).clientId).toBe('a');
+  });
+  it('keeps separate daily counters per kind and rejects unknown kinds', async () => {
+    const m = new Map<string, unknown>();
+    const d = new DailyCap({ storage: doStorage(m) } as unknown as DurableObjectState);
+    const hit = async (kind: unknown, cap = 1) => ((await (await d.fetch(new Request('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) }))).json()) as { allowed: boolean }).allowed;
+    expect(await hit('openai')).toBe(true);
+    expect(await hit('openai')).toBe(false);
+    expect(await hit('etherfi')).toBe(true);
+    expect(await hit('etherfi')).toBe(false);
+    expect(await hit('bogus')).toBe(false);
+  });
 });
 
 describe('token', () => {
   it('exchanges and returns only accessToken/expiresIn (refresh token dropped)', async () => {
-    const { env } = envWithStore();
+    const { env } = envWithStore({}, true);
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk());
     const res = await run(post('/v1/etherfi/token', tokenBody()), env);
     expect(res.status).toBe(200);
@@ -121,21 +149,21 @@ describe('token', () => {
     ['missing scope', { scope: undefined }],
     ['empty scope', { scope: '' }],
   ])('rejects %s with 403', async (_n, o) => {
-    const { env } = envWithStore();
+    const { env } = envWithStore({}, true);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk(o));
     const res = await run(post('/v1/etherfi/token', tokenBody()), env);
     expect(res.status).toBe(403);
     expect(await res.text()).not.toContain(TOKEN);
   });
   it('rejects non-Bearer, missing expiry, bad token', async () => {
-    const { env } = envWithStore();
+    const { env } = envWithStore({}, true);
     for (const o of [{ token_type: 'DPoP' }, { expires_in: undefined }, { expires_in: -1 }, { access_token: 'x y' }]) {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk(o));
       expect((await run(post('/v1/etherfi/token', tokenBody()), env)).status).toBe(502);
     }
   });
   it('clamps expiresIn; maps upstream 400 to token_rejected without echo', async () => {
-    const { env } = envWithStore();
+    const { env } = envWithStore({}, true);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ expires_in: 10 ** 9 }));
     expect(await (await run(post('/v1/etherfi/token', tokenBody()), env)).json()).toEqual({ accessToken: TOKEN, expiresIn: 86400 });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"error_description":"LEAK"}', { status: 400 }));
@@ -150,13 +178,13 @@ describe('token', () => {
     ['extra key', { extra: 1 }],
     ['bad clientId', { clientId: 'a b' }],
   ])('validates %s', async (_n, o) => {
-    const { env } = envWithStore();
+    const { env } = envWithStore({}, true);
     const f = vi.spyOn(globalThis, 'fetch');
     expect((await run(post('/v1/etherfi/token', tokenBody(o)), env)).status).toBe(400);
     expect(f).not.toHaveBeenCalled();
   });
   it('504 on timeout', async () => {
-    const { env } = envWithStore();
+    const { env } = envWithStore({}, true);
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(Object.assign(new Error('t'), { name: 'TimeoutError' }));
     expect((await run(post('/v1/etherfi/token', tokenBody()), env)).status).toBe(504);
   });
@@ -300,7 +328,16 @@ describe('gates, CORS, privacy', () => {
     expect((await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), rl)).status).toBe(429);
     expect((await bal(rl)).status).toBe(429);
     const capped = makeEnv({ capAllowed: false });
-    expect((await run(post('/v1/etherfi/token', tokenBody()), capped)).status).toBe(429);
+    expect((await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), capped)).status).toBe(429);
+    const seeded = envWithStore({}, true).env;
+    const inner = (seeded.DAILY_CAP as unknown as { get: () => { fetch: (u: string, i: RequestInit) => Promise<Response> } }).get();
+    const seededCapped = makeEnv({
+      DAILY_CAP: {
+        idFromName: () => ({}),
+        get: () => ({ fetch: async (u: string, i: RequestInit) => (new URL(u).pathname === '/hit' ? Response.json({ allowed: false }) : inner.fetch(u, i)) }),
+      } as unknown as DurableObjectNamespace,
+    });
+    expect((await run(post('/v1/etherfi/token', tokenBody()), seededCapped)).status).toBe(429);
     expect((await bal(capped)).status).toBe(429);
     expect(f).not.toHaveBeenCalled();
   });
@@ -342,5 +379,103 @@ describe('gates, CORS, privacy', () => {
     await bal(env);
     const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
     for (const secret of [TOKEN, 'REFRESH_SECRET', 'code123', VERIFIER, '1234.56', '0xADDRESS']) expect(logged).not.toContain(secret);
+  });
+});
+
+describe('review fixes', () => {
+  it.each([
+    ['uppercase scheme/host', 'HTTPS://W.TEST/?etherfi=callback'],
+    ['explicit :443', 'https://w.test:443/?etherfi=callback'],
+    ['trailing newline', 'https://w.test/?etherfi=callback\n'],
+    ['leading space', ' https://w.test/?etherfi=callback'],
+    ['extra query param', 'https://w.test/?etherfi=callback&x=1'],
+    ['other query', 'https://w.test/?n=1'],
+    ['arbitrary path', 'https://w.test/other?etherfi=callback'],
+  ])('rejects non-canonical/odd redirectUri: %s', async (_n, redirectUri) => {
+    const { env } = envWithStore();
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect((await run(post('/v1/etherfi/register', { redirectUri }), env)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('accepts bare "/" and ?etherfi=callback', async () => {
+    const { env } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ client_id: 'c' }));
+    for (const u of ['https://w.test/', REDIRECT]) expect((await run(post('/v1/etherfi/register', { redirectUri: u }), env)).status).toBe(200);
+  });
+  it('register: cache hit does not consume any counter; miss consumes the etherfi one only', async () => {
+    const { env, hits } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'cid1' }));
+    await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), env);
+    expect(hits).toEqual(['etherfi']);
+    await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), env);
+    expect(hits).toEqual(['etherfi']);
+  });
+  it('register: 502 when cache is full', async () => {
+    const { env } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'cid1' }));
+    const full = { idFromName: () => ({}), get: () => ({ fetch: async (u: string) => Response.json(new URL(u).pathname === '/hit' ? { allowed: true } : { clientId: null, full: true }) }) } as unknown as DurableObjectNamespace;
+    expect((await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), { ...env, DAILY_CAP: full })).status).toBe(502);
+  });
+  it.each([
+    ['client_secret', { client_secret: 's' }],
+    ['registration_access_token', { registration_access_token: 't' }],
+    ['widened scope', { scope: 'balances:read offline_access' }],
+    ['non-string scope', { scope: 5 }],
+  ])('register rejects DCR response with %s', async (_n, extra) => {
+    const { env, store } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'cid1', ...extra }, { status: 201 }));
+    const res = await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), env);
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain('cid1');
+    expect(store.size).toBe(0);
+  });
+  it('register accepts DCR response with scope balances:read', async () => {
+    const { env } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'cid1', scope: 'balances:read' }));
+    expect((await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), env)).status).toBe(200);
+  });
+  it('token: fails closed when no client cached or clientId differs; no upstream call', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect((await run(post('/v1/etherfi/token', tokenBody()), envWithStore().env)).status).toBe(400);
+    const { env, hits } = envWithStore({}, true);
+    expect((await run(post('/v1/etherfi/token', tokenBody({ clientId: 'other' })), env)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+    expect(hits).toEqual([]);
+  });
+  it('token: matching cached clientId proceeds and uses the etherfi counter', async () => {
+    const { env, hits } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk());
+    expect((await run(post('/v1/etherfi/token', tokenBody()), env)).status).toBe(200);
+    expect(hits).toEqual(['etherfi']);
+  });
+  it('token: expires_in below 1 is rejected', async () => {
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ expires_in: 0.5 }));
+    expect((await run(post('/v1/etherfi/token', tokenBody()), env)).status).toBe(502);
+  });
+  it('balance: excessive "=" padding on the bearer token -> 401', async () => {
+    const { env } = envWithStore();
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect((await bal(env, { authorization: `Bearer ${'a'.repeat(4096)}${'='.repeat(100)}` })).status).toBe(401);
+    expect((await bal(env, { authorization: `Bearer ${'a'.repeat(4097)}` })).status).toBe(401);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('balance: oversized upstream response -> 502', async () => {
+    const { env } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x'.repeat(70 * 1024), { status: 200, headers: { 'content-type': 'application/json' } }));
+    expect((await bal(env)).status).toBe(502);
+  });
+  it('balance: structuredContent null falls back to content text', async () => {
+    const { env } = envWithStore();
+    mcpMock({ callResult: { structuredContent: null, content: [{ type: 'text', text: JSON.stringify(acct) }] } });
+    expect((await bal(env)).status).toBe(200);
+  });
+  it('CORS: plain-http non-loopback Worker origin is not auto-allowed', async () => {
+    const { env } = envWithStore({ ALLOWED_ORIGINS: '' });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
+    const res = await run(new Request('http://w.test/v1/etherfi/register', {
+      method: 'POST', headers: { origin: 'http://w.test' }, body: JSON.stringify({ redirectUri: REDIRECT }),
+    }), env);
+    expect(res.status).toBe(403);
   });
 });

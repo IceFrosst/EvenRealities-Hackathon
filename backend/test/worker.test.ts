@@ -173,6 +173,62 @@ describe('upstream failures', () => {
   });
 });
 
+describe('review fixes', () => {
+  const chunked = (parts: string[], headers: Record<string, string> = {}) => {
+    let cancelled = false;
+    const enc = new TextEncoder();
+    let i = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) { if (i < parts.length) c.enqueue(enc.encode(parts[i++])); else c.close(); },
+      cancel() { cancelled = true; },
+    });
+    const req = new Request('https://w.test/v1/interpret', {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body, duplex: 'half',
+    } as RequestInit);
+    return { req, wasCancelled: () => cancelled };
+  };
+  it('chunked oversize body (no content-length) -> 413 and the stream is cancelled early', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const { req, wasCancelled } = chunked(Array.from({ length: 50 }, () => 'x'.repeat(1000)));
+    expect((await run(req)).status).toBe(413);
+    expect(wasCancelled()).toBe(true);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('invalid content-length -> 400', async () => {
+    expect((await run(post('/v1/interpret', interpretBody(), { 'content-length': 'abc' }))).status).toBe(400);
+    expect((await run(post('/v1/interpret', interpretBody(), { 'content-length': '-5' }))).status).toBe(400);
+  });
+  it('oversized upstream OpenAI response -> 502', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x'.repeat(300 * 1024), { status: 200 }));
+    expect((await run(post('/v1/interpret', interpretBody()))).status).toBe(502);
+  });
+  it('OpenAI call uses redirect: manual', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(goodInterp));
+    await run(post('/v1/interpret', interpretBody()));
+    expect((f.mock.calls[0]![1] as RequestInit).redirect).toBe('manual');
+  });
+  it.each(['claude', 'openrouter'])('explain rejects provider %s with 400', async (provider) => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const res = await run(post('/v1/explain', explainBody({ provider })));
+    expect(res.status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('missing API key does not consume the daily counter', async () => {
+    const hit = vi.fn(async () => Response.json({ allowed: true }));
+    const env = makeEnv({ OPENAI_API_KEY: undefined, DAILY_CAP: { idFromName: () => ({}), get: () => ({ fetch: hit }) } as unknown as DurableObjectNamespace });
+    expect((await run(post('/v1/interpret', interpretBody()), env)).status).toBe(503);
+    expect((await run(post('/v1/explain', explainBody()), env)).status).toBe(503);
+    expect(hit).not.toHaveBeenCalled();
+  });
+  it('OpenAI calls hit the openai counter', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(goodInterp));
+    const bodies: string[] = [];
+    const env = makeEnv({ DAILY_CAP: { idFromName: () => ({}), get: () => ({ fetch: async (_u: string, i: RequestInit) => { bodies.push(i.body as string); return Response.json({ allowed: true }); } }) } as unknown as DurableObjectNamespace });
+    await run(post('/v1/interpret', interpretBody()), env);
+    expect(JSON.parse(bodies[0]!)).toMatchObject({ kind: 'openai' });
+  });
+});
+
 describe('routing', () => {
   it('health, 404, 405', async () => {
     expect((await run(new Request('https://w.test/health'))).status).toBe(200);

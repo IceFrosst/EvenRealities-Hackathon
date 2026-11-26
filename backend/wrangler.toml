@@ -1,19 +1,21 @@
 name = "two-cents-backend"
 main = "src/index.ts"
 compatibility_date = "2026-01-15"
+# Disable workers_dev once a custom domain is attached.
 workers_dev = true
 
 [vars]
 # Comma-separated exact origins allowed for browser CORS (no wildcards, no credentials).
 # Native app requests carry no Origin header and are not subject to CORS.
-ALLOWED_ORIGINS = "http://localhost:8081"
+# Production: empty (the Worker's own https origin is always allowed). Dev origin lives in .dev.vars.
+ALLOWED_ORIGINS = ""
 # Global daily request cap (fails closed). Worst case per request is bounded by
 # max_output_tokens (200/300) and the 300-char transcript, so this is also the spend cap:
 # 2000 req * ~$0.0003 worst case ~= $0.60/day (assumption: gpt-6-luna $0.10/M in, $0.50/M out).
 DAILY_REQUEST_CAP = "2000"
 
 # Serve the built web app from the same origin (Workers Static Assets). Build it first:
-#   (cd ../pocketcap && npx expo export --platform web)   # outputs ../pocketcap/dist
+#   (cd ../pocketcap && npm run build)   # vite build; outputs ../pocketcap/dist (public/_headers is copied)
 # Only /v1/* and /health run the Worker first; everything else is served from assets, with
 # SPA fallback to index.html for unknown paths (e.g. /?etherfi=callback).
 [assets]
@@ -31,9 +33,10 @@ class_name = "DailyCap"
 tag = "v1"
 new_sqlite_classes = ["DailyCap"]
 
-# Per-client rate limit (Cloudflare Rate Limiting binding). namespace_id must be unique per account.
-[[unsafe.bindings]]
+# Per-client rate limit (Cloudflare Rate Limiting, GA [[ratelimits]] binding).
+# DEPLOY CHECKLIST: namespace_id is a user-chosen string, unique per Cloudflare account (not looked up).
+# 7311 is a placeholder: confirm no other Worker on the account uses it, or pick another unique number.
+[[ratelimits]]
 name = "RATE_LIMITER"
-type = "ratelimit"
-namespace_id = "1001"
+namespace_id = "7311"
 simple = { limit = 20, period = 60 }
