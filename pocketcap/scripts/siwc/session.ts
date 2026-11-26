@@ -4,9 +4,11 @@ import { bounded, json, type Transport } from './transport.ts';
 export const AUTH = 'https://auth.openai.com';
 export const RESOURCE = 'https://api.openai.com/v1';
 const scopes = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
+/** Accepted host-ID formats: https://developers.openai.com/siwc/token-sharing-open-source#a-client-vs-an-agent-host */
+export const HOST_ID = /^(?:urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|urn:ietf:params:oauth:jwk-thumbprint:[A-Za-z0-9:_-]{16,200}|did:key:[A-Za-z0-9]{8,200})$/;
 export function authorizationUrl(a: CallbackAttempt, hostId: string, issuedId = a.issuedClientId): string {
   if (issuedId !== a.issuedClientId) throw new Error('configuration');
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(hostId) || (issuedId && !/^oaiapp_[A-Za-z0-9_-]{1,200}$/.test(issuedId))) throw new Error('configuration');
+  if (!HOST_ID.test(hostId) || (issuedId && !/^oaiapp_[A-Za-z0-9_-]{1,200}$/.test(issuedId))) throw new Error('configuration');
   const url = new URL(AUTH + '/api/accounts/authorize');
   url.search = new URLSearchParams({ client_id: issuedId ?? 'dynamic_agent_client',
     ...(!issuedId ? { agent_name_hint: 'Two Cents' } : {}), ext_agent_host_id: hostId,
@@ -61,13 +63,25 @@ export class SessionManager {
     const access = this.session.access, fence = this.fence.capture();
     return { access, current: () => { this.expire(); return fence(); } };
   }
+  /** Noncredential issued client ID of the live session (safe to persist), if connected. */
+  registeredClientId(): string | undefined { this.expire(); return this.session?.clientId; }
+  /**
+   * Drops local access first, then attempts documented revocation: the endpoint comes from
+   * https://auth.openai.com/.well-known/openid-configuration (`revocation_endpoint`), never a guess.
+   * Form POST: token, token_type_hint=refresh_token, client_id. An empty HTTP 200 is success.
+   * No retry/backoff is attempted: anything else is reported as 'unknown' (unconfirmed).
+   */
   async disconnect(): Promise<'confirmed' | 'unknown'> {
     const old = this.session; this.clear();
     if (!old?.refresh) return 'unknown';
     try { return await bounded(async signal => {
-      const r = await this.fetcher(AUTH + '/api/accounts/oauth/revoke', { method: 'POST', redirect: 'error', signal,
+      const config = await json(await this.fetcher(AUTH + '/.well-known/openid-configuration', { redirect: 'error', signal })) as { issuer?: unknown; revocation_endpoint?: unknown };
+      if (config.issuer !== AUTH || typeof config.revocation_endpoint !== 'string') return 'unknown' as const;
+      const endpoint = new URL(config.revocation_endpoint);
+      if (endpoint.origin !== AUTH || endpoint.username || endpoint.password || endpoint.hash) return 'unknown' as const;
+      const r = await this.fetcher(endpoint.href, { method: 'POST', redirect: 'error', signal,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: old.refresh!, token_type_hint: 'refresh_token', client_id: old.clientId }) });
-      return r.ok && !r.redirected ? 'confirmed' as const : 'unknown' as const;
+      return r.status === 200 && !r.redirected ? 'confirmed' as const : 'unknown' as const;
     }); } catch { return 'unknown'; }
   }
 }

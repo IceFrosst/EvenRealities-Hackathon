@@ -21,7 +21,9 @@
     "bench:harness": "vite-node scripts/bench.ts",
     "test:submission": "vitest run tests/m8.*.test.ts",
     "audit:submission": "vite-node scripts/submissionAudit.ts",
-    "rehearse:clean-clone": "vite-node scripts/rehearseCleanClone.ts"
+    "rehearse:clean-clone": "vite-node scripts/rehearseCleanClone.ts",
+    "dev:chatgpt": "vite-node scripts/dev-chatgpt.ts --",
+    "eval:chatgpt": "vite-node scripts/eval-chatgpt.ts --"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

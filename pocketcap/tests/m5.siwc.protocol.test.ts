@@ -23,12 +23,12 @@ async function fixture(patch: Record<string, unknown> = {}, tokenPatch = {}) {
 }
 it('builds exact dynamic and issued requests without identity hints', () => {
   const a = new CallbackAttempt(5198);
-  const dynamic = new URL(authorizationUrl(a, 'host_offline'));
+  const dynamic = new URL(authorizationUrl(a, 'urn:uuid:11111111-2222-4333-8444-555555555555'));
   expect(dynamic.origin).toBe(AUTH);
   expect(dynamic.searchParams.get('client_id')).toBe('dynamic_agent_client');
   expect(dynamic.searchParams.get('code_challenge_method')).toBe('S256');
   expect(dynamic.searchParams.get('nonce')).toBe(a.nonce);
-  expect(new URL(authorizationUrl(new CallbackAttempt(5198, 'oaiapp_test'), 'host_offline')).searchParams.has('agent_name_hint')).toBe(false);
+  expect(new URL(authorizationUrl(new CallbackAttempt(5198, 'oaiapp_test'), 'urn:uuid:11111111-2222-4333-8444-555555555555')).searchParams.has('agent_name_hint')).toBe(false);
   expect(dynamic.href).not.toMatch(/login_hint|id_token_hint/);
 });
 it('invalid callbacks do not consume or exchange; replay does not exchange', async () => {
@@ -64,7 +64,7 @@ it('disconnect fences an awaited exchange', async () => {
   await manager.disconnect(); release(); await pending;
   expect(manager.capability().status).toBe('disconnected');
 });
-const completed = (text: string) => ({ type: 'response.completed', response: { status: 'completed', output: [{ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text }] }] } });
+const completed = (text: string) => ({ type: 'response.completed', response: { status: 'completed', output: [{ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: JSON.stringify({ explanationText: text }) }] }] } });
 it.each(['happy', 'html', 'failed', 'truncated', 'oversize', 'quota', 'timeout', 'redirect'])('guards fragmented stream %s and exact egress', async mode => {
   const { a, manager } = await fixture();
   await manager.connect(a, 'GET', '127.0.0.1:5198', callback(a));
@@ -73,10 +73,11 @@ it.each(['happy', 'html', 'failed', 'truncated', 'oversize', 'quota', 'timeout',
     if (String(url).endsWith('/models')) return reply({ models: [{ visibility: 'hidden', slug: 'hidden' }, { visibility: 'list', slug: 'safe-model' }] });
     expect(String(url)).toBe('https://api.openai.com/v1/responses');
     const body = JSON.parse(String(init?.body));
-    expect(Object.keys(body).sort()).toEqual(['input', 'instructions', 'model', 'store', 'stream']);
+    expect(Object.keys(body).sort()).toEqual(['input', 'instructions', 'model', 'store', 'stream', 'text']);
     expect(body.store).toBe(false); expect(body.stream).toBe(true);
-    expect(JSON.parse(body.input).categoryId).toBe('other');
-    expect(body.input).not.toMatch(/private label|ephemeral|local-sub/);
+    expect(Array.isArray(body.input) && body.input.length === 1 && body.input[0].role === 'user').toBe(true);
+    expect(JSON.parse(/<<<FACTS_START>>>\n(.*)\n<<<FACTS_END>>>/s.exec(body.input[0].content)![1]!).categoryId).toBe('other');
+    expect(JSON.stringify(body)).not.toMatch(/private label|ephemeral|local-sub|max_output_tokens|reasoning|"system"/);
     if (mode === 'quota') return new Response('', { status: 429 });
     if (mode === 'timeout') return new Promise(() => {});
     if (mode === 'redirect') return new Response('', { status: 302 });

@@ -910,6 +910,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       el('p', { className: 'pc-note', text: 'The yes or no always comes from your numbers; this only changes the wording.' }),
       explainRows,
       plan,
+      // Empty by default; filled only by the opt-in local ChatGPT-plan mode (owner-run dev server).
+      el('div', { testId: 'slot-explain-settings', attrs: { hidden: '' } }),
     ),
   );
 

@@ -32,6 +32,8 @@ export class CallbackAttempt {
     this.expires = now() + 300_000;
   }
   cancel(): void { this.consumed = true; }
+  /** True once the attempt can no longer be used (consumed, cancelled or expired). */
+  get spent(): boolean { return this.consumed || this.now() >= this.expires; }
   consume(method: string, host: string, target: string): { code: string; clientId: string } {
     if (this.consumed || this.now() >= this.expires) throw new Error('Invalid callback');
     if (method !== 'GET' || target.length > 8192 || !target.startsWith(CALLBACK_PATH + '?')) throw new Error('Invalid callback');
