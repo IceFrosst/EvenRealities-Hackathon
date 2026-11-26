@@ -1,4 +1,5 @@
 /** Terminal-driven sign-in: listener first, then the link is PRINTED for the owner (never sent to the webview). */
+import http from 'node:http';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -23,7 +24,7 @@ const MESSAGES: Record<string, string> = {
 export class SignIn {
   private listener: CallbackListener | undefined;
   private attempt: CallbackAttempt | undefined;
-  constructor(private readonly deps: { sessions: SessionManager; config: ConfigStore; port: number; log: (line: string) => void; ttlMs?: number; heartbeatMs?: number }) {}
+  constructor(private readonly deps: { sessions: SessionManager; config: ConfigStore; port: number; log: (line: string) => void; ttlMs?: number; heartbeatMs?: number; shortPort?: number }) {}
   get pending(): boolean { return this.listener !== undefined; }
   cancel(): void { this.attempt?.cancel(); this.listener?.close(); }
   /** Starts the listener, prints the link, resolves `done` with the outcome. Rejects (before any link) if the port cannot be bound. */
@@ -31,13 +32,14 @@ export class SignIn {
     if (this.listener) throw new Error('A sign-in attempt is already waiting.');
     const { sessions, config, port, log } = this.deps;
     const cfg = config.ensure();
-    const ttlMs = this.deps.ttlMs ?? 300_000;
+    const ttlMs = this.deps.ttlMs ?? 600_000;
     const attempt = new CallbackAttempt(port, cfg.clientId, Date.now, ttlMs);
     const url = authorizationUrl(attempt, cfg.hostId);
     let settle!: (o: SignInOutcome) => void;
     const done = new Promise<SignInOutcome>(r => { settle = r; });
     let outcome: SignInOutcome | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let shortLink: http.Server | undefined;
     const startedAt = Date.now();
     const listener = await startCallbackListener(port, async (method, host, target) => {
       try {
@@ -52,6 +54,7 @@ export class SignIn {
       } catch (e) { outcome ??= 'invalid'; log('Internal error while handling the callback.'); throw e; }
     }, ttlMs, () => {
       clearInterval(heartbeat);
+      shortLink?.close();
       this.listener = undefined; this.attempt = undefined;
       try { config.removeLink(); } catch { /* best effort */ }
       if (outcome === undefined) { attempt.cancel(); outcome = 'expired'; }
@@ -66,6 +69,20 @@ export class SignIn {
     heartbeat.unref?.();
     log(`Listening on http://127.0.0.1:${port}/auth/callback (single use, expires in ${Math.round(ttlMs / 1000)} s).`);
     log(cfg.clientId ? 'Returning sign-in with your saved client ID.' : 'First sign-in: you will name and authorize "Two Cents" in the browser.');
+    // A short loopback address that forwards to the long sign-in link, so nothing has to be copied from a wrapped terminal line.
+    // Loopback only, GET / only, lives exactly as long as this attempt, and never logs the link.
+    const shortPort = this.deps.shortPort ?? 8099;
+    shortLink = await new Promise<http.Server | undefined>(resolve => {
+      const srv = http.createServer((req, res) => {
+        if (req.method !== 'GET' || req.url !== '/') { res.writeHead(404, { Connection: 'close' }).end(); return; }
+        res.writeHead(302, { Location: url, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', Connection: 'close' }).end();
+        log('Opened the sign-in page from the short address.');
+      });
+      srv.once('error', () => resolve(undefined));
+      srv.listen({ port: shortPort, host: '127.0.0.1', exclusive: true }, () => { srv.off('error', () => {}); resolve(srv); });
+    });
+    shortLink?.unref();
+    if (shortLink) log(`>>> Open this address in your browser: http://127.0.0.1:${shortPort}/   (it forwards to the OpenAI sign-in)`);
     try {
       config.writeLink(url);
       const f = tilde(config.linkFile);

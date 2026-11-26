@@ -3,10 +3,10 @@
   "predictions": [
     {
       "id": "tc-007c075f7cc5",
-      "action": "CLARIFY",
-      "amountCents": null,
-      "amountSpan": null,
-      "error": "failed"
+      "action": "RESOLVE",
+      "amountCents": 2000,
+      "amountSpan": "20 euros",
+      "categoryId": "transport"
     }
   ]
 }

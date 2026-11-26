@@ -2,32 +2,25 @@
   "model": "gpt-6-luna",
   "requested": 1,
   "attempted": 1,
-  "valid": 0,
+  "valid": 1,
   "invalidOutput": 0,
-  "failures": {
-    "failed": 1
-  },
+  "failures": {},
   "stoppedBy": null,
   "concurrency": 1,
   "latencyMs": {
-    "p50": 1399,
-    "p95": 1399,
-    "max": 1399
+    "p50": 2503,
+    "p95": 2503,
+    "max": 2503
   },
-  "wallSeconds": 1.4,
+  "wallSeconds": 2.5,
   "cases": [
     {
       "id": "tc-007c075f7cc5",
-      "status": "failed",
-      "latencyMs": 1399
+      "status": "completed",
+      "latencyMs": 2503
     }
   ],
   "stage": "done",
-  "error": {
-    "status": "failed",
-    "httpStatus": 200,
-    "reason": "not-event-stream"
-  },
   "catalogModels": [
     "gpt-6.2-sol",
     "gpt-6.2-astra",
