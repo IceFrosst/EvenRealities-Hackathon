@@ -79,9 +79,9 @@ describe('M4 phone UI stylesheet', () => {
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^]*transition-duration: 0\.01ms !important; animation: none !important;/);
     const durations = [...PHONE_CSS.matchAll(/(\d+)ms/g)].map((m) => Number(m[1]));
     expect(Math.max(...durations)).toBeLessThanOrEqual(200);
-    // The only animations answer an action (consent card reveal, Log cash sheet), and only without a
-    // reduced-motion preference; the reduced-motion block turns everything off.
-    expect(PHONE_CSS.match(/animation:/g)?.length).toBe(3);
+    // The only animations answer an action (result card reveal, a sheet, the logged toast), and only
+    // without a reduced-motion preference; the reduced-motion block turns everything off.
+    expect(PHONE_CSS.match(/animation:/g)?.length).toBe(5); // incl. the toast card opting out of the reveal
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^}]*\}\s*\.pc-phone \.pc-sheet:not\(\[hidden\]\) \{ animation: pc-sheet-in/);
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pc-phone \.pc-consent/);
   });
@@ -145,6 +145,9 @@ describe('M4 phone UI structure (view.ts)', () => {
       'home-heading', 'home-safe', 'home-payday', 'home-goal', 'home-answer', 'home-answer-verdict', 'home-answer-reason',
       'home-answer-empty', 'home-answer-save', 'home-answer-saved', 'home-answer-open-saved', 'home-next-bill', 'home-bill-review',
       'home-bills-review', 'home-log-cash', 'section-home', 'cash-sheet', 'cash-sheet-close', 'cash-sheet-scrim', 'tabbar',
+      'home-stale', 'home-next-bill-row', 'cash-impact', 'cash-impact-after', 'cash-toast', 'data-status-sheet',
+      'data-status-lines', 'data-status-close', 'data-status-source', 'data-status-about', 'tab-spending-badge',
+      'about-not-advice', 'reset-app-data', 'reset-confirm', 'reset-cancel', 'reset-confirm-panel', 'reset-block',
       'spending-tabs', 'bills-payday', 'money-source', 'source-overview', 'section-source', 'settings-source',
       'section-explain', 'settings-explain', 'plan-managed', 'plan-managed-status', 'section-about', 'section-demo',
       'settings-demo-toggle',
@@ -159,7 +162,10 @@ describe('M4 phone UI structure (view.ts)', () => {
       'section-profile',
     ];
     for (const h of hooks) expect(view, h).toMatch(new RegExp(`'${h}'`));
-    for (const prefix of ['cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'bill-confirm-', 'bill-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-', 'explain-option-']) {
+    // Empty-state next steps: a sample check (browser preview) or how to ask on the glasses.
+    expect(view).toContain('`${prefix}-try`');
+    expect(view).toContain('`${prefix}-howto`');
+    for (const prefix of ['settings-group-', 'cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'bill-confirm-', 'bill-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-', 'explain-option-']) {
       expect(view, prefix).toContain(`\`${prefix}\${`);
     }
   });
@@ -171,13 +177,22 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
     // Home: safe to spend, goal, last glasses answer, next bill, one primary Log cash.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeGoal,[^;]*answerCard,\s*homeNextBill,\s*logCashBtn,\s*\)/);
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeStale,\s*homeGoal,[^;]*answerCard,\s*homeNextBill,\s*logCashBtn,\s*\)/);
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
   });
 
-  it('Log cash is a bottom sheet that keeps preview, confirm and undo, with the app inert behind it', () => {
+  it('Log cash is a short bottom sheet: live impact, one explicit Log button, then an Undo toast; app inert behind it', () => {
     expect(view).toContain("attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-cash' }");
-    expect(view).toMatch(/testId: 'section-cash'[^;]*cashForm,\s*cashFormError,\s*consent,/);
+    expect(view).toMatch(/testId: 'section-cash'[^;]*cashForm,\s*cashFormError,\s*sheetConsentSlot,/);
+    // The impact line sits under the amount, inside the form, before the one primary button.
+    expect(view).toMatch(/field\('Amount \(€\)', cashAmount\),\s*field\('Category', cashCategory\),\s*cashImpact,[^;]*cashPreviewBtn,\s*\)/);
+    // Nothing is logged on typing: the only path to confirmCash is the submit of that button.
+    expect(view.match(/controller\.confirmCash\(\)/g)?.length).toBe(2); // logEntry + the retry button
+    expect(view).toMatch(/cashForm\.addEventListener\('submit'[^]*?void logEntry\(\);/);
+    expect(view).toContain("const cashToast = el('div', { className: 'pc-toast', testId: 'cash-toast'");
+    expect(view).toContain('grabber(() => closeSheet())');
+    // The logged-cash history lives on Spending > Month, not in the sheet.
+    expect(view).toMatch(/testId: 'section-summary'[^;]*'Cash you logged'[^;]*cashEntriesEmpty,\s*cashEntries,/);
     expect(view).toContain("if (on) n.setAttribute('inert', '');");
     expect(view).toContain("if (e.key === 'Escape' && !e.defaultPrevented)");
   });
@@ -186,21 +201,26 @@ describe('M4 phone UI structure (view.ts)', () => {
     for (const id of ['settings-source', 'settings-caps', 'settings-corrections', 'settings-profile', 'settings-explain', 'limitations', 'section-settings', 'caps-overview', 'corrections-overview', 'profile-overview']) {
       expect(view).toContain(`'${id}'`);
     }
-    expect(view).toContain('sourceSection, capsSection, corrSection, profileSection, explainSection, aboutSection, demoSection');
-    for (const title of ["'Money source'", "'Categories & limits'", "'Phrases'", "'Sample profile'", "'Explanations'", "'About this data'", "'Demo mode'"]) {
+    expect(view).toContain("group('money', 'Your money', sourceSection, capsSection, corrSection),");
+    expect(view).toContain("group('explain', 'Explanations', explainSection),");
+    expect(view).toContain("group('preview', 'Preview', profileSection, demoSection),");
+    expect(view).toContain("group('about', 'About', aboutSection),");
+    expect(view).not.toContain("'Phrases'");
+    for (const title of ["'Money source'", "'Categories & limits'", "'Voice shortcuts'", "'Sample profile'", "'Explanation style'", "'About this data'", "'Demo mode'"]) {
       expect(view).toContain(title);
     }
     expect(view).not.toMatch(/'details',\s*\{[^}]*open/);
   });
 
   it('keeps focus on the page when a used button hides itself', () => {
-    expect(view).toMatch(/\(flow\.step === 'POSTED' && !doneBtn\.hidden \? doneBtn : cashHeading\)\.focus/);
+    expect(view).toMatch(/\(flow\.step === 'POSTED' && !doneBtn\.hidden \? doneBtn : !sheet\.hidden \? cashHeading : logCashBtn\)\.focus/);
     expect(view).toMatch(/if \(hadFocus && actions!\.hidden\) row\.focus/);
     expect(view).toMatch(/if \(hadFocus && undo\.hidden\) row\.focus/);
   });
 
-  it('discloses sample data once: a quiet chip in the app bar that opens About this data', () => {
-    expect(view).toContain("const sampleChip = button('', 'phone-banner', () => openAbout(), 'pc-chip');");
+  it('discloses sample data once: a quiet chip in the app bar that opens a short "Your data" sheet', () => {
+    expect(view).toContain("const sampleChip = button('', 'phone-banner', () => openStatus(), 'pc-chip');");
+    expect(view).toMatch(/button\('Money source', 'data-status-source', \(\) => \{\s*closeStatus\(false\);\s*openSetting\(sourceDetails\);/);
     expect(view).toContain("sampleChip.append(el('span', { text: 'Sample data' }));");
     expect(view.match(/PHONE_LIMITATIONS\.map/g)?.length).toBe(1);
     expect(view).not.toMatch(/SYNTHETIC|What this preview can and cannot do/);

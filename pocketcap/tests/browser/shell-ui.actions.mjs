@@ -14,9 +14,12 @@
  *    renders the production app, the first run inside it, NO -> Save for later -> the phone shows it.
  *  - The production app (?demo=0, what the Even app WebView loads): nothing but the phone app;
  *    Welcome with the full lockup and one sample-data sentence, Home (safe to spend, goal, last
- *    answer, next bill, Log cash), the tab bar, Saved, Spending (Month | Bills), Settings, About
- *    this data via the "Sample data" chip, the Log cash sheet (Escape behaviour, focus return) and
- *    the Settings > Demo mode switch.
+ *    answer + "Try a sample check", next bill with Review on the suggested bill, Log cash), the tab
+ *    bar (filled active icon, review badge on Spending), Saved, Spending (Month | Bills), Settings in
+ *    four groups, the "Your data" sheet from the "Sample data" chip (-> Money source, About this
+ *    data), the Log cash sheet (live impact, one Log button, <= 60% tall, Escape, focus return) and
+ *    the Settings > Demo mode switch. A finished first run is remembered, so the app pass clears
+ *    storage before each fresh launch.
  * Every state checks: no horizontal overflow, nothing clipped, >= 44px targets, WCAG contrast of every
  * visible text, no build words (SYNTHETIC, KEYLESS, MOCK, route, BFF, harness, PTT, fixture, engine,
  * verified facts, read-only) in the phone app, and a single sample-data disclosure per surface.
@@ -136,13 +139,9 @@ async function walk({ page, viewport }) {
   await layout(page, check, 'first run wallet');
   await page.focus(T('wallet-address'));
   await page.keyboard.press('Enter');
-  await page.waitForSelector(`${T('onboarding')}[data-step="2"]`);
-  check('Enter advances to Explanations; focus on its heading', (await active()) === 'onboarding-heading');
-  check('On this phone first and selected; ChatGPT/OpenRouter disabled Soon rows', (await page.isChecked(T('ai-device'))) && (await page.isDisabled(T('ai-chatgpt'))) && (await page.isDisabled(T('ai-openrouter'))));
-  check('no plan price in the first run', !/\$\d/.test(await page.innerText(T('onboarding'))));
-  await page.click(T('ai-none'));
   await page.waitForSelector(`${T('onboarding')}[data-step="tip"]`);
-  check('glasses tip step', /Ask from your glasses/.test(await text(T('onboarding-heading'))));
+  check('Enter goes straight to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
+  check('no ChatGPT/OpenRouter options and no plan price in the first run', !/ChatGPT|OpenRouter|\$\d/.test(await page.innerText(T('onboarding'))) && (await page.isVisible(T('onboarding-skip'))));
   await page.click(T('onboarding-finish'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   check('finish lands on Home; focus on its heading', (await active()) === 'home-heading' && (await page.isVisible(T('home-safe'))));
@@ -194,6 +193,9 @@ async function walk({ page, viewport }) {
   // ================================================================== the production app (?demo=0)
   for (const scheme of ['light', 'dark']) {
     stage = `app (${scheme}): first run`;
+    // The first run above is remembered: wait out the debounced write, then start fresh.
+    await page.waitForTimeout(450);
+    await page.evaluate(() => localStorage.clear());
     await page.goto(`${base}?demo=0`);
     await media(page, { colorScheme: scheme });
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
@@ -207,6 +209,8 @@ async function walk({ page, viewport }) {
       return { w: b?.width ?? 0, h: b?.height ?? 0, hidden: svg?.getAttribute('aria-hidden') };
     });
     check(p('Welcome: full brand lockup'), lockup.w >= 120 && lockup.h >= 60 && lockup.hidden === 'true', `${lockup.w}x${lockup.h}`);
+    check(p('Welcome: budget-calculator headline, no timing claim'), (await text(T('onboarding-heading'))) === 'Check purchases against your own budget.' && !/about a second/.test(await page.innerText(T('onboarding'))));
+    check(p('first run is a labelled region'), (await page.getAttribute(T('onboarding'), 'role')) === 'region');
     check(p('Welcome: one sample-data sentence, no build words'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && !INTERNAL.test(await page.innerText(T('phone-root'))));
     await screenChecks(page, check, p('welcome'));
     await shot(`app-${scheme}-welcome`);
@@ -218,6 +222,17 @@ async function walk({ page, viewport }) {
     check(p('Home: safe to spend until payday'), (await text(T('home-heading'))) === 'Safe to spend until payday' && (await text(T('home-safe'))) === '€50.00' && /^Payday \d+ \w+ · in \d+ days?$/.test(await text(T('home-payday'))));
     check(p('Home: goal status, last answer, next bill, one primary Log cash'), (await page.isVisible(T('home-goal'))) && (await page.isVisible(T('home-answer-empty'))) && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
     check(p('Home: next bill drops the "Synthetic" prefix'), !/Synthetic/i.test(await text(T('home-next-bill'))));
+    check(p('Home: Review sits on the suggested bill row, not on the set-aside bill'), (await page.isVisible(`${T('home-bills-review')} ${T('home-bill-review')}`)) && /Streaming Renewal/.test(await text(T('home-bills-review'))) && (await page.locator(`${T('home-next-bill-row')} button`).count()) === 0);
+    check(p('Home: empty answer card offers a sample check (browser preview)'), await page.isVisible(T('home-answer-try')));
+    check(p('Home: no stale warning on fresh data'), await page.isHidden(T('home-stale')));
+    check(p('tab bar: badge on Spending for the bill to review'), (await page.isVisible(T('tab-spending-badge'))) && (await page.getAttribute(T('tab-spending-badge'), 'data-count')) === '1' && /1 bill to review/.test((await page.getAttribute(T('tab-spending'), 'aria-label')) ?? ''));
+    check(p('tab bar: filled icon on the active tab, outlined elsewhere, no box behind it'), await page.evaluate(() => {
+      const shown = (b, cls) => getComputedStyle(b.querySelector(cls)).display !== 'none';
+      const home = document.querySelector('[data-testid="tab-home"]');
+      const saved = document.querySelector('[data-testid="tab-saved"]');
+      const bg = getComputedStyle(home.querySelector('.pc-tab-icon')).backgroundColor;
+      return shown(home, '.pc-icon-filled') && !shown(home, '.pc-icon-outline') && shown(saved, '.pc-icon-outline') && !shown(saved, '.pc-icon-filled') && /rgba\(0, 0, 0, 0\)|transparent/.test(bg);
+    }));
     const icon = await page.evaluate(() => document.querySelector('.pc-appbar svg.pc-brand-icon')?.getBoundingClientRect().height ?? 0);
     check(p('compact in-app brand (28px icon + wordmark)'), Math.abs(icon - 28) < 1 && (await text('.pc-brand-name')) === 'two cents', String(icon));
     check(p('Home: exactly one sample-data disclosure (the chip)'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && (await text(T('phone-banner'))) === 'Sample data');
@@ -227,12 +242,13 @@ async function walk({ page, viewport }) {
 
     stage = `app (${scheme}): Saved, Spending, Settings`;
     await page.click(T('tab-saved'));
-    check(p('Saved: heading and an empty state that invites the next step'), (await page.isVisible(T('wishlist-empty'))) && (await page.getAttribute(T('tab-saved'), 'aria-current')) === 'page');
+    check(p('Saved: heading and an empty state that invites the next step'), (await page.isVisible(T('wishlist-empty'))) && (await page.isVisible(T('wishlist-try'))) && (await page.getAttribute(T('tab-saved'), 'aria-current')) === 'page');
     await screenChecks(page, check, p('saved'));
     await shot(`app-${scheme}-saved`);
     await page.click(T('tab-spending'));
     check(p('Spending: Month selected'), (await page.getAttribute(T('spending-month'), 'aria-selected')) === 'true' && (await page.isVisible(T('summary-total'))));
     await screenChecks(page, check, p('spending month'));
+    check(p('Spending: logged cash history lives here'), (await page.isVisible(T('cash-entries-empty'))) && /Cash you logged/.test(await text(T('section-summary'))));
     await shot(`app-${scheme}-spending`);
     await page.focus(T('spending-month'));
     await page.keyboard.press('ArrowRight');
@@ -242,7 +258,9 @@ async function walk({ page, viewport }) {
     await shot(`app-${scheme}-bills`);
     await page.click(T('tab-settings'));
     const titles = await page.locator(`${T('section-settings')} .pc-summary-title`).allTextContents();
-    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Phrases|Sample profile|Explanations|About this data|Demo mode', titles.join('|'));
+    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Voice shortcuts|Explanation style|Sample profile|Demo mode|About this data', titles.join('|'));
+    const groups = await page.locator(`${T('section-settings')} .pc-group-title`).allTextContents();
+    check(p('Settings groups: Your money, Explanations, Preview, About'), groups.join('|') === 'Your money|Explanations|Preview|About', groups.join('|'));
     check(p('Settings rows start closed'), await page.evaluate(() => [...document.querySelectorAll('.pc-settings-list details')].every((d) => !d.open)));
     await screenChecks(page, check, p('settings'));
     await shot(`app-${scheme}-settings`);
@@ -250,14 +268,35 @@ async function walk({ page, viewport }) {
     check(p('Explanations: plan only here, as coming soon'), /Two Cents plan · coming soon/.test(await text(T('plan-managed'))) && /\$2\/month or \$20\/year/.test(await text(T('plan-managed-status'))));
     await page.click(`${T('settings-explain')} > summary`);
 
-    stage = `app (${scheme}): About this data`;
+    stage = `app (${scheme}): Your data sheet and About this data`;
     await page.click(T('tab-home'));
     await page.click(T('phone-banner'));
+    await page.waitForSelector(`${T('data-status-sheet')}:not([hidden])`);
+    check(p('the chip opens a short "Your data" sheet, heading focused, app inert'), (await active()) === 'pc-h-status' && (await page.evaluate(() => document.querySelector('.pc-screens').inert)));
+    check(p('Your data: sample status + saved on this phone, not encrypted'), /sample month/.test(await text(T('data-status-lines'))) && /not encrypted/.test(await text(T('data-status-lines'))) && (await page.locator(`${T('data-status-lines')} li`).count()) <= 3);
+    await screenChecks(page, check, p('data status sheet'));
+    await shot(`app-${scheme}-data-status`);
+    await page.click(T('data-status-source'));
     await page.waitForSelector(`${T('screen-settings')}:not([hidden])`);
-    check(p('the chip opens Settings > About this data, focused'), (await page.getAttribute(T('limitations'), 'open')) !== null && (await page.evaluate(() => document.activeElement?.closest('[data-testid="limitations"]') !== null)));
-    check(p('About: plain words, no build words'), /sample month/.test(await text(T('limitations'))) && !INTERNAL.test(await text(T('limitations'))));
+    check(p('the sheet shortcut opens Settings > Money source'), (await page.getAttribute(T('settings-source'), 'open')) !== null && (await page.isHidden(T('data-status-sheet'))));
+    await page.click(`${T('settings-source')} > summary`);
+    await page.click(T('tab-home'));
+    await page.click(T('phone-banner'));
+    await page.keyboard.press('Escape');
+    check(p('Escape closes the sheet; focus back on the chip'), (await page.isHidden(T('data-status-sheet'))) && (await active()) === 'phone-banner');
+    await page.click(T('phone-banner'));
+    await page.click(T('data-status-about'));
+    await page.waitForSelector(`${T('screen-settings')}:not([hidden])`);
+    check(p('…and About this data, focused'), (await page.getAttribute(T('limitations'), 'open')) !== null && (await page.evaluate(() => document.activeElement?.closest('[data-testid="limitations"]') !== null)));
+    const about = await text(T('limitations'));
+    check(p('About: plain words, no build words'), /sample month/.test(about) && !INTERNAL.test(about));
+    check(p('About: saved on this phone, not encrypted; Reset app data; not financial advice (once)'), /saved on this phone, not encrypted/.test(about) && (about.match(/not financial advice/g) ?? []).length === 1 && (await page.isVisible(T('reset-app-data'))));
+    await page.click(T('reset-app-data'));
+    check(p('Reset asks first, in the app'), (await page.isVisible(T('reset-confirm'))) && (await active()) === 'reset-cancel');
     await screenChecks(page, check, p('about'));
     await shot(`app-${scheme}-about`);
+    await page.click(T('reset-cancel'));
+    check(p('Keep my data cancels the reset'), (await page.isHidden(T('reset-confirm'))) && (await page.isVisible(T('reset-app-data'))));
     await page.click(`${T('limitations')} > summary`);
 
     stage = `app (${scheme}): Log cash sheet`;
@@ -266,16 +305,14 @@ async function walk({ page, viewport }) {
     await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
     check(p('Log cash opens a bottom sheet; focus in the amount; app behind is inert'), (await active()) === 'cash-amount' && (await page.evaluate(() => document.querySelector('.pc-screens').inert && document.querySelector('.pc-tabbar').inert)));
     await page.fill(T('cash-amount'), '12.50');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector(`${T('cash-flow')}[data-step="PREVIEW"]`, { state: 'attached' });
-    check(p('preview shows the change, nothing logged'), (await text(T('cash-flow-change'))) === 'Cash on hand €50.00 → €37.50' && (await text(T('home-safe'))) === '€50.00');
+    check(p('live impact under the amount; one primary "Log €12.50 cash"; nothing logged yet'), (await text(T('cash-impact'))) === 'Cash on hand €50.00 → €37.50' && (await text(T('cash-preview'))) === 'Log €12.50 cash' && (await page.locator(`${T('cash-sheet')} button.pc-primary:visible`).count()) === 1 && (await text(T('home-safe'))) === '€50.00' && (await page.locator(`${T('cash-entries')} > li`).count()) === 0);
+    const sheetBox = await page.evaluate(() => ({ h: document.querySelector('[data-testid="cash-sheet"]').getBoundingClientRect().height, vh: window.innerHeight }));
+    check(p('the sheet opens at most ~60% of the screen, with a drag grabber'), sheetBox.h <= sheetBox.vh * 0.6 + 1 && (await page.isVisible(`${T('cash-sheet')} .pc-grabber`)), `${sheetBox.h}/${sheetBox.vh}`);
+    check(p('no logged-cash history in the sheet'), (await page.locator(`${T('cash-sheet')} ${T('cash-entries')}`).count()) === 0);
     await screenChecks(page, check, p('cash sheet'));
     await shot(`app-${scheme}-cash-sheet`);
     await page.keyboard.press('Escape');
-    await page.waitForSelector(`${T('cash-flow')}[data-step="EDIT"]`, { state: 'attached' });
-    check(p('Escape in a preview cancels it and keeps the sheet open'), (await page.isVisible(T('cash-sheet'))) && (await active()) === 'cash-amount');
-    await page.keyboard.press('Escape');
-    check(p('Escape again closes the sheet; focus back on Log cash'), (await page.isHidden(T('cash-sheet'))) && (await active()) === 'home-log-cash');
+    check(p('Escape closes the sheet without logging; focus back on Log cash'), (await page.isHidden(T('cash-sheet'))) && (await active()) === 'home-log-cash' && (await text(T('home-safe'))) === '€50.00');
     check(p('keyboard focus ring visible'), await page.evaluate(() => {
       const s = getComputedStyle(document.activeElement);
       return parseFloat(s.outlineWidth) >= 2 && s.outlineStyle !== 'none';
@@ -293,6 +330,9 @@ async function walk({ page, viewport }) {
   await page.click(T('demo-exit'));
   await page.waitForFunction(() => document.body.dataset.mode === 'app');
   check('Exit demo returns to the app only', await page.evaluate(() => location.hash === '#/app' && !document.querySelector('[data-testid="demo-bar"]')?.isConnected));
+
+  // Inside the Even app (no browser harness) Demo mode is never offered: covered by the routing unit
+  // tests; here the browser harness keeps the switch.
 
   // Leave the page in Demo mode for the helper's final desktop.png / mobile.png.
   await page.goto(base);

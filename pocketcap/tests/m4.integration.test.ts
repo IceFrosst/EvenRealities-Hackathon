@@ -97,7 +97,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
         .map((f) => fs.readFileSync(path.join(dist, 'assets', f), 'utf8'))
         .join('\n');
       expect(/fixture: injected|wl-fixture-headphones/.test(js)).toBe(false);
-      expect(js.includes('Preview entry')).toBe(true); // the phone UI is in the shipped bundle
+      expect(js.includes('Cash you logged')).toBe(true); // the phone UI is in the shipped bundle
       expect(js.includes('Synthetic: +€200 cash')).toBe(false); // M3-only control is not offered
     }
   });

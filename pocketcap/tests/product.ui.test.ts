@@ -15,7 +15,11 @@ import {
   DECISION_WORDS,
   EXPLANATION_OPTIONS,
   INTERNAL_WORDS,
+  NOT_ADVICE,
   PHONE_LIMITATIONS,
+  STALE_NOTE,
+  aboutLines,
+  statusLines,
   PHONE_TABS,
   PLAN_DETAIL,
   PLAN_TITLE,
@@ -52,25 +56,49 @@ describe('routing: production app vs Demo mode', () => {
     expect(mode('', '', true)).toBe('demo');
   });
 
-  it('#/demo and ?demo=1 open Demo mode anywhere; #/app and ?demo=0 show the app only', () => {
-    expect(mode('', DEMO_HASH, false)).toBe('demo');
-    expect(mode('?demo=1', '', false)).toBe('demo');
-    expect(mode('?demo=true', '', false)).toBe('demo');
+  it('the Even app WebView NEVER enters Demo mode, whatever the hash or query says', () => {
+    for (const search of ['', '?demo=1', '?demo=true', '?demo=0', '?bench=1&demo=1']) {
+      for (const hash of ['', DEMO_HASH, '#/DEMO', APP_HASH, '#phone-companion']) {
+        expect(mode(search, hash, false), `${search} ${hash}`).toBe('app');
+      }
+    }
+  });
+
+  it('in the browser harness #/demo and ?demo=1 open Demo mode; #/app and ?demo=0 show the app only', () => {
+    expect(mode('', DEMO_HASH, true)).toBe('demo');
+    expect(mode('?demo=1', '', true)).toBe('demo');
+    expect(mode('?demo=true', '', true)).toBe('demo');
     expect(mode('', APP_HASH, true)).toBe('app');
     expect(mode('?demo=0', '', true)).toBe('app');
   });
 
-  it('an explicit hash wins over the query and the host', () => {
+  it('in the browser harness an explicit hash wins over the query', () => {
     expect(mode('?demo=1', APP_HASH, true)).toBe('app');
-    expect(mode('?demo=0', DEMO_HASH, false)).toBe('demo');
-    expect(mode('', '#/DEMO', false)).toBe('demo');
-    expect(mode('', '#phone-companion', false)).toBe('app');
+    expect(mode('?demo=0', DEMO_HASH, true)).toBe('demo');
+    expect(mode('?demo=0', '#/DEMO', true)).toBe('demo');
+    expect(mode('?demo=0', '#phone-companion', true)).toBe('app');
   });
 
-  it('the Settings switch and the Exit button write the matching hash', () => {
+  it('the Settings switch and the Exit button write the matching hash (browser harness)', () => {
     expect(hashForMode('demo')).toBe('#/demo');
     expect(hashForMode('app')).toBe('#/app');
-    for (const m of ['app', 'demo'] as const) expect(mode('', hashForMode(m), m === 'app')).toBe(m);
+    for (const m of ['app', 'demo'] as const) expect(mode('', hashForMode(m), true)).toBe(m);
+  });
+
+  it('main.ts offers Demo mode and the sample check only in the browser harness, and builds no Demo DOM otherwise', () => {
+    const main = read('src/main.ts');
+    // demoMode / sampleCheck are spread in only when browserHarness is true.
+    expect(main).toMatch(/\.\.\.\(browserHarness\s*\?\s*\{\s*demoMode: \{[^]*?sampleCheck: startSampleCheck,\s*\}\s*:\s*\{\}\)/);
+    expect(main.match(/demoMode: \{/g)?.length).toBe(1);
+    // The native WebView returns before any lens / Say / walkthrough element is created.
+    const ret = main.indexOf('if (!browserHarness) {');
+    expect(ret).toBeGreaterThan(0);
+    expect(main.slice(ret, ret + 200)).toMatch(/root\.replaceChildren\(phonePanel\);\s*return;/);
+    for (const later of ["testId: 'lens'", 'renderCheckoutPanel(session', "testId: 'walkthrough'", "testId: 'demo-bar'"]) {
+      expect(main.indexOf(later), later).toBeGreaterThan(ret);
+    }
+    // "Go to the phone app" focuses the heading of the screen that is actually showing.
+    expect(main).toContain(".pc-firstrun:not([hidden]) h1, .pc-screen:not([hidden]) h1");
   });
 });
 
@@ -145,6 +173,22 @@ describe('Home: safe to spend until payday', () => {
     expect(deriveSafeToSpend(state.snapshot(), state.nowIso()).safeCents).toBe(25000);
   });
 
+  it('says when the numbers are out of date (same freshness rule as the engine)', () => {
+    const state = new SyntheticSessionState();
+    expect(deriveSafeToSpend(state.snapshot(), state.nowIso()).isStale).toBe(false);
+    state.applySyntheticChange('GO_STALE');
+    const stale = deriveSafeToSpend(state.snapshot(), state.nowIso());
+    expect(stale.isStale).toBe(true);
+    // The glasses refuse to answer on the same data: Home must not look current either.
+    const v = runCheckout(state.snapshot(), { transcript: 'groceries 1 euro', requestId: 'stale-home', nowIso: state.nowIso() });
+    expect(v.decision).toBe('REFRESH_REQUIRED');
+    state.applySyntheticChange('RESET');
+    expect(deriveSafeToSpend(state.snapshot(), state.nowIso()).isStale).toBe(false);
+    expect(STALE_NOTE).toMatch(/out of date/);
+    const view = read('src/phone/view.ts');
+    expect(view).toContain('homeStale.hidden = !safe.isStale;');
+  });
+
   it('next bill: the earliest unpaid bill before payday', () => {
     const state = new SyntheticSessionState();
     const next = deriveNextBill(state.snapshot());
@@ -170,18 +214,41 @@ describe('sample data is disclosed once per surface', () => {
     expect(onboardingView).toContain("'welcome-sample-note'");
   });
 
-  it('Home: one quiet "Sample data" chip that opens About this data', () => {
+  it('Home: one quiet "Sample data" chip that opens a short data-status sheet with a Money source shortcut', () => {
     expect(phoneView.match(/'phone-banner'/g)?.length).toBe(1);
     expect(phoneView.match(/el\('span', \{ text: 'Sample data' \}\)/g)?.length).toBe(1);
-    expect(phoneView).toContain("button('', 'phone-banner', () => openAbout(), 'pc-chip')");
-    expect(phoneView).toMatch(/function openAbout\(\): void \{\s*goTo\('settings', false\);\s*aboutDetails\.open = true;/);
+    expect(phoneView).toContain("button('', 'phone-banner', () => openStatus(), 'pc-chip')");
+    expect(phoneView).toMatch(/function openAbout\(\): void \{\s*openSetting\(aboutDetails\);/);
+    expect(phoneView).toContain("'data-status-source'");
+    for (const src of [statusLines({ kind: 'sample' }), statusLines({ kind: 'etherfi', sample: false, updated: '14:05' })]) {
+      expect(src.length).toBeLessThanOrEqual(3);
+      expect(src.join(' ')).toMatch(/saved on this phone only, not encrypted/);
+    }
+    expect(statusLines({ kind: 'etherfi', sample: false, updated: '14:05' }).join(' ')).toMatch(/updated 14:05[^]*never saved/);
   });
 
-  it('About this data: the single full description, in plain words', () => {
+  it('About this data: the single full description, in plain words; honest about storage; not advice', () => {
     expect(phoneView.match(/PHONE_LIMITATIONS\.map/g)?.length).toBe(1);
-    expect(phoneView.match(/'About this data'/g)?.length).toBe(1);
+    expect(phoneView.match(/'About this data'/g)?.length).toBe(2); // the row title + the sheet shortcut
     expect(PHONE_LIMITATIONS.length).toBeLessThanOrEqual(5);
     for (const line of PHONE_LIMITATIONS) expect(line.length).toBeLessThanOrEqual(100);
+    for (const lines of [PHONE_LIMITATIONS, aboutLines({ kind: 'etherfi', sample: false })]) {
+      const all = lines.join(' ');
+      expect(all).toMatch(/saved on this phone, not encrypted/);
+      expect(all).not.toMatch(/until you close the app/);
+    }
+    expect(PHONE_LIMITATIONS.join(' ')).toMatch(/Reset app data clears them/);
+    // "Budget arithmetic only, not financial advice." appears once, in About this data.
+    expect(NOT_ADVICE).toBe('Budget arithmetic only, not financial advice.');
+    expect(phoneView.match(/NOT_ADVICE/g)?.length).toBe(2); // import + one use
+    expect(phoneView).toContain("'reset-app-data'");
+    expect(phoneView).toContain("'reset-confirm'");
+  });
+
+  it('Welcome frames a budget calculator, not advice, and makes no timing claim', () => {
+    expect(COPY.welcomeTitle).toBe('Check purchases against your own budget.');
+    expect(COPY.welcomeBody).toMatch(/in a moment\.$/);
+    expect(JSON.stringify(COPY)).not.toMatch(/about a second|second opinion/i);
   });
 
   it('the old repeated disclaimers are gone from the app and the first run', () => {

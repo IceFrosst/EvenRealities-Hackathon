@@ -5,9 +5,10 @@
  * aria-disabled (not `disabled`) so focus is not lost while a request is pending; the controller
  * ignores taps that are not allowed, so a duplicate tap is always harmless.
  *
- * Layout: an optional full-screen first run, then a compact app bar, four screens (Home, Saved,
- * Spending, Settings) behind a bottom tab bar, and a Log cash bottom sheet that keeps the
- * preview -> confirm -> undo flow.
+ * Layout: an optional full-screen first run, then a compact app bar (its data chip opens a short
+ * data-status sheet), four screens (Home, Saved, Spending, Settings) behind a bottom tab bar, and a
+ * Log cash bottom sheet: amount + live impact, one explicit "Log €X cash" button (nothing is logged
+ * without it), then an Undo toast. The logged-cash history lives on Spending.
  */
 import type { CashEntry, VerdictDecision, WishlistItem } from '../contracts/index.ts';
 import { cloneLockup } from '../app/brand.ts';
@@ -25,16 +26,21 @@ import {
   type CategoryOption,
   type SummaryRow,
 } from './derive.ts';
-import { centsToInput, eur, isoToDateInput, monthLabel, shortDay } from './format.ts';
+import { centsToInput, eur, isoToDateInput, monthLabel, parseEurInput, shortDay } from './format.ts';
 import {
   EXPLANATION_OPTIONS,
+  HOW_TO_ASK,
+  NOT_ADVICE,
   PHONE_LIMITATIONS,
   PLAN_DETAIL,
   PLAN_TITLE,
+  RESET_QUESTION,
+  STALE_NOTE,
   aboutLines,
   aboutMetaText,
   profileNoteText,
   sourceChipText,
+  statusLines,
   type DataSourceView,
 } from './messages.ts';
 import { DECISION_WORDS, displayedCashCents, nextSelection, postedCashView, wishlistRowView } from './viewModel.ts';
@@ -67,8 +73,15 @@ export interface MountOptions {
   readonly firstRun?: boolean;
   /** Feeds the "Last answer from your glasses" card on Home. */
   readonly lastAnswer?: LastAnswerSource;
-  /** Settings > Demo mode switch. Without it the row is not shown. */
+  /** Settings > Demo mode switch. Without it the row is not shown (never inside the Even app). */
   readonly demoMode?: { readonly initial: boolean; readonly onChange: (on: boolean) => void };
+  /**
+   * "Try a sample check" on the empty Home answer card and the empty Saved tab (browser preview
+   * only). Without it those empty states show how to ask on the glasses instead.
+   */
+  readonly sampleCheck?: () => void;
+  /** Settings > About this data > Reset app data (after an in-app confirm). Without it the button is not shown. */
+  readonly resetData?: () => void;
 }
 
 export interface PhoneMount {
@@ -80,6 +93,8 @@ export interface PhoneMount {
   showFirstRun(show: boolean): void;
   goTo(tab: PhoneTab): void;
   setDemoMode(on: boolean): void;
+  /** Focuses the heading of whatever is showing (the first run or the current tab). */
+  focusHeading(): void;
   setMoneySourceSummary(text: string): void;
   /** Where the bank balance comes from: updates the Home chip, About this data and the profile. */
   setDataSource(source: DataSourceView): void;
@@ -121,24 +136,69 @@ function setText(node: Node, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
 
+/**
+ * The drag handle at the top of a bottom sheet. Dragging it down far enough dismisses the sheet;
+ * it is decorative for assistive tech (Close and Escape do the same).
+ */
+function grabber(onDismiss: () => void): HTMLElement {
+  const g = el('div', { className: 'pc-grabber', attrs: { 'aria-hidden': 'true' } }, el('span'));
+  let startY: number | null = null;
+  let dy = 0;
+  const sheetOf = (): HTMLElement | null => g.parentElement;
+  g.addEventListener('pointerdown', (e) => {
+    startY = e.clientY;
+    dy = 0;
+    try {
+      g.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
+  });
+  g.addEventListener('pointermove', (e) => {
+    if (startY === null) return;
+    dy = Math.max(0, e.clientY - startY);
+    const sheet = sheetOf();
+    if (sheet) sheet.style.transform = dy > 0 ? `translateY(${dy}px)` : '';
+  });
+  const end = (dismiss: boolean): void => {
+    if (startY === null) return;
+    startY = null;
+    const sheet = sheetOf();
+    if (sheet) sheet.style.transform = '';
+    if (dismiss && dy > 64) onDismiss();
+    dy = 0;
+  };
+  g.addEventListener('pointerup', () => end(true));
+  g.addEventListener('pointercancel', () => end(false));
+  return g;
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Outlined tab icons (inactive tabs). */
 const ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
   home: ['M4 10.5 12 4l8 6.5', 'M6 9v10h4.5v-5h3v5H18V9'],
   saved: ['M7 4h10v16l-5-3.6L7 20z'],
   spending: ['M5 20V11', 'M10 20V5', 'M15 20v-7', 'M20 20V8'],
   settings: ['M4 7h10', 'M18 7h2', 'M4 17h4', 'M12 17h8', 'M16 5v4', 'M10 15v4'],
 };
+/** Filled tab icons (the active tab). */
+const FILLED_ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
+  home: ['M3.6 10.3 12 3.6l8.4 6.7V20h-6.1v-5.4h-4.6V20H3.6z'],
+  saved: ['M6.2 3.2h11.6v18l-5.8-4.2-5.8 4.2z'],
+  spending: ['M3.6 10.4h2.8v10H3.6z', 'M8.6 4.2h2.8v16.2H8.6z', 'M13.6 12h2.8v8.4h-2.8z', 'M18.6 7.2h2.8v13.2h-2.8z'],
+  settings: ['M3.5 6h11v2.2h-11z', 'M17.5 6h3v2.2h-3z', 'M14.4 4h3.2v6.2h-3.2z', 'M3.5 15.8h3.6V18H3.5z', 'M11 15.8h9.5V18H11z', 'M7.9 13.8h3.2V20H7.9z'],
+};
 
-/** Simple stroked tab icon in the text colour (decorative; the label names the tab). */
-function icon(name: PhoneTab): SVGSVGElement {
+/** Tab icon in the text colour (decorative; the label names the tab): outlined, or filled when active. */
+function icon(name: PhoneTab, filled = false): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', '24');
   svg.setAttribute('height', '24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  svg.setAttribute('class', 'pc-tab-icon');
-  for (const d of ICONS[name]) {
+  svg.setAttribute('class', `pc-tab-icon ${filled ? 'pc-icon-filled' : 'pc-icon-outline'}`);
+  for (const d of (filled ? FILLED_ICONS : ICONS)[name]) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', d);
     svg.append(path);
@@ -255,10 +315,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const brandIcon = cloneLockup('icon', 'pc-brand-icon');
   if (brandIcon) brand.append(brandIcon);
   brand.append(el('span', { className: 'pc-brand-name', text: 'two cents' }));
-  // The one quiet disclosure on Home: opens Settings > About this data.
-  const sampleChip = button('', 'phone-banner', () => openAbout(), 'pc-chip');
+  // The one quiet disclosure on Home: opens a short "Your data" sheet (shortcut to Money source).
+  const sampleChip = button('', 'phone-banner', () => openStatus(), 'pc-chip');
   sampleChip.append(el('span', { text: 'Sample data' }));
-  sampleChip.setAttribute('aria-label', 'Sample data: about this data');
+  sampleChip.setAttribute('aria-label', 'Sample data: about your data');
+  sampleChip.setAttribute('aria-haspopup', 'dialog');
   const chipText = sampleChip.firstElementChild as HTMLElement;
   let dataSource: DataSourceView = { kind: 'sample' };
   const appbar = el('header', { className: 'pc-appbar' }, brand, sampleChip);
@@ -273,10 +334,24 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const screen = (tab: PhoneTab, ...children: Node[]): HTMLElement =>
     el('section', { className: 'pc-screen', testId: `screen-${tab}`, attrs: { 'aria-label': TAB_LABELS[tab] } }, ...children);
 
+  /**
+   * What an empty state offers next: a sample check in the browser preview, otherwise how to ask
+   * on the glasses (the Even app never shows Demo mode).
+   */
+  const emptyNext = (prefix: string): HTMLElement => {
+    if (options.sampleCheck) {
+      const start = options.sampleCheck;
+      return el('div', { className: 'pc-actions pc-empty-actions' }, button('Try a sample check', `${prefix}-try`, () => start()));
+    }
+    return el('p', { className: 'pc-howto', testId: `${prefix}-howto`, text: HOW_TO_ASK });
+  };
+
   // ------------------------------------------------------------ Home
   const homeHeading = el('h1', { text: 'Safe to spend until payday', testId: 'home-heading', attrs: { id: 'pc-h-home', tabindex: '-1' } });
   const homeSafe = el('p', { className: 'pc-hero', testId: 'home-safe' });
   const homePayday = el('p', { className: 'pc-hero-meta', testId: 'home-payday' });
+  const homeStale = el('p', { className: 'pc-stale', testId: 'home-stale', text: STALE_NOTE });
+  homeStale.hidden = true;
   const goalLine = el('p', { className: 'pc-goal-line' }, el('span', { className: 'pc-goal-name' }), el('span', { className: 'pc-money' }));
   const goalFill = el('div', { className: 'pc-bar-fill' });
   const goalNote = el('p', { className: 'pc-note' });
@@ -290,11 +365,12 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
 
   const answerVerdict = el('p', { className: 'pc-answer-verdict', testId: 'home-answer-verdict' });
   const answerReason = el('p', { className: 'pc-answer-reason', testId: 'home-answer-reason' });
-  const answerEmpty = el('p', {
-    className: 'pc-empty',
-    testId: 'home-answer-empty',
-    text: 'Ask your glasses “Can I afford this?” and the answer shows up here.',
-  });
+  const answerEmpty = el(
+    'div',
+    { className: 'pc-empty-block', testId: 'home-answer-empty' },
+    el('p', { className: 'pc-empty', text: 'Ask your glasses “Can I afford this?” and the answer shows up here.' }),
+    emptyNext('home-answer'),
+  );
   const answerSave = button('Save for later', 'home-answer-save', () => options.lastAnswer?.save(), 'pc-primary');
   const answerSavedNote = el('span', { className: 'pc-saved-note', text: 'Saved for later ✓', testId: 'home-answer-saved' });
   const answerOpenSaved = button('See saved', 'home-answer-open-saved', () => goTo('saved', true), 'pc-quiet');
@@ -309,21 +385,25 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     answerActions,
   );
 
+  // Next bill: the bill row, and (when one needs it) a suggested-bill row that carries Review.
   const nextBillTitle = el('span', { className: 'pc-item-title' });
   const nextBillMeta = el('span', { className: 'pc-item-meta' });
+  const nextBillRow = el('div', { className: 'pc-row-item', testId: 'home-next-bill-row' }, el('div', { className: 'pc-item' }, nextBillTitle, nextBillMeta));
   const nextBillReview = button('Review', 'home-bill-review', () => {
     goTo('spending', false);
     setSpending('bills');
     billsHeading.focus({ preventScroll: true });
   });
+  const reviewTitle = el('span', { className: 'pc-item-title' });
+  const reviewMeta = el('span', { className: 'pc-item-meta' });
+  const billsToReview = el('div', { className: 'pc-row-item pc-review-row', testId: 'home-bills-review' }, el('div', { className: 'pc-item' }, reviewTitle, reviewMeta));
   const homeNextBill = el(
     'section',
     { className: 'pc-card pc-next-bill', testId: 'home-next-bill', attrs: { 'aria-labelledby': 'pc-h-nextbill' } },
     el('h2', { text: 'Next bill', attrs: { id: 'pc-h-nextbill' } }),
-    el('div', { className: 'pc-row-item' }, el('div', { className: 'pc-item' }, nextBillTitle, nextBillMeta), nextBillReview),
+    nextBillRow,
+    billsToReview,
   );
-  const billsToReview = el('p', { className: 'pc-note pc-review-note', testId: 'home-bills-review' });
-  homeNextBill.append(billsToReview);
   const logCashBtn = button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block');
   logCashBtn.setAttribute('aria-haspopup', 'dialog');
 
@@ -335,6 +415,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       homeHeading,
       homeSafe,
       homePayday,
+      homeStale,
       homeGoal,
     ),
     answerCard,
@@ -343,31 +424,64 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
 
   // ------------------------------------------------------------ Log cash (bottom sheet)
+  // Amount and category, a live impact line under them, and one explicit "Log €X cash" button:
+  // nothing is logged until it is pressed. A logged entry shows as a toast with Undo.
   const cashHeading = el('h2', { text: 'Log cash', attrs: { id: 'pc-h-cash', tabindex: '-1' } });
-  const cashBalance = el('p', { className: 'pc-big', testId: 'cash-balance' });
-  const cashAmount = input('cash-amount', { inputmode: 'decimal', placeholder: '12.50', enterkeyhint: 'go' });
+  const cashBalance = el('span', { className: 'pc-money', testId: 'cash-balance' });
+  const cashImpactAfter = el('span', { className: 'pc-money', testId: 'cash-impact-after' });
+  const cashImpactLabel = el('span', { text: 'Cash on hand ' });
+  const cashImpact = el(
+    'p',
+    { className: 'pc-impact', testId: 'cash-impact', attrs: { id: 'pc-cash-impact' } },
+    cashImpactLabel,
+    cashBalance,
+    cashImpactAfter,
+  );
+  const cashAmount = input('cash-amount', { inputmode: 'decimal', placeholder: '12.50', enterkeyhint: 'go', 'aria-describedby': 'pc-cash-impact' });
   const cashCategory = el('select', { testId: 'cash-category' });
-  const cashPreviewBtn = el('button', { text: 'Preview entry', testId: 'cash-preview', className: 'pc-primary', attrs: { type: 'submit' } });
+  const cashPreviewBtn = el('button', { text: 'Log cash', testId: 'cash-preview', className: 'pc-primary', attrs: { type: 'submit' } });
   const cashForm = el(
     'form',
     { className: 'pc-cash-form', testId: 'cash-form', attrs: { 'aria-label': 'Log a cash payment' } },
     field('Amount (€)', cashAmount),
     field('Category', cashCategory),
+    cashImpact,
+    el('p', { className: 'pc-note', text: 'Bank balance stays the same. You can undo right after.' }),
     cashPreviewBtn,
   );
+  /** The one explicit action: check the entry, then log it. Nothing happens on typing alone. */
+  const logEntry = async (): Promise<void> => {
+    await controller.previewCash({ amountText: cashAmount.value, categoryId: cashCategory.value });
+    const f = controller.getState().cash;
+    if (f.step !== 'PREVIEW' || f.error) return;
+    // Closed while it was being checked: drop the entry instead of logging it unseen.
+    if (sheet.hidden) await controller.cancelCash();
+    else await controller.confirmCash();
+  };
   cashForm.addEventListener('submit', (e) => {
     e.preventDefault();
     if (cashPreviewBtn.getAttribute('aria-disabled') === 'true') return;
-    void controller.previewCash({ amountText: cashAmount.value, categoryId: cashCategory.value });
+    void logEntry();
   });
   const cashFormError = el('p', { className: 'pc-error', testId: 'cash-error', attrs: { role: 'alert' } });
+  const updateImpact = (): void => {
+    const cash = displayedCashCents(controller.getState());
+    const step = controller.getState().cash.step;
+    const busy = step === 'PREVIEW_PENDING' || step === 'CONFIRM_PENDING';
+    const amount = parseEurInput(cashAmount.value);
+    const valid = amount.ok && cash !== undefined;
+    setText(cashImpactAfter, valid ? ` → ${eur(cash - amount.cents)}` : '');
+    cashImpact.dataset.over = String(valid && amount.cents > cash);
+    setText(cashPreviewBtn, busy ? 'Logging…' : amount.ok ? `Log ${eur(amount.cents)} cash` : 'Log cash');
+  };
+  cashAmount.addEventListener('input', updateImpact);
 
   const consentTitle = el('h3', { testId: 'cash-flow-title', attrs: { tabindex: '-1' } });
   const consentChange = el('p', { className: 'pc-change', testId: 'cash-flow-change' });
   const consentNote = el('p', { className: 'pc-note', testId: 'cash-flow-note' });
   const consentError = el('p', { className: 'pc-error', testId: 'cash-flow-error', attrs: { role: 'alert' } });
-  // Buttons of the consent card swap in place (Confirm -> Undo/Done). A double tap on Confirm
-  // must not land on the button that replaces it, so new buttons ignore taps for a moment.
+  // Buttons of the result card swap in place (Try again -> Undo/Done). A double tap must not land
+  // on the button that replaces it, so new buttons ignore taps for a moment.
   let consentArmedAt = 0;
   const armed = (fn: () => void) => (): void => {
     if (performance.now() >= consentArmedAt) fn();
@@ -382,8 +496,19 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       if (f.step === 'POSTED') void controller.undoCash(f.write.entry.entryId);
     }),
   );
-  // Done finishes the entry and closes the sheet: back to Home with the new figures.
-  const doneBtn = button('Done', 'cash-done', armed(() => void controller.cancelCash().then(() => closeSheet())), 'pc-quiet');
+  // Done dismisses the toast (or closes the sheet): back to Home with the new figures.
+  const doneBtn = button(
+    'Done',
+    'cash-done',
+    armed(
+      () =>
+        void controller.cancelCash().then(() => {
+          if (!sheet.hidden) closeSheet();
+          else logCashBtn.focus({ preventScroll: true });
+        }),
+    ),
+    'pc-quiet',
+  );
   const consent = el(
     'div',
     { className: 'pc-consent', testId: 'cash-flow', attrs: { 'aria-live': 'polite' } },
@@ -399,26 +524,25 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       void controller.cancelCash().then(() => cashAmount.focus());
     }
   });
-  const cashEntries = el('ul', { className: 'pc-list', testId: 'cash-entries', attrs: { 'aria-label': 'Cash you logged' } });
-  const cashEntriesEmpty = el('p', { className: 'pc-empty', text: 'No cash logged yet.', testId: 'cash-entries-empty' });
+  // The toast that holds the logged entry (with Undo) once the sheet has closed.
+  const cashToast = el('div', { className: 'pc-toast', testId: 'cash-toast', attrs: { role: 'region', 'aria-label': 'Cash logged' } });
+  cashToast.hidden = true;
+  const sheetConsentSlot = el('div', { className: 'pc-consent-slot' }, consent);
   const sheetClose = button('Close', 'cash-sheet-close', () => closeSheet(), 'pc-quiet');
   const sheetScrim = el('div', { className: 'pc-scrim', testId: 'cash-sheet-scrim', attrs: { 'aria-hidden': 'true' } });
   sheetScrim.hidden = true;
-  sheetScrim.addEventListener('click', () => closeSheet());
+  sheetScrim.addEventListener('click', () => closeAnySheet());
   const sheet = el(
     'div',
     { className: 'pc-sheet', testId: 'cash-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-cash' } },
+    grabber(() => closeSheet()),
     el('div', { className: 'pc-sheet-head' }, cashHeading, sheetClose),
     el(
       'section',
       { className: 'pc-section pc-sheet-body', testId: 'section-cash', attrs: { 'aria-labelledby': 'pc-h-cash' } },
-      el('div', { className: 'pc-balance' }, el('p', { className: 'pc-label', text: 'Cash on hand' }), cashBalance),
       cashForm,
       cashFormError,
-      consent,
-      el('h3', { text: 'Cash you logged' }),
-      cashEntriesEmpty,
-      cashEntries,
+      sheetConsentSlot,
     ),
   );
   sheet.hidden = true;
@@ -429,13 +553,56 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
   });
 
+  // ------------------------------------------------------------ Your data (sheet from the app-bar chip)
+  const statusLinesList = el(
+    'ul',
+    { className: 'pc-about', testId: 'data-status-lines' },
+    ...statusLines({ kind: 'sample' }).map((t) => el('li', { text: t })),
+  );
+  const statusSheet = el(
+    'div',
+    { className: 'pc-sheet pc-status-sheet', testId: 'data-status-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-status' } },
+    grabber(() => closeStatus()),
+    el(
+      'div',
+      { className: 'pc-sheet-head' },
+      el('h2', { text: 'Your data', attrs: { id: 'pc-h-status', tabindex: '-1' } }),
+      button('Close', 'data-status-close', () => closeStatus(), 'pc-quiet'),
+    ),
+    el(
+      'section',
+      { className: 'pc-section pc-sheet-body', attrs: { 'aria-labelledby': 'pc-h-status' } },
+      statusLinesList,
+      el(
+        'div',
+        { className: 'pc-actions pc-wide' },
+        button('Money source', 'data-status-source', () => {
+          closeStatus(false);
+          openSetting(sourceDetails);
+        }, 'pc-primary'),
+        button('About this data', 'data-status-about', () => {
+          closeStatus(false);
+          openAbout();
+        }),
+      ),
+    ),
+  );
+  statusSheet.hidden = true;
+  statusSheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeStatus();
+    }
+  });
+
   // ------------------------------------------------------------ Saved
   const wishList = el('ul', { className: 'pc-list', testId: 'wishlist', attrs: { 'aria-label': 'Saved for later' } });
-  const wishEmpty = el('p', {
-    className: 'pc-empty',
-    testId: 'wishlist-empty',
-    text: 'When your glasses say no, save it here and recheck after payday.',
-  });
+  const wishEmpty = el(
+    'div',
+    { className: 'pc-empty-block', testId: 'wishlist-empty' },
+    el('p', { className: 'pc-empty', text: 'When your glasses say no, save it here and recheck after payday.' }),
+    emptyNext('wishlist'),
+  );
   const wishSection = el(
     'section',
     { className: 'pc-section', testId: 'section-wishlist', attrs: { 'aria-labelledby': 'pc-h-wish' } },
@@ -451,6 +618,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const summaryTotal = el('p', { className: 'pc-lead', testId: 'summary-total' });
   const summaryTransfers = el('p', { className: 'pc-note', testId: 'summary-transfers' });
   const summaryBars = el('ul', { className: 'pc-bars', testId: 'summary', attrs: { 'aria-label': 'Spending by category' } });
+  const cashEntries = el('ul', { className: 'pc-list', testId: 'cash-entries', attrs: { 'aria-labelledby': 'pc-h-cash-history' } });
+  const cashEntriesEmpty = el('p', { className: 'pc-empty', text: 'No cash logged yet. Use Log cash on Home.', testId: 'cash-entries-empty' });
   const summarySection = el(
     'section',
     { className: 'pc-section', testId: 'section-summary', attrs: { 'aria-labelledby': 'pc-h-month' } },
@@ -458,6 +627,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     summaryTotal,
     summaryBars,
     summaryTransfers,
+    el('h3', { text: 'Cash you logged', attrs: { id: 'pc-h-cash-history' } }),
+    cashEntriesEmpty,
+    cashEntries,
   );
   const billsHeading = el('h2', { text: 'Bills before payday', attrs: { id: 'pc-h-bills', tabindex: '-1' } });
   const billsMeta = el('p', { className: 'pc-note', testId: 'bills-payday' });
@@ -574,9 +746,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     ),
   );
 
-  // ------------------------------------------------------------ Settings: phrases
+  // ------------------------------------------------------------ Settings: voice shortcuts (phrase -> category)
   const corrList = el('ul', { className: 'pc-list', testId: 'corrections' });
-  const corrEmpty = el('p', { className: 'pc-empty', text: 'No phrases yet.', testId: 'corrections-empty' });
+  const corrEmpty = el('p', { className: 'pc-empty', text: 'No shortcuts yet.', testId: 'corrections-empty' });
   const corrPhrase = input('corr-phrase', { maxlength: '40', placeholder: 'corner shop', autocapitalize: 'none' });
   const corrCategory = el('select', { testId: 'corr-category' });
   const corrAdd = el('button', { text: 'Remember', testId: 'corr-add', attrs: { type: 'submit' } });
@@ -601,9 +773,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     disclosure(
       'settings-corrections',
       'pc-h-corr',
-      'Phrases',
+      'Voice shortcuts',
       corrMeta,
-      el('p', { className: 'pc-note', text: 'Teach Two Cents your own words, like “corner shop” for groceries.' }),
+      el('p', { className: 'pc-note', text: 'Teach your glasses your own words, like “corner shop” for groceries.' }),
       corrEmpty,
       corrList,
       corrForm,
@@ -663,6 +835,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     { className: 'pc-section pc-static', testId: 'section-source', attrs: { 'aria-labelledby': 'pc-h-source' } },
     disclosure('settings-source', 'pc-h-source', 'Money source', sourceMeta, moneySourceHost),
   );
+  const sourceDetails = sourceSection.querySelector('details') as HTMLDetailsElement;
 
   const explainRows = el(
     'ul',
@@ -688,13 +861,34 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     disclosure(
       'settings-explain',
       'pc-h-explain',
-      'Explanations',
+      'Explanation style',
       el('span', { className: 'pc-summary-meta', text: 'On this phone' }),
       el('p', { className: 'pc-note', text: 'The yes or no always comes from your numbers; this only changes the wording.' }),
       explainRows,
       plan,
     ),
   );
+
+  // Reset app data: an in-app confirm (no browser dialog), then the host wipes the saved state.
+  const resetStart = button('Reset app data', 'reset-app-data', () => {
+    resetConfirm.hidden = false;
+    resetStart.hidden = true;
+    resetCancel.focus({ preventScroll: true });
+  });
+  const resetCancel = button('Keep my data', 'reset-cancel', () => {
+    resetConfirm.hidden = true;
+    resetStart.hidden = false;
+    resetStart.focus({ preventScroll: true });
+  });
+  const resetConfirm = el(
+    'div',
+    { className: 'pc-reset-confirm', testId: 'reset-confirm-panel', attrs: { role: 'group', 'aria-labelledby': 'pc-reset-q' } },
+    el('p', { className: 'pc-reset-q', text: RESET_QUESTION, attrs: { id: 'pc-reset-q' } }),
+    el('div', { className: 'pc-actions pc-wide' }, button('Erase and start over', 'reset-confirm', () => options.resetData?.(), 'pc-danger'), resetCancel),
+  );
+  resetConfirm.hidden = true;
+  const resetBlock = el('div', { className: 'pc-reset', testId: 'reset-block' }, resetStart, resetConfirm);
+  resetBlock.hidden = !options.resetData;
 
   const aboutSection = el(
     'section',
@@ -705,23 +899,29 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'About this data',
       el('span', { className: 'pc-summary-meta', testId: 'about-overview', text: 'Sample month, nothing connected' }),
       el('ul', { className: 'pc-about', testId: 'about-lines' }, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
+      el('p', { className: 'pc-not-advice', testId: 'about-not-advice', text: NOT_ADVICE }),
+      resetBlock,
     ),
   );
   const aboutDetails = aboutSection.querySelector('details') as HTMLDetailsElement;
   const aboutMeta = aboutSection.querySelector('[data-testid="about-overview"]') as HTMLElement;
   const aboutList = aboutSection.querySelector('[data-testid="about-lines"]') as HTMLElement;
 
-  /** The real/sample split is stated in three places at once: the Home chip, About and the profile. */
+  /** The real/sample split is stated at once in the chip, its sheet, About and the profile. */
   const setDataSource = (source: DataSourceView): void => {
     dataSource = source;
     const chip = sourceChipText(source);
     setText(chipText, chip);
-    sampleChip.setAttribute('aria-label', `${chip}: about this data`);
+    sampleChip.setAttribute('aria-label', `${chip}: about your data`);
     sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.sample ? 'etherfi-sample' : 'etherfi';
     setText(aboutMeta, aboutMetaText(source));
     const lines = aboutLines(source);
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
       aboutList.replaceChildren(...lines.map((t) => el('li', { text: t })));
+    }
+    const status = statusLines(source);
+    if (Array.from(statusLinesList.children).map((li) => li.textContent).join('\n') !== status.join('\n')) {
+      statusLinesList.replaceChildren(...status.map((t) => el('li', { text: t })));
     }
     setText(profileMode, profileNoteText(source));
     pBank.disabled = source.kind !== 'sample' || !(profileData && deriveProfile(profileData.snapshot).bank);
@@ -755,13 +955,24 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   demoSection.hidden = !options.demoMode;
   setDemoMode(options.demoMode?.initial ?? false);
 
+  /** A titled group of settings rows. */
+  const group = (id: string, title: string, ...rows: HTMLElement[]): HTMLElement =>
+    el(
+      'section',
+      { className: 'pc-settings-group', testId: `settings-group-${id}`, attrs: { 'aria-labelledby': `pc-h-group-${id}` } },
+      el('h2', { className: 'pc-group-title', text: title, attrs: { id: `pc-h-group-${id}` } }),
+      el('div', { className: 'pc-settings-list' }, ...rows),
+    );
   const settingsScreen = screen(
     'settings',
     el(
       'section',
       { className: 'pc-section pc-static pc-settings', testId: 'section-settings', attrs: { 'aria-labelledby': 'pc-h-settings' } },
       el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
-      el('div', { className: 'pc-settings-list' }, sourceSection, capsSection, corrSection, profileSection, explainSection, aboutSection, demoSection),
+      group('money', 'Your money', sourceSection, capsSection, corrSection),
+      group('explain', 'Explanations', explainSection),
+      group('preview', 'Preview', profileSection, demoSection),
+      group('about', 'About', aboutSection),
     ),
   );
   screens.append(homeScreen, savedScreen, spendingScreen, settingsScreen);
@@ -769,12 +980,28 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   // ------------------------------------------------------------ tab bar
   const tabButtons = new Map<PhoneTab, HTMLButtonElement>();
   const tabbar = el('nav', { className: 'pc-tabbar', testId: 'tabbar', attrs: { 'aria-label': 'Main' } });
+  // A small count on Spending while suggested bills wait for a decision (decorative; the button's
+  // accessible name carries it).
+  const spendingBadge = el('span', { className: 'pc-badge', testId: 'tab-spending-badge', attrs: { 'aria-hidden': 'true' } });
+  spendingBadge.hidden = true;
   for (const t of PHONE_TABS) {
-    const b = el('button', { testId: `tab-${t}`, attrs: { type: 'button' } }, icon(t), el('span', { text: TAB_LABELS[t] }));
+    const b = el(
+      'button',
+      { testId: `tab-${t}`, attrs: { type: 'button' } },
+      el('span', { className: 'pc-tab-glyph' }, icon(t), icon(t, true), ...(t === 'spending' ? [spendingBadge] : [])),
+      el('span', { text: TAB_LABELS[t] }),
+    );
     b.addEventListener('click', () => goTo(t, false));
     tabButtons.set(t, b);
     tabbar.append(b);
   }
+  const setReviewCount = (n: number): void => {
+    spendingBadge.hidden = n === 0;
+    spendingBadge.dataset.count = String(n);
+    const b = tabButtons.get('spending')!;
+    if (n === 0) b.removeAttribute('aria-label');
+    else b.setAttribute('aria-label', `Spending, ${n === 1 ? '1 bill' : `${n} bills`} to review`);
+  };
   const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, saved: savedScreen, spending: spendingScreen, settings: settingsScreen };
   let currentTab: PhoneTab = 'home';
   function goTo(tab: PhoneTab, focusHeading: boolean): void {
@@ -788,6 +1015,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       else b.removeAttribute('aria-current');
     }
     if (changed) {
+      // The "logged" toast belongs to the moment of logging; the entry (and its Undo) stays on Spending.
+      if (controller.getState().cash.step === 'POSTED') void controller.cancelCash();
       // A new screen starts at its top: inside the Demo phone frame, or the page in the app.
       const s = scroller(app);
       if (s !== document.documentElement && s !== document.scrollingElement) s.scrollTop = 0;
@@ -796,44 +1025,88 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     if (focusHeading) (screenFor[tab].querySelector('h1') as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
-  function openAbout(): void {
+  /** Opens one Settings row in place and focuses its summary. */
+  function openSetting(details: HTMLDetailsElement): void {
     goTo('settings', false);
-    aboutDetails.open = true;
-    const summary = aboutDetails.querySelector('summary') as HTMLElement;
+    details.open = true;
+    const summary = details.querySelector('summary') as HTMLElement;
     summary.focus({ preventScroll: true });
-    aboutDetails.scrollIntoView({ block: 'nearest' });
+    details.scrollIntoView({ block: 'nearest' });
+  }
+  function openAbout(): void {
+    openSetting(aboutDetails);
   }
 
-  // ------------------------------------------------------------ sheet open/close
+  // ------------------------------------------------------------ sheets: open/close (one at a time)
   let sheetOpener: HTMLElement | null = null;
+  let statusOpener: HTMLElement | null = null;
   const setInert = (on: boolean): void => {
-    for (const n of [appbar, screens, tabbar]) {
+    for (const n of [appbar, screens, tabbar, cashToast]) {
       if (on) n.setAttribute('inert', '');
       else n.removeAttribute('inert');
     }
   };
+  const showScrim = (on: boolean): void => {
+    sheetScrim.hidden = !on;
+    if (on) app.dataset.sheet = 'open';
+    else delete app.dataset.sheet;
+    setInert(on);
+  };
   function openSheet(): void {
+    if (!statusSheet.hidden) closeStatus(false);
     sheetOpener = document.activeElement instanceof HTMLElement ? document.activeElement : logCashBtn;
+    // A new entry replaces the toast of the previous one.
+    if (controller.getState().cash.step === 'POSTED') void controller.cancelCash();
     sheet.hidden = false;
-    sheetScrim.hidden = false;
-    app.dataset.sheet = 'open';
-    setInert(true);
+    showScrim(true);
+    updateImpact();
     cashAmount.focus({ preventScroll: true });
   }
-  function closeSheet(): void {
+  /** `keepResult`: the entry was just logged, so its result moves to the toast instead of being dropped. */
+  function closeSheet(keepResult = false): void {
     if (sheet.hidden) return;
     const step = controller.getState().cash.step;
-    if (step === 'PREVIEW' || step === 'POSTED') void controller.cancelCash();
+    if (step === 'PREVIEW' || (step === 'POSTED' && !keepResult)) void controller.cancelCash();
     sheet.hidden = true;
-    sheetScrim.hidden = true;
-    delete app.dataset.sheet;
-    setInert(false);
+    showScrim(false);
     const back = sheetOpener && app.contains(sheetOpener) && !sheetOpener.closest('[hidden]') ? sheetOpener : logCashBtn;
     back.focus({ preventScroll: true });
     sheetOpener = null;
   }
+  function openStatus(): void {
+    if (!sheet.hidden) return;
+    statusOpener = document.activeElement instanceof HTMLElement ? document.activeElement : sampleChip;
+    statusSheet.hidden = false;
+    showScrim(true);
+    (statusSheet.querySelector('h2') as HTMLElement).focus({ preventScroll: true });
+  }
+  function closeStatus(restoreFocus = true): void {
+    if (statusSheet.hidden) return;
+    statusSheet.hidden = true;
+    showScrim(false);
+    if (restoreFocus) (statusOpener && app.contains(statusOpener) && !statusOpener.closest('[hidden]') ? statusOpener : sampleChip).focus({ preventScroll: true });
+    statusOpener = null;
+  }
+  function closeAnySheet(): void {
+    if (!statusSheet.hidden) closeStatus();
+    else closeSheet();
+  }
 
-  app.append(firstRunHost, appbar, screens, tabbar, sheetScrim, sheet);
+  // Right after an entry is logged the sheet closes under the finger: a second tap of a double tap
+  // must not land on whatever Home shows there, so taps are swallowed for a moment.
+  let swallowTapsUntil = 0;
+  app.addEventListener(
+    'click',
+    (e) => {
+      if (performance.now() < swallowTapsUntil && !cashToast.contains(e.target as Node)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
+
+  app.append(firstRunHost, appbar, screens, tabbar, cashToast, sheetScrim, sheet, statusSheet);
   root.replaceChildren(app);
 
   const showFirstRun = (show: boolean, focus = true): void => {
@@ -842,6 +1115,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     for (const n of [appbar, screens, tabbar]) n.hidden = show;
     if (show) {
       if (!sheet.hidden) closeSheet();
+      if (!statusSheet.hidden) closeStatus(false);
+      if (controller.getState().cash.step === 'POSTED') void controller.cancelCash();
       return;
     }
     goTo('home', false);
@@ -890,6 +1165,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const safe = deriveSafeToSpend(data.snapshot, controller.nowIso());
     setText(homeSafe, eur(safe.safeCents));
     homeSafe.dataset.negative = String(safe.safeCents < 0);
+    homeSafe.dataset.stale = String(safe.isStale);
+    homeStale.hidden = !safe.isStale;
     setText(homePayday, `Payday ${shortDay(data.snapshot.nextPaydayIso)} · ${safe.daysToPayday > 0 ? `in ${daysText(safe.daysToPayday)}` : 'today'}`);
     const goal = deriveProfile(data.snapshot).goal;
     homeGoal.hidden = !goal;
@@ -900,21 +1177,36 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       goalFill.style.width = `${goal.targetCents > 0 ? Math.min(100, Math.floor((goal.allocatedCents * 100) / goal.targetCents)) : 0}%`;
       setText(goalNote, 'Protected: answers never spend what this goal needs.');
     }
+    // The bill row says what is due next; Review sits on the row of the bill that needs it.
     const next = deriveNextBill(data.snapshot);
-    homeNextBill.hidden = !next;
+    const suggested = deriveBills(data.snapshot).filter((r) => r.state === 'SUGGESTED');
+    const toReview = next?.state === 'SUGGESTED' ? next : suggested[0];
+    homeNextBill.hidden = !next && !toReview;
+    nextBillRow.hidden = !next || next === toReview;
     if (next) {
       setText(nextBillTitle, `${displayLabel(next.bill.label)} · ${eur(next.bill.amountCents)}`);
       setText(nextBillMeta, `Due ${shortDay(next.bill.dueAtIso)}${next.state === 'SUGGESTED' ? ' · needs review' : ' · set aside'}`);
       homeNextBill.dataset.state = next.state;
     }
-    setText(billsToReview, safe.billsToReview === 0 ? '' : safe.billsToReview === 1 ? '1 suggested bill to review before some answers are sure.' : `${safe.billsToReview} suggested bills to review before some answers are sure.`);
-    billsToReview.hidden = safe.billsToReview === 0;
+    billsToReview.hidden = !toReview;
+    if (toReview) {
+      const more = suggested.length - 1;
+      setText(reviewTitle, `${displayLabel(toReview.bill.label)} · ${eur(toReview.bill.amountCents)}`);
+      setText(
+        reviewMeta,
+        `Suggested bill, due ${shortDay(toReview.bill.dueAtIso)} · confirm it so answers are sure${more > 0 ? ` · ${more} more to review` : ''}`,
+      );
+      if (nextBillReview.parentElement !== billsToReview) billsToReview.append(nextBillReview);
+      nextBillReview.setAttribute('aria-label', `Review ${displayLabel(toReview.bill.label)}`);
+    }
+    setReviewCount(suggested.length);
   };
 
   const renderCash = (state: PhoneState, data: PhoneData, categories: readonly CategoryOption[]): void => {
     const consentFocus = document.activeElement instanceof HTMLElement && consent.contains(document.activeElement) ? document.activeElement : null;
     const shownCash = displayedCashCents(state);
-    setText(cashBalance, shownCash !== undefined ? eur(shownCash) : 'No cash wallet');
+    setText(cashBalance, shownCash !== undefined ? eur(shownCash) : 'No cash wallet in this profile');
+    cashImpactLabel.hidden = shownCash === undefined;
     pCash.value = shownCash !== undefined ? centsToInput(shownCash) : '';
     setOptions(cashCategory, categories.map((c) => ({ value: c.id, label: c.label })));
 
@@ -923,9 +1215,18 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(cashFormError, flow.step === 'EDIT' && flow.error ? flow.error.message : '');
     const awaitingDecision = flow.step === 'PREVIEW_PENDING' || flow.step === 'PREVIEW' || flow.step === 'CONFIRM_PENDING';
     setBlocked(cashPreviewBtn, awaitingDecision);
-    cashPreviewBtn.title = awaitingDecision ? 'Confirm or cancel the entry below first.' : '';
+    cashPreviewBtn.title = flow.step === 'PREVIEW' && flow.error ? 'Try again or cancel the entry below first.' : '';
     cashAmount.readOnly = awaitingDecision;
     cashCategory.disabled = awaitingDecision;
+
+    // The result card lives in the sheet while something needs a decision (a retry after an unknown
+    // outcome); once the entry is logged it moves to the toast above the tab bar.
+    const home = flow.step === 'POSTED' ? cashToast : sheetConsentSlot;
+    if (consent.parentElement !== home) home.append(consent);
+    cashToast.hidden = flow.step !== 'POSTED';
+    if (cashToast.hidden) delete app.dataset.toast;
+    else app.dataset.toast = 'open';
+    sheetConsentSlot.hidden = !(flow.step === 'PREVIEW' && flow.error);
 
     confirmBtn.hidden = !(flow.step === 'PREVIEW' || flow.step === 'CONFIRM_PENDING');
     cancelBtn.hidden = confirmBtn.hidden;
@@ -975,17 +1276,26 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setText(consentChange, '');
       setText(consentNote, '');
     }
-    if (flow.step !== lastStep && (flow.step === 'PREVIEW' || flow.step === 'POSTED') && !sheet.hidden) {
+    const stepChanged = flow.step !== lastStep;
+    if (stepChanged && flow.step === 'POSTED') {
+      // Logged: the sheet closes, the toast takes over with Undo, and the next entry starts clean.
+      consentArmedAt = performance.now() + CONSENT_ARM_MS;
+      swallowTapsUntil = performance.now() + CONSENT_ARM_MS;
+      cashAmount.value = '';
+      closeSheet(true);
+      consentTitle.focus({ preventScroll: true });
+    } else if (stepChanged && flow.step === 'PREVIEW' && flow.error && !sheet.hidden) {
       consentArmedAt = performance.now() + CONSENT_ARM_MS;
       consentTitle.focus({ preventScroll: false });
     }
     undoBtn.hidden = !showUndo;
     lastStep = flow.step;
-    // A consent-card button that just hid itself (Undo after undoing, Done) must not drop focus
-    // to the page: keep it on the card's next action, or on the sheet heading.
+    // A result-card button that just hid itself (Undo after undoing, Done) must not drop focus to
+    // the page: keep it on the card's next action, the sheet heading, or Log cash.
     if (consentFocus && (flow.step === 'EDIT' || consentFocus.hidden) && document.activeElement !== consentTitle) {
-      (flow.step === 'POSTED' && !doneBtn.hidden ? doneBtn : cashHeading).focus({ preventScroll: true });
+      (flow.step === 'POSTED' && !doneBtn.hidden ? doneBtn : !sheet.hidden ? cashHeading : logCashBtn).focus({ preventScroll: true });
     }
+    updateImpact();
 
     const entries = [...data.cashEntries].reverse();
     cashEntriesEmpty.hidden = entries.length > 0;
@@ -1216,7 +1526,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setOptions(corrCategory, categories.map((c) => ({ value: c.id, label: c.label })));
     const corrections = [...data.snapshot.userCategoryCorrections].sort((a, b) => a.phraseNormalized.localeCompare(b.phraseNormalized));
     corrEmpty.hidden = corrections.length > 0;
-    setText(corrMeta, corrections.length === 0 ? 'None yet' : corrections.length === 1 ? '1 phrase remembered' : `${corrections.length} phrases remembered`);
+    setText(corrMeta, corrections.length === 0 ? 'None yet' : corrections.length === 1 ? '1 shortcut' : `${corrections.length} shortcuts`);
     syncList(
       corrList,
       corrections,
@@ -1318,6 +1628,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     showFirstRun: (show) => showFirstRun(show, true),
     goTo: (tab) => goTo(tab, true),
     setDemoMode,
+    focusHeading: () => {
+      const h = !firstRunHost.hidden ? firstRunHost.querySelector('h1') : screenFor[currentTab].querySelector('h1');
+      (h as HTMLElement | null)?.focus({ preventScroll: true });
+    },
     setMoneySourceSummary: (text) => setText(sourceMeta, text),
     setDataSource,
     destroy: () => {

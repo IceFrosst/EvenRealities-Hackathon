@@ -193,6 +193,11 @@ export interface SafeToSpendView {
   readonly daysToPayday: number;
   /** Suggested bills the user has not confirmed or dismissed; they make some answers uncertain. */
   readonly billsToReview: number;
+  /**
+   * The numbers are older than the snapshot's freshness limit (the engine's rule): the glasses
+   * answer "needs fresh data", so Home must not present the figure as current.
+   */
+  readonly isStale: boolean;
 }
 
 /**
@@ -215,7 +220,8 @@ export function deriveSafeToSpend(snapshot: BudgetSnapshot, nowIso: string): Saf
     nowMs,
   });
   const days = Math.max(0, Math.ceil((Date.parse(snapshot.nextPaydayIso) - nowMs) / 86_400_000));
-  return { safeCents: bound.safeBeforeCents, daysToPayday: days, billsToReview: r.unretiredSuggestedBills.length };
+  const isStale = (nowMs - Date.parse(snapshot.asOfIso)) / 1000 > snapshot.freshnessMaxAgeSeconds;
+  return { safeCents: bound.safeBeforeCents, daysToPayday: days, billsToReview: r.unretiredSuggestedBills.length, isStale };
 }
 
 /** The next unpaid bill due on or before payday (suggested or confirmed), or undefined. */

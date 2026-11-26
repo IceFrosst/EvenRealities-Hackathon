@@ -1,6 +1,7 @@
 /**
- * Live browser actions for the Two Cents first run (Welcome -> Money source -> Explanations ->
- * glasses tip -> Home) in the production app page (?demo=0, what the Even app WebView loads).
+ * Live browser actions for the Two Cents first run (Welcome -> Money source -> glasses tip -> Home,
+ * Skip on every step) in the production app page (?demo=0, what the Even app WebView loads). A
+ * finished or skipped first run is remembered on the phone and never shown again on reload.
  * Verification action, not a vitest file. Two ways to run it:
  *   - standalone:  node pocketcap/tests/browser/onboarding.actions.mjs http://127.0.0.1:4173/
  *     (needs `playwright` via PLAYWRIGHT_MODULE or ./node_modules; exit 1 on failure)
@@ -39,6 +40,12 @@ const CHAIN_LABELS = [
   ['ton', 'TON Mainnet 48-character address'],
 ];
 const appUrl = () => `${baseUrl.split('#')[0].split('?')[0]}?demo=0`;
+/** A fresh launch with nothing remembered: wait out the debounced write, then clear storage. */
+async function freshLaunch(page) {
+  await page.waitForTimeout(450);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(appUrl());
+}
 const failures = [];
 let checks = 0;
 const check = (name, ok, detail = '') => {
@@ -136,10 +143,10 @@ async function flow(browser, label, viewport, touch) {
   c('changing chain re-checks the shown error (TON input on TON clears it)', (await txt(T('address-error'))) === '' && (await page.getAttribute(T('wallet-address'), 'aria-invalid')) === null);
   c('wrong-chain errors never echo input', seenErrors.length === 4 && !seenErrors.some((e) => SECRETS.some((x) => e.includes(x))));
   r = await tryAddr('solana', SOL);
-  c('valid Solana key advances', r.step === '2');
+  c('valid Solana key advances to the glasses tip', r.step === 'tip');
   await press('onboarding-back');
   r = await tryAddr('ton', TON);
-  c('valid TON address advances', r.step === '2');
+  c('valid TON address advances to the glasses tip', r.step === 'tip');
   await press('onboarding-back');
   c('back keeps TON chain', await page.isChecked(T('chain-ton')));
   await page.fill(T('wallet-address'), ADDR);
@@ -149,33 +156,18 @@ async function flow(browser, label, viewport, touch) {
   c('wallet copy says no on-chain reads', /does not query or read on-chain balances/.test(await txt(T('wallet-notice'))));
   await page.focus(T('wallet-address'));
   await page.keyboard.press('Enter');
-  c('Enter in address form advances to step 2', (await page.getAttribute(T('onboarding'), 'data-step')) === '2');
-  c('focus on step 2 heading after Enter', await focused('onboarding-heading'));
-
-  c('On this phone first and selected', (await page.isChecked(T('ai-device'))));
+  c('Enter in address form advances to the glasses tip (no Explanations step)', (await page.getAttribute(T('onboarding'), 'data-step')) === 'tip');
+  c('focus on the tip heading after Enter', await focused('onboarding-heading'));
+  c('Skip is offered on the tip too', await page.isVisible(T('onboarding-skip')));
+  c('two-step progress (Money source, tip)', (await page.locator(`${T('onboarding')} .ob-dots span`).count()) === 2);
   c('no plan price in the first run', !/\$\d/.test(await txt(T('onboarding'))) && (await page.locator(`${T('onboarding')} ${T('plan-managed')}`).count()) === 0);
   c('no link or payment control in onboarding', (await page.locator(`${T('onboarding')} a, ${T('onboarding')} [href]`).count()) === 0);
-  c('ChatGPT is a disabled Soon row', (await page.isDisabled(T('ai-chatgpt'))) && /Not available yet/.test(await txt(T('ai-chatgpt-status'))) && /Soon/.test(await txt(T('ai-chatgpt-panel'))));
-  const orStatus = await txt(T('ai-openrouter-status'));
-  c('OpenRouter is a disabled Soon row', (await page.isDisabled(T('ai-openrouter'))) && /Not available yet/.test(orStatus) && /OpenRouter account/.test(orStatus));
-  c('OpenRouter has no key field or link', (await page.locator(`${T('ai-openrouter-panel')} input:not([type=radio]), ${T('ai-openrouter-panel')} textarea, ${T('ai-openrouter-panel')} a`).count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
-  const beforeOr = requests.length;
-  await page.locator(T('ai-openrouter')).click({ force: true, timeout: 2000 }).catch(() => {});
-  if (touch) await page.locator(T('ai-openrouter')).tap({ force: true, timeout: 2000 }).catch(() => {});
-  c('OpenRouter not interactive (stays on step 2, no requests, no new page)', (await step()) === '2' && requests.length === beforeOr && ctx.pages().length === 1);
-  await page.focus(T('onboarding-heading'));
-  const tabbed = [];
-  for (let i = 0; i < 6; i += 1) {
-    await page.keyboard.press('Tab');
-    tabbed.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''));
-  }
-  c('keyboard Tab skips the disabled Soon options', !tabbed.includes('ai-openrouter') && !tabbed.includes('ai-chatgpt') && tabbed.includes('ai-none'), tabbed.join(','));
+  c('ChatGPT / OpenRouter are not offered at all', !/ChatGPT|OpenRouter/.test(await txt(T('onboarding'))) && (await page.locator('[data-testid^="ai-"]').count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
 
   await page.click(T('onboarding-back'));
   c('back to step 1 keeps chain', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && (await page.isChecked(T('chain-arbitrum'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
   await page.check(T('chain-base'));
   await page.click(T('onboarding-next'));
-  await page.click(T('ai-none'));
   c('Continue shows the glasses tip', (await step()) === 'tip' && (await focused('onboarding-heading')) && /Ask from your glasses/.test(await txt(T('onboarding-heading'))));
   await press('onboarding-finish');
   c('finishing lands on Home, focus on its heading', (await step()) === 'done' && (await page.isVisible(T('home-safe'))) && (await focused('home-heading')));
@@ -188,12 +180,46 @@ async function flow(browser, label, viewport, touch) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   c('no horizontal overflow (done)', overflow <= 0, String(overflow));
 
-  // Skip path from a fresh load: straight to Home; Change in Settings reopens the first run.
+  // Remembered: a relaunch never shows the first run again, and keeps the choice (never the address).
+  await page.waitForTimeout(450);
   await page.goto(appUrl());
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+  c('relaunch skips the finished first run (lands on Home)', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && (await page.isVisible(T('home-safe'))));
+  await press('tab-settings');
+  await page.click(`${T('settings-source')} > summary`);
+  c('relaunch keeps the choice: wallet on Base, address not kept', /wallet on Base/.test(await txt(T('source-overview'))) && /address isn’t kept/.test(await txt(T('onboarding-draft'))));
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  c('one versioned key, no address in it', JSON.stringify(Object.keys(JSON.parse(kept))) === '["two-cents:app:v1"]' && !SECRETS.some((x) => kept.includes(x)));
+
+  // Skip on the glasses tip keeps the wallet draft, and Settings > Change shows exactly that draft.
+  await freshLaunch(page);
+  await page.waitForSelector(T('onboarding'));
+  await press('onboarding-start');
+  await page.check(T('source-wallet'));
+  await page.check(T('chain-base'));
+  await page.fill(T('wallet-address'), ADDR);
+  await press('onboarding-next');
+  c('valid wallet reaches the tip', (await step()) === 'tip');
+  await press('onboarding-skip');
+  c('Skip on the tip lands on Home', (await step()) === 'done' && (await page.isVisible(T('home-safe'))));
+  await press('tab-settings');
+  await page.click(`${T('settings-source')} > summary`);
+  await page.click(T('onboarding-edit'));
+  c('Change after a tip Skip shows the same wallet, network and address (no blank field)', (await page.isChecked(T('source-wallet'))) && (await page.isChecked(T('chain-base'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
+  await press('onboarding-next');
+  c('…and that address is what the model validates', (await step()) === 'tip');
+  await press('onboarding-skip');
+
+  // Skip path from a fresh load: straight to Home; Change in Settings reopens the first run.
+  await freshLaunch(page);
   await page.waitForSelector(T('onboarding'));
   await page.click(T('onboarding-skip'));
   c('Skip completes and lands on Home', (await step()) === 'done' && (await page.isVisible(T('home-safe'))));
   c('focus on the Home heading after Skip', await focused('home-heading'));
+  await page.waitForTimeout(450);
+  await page.reload();
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+  c('a skipped first run is never shown again', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false');
   c('the production page has no demo controls', (await page.locator(T('checkout-panel')).count()) === 0 && (await page.locator(T('lens')).count()) === 0);
   await press('tab-settings');
   await page.click(`${T('settings-source')} > summary`);

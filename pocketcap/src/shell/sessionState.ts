@@ -18,7 +18,11 @@
  * carries the real age of that read (frozen, updated by `checkLiveFreshness`), so the existing
  * freshness rule (REFRESH_REQUIRED) applies to it; a successful refresh makes it fresh again.
  *
- * Session only: nothing is persisted, this class makes no network call itself, no account access.
+ * This class persists nothing and makes no network call itself, no account access. The app may
+ * remember the setup, the cash entries and the saved items across launches (src/app/persistence.ts)
+ * by reading them here and replaying them through the same validated APIs (`replaceSetup`, the
+ * ledger's stage/confirm/undo, `restoreWishlist`); the live balance and the labelled synthetic
+ * changes are never part of that.
  */
 import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
 import {
@@ -31,6 +35,7 @@ import {
 } from '../contracts/index.ts';
 import {
   WishlistStore,
+  type WishlistRecord,
   type CheckoutOutcome,
   type WishlistRecheckResult,
   type WishlistSaveResult,
@@ -154,6 +159,11 @@ export class SyntheticSessionState {
     return this.wishlist.list();
   }
 
+  /** Saved items with the keys they were saved under (for remembering them across launches). */
+  wishlistRecords(): readonly WishlistRecord[] {
+    return this.wishlist.records();
+  }
+
   isStale(): boolean {
     return this.stale || this.liveAgeMs > 0;
   }
@@ -217,6 +227,13 @@ export class SyntheticSessionState {
     const r = this.wishlist.save(outcome, { nowIso });
     if (r.status === 'SAVED') this.notify();
     return r;
+  }
+
+  /** Restores items saved in an earlier launch (all-or-nothing; only into an empty wishlist). */
+  restoreWishlist(records: readonly WishlistRecord[]): boolean {
+    const ok = this.wishlist.restore(records);
+    if (ok && records.length > 0) this.notify();
+    return ok;
   }
 
   /** Read-only re-evaluation against the CURRENT shared snapshot and clock. */

@@ -108,9 +108,6 @@ async function logCash(page, tap, amount, category) {
   await page.fill(T('cash-amount'), amount);
   await page.selectOption(T('cash-category'), category);
   await tap(T('cash-preview'));
-  await waitStep(page, 'PREVIEW');
-  await settle(page);
-  await tap(T('cash-confirm'));
   await waitStep(page, 'POSTED');
 }
 
@@ -161,27 +158,26 @@ async function run(browser, profile, contextOptions) {
   await noClipping(page, p('boot'));
   await shot('1-boot');
 
-  // 2. Preview spends nothing.
+  // 2. Typing shows the impact and spends nothing.
   await openSheet(page, tap);
   await page.fill(T('cash-amount'), '12.50');
   await page.selectOption(T('cash-category'), 'dining');
-  await tap(T('cash-preview'));
-  await waitStep(page, 'PREVIEW');
-  check(p('preview shows the change'), (await text(page, T('cash-flow-change'))) === 'Cash on hand €50.00 → €37.50');
-  check(p('preview: cash unchanged'), (await text(page, T('cash-balance'))) === '€50.00');
-  check(p('preview: shared state unchanged'), /cash on hand €50\.00/.test(await state()));
-  check(p('preview: nothing logged'), await page.isVisible(T('cash-entries-empty')));
-  await shot('2-preview');
+  check(p('impact line shows the change'), (await text(page, T('cash-impact'))) === 'Cash on hand €50.00 → €37.50');
+  check(p('one explicit button: Log €12.50 cash'), (await text(page, T('cash-preview'))) === 'Log €12.50 cash');
+  check(p('typing: shared state unchanged'), /cash on hand €50\.00/.test(await state()));
+  check(p('typing: nothing logged'), (await page.locator(`${T('cash-entries')} > li`).count()) === 0);
+  await shot('2-impact');
 
-  // 3. Explicit confirm; a double tap logs once; bank untouched; checkout agrees with the ledger.
-  await settle(page);
+  // 3. The explicit Log press; a double tap logs once; bank untouched; checkout agrees with the ledger.
   if (contextOptions.hasTouch) {
-    await page.tap(T('cash-confirm'));
-    await page.tap(T('cash-confirm')).catch(() => undefined);
+    const box = await page.locator(T('cash-preview')).boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   } else {
-    await page.dblclick(T('cash-confirm'));
+    await page.dblclick(T('cash-preview'));
   }
   await waitStep(page, 'POSTED');
+  check(p('logged: the sheet closes, the Undo toast shows'), (await page.isHidden(T('cash-sheet'))) && (await page.isVisible(T('cash-undo'))));
   await waitText(page, T('synthetic-state'), 'cash on hand €37.50');
   check(p('logged exactly once'), (await page.locator(`${T('cash-entries')} > li`).count()) === 1);
   check(p('cash on hand €37.50'), (await text(page, T('cash-balance'))) === '€37.50');
@@ -198,13 +194,13 @@ async function run(browser, profile, contextOptions) {
   // 4. Undo restores cash; checkout agrees again.
   await settle(page);
   await tap(T('cash-undo'));
-  await page.waitForSelector(`${T('cash-entries')} > li[data-status="UNDONE"]`);
+  await page.waitForSelector(`${T('cash-entries')} > li[data-status="UNDONE"]`, { state: 'attached' });
   await waitText(page, T('synthetic-state'), 'cash on hand €50.00');
   check(p('undo: cash €50.00'), (await text(page, T('cash-balance'))) === '€50.00');
-  check(p('undo: flow shows undone'), /^Undone: €12\.50/.test(await text(page, T('cash-flow-title'))));
+  check(p('undo: toast shows undone'), /^Undone: €12\.50/.test(await text(page, T('cash-flow-title'))));
   await tap(T('cash-done'));
   await waitStep(page, 'EDIT');
-  check(p('Done closes the Log cash sheet'), await page.isHidden(T('cash-sheet')));
+  check(p('Done dismisses the toast'), (await page.isHidden(T('cash-sheet'))) && (await page.isHidden(T('cash-toast'))));
   await page.click(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
   check(p('checkout after undo: spendable €50.00'), /Spendable now: €50\.00/.test(await text(page, T('detail'))));

@@ -71,6 +71,11 @@ const closeSheet = async (page) => {
   await page.click(T('cash-sheet-close'));
   await page.waitForSelector(T('cash-sheet'), { state: 'hidden' });
 };
+// After logging, the result is a toast (Undo / Done) above the tab bar; Done dismisses it.
+const dismissToast = async (page, tap = (s) => page.click(s)) => {
+  await tap(T('cash-done'));
+  await page.waitForSelector(T('cash-toast'), { state: 'hidden' });
+};
 // Settings (limits, corrections, profile) are closed disclosures inside the Settings tab; open them like a user would.
 const openSettings = async (page) => {
   await goTab(page, 'settings');
@@ -143,12 +148,17 @@ async function mainFlow(browser, profile, contextOptions) {
   check(p('sample-data chip'), (await text(page, T('phone-banner'))) === 'Sample data');
   check(p('home safe to spend'), /^€/.test(await text(page, T('home-safe'))), await text(page, T('home-safe')));
   check(p('harness labelled as not integrated'), /fixture double, not the PocketCap cash ledger/.test(await text(page, T('harness-notice'))));
-  // The chip opens Settings > About this data, which lists the limitations.
+  // The chip opens the "Your data" sheet; its About this data shortcut lists the limitations.
   await page.click(T('phone-banner'));
+  await page.waitForSelector(T('data-status-sheet'), { state: 'visible' });
+  check(p('chip opens the Your data sheet'), /saved on this phone only, not encrypted/.test(await text(page, T('data-status-lines'))));
+  await page.click(T('data-status-about'));
   await page.waitForSelector(T('screen-settings'), { state: 'visible' });
-  check(p('chip opens About this data'), (await page.getAttribute(T('limitations'), 'open')) !== null);
+  check(p('sheet leads to About this data'), (await page.getAttribute(T('limitations'), 'open')) !== null);
   const limits = await text(page, T('limitations'));
-  for (const needle of ['No bank or wallet is connected', 'leaves the phone', 'until you close the app', 'lowers cash on hand only', 'never logs spending']) {
+  check(p('About says not financial advice'), /Budget arithmetic only, not financial advice\./.test(limits));
+  check(p('no Reset button in the isolated harness (nothing is stored here)'), (await page.locator(`${T('reset-block')}:visible`).count()) === 0);
+  for (const needle of ['No bank or wallet is connected', 'leaves the phone', 'saved on this phone, not encrypted', 'lowers cash on hand only', 'never logs spending']) {
     check(p(`limitation shown: ${needle}`), limits.includes(needle));
   }
   await goTab(page, 'home');
@@ -157,6 +167,7 @@ async function mainFlow(browser, profile, contextOptions) {
   await smallTargets(page, p('boot home'));
   await shot(page, '1-boot');
   await goTab(page, 'saved');
+  check(p('Home/Saved empty states explain how to ask on the glasses (no Demo mode here)'), (await page.locator(T('home-answer-howto')).count()) === 1 && (await page.locator(T('home-answer-try')).count()) === 0);
   check(p('wishlist item listed'), /€150\.00 · Electronics/.test(await text(page, T('wish-wl-fixture-headphones'))));
   await noClipping(page, p('boot saved'));
   await smallTargets(page, p('boot saved'));
@@ -174,77 +185,70 @@ async function mainFlow(browser, profile, contextOptions) {
   await noClipping(page, p('boot settings'));
   await smallTargets(page, p('boot settings'));
 
-  // Cash: preview is read-only and asks for consent. Opened from Home's "Log cash".
+  // Cash: typing shows the impact and writes nothing; one explicit "Log €X cash" press logs.
   await openSheet(page, tap);
   check(p('sheet focuses the amount'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'cash-amount');
   await page.fill(T('cash-amount'), '12.50');
   await page.selectOption(T('cash-category'), 'dining');
-  await tap(T('cash-preview'));
-  await waitStep(page, 'PREVIEW');
-  // Must run inside the 600 ms guard window, so nothing slow (screenshots, layout scans) before it.
-  check(p('focus moved to preview'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'cash-flow-title');
-  // A tap that arrives before the preview could be read is ignored (double-tap guard).
-  await tap(T('cash-confirm'));
-  check(p('instant tap on fresh preview ignored'), (await fixture(page, "f.calls.includes('confirmCashSpend')")) === false);
-  check(p('preview title'), (await text(page, T('cash-flow-title'))) === 'Log €12.50 cash for Dining?');
-  check(p('preview shows change'), (await text(page, T('cash-flow-change'))) === 'Cash on hand €50.00 → €37.50');
-  check(p('preview says nothing logged yet'), /Nothing is logged until you confirm/.test(await text(page, T('cash-flow-note'))));
-  check(p('balance unchanged by preview'), (await text(page, T('cash-balance'))) === '€50.00');
-  check(p('no write on preview'), (await fixture(page, 'f.postedCount()')) === 0);
-  check(p('second preview blocked'), (await page.getAttribute(T('cash-preview'), 'aria-disabled')) === 'true');
-  await noClipping(page, p('preview'));
-  await shot(page, '2-preview');
+  check(p('impact line under the amount'), (await text(page, T('cash-impact'))) === 'Cash on hand €50.00 → €37.50');
+  check(p('button names the action'), (await text(page, T('cash-preview'))) === 'Log €12.50 cash');
+  check(p('balance unchanged by typing'), (await text(page, T('cash-balance'))) === '€50.00');
+  check(p('no port call on typing'), (await fixture(page, 'f.calls.length')) === (await fixture(page, "f.calls.filter((c) => c === 'readData').length")));
+  await page.fill(T('cash-amount'), '80');
+  check(p('more than cash on hand is flagged in the impact line'), (await page.getAttribute(T('cash-impact'), 'data-over')) === 'true');
+  await page.fill(T('cash-amount'), '12.50');
+  const sheetBox = await page.evaluate(() => ({ h: document.querySelector('[data-testid="cash-sheet"]').getBoundingClientRect().height, vh: window.innerHeight }));
+  check(p('sheet opens at most ~60% of the viewport'), sheetBox.h <= sheetBox.vh * 0.6 + 1, `${sheetBox.h}/${sheetBox.vh}`);
+  await noClipping(page, p('cash sheet'));
+  await shot(page, '2-cash-sheet');
 
-  // Duplicate confirm taps: exactly one write, and the second tap does not hit Undo/Done
-  // that replace Confirm in the same spot.
-  await settle(page);
+  // Duplicate taps on Log: exactly one write, and the second tap never undoes or opens anything.
   if (contextOptions.hasTouch) {
     // Raw touches at fixed coordinates: the second tap lands on whatever occupies that spot
-    // (pending Confirm or the Undo that replaces it) without waiting for Confirm to stay visible.
-    await page.locator(T('cash-confirm')).scrollIntoViewIfNeeded();
-    const box = await page.locator(T('cash-confirm')).boundingBox();
+    // once the sheet has closed, without waiting for the button to stay visible.
+    await page.locator(T('cash-preview')).scrollIntoViewIfNeeded();
+    const box = await page.locator(T('cash-preview')).boundingBox();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     await page.touchscreen.tap(x, y);
     await page.touchscreen.tap(x, y);
   } else {
-    await page.dblclick(T('cash-confirm'));
+    await page.dblclick(T('cash-preview'));
   }
   await waitStep(page, 'POSTED');
   await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€37.50');
   check(p('confirm sent once'), (await fixture(page, "f.calls.filter((c) => c === 'confirmCashSpend').length")) === 1);
   check(p('logged once'), (await fixture(page, 'f.postedCount()')) === 1);
   check(p('posted title'), (await text(page, T('cash-flow-title'))) === 'Logged €12.50 cash for Dining');
-  check(p('entry row posted'), (await page.getAttribute(`${T('cash-entries')} li`, 'data-status')) === 'POSTED');
+  check(p('entry row posted (Spending > Cash you logged)'), (await page.getAttribute(`${T('cash-entries')} li`, 'data-status')) === 'POSTED');
+  check(p('sheet closed, toast with Undo shown'), (await page.isHidden(T('cash-sheet'))) && (await page.isVisible(T('cash-toast'))) && (await page.isVisible(T('cash-undo'))));
   check(p('summary includes cash'), (await text(page, T('summary-total'))) === 'Spent €657.50 so far, €12.50 of it in cash.');
-  check(p('double tap did not undo or dismiss'), (await page.getAttribute(FLOW, 'data-step')) === 'POSTED' && (await fixture(page, "f.calls.includes('undoCashSpend')")) === false);
+  check(p('double tap did not undo, dismiss or open anything'), (await page.getAttribute(FLOW, 'data-step')) === 'POSTED' && (await fixture(page, "f.calls.includes('undoCashSpend')")) === false && (await page.isHidden(T('cash-sheet'))) && (await page.isHidden(T('data-status-sheet'))));
   await noClipping(page, p('posted'));
   await shot(page, '3-posted');
 
   // Undo (compensating).
   await settle(page);
   await tap(T('cash-undo'));
-  await page.waitForSelector(`${T('cash-entries')} li[data-status="UNDONE"]`);
+  await page.waitForSelector(`${T('cash-entries')} li[data-status="UNDONE"]`, { state: 'attached' });
   await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€50.00');
   check(p('undo title'), (await text(page, T('cash-flow-title'))) === 'Undone: €12.50 cash for Dining');
   check(p('undo sent once'), (await fixture(page, "f.calls.filter((c) => c === 'undoCashSpend').length")) === 1);
   check(p('summary back after undo'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
-  await tap(T('cash-done'));
+  await dismissToast(page, tap);
   await waitStep(page, 'EDIT');
-  await page.waitForSelector(T('cash-sheet'), { state: 'hidden' });
-  check(p('Done closes the sheet'), await page.isHidden(T('cash-sheet')));
+  check(p('Done dismisses the toast'), (await page.isHidden(T('cash-toast'))) && (await page.isHidden(T('cash-sheet'))));
 
-  // Keyboard: Enter previews, Escape cancels; nothing logged.
+  // Keyboard: Escape closes the sheet; nothing is logged or even checked.
   await openSheet(page, tap);
   await page.focus(T('cash-amount'));
   await page.fill(T('cash-amount'), '5');
-  await page.keyboard.press('Enter');
-  await waitStep(page, 'PREVIEW');
+  const previews = await fixture(page, "f.calls.filter((c) => c === 'previewCashSpend').length");
   await page.keyboard.press('Escape');
-  await waitStep(page, 'EDIT');
-  check(p('Escape cancels preview'), (await fixture(page, "f.calls.includes('cancelCashDraft')")) === true);
-  check(p('focus back on amount after cancel'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'cash-amount');
-  check(p('still nothing logged'), (await fixture(page, 'f.postedCount()')) === 0);
+  await page.waitForSelector(T('cash-sheet'), { state: 'hidden' });
+  check(p('Escape closes without logging'), (await fixture(page, "f.calls.filter((c) => c === 'previewCashSpend').length")) === previews && (await fixture(page, 'f.postedCount()')) === 0);
+  check(p('focus back on Log cash'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'home-log-cash');
+  await openSheet(page, tap);
 
   // Invalid amount: inline error, no port call.
   await page.fill(T('cash-amount'), '12.505');
@@ -343,10 +347,8 @@ async function failureFlows(browser, profile, contextOptions) {
     await openSheet(page);
     await page.fill(T('cash-amount'), '12.50');
     await page.click(T('cash-preview'));
-    await waitStep(page, 'PREVIEW');
-    await settle(page);
-    await page.click(T('cash-confirm'));
     await page.waitForSelector(`${T('cash-flow-error')}:not(:empty)`);
+    check(p('unknown outcome keeps the sheet open with the entry card'), (await page.isVisible(T('cash-sheet'))) && (await page.isVisible(T('cash-flow'))) && (await page.isHidden(T('cash-toast'))));
     check(p('confirm failure explained'), /not known whether this went through.*Trying again is safe/.test(await text(page, T('cash-flow-error'))));
     check(p('retry label'), (await text(page, T('cash-confirm'))) === 'Try again: log €12.50');
     check(p('failure is role=alert'), (await page.getAttribute(T('cash-flow-error'), 'role')) === 'alert');
@@ -368,17 +370,14 @@ async function failureFlows(browser, profile, contextOptions) {
     await page.fill(T('cash-amount'), '3');
     await page.click(T('cash-preview'));
     await waitStep(page, 'PREVIEW_PENDING');
-    check(p('preview pending text'), (await text(page, T('cash-flow-title'))) === 'Checking the entry…');
-    await waitStep(page, 'PREVIEW');
-    await settle(page);
-    await page.click(T('cash-confirm'));
+    check(p('pending label on the Log button'), (await text(page, T('cash-preview'))) === 'Logging…');
+    check(p('Log blocked while pending'), (await page.getAttribute(T('cash-preview'), 'aria-disabled')) === 'true');
     await waitStep(page, 'CONFIRM_PENDING');
-    check(p('confirm pending label'), (await text(page, T('cash-confirm'))) === 'Logging…');
-    check(p('confirm blocked while pending'), (await page.getAttribute(T('cash-confirm'), 'aria-disabled')) === 'true');
+    check(p('still pending while the write is sent'), (await text(page, T('cash-preview'))) === 'Logging…' && (await page.getAttribute(T('cash-preview'), 'aria-disabled')) === 'true');
     await shot(page, '6-pending');
     // force: aria-disabled buttons still receive real taps; the app must ignore them.
-    await page.click(T('cash-confirm'), { force: true });
-    await page.click(T('cash-cancel'), { force: true });
+    await page.click(T('cash-preview'), { force: true });
+    await page.click(T('cash-preview'), { force: true });
     // Once the write is applied, the card stays pending until the refresh lands: it must never
     // say "Logged" next to the pre-spend €50.00.
     await page.waitForFunction(() => window.__pocketcapPhoneFixture.postedCount() === 1, null, { timeout: 5000 });
@@ -406,11 +405,8 @@ async function failureFlows(browser, profile, contextOptions) {
     await openSheet(page);
     await page.fill(T('cash-amount'), '12.50');
     await page.selectOption(T('cash-category'), 'dining');
-    await page.click(T('cash-preview'));
-    await waitStep(page, 'PREVIEW');
-    await settle(page);
     await fixture(page, "f.failNext('readData', 'throw')");
-    await page.click(T('cash-confirm'));
+    await page.click(T('cash-preview'));
     await waitStep(page, 'POSTED');
     await page.waitForSelector(`${T('phone-root')}[data-load="FAILED"]`);
     check(p('refresh failure shown'), /Could not refresh/.test(await text(page, T('load-status'))));
@@ -428,11 +424,11 @@ async function failureFlows(browser, profile, contextOptions) {
     check(p('undo balance after failed refresh'), (await text(page, T('cash-flow-change'))) === 'Cash on hand now €50.00');
     check(p('undo button gone after undo'), await page.isHidden(T('cash-undo')));
     check(p('header agrees after undo'), (await text(page, T('cash-balance'))) === '€50.00');
-    await closeSheet(page);
+    await dismissToast(page);
     await page.click(T('load-retry'));
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
     await openSheet(page);
-    // Closing the sheet dismissed the finished card; after the reload the sheet opens on a clean form
+    // Done dismissed the finished card; after the reload the sheet opens on a clean form
     // and the balance comes from fresh data, with no leftover write result.
     check(p('card back on fresh data'), (await page.getAttribute(FLOW, 'data-step')) === 'EDIT' && (await text(page, T('cash-balance'))) === '€50.00' && (await page.isHidden(T('cash-flow-change'))));
     check(p('undone once'), (await fixture(page, 'f.postedCount()')) === 0 && (await fixture(page, "f.calls.filter((c) => c === 'undoCashSpend').length")) === 1);

@@ -5,6 +5,8 @@
  *  B. real connector against a fake same-origin server and a fake mcp.ether.fi (Playwright routes):
  *     register -> authorize redirect (PKCE/state checked) -> callback -> token -> balance; token never
  *     stored; wrong state rejected; non-EUR blocked; nothing sent to /v1/explain or /v1/stt.
+ * The app remembers its setup on the phone (one localStorage key): the ether.fi choice survives a
+ * relaunch, the balance/token never do, so a relaunch asks to reconnect.
  * Standalone: node etherfi.actions.mjs http://127.0.0.1:4173/  (PLAYWRIGHT_MODULE=...)
  * Or as a verify-local `--actions` module (desktop viewport only; throws on failure).
  */
@@ -78,7 +80,6 @@ async function mockFlow(browser, scheme) {
   c('no overflow at 390', (await overflow(page)) <= 0, String(await overflow(page)));
   await shot('03-source-connected');
   await page.tap(T('onboarding-next'));
-  await page.tap(T('ai-none'));
   await page.tap(T('onboarding-finish'));
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
@@ -87,6 +88,9 @@ async function mockFlow(browser, scheme) {
   const safe = await txt(T('home-safe'));
   c('Home safe-to-spend reflects the balance (not the sample month)', /€/.test(safe) && !/Sample data/.test(chip ?? ''), safe);
   await shot('04-home');
+  await page.tap(T('phone-banner'));
+  c('the chip sheet says where the balance comes from and when', /sample ether\.fi account, updated \d/.test(await txt(T('data-status-lines'))) && /never saved/.test(await txt(T('data-status-lines'))));
+  await page.tap(T('data-status-close'));
   await page.tap(T('tab-settings'));
   await page.tap(`${T('settings-source')} > summary`);
   c('Settings > Money source: "Sample ether.fi account · Updated <time>"', /Sample ether\.fi account · Updated \d/.test(await txt(T('onboarding-summary'))) && /Sample ether\.fi · Updated/.test(await txt(T('source-overview'))));
@@ -100,11 +104,30 @@ async function mockFlow(browser, scheme) {
   c('About this data separates real from sample', /sample ether\.fi account/.test(about) && /Bills, payday, goals and limits are still a sample/.test(about) && /never sent to an AI/.test(about), about);
   await page.evaluate(() => document.querySelector('[data-testid="about-lines"]')?.scrollIntoView());
   await shot('06-about');
+  // Relaunch: the ether.fi choice is remembered, the balance is not: Money source asks to reconnect.
+  await page.waitForTimeout(450);
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  c('only the one versioned key is stored, without the balance', /two-cents:app:v1/.test(kept) && Object.keys(JSON.parse(kept)).length === 1 && !/ownCents|fetchedAt|liveBank|totalBalance/.test(kept));
+  // (The labelled sample account exists only in Demo mode, so relaunch there.)
+  await page.evaluate(() => (location.hash = '#/demo'));
+  await page.reload();
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+  c('relaunch: no first run, back to sample data until reconnected', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+  await page.tap(T('tab-settings'));
+  await page.tap(`${T('settings-source')} > summary`);
+  c('relaunch: Money source offers Reconnect', /Sample data for now: ether\.fi isn’t connected/.test(await txt(T('onboarding-summary'))) && (await page.isVisible(T('etherfi-reconnect'))));
+  await shot('05b-reconnect');
+  await page.tap(T('etherfi-reconnect'));
+  await page.waitForFunction(() => /Updated \d/.test(document.querySelector('[data-testid="onboarding-summary"]')?.textContent ?? ''));
+  c('Reconnect brings the balance back', /Sample balance · ether\.fi/.test((await page.textContent('.pc-chip')) ?? ''));
   await page.tap(T('etherfi-disconnect'));
   c('Disconnect returns to sample data', /Sample data/.test(await txt(T('onboarding-summary'))) && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
   c('no overflow in settings', (await overflow(page)) <= 0);
   c('mock flow makes no /v1 or off-origin request', !seen.requests.some((r) => /\/v1\//.test(r.url) || new URL(r.url).origin !== new URL(baseUrl).origin));
-  c('no storage written', (await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))) === '[{},{}]');
+  await page.waitForTimeout(450);
+  const stored = await page.evaluate(() => [Object.keys(localStorage), JSON.stringify({ ...sessionStorage })]);
+  c('nothing but the one app key is stored; no session storage', JSON.stringify(stored[0]) === '["two-cents:app:v1"]' && stored[1] === '{}', JSON.stringify(stored));
+  c('Disconnect is remembered as sample data', /"source":"demo"/.test(await page.evaluate(() => localStorage.getItem('two-cents:app:v1') ?? '')));
   c('no console/page errors', seen.errors.length === 0, seen.errors.join(' | '));
   await ctx.close();
 }
@@ -154,7 +177,6 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false } = {})
       c('balance call carries the token in the Authorization header', log.balanceAuth === `Bearer ${TOKEN}`);
       c('returns to Money source connected', /Connected · Updated \d/.test(await txt(T('etherfi-status'))) && !/sample/i.test(await txt(T('etherfi-status'))));
       await page.tap(T('onboarding-next'));
-      await page.tap(T('ai-none'));
       await page.tap(T('onboarding-finish'));
       c('Home chip: Live balance · ether.fi', /^Live balance · ether\.fi$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
       await page.screenshot({ path: path.join(SHOTS, 'real-home.png') });
@@ -169,8 +191,9 @@ async function realFlow(browser, { currency = 'EUR', tamperState = false } = {})
     }
   }
   c('callback parameters are gone from the address bar', !/code=|state=|etherfi=/.test(page.url()), page.url());
+  await page.waitForTimeout(450);
   const store = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
-  c('token and verifier are in no storage or cookie', !store.includes(TOKEN) && !store.includes(log.tokenBody?.codeVerifier ?? 'no-verifier') && !store.includes('CODE123'), store);
+  c('token, verifier and balance are in no storage or cookie', !store.includes(TOKEN) && !store.includes(log.tokenBody?.codeVerifier ?? 'no-verifier') && !store.includes('CODE123') && !/1234\.56|1034\.56|103456|ownCents|fetchedAt/.test(store), store.length > 400 ? `${store.length} chars` : store);
   c('balance never sent to /v1/explain or /v1/stt', noModelCalls(seen));
   c('no console/page errors', seen.errors.length === 0, seen.errors.join(' | '));
   await ctx.close();

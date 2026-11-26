@@ -20,6 +20,7 @@ import {
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
+import { AppPersistence, browserStorage, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
 import { cloneLockup } from './app/brand.ts';
 import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
@@ -115,6 +116,21 @@ function toLastAnswer(v: CheckoutView): LastAnswer | null {
     canSave: v.canSave,
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
   };
+}
+
+/** What the app remembers about the first run, and the Reset app data action. */
+interface AppMemory {
+  /** The finished first run from an earlier launch, or null (show the first run). */
+  readonly onboarding: SavedOnboarding | null;
+  remember(onboarding: SavedOnboarding): void;
+  reset(): void;
+}
+
+/** The finished choice to remember: never an address, never a connection. */
+function savedChoice(model: OnboardingModel): SavedOnboarding {
+  const s = model.summary();
+  const source = s.skipped || (s.source !== 'etherfi' && s.source !== 'wallet') ? 'demo' : s.source;
+  return { source, chain: source === 'wallet' ? s.chain : null, skipped: s.skipped };
 }
 
 interface DemoHooks {
@@ -373,10 +389,14 @@ function renderApp(
   speech: PocketCapSpeechCheckout | undefined,
   etherfi: EtherfiSource,
   returning: boolean,
+  memory: AppMemory,
 ): void {
   const adapter = controller.getAdapter();
+  // Demo mode exists only in the browser harness: inside the Even app WebView (native bridge) the
+  // page is always the phone app, whatever the URL says, and no Demo DOM is built at all.
   const browserHarness = adapter instanceof BrowserHarnessBridgeAdapter;
   const currentMode = (): AppMode => resolveAppMode({ search: window.location.search, hash: window.location.hash, browserHarness });
+  let applyMode: (mode: AppMode) => void = () => undefined;
 
   // ------------------------------------------------------------ the production phone app
   // Phone app over the SAME session state the glasses checkout reads (cash ledger, wishlist, setup).
@@ -386,22 +406,45 @@ function renderApp(
     subscribe: (listener) => session.subscribe((v) => listener(toLastAnswer(v))),
     save: () => void session.save(),
   };
+  /** Empty-state "Try a sample check" (browser harness only): Demo mode, then the Say field. */
+  const startSampleCheck = (): void => {
+    if (currentMode() !== 'demo') {
+      window.location.hash = hashForMode('demo');
+      applyMode('demo');
+    }
+    const say = document.getElementById('say-input');
+    say?.scrollIntoView({ block: 'center', behavior: motion() });
+    say?.focus({ preventScroll: true });
+  };
+  // A remembered first run is never shown again; returning from ether.fi resumes at Money source.
+  const firstRunDone = memory.onboarding !== null && !returning;
   const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
-    firstRun: true,
+    firstRun: !firstRunDone,
     lastAnswer,
-    demoMode: {
-      initial: currentMode() === 'demo',
-      onChange: (on) => {
-        window.location.hash = hashForMode(on ? 'demo' : 'app');
-      },
-    },
+    resetData: () => memory.reset(),
+    ...(browserHarness
+      ? {
+          demoMode: {
+            initial: currentMode() === 'demo',
+            onChange: (on: boolean) => {
+              window.location.hash = hashForMode(on ? 'demo' : 'app');
+            },
+          },
+          sampleCheck: startSampleCheck,
+        }
+      : {}),
   });
   const onboardingModel = new OnboardingModel();
   if (returning) onboardingModel.setSource('etherfi');
-  // The Home chip, About this data and the profile follow the real source.
+  else if (memory.onboarding) onboardingModel.restore(memory.onboarding);
+  // The Home chip, its sheet, About this data and the profile follow the real source.
   const showSource = (): void => {
     const st = etherfi.status();
-    mount.setDataSource(st.phase === 'connected' ? { kind: 'etherfi', sample: st.sample } : { kind: 'sample' });
+    mount.setDataSource(
+      st.phase === 'connected'
+        ? { kind: 'etherfi', sample: st.sample, ...(st.updatedAtIso ? { updated: etherfi.formatUpdated(st.updatedAtIso) } : {}) }
+        : { kind: 'sample' },
+    );
   };
   etherfi.onChange(showSource);
   showSource();
@@ -412,7 +455,15 @@ function renderApp(
     onFinish: () => mount.showFirstRun(false),
     onRestart: () => mount.showFirstRun(true),
     onSummary: (text) => mount.setMoneySourceSummary(text),
+    onSetupChange: () => memory.remember(savedChoice(onboardingModel)),
   });
+
+  if (!browserHarness) {
+    document.body.dataset.mode = 'app';
+    mount.setDemoMode(false);
+    root.replaceChildren(phonePanel);
+    return;
+  }
 
   // ------------------------------------------------------------ Demo mode: lens, Say, situations, Advanced
   const lens = el('section', { className: 'g2-lens', testId: 'lens', attrs: { 'aria-label': 'Even G2 576x288 Preview' } });
@@ -501,7 +552,8 @@ function renderApp(
   const toPhone = el('button', { className: 'link-button to-phone', text: 'Go to the phone app', testId: 'demo-to-phone', attrs: { type: 'button' } });
   toPhone.addEventListener('click', () => {
     frame.scrollIntoView({ block: 'start', behavior: motion() });
-    (frame.querySelector('h1:not([hidden])') as HTMLElement | null)?.focus({ preventScroll: true });
+    // The heading of the screen actually showing (the first run or the current tab).
+    (frame.querySelector('.pc-firstrun:not([hidden]) h1, .pc-screen:not([hidden]) h1') as HTMLElement | null)?.focus({ preventScroll: true });
   });
   glasses.append(glassesHead, lensFrame, checkout, advanced, toPhone);
 
@@ -542,7 +594,7 @@ function renderApp(
   const stage = el('div', { className: 'demo-stage' });
   stage.append(glasses, phoneColumn);
 
-  const applyMode = (mode: AppMode): void => {
+  applyMode = (mode: AppMode): void => {
     document.body.dataset.mode = mode;
     mount.setDemoMode(mode === 'demo');
     if (mode === 'demo') {
@@ -641,6 +693,27 @@ if (root) {
       })
     : new PocketCapCheckoutSession(controller, { sharedState: state });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
+  // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run);
+  // never the ether.fi token or balance. An unusable value is dropped and the app starts fresh.
+  let rememberedOnboarding: SavedOnboarding | null = null;
+  const persistence = new AppPersistence(browserStorage(), () => collectSaved(state, rememberedOnboarding));
+  const saved = persistence.load();
+  if (saved && restoreSaved(state, saved)) rememberedOnboarding = saved.onboarding;
+  else if (saved) persistence.discard();
+  state.subscribe(() => persistence.schedule());
+  window.addEventListener('pagehide', () => persistence.flush());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && persistence.flush());
+  const memory: AppMemory = {
+    onboarding: rememberedOnboarding,
+    remember: (o) => {
+      rememberedOnboarding = o;
+      persistence.schedule();
+    },
+    reset: () => {
+      persistence.clear();
+      window.location.reload();
+    },
+  };
   // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
   // Speech path (MOCK build only): same same-origin transport, opt-in per session, scripted text.
@@ -668,7 +741,7 @@ if (root) {
     const rest = stripCallbackParams(window.location.search);
     window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
   }
-  renderApp(root, controller, session, phone, speech, etherfi, callback !== null);
+  renderApp(root, controller, session, phone, speech, etherfi, callback !== null, memory);
   if (callback) void etherfi.handleCallback(callback);
   else void etherfi.start();
   // A live balance ages: once it passes the freshness limit answers ask for a refresh.

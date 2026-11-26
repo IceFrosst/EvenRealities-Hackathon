@@ -9,8 +9,8 @@
  *
  * Per viewport it checks: palette separation (green lens vs neutral phone) and WCAG contrast in
  * light AND dark colour schemes; the first run is skipped; Home leads with safe to spend; keyboard
- * Log cash sheet: open -> preview -> confirm -> undo -> done (sheet closes, focus back on Log cash)
- * with stable, visible focus; Escape cancels a preview, then closes the sheet; save-for-later from
+ * Log cash sheet: open -> amount (live impact) -> one "Log €X cash" press -> Undo toast -> undo ->
+ * Done (focus back on Log cash) with stable, visible focus; Escape closes without logging; save-for-later from
  * the glasses and a phone recheck on Saved; confirming a suggested bill on Spending > Bills;
  * Settings rows and editing a limit (not saved); reduced motion; no horizontal overflow, no clipped
  * controls and >= 44px targets. On the mobile viewport it also runs the cash flow with REAL touch
@@ -72,7 +72,9 @@ export async function run({ page, viewport }) {
   check('Home leads with safe to spend until payday', await page.evaluate(() => document.querySelector('.pc-phone [data-testid="screen-home"] h1')?.textContent === 'Safe to spend until payday') && (await text(T('home-safe'))) === '€50.00');
   check('Home has exactly one primary action: Log cash', (await page.locator(`${T('screen-home')} button.pc-primary:visible`).allTextContents()).join('|') === 'Log cash');
   await page.click(T('phone-banner'));
-  check('the chip opens About this data', (await page.getAttribute(T('limitations'), 'open')) !== null && /No bank or wallet is connected/.test(await text(T('limitations'))));
+  check('the chip opens the "Your data" sheet', (await page.isVisible(T('data-status-sheet'))) && /Nothing is connected/.test(await text(T('data-status-lines'))));
+  await page.click(T('data-status-about'));
+  check('…which leads to About this data', (await page.getAttribute(T('limitations'), 'open')) !== null && /No bank or wallet is connected/.test(await text(T('limitations'))));
   await page.click(`${T('limitations')} > summary`);
   check('settings rows start closed (progressive disclosure)', await page.evaluate(() => [...document.querySelectorAll('.pc-phone details.pc-disclosure')].every((d) => !d.open) && document.querySelectorAll('.pc-phone details.pc-disclosure').length === 6));
   await tab('home');
@@ -86,48 +88,42 @@ export async function run({ page, viewport }) {
   await page.focus(T('cash-amount'));
   await page.keyboard.type('4.20');
   await page.selectOption(T('cash-category'), 'dining');
-  await page.focus(T('cash-amount'));
-  await page.keyboard.press('Enter');
-  await waitStep('PREVIEW');
-  check('Enter previews; focus on the question', (await active())?.testid === 'cash-flow-title');
-  check('preview spends nothing', (await text(T('cash-balance'))) === '€50.00');
-  await page.waitForTimeout(GUARD_MS);
-  await page.keyboard.press('Tab');
-  check('Tab reaches Confirm', (await active())?.testid === 'cash-confirm');
+  check('typing shows the impact live under the amount', (await text(T('cash-impact'))) === 'Cash on hand €50.00 → €45.80');
+  check('one primary button names the action', (await text(T('cash-preview'))) === 'Log €4.20 cash');
+  check('typing logs nothing', (await page.locator(`${T('cash-entries')} > li`).count()) === 0 && (await text(T('cash-balance'))) === '€50.00');
+  await page.focus(T('cash-preview'));
   check('keyboard focus ring visible (>= 2px)', await page.evaluate(() => parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2 && getComputedStyle(document.activeElement).outlineStyle !== 'none'));
-  await page.locator(T('cash-flow')).scrollIntoViewIfNeeded();
-  await shot('2-cash-preview', T('cash-sheet'));
+  await shot('2-cash-sheet', T('cash-sheet'));
   await page.keyboard.press('Enter');
   await waitStep('POSTED');
   await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€45.80');
-  check('confirm logs once and lowers cash', (await page.locator(`${T('cash-entries')} > li`).count()) === 1);
-  check('focus on the result after confirm', (await active())?.testid === 'cash-flow-title');
-  await shot('3-cash-posted', T('cash-sheet'));
+  check('the explicit press logs once and lowers cash', (await page.locator(`${T('cash-entries')} > li`).count()) === 1);
+  check('the sheet closes and an Undo toast shows the result', (await page.isHidden(T('cash-sheet'))) && (await page.isVisible(T('cash-toast'))) && /^Logged €4\.20 cash for Dining/.test(await text(T('cash-flow-title'))));
+  check('focus on the toast after logging', (await active())?.testid === 'cash-flow-title');
+  check('the focused toast title draws no box ring (accent underline for keyboard users)', await page.evaluate(() => {
+    const s = getComputedStyle(document.activeElement);
+    return s.outlineStyle === 'none' && /underline/.test(s.textDecorationLine);
+  }));
+  check('the app is not inert behind the toast', await page.evaluate(() => !document.querySelector('.pc-phone .pc-screens').inert));
+  await shot('3-cash-toast', T('cash-toast'));
   await page.waitForTimeout(GUARD_MS);
   await page.keyboard.press('Tab');
   check('Tab reaches Undo', (await active())?.testid === 'cash-undo');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€50.00');
   check('undo restores cash', (await text(T('cash-flow-title'))).startsWith('Undone'));
-  check('focus stays on the card after Undo hides (Done)', (await active())?.testid === 'cash-done');
+  check('focus stays on the toast after Undo hides (Done)', (await active())?.testid === 'cash-done');
   await page.keyboard.press('Enter');
   await waitStep('EDIT');
-  await page.waitForSelector(`${T('cash-sheet')}[hidden]`, { state: 'attached' });
-  check('Done closes the sheet; focus back on Log cash', (await active())?.testid === 'home-log-cash');
+  check('Done dismisses the toast; focus back on Log cash', (await page.isHidden(T('cash-toast'))) && (await active())?.testid === 'home-log-cash');
   check('Home figure is back to €50.00 after the undo', (await text(T('home-safe'))) === '€50.00');
-  // Escape cancels a preview and returns to the amount; a second Escape closes the sheet.
+  // Escape closes the sheet without logging anything.
   await page.keyboard.press('Enter');
   await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
+  check('a new entry starts clean', (await page.inputValue(T('cash-amount'))) === '' && (await text(T('cash-preview'))) === 'Log cash');
   await page.fill(T('cash-amount'), '2');
-  await page.focus(T('cash-amount'));
-  await page.keyboard.press('Enter');
-  await waitStep('PREVIEW');
   await page.keyboard.press('Escape');
-  await waitStep('EDIT');
-  check('Escape cancels; focus back on amount', (await active())?.testid === 'cash-amount');
-  await page.fill(T('cash-amount'), '');
-  await page.keyboard.press('Escape');
-  check('Escape again closes the sheet', (await page.isHidden(T('cash-sheet'))) && (await active())?.testid === 'home-log-cash');
+  check('Escape closes the sheet, nothing logged', (await page.isHidden(T('cash-sheet'))) && (await active())?.testid === 'home-log-cash' && (await page.locator(`${T('cash-entries')} > li`).count()) === 1);
 
   // ---------------------------------------------------------------- saved for later + recheck
   await page.click(T('fixture-no'));
@@ -295,24 +291,32 @@ async function touchFlow(page, check, shot) {
     await t.tap(T('cash-amount'));
     await t.fill(T('cash-amount'), '12.50');
     await t.selectOption(T('cash-category'), 'dining');
-    await t.tap(T('cash-preview'));
-    await step('PREVIEW');
-    await t.waitForTimeout(GUARD_MS);
-    // Double tap at one spot: Confirm then whatever replaces it must log exactly once.
-    await t.locator(T('cash-confirm')).scrollIntoViewIfNeeded();
-    const box = await t.locator(T('cash-confirm')).boundingBox();
+    // Double tap at one spot on "Log €12.50 cash": exactly one entry, and the second tap never
+    // lands on what Home shows under the closing sheet.
+    await t.locator(T('cash-preview')).scrollIntoViewIfNeeded();
+    const box = await t.locator(T('cash-preview')).boundingBox();
     await t.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await t.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await step('POSTED');
     await t.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€37.50');
     check('touch: double tap logs once, never undoes', (await t.locator(`${T('cash-entries')} > li[data-status="POSTED"]`).count()) === 1 && (await t.getAttribute(FLOW, 'data-step')) === 'POSTED');
+    check('touch: the second tap did not open anything underneath', (await t.isHidden(T('cash-sheet'))) && (await t.isHidden(T('data-status-sheet'))) && (await t.getAttribute(T('tab-home'), 'aria-current')) === 'page');
     await t.screenshot({ path: path.join(SHOTS, 'mobile-touch-posted.png'), fullPage: false });
     await t.waitForTimeout(GUARD_MS);
     await t.tap(T('cash-undo'));
     await t.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€50.00');
     await t.tap(T('cash-done'));
     await step('EDIT');
-    check('touch: undo restores and Done closes the sheet', await t.isHidden(T('cash-sheet')));
+    check('touch: undo restores and Done dismisses the toast', (await t.isHidden(T('cash-sheet'))) && (await t.isHidden(T('cash-toast'))));
+    // Drag the grabber down to dismiss the sheet.
+    await t.tap(T('home-log-cash'));
+    await t.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
+    const g = await t.locator(`${T('cash-sheet')} .pc-grabber`).boundingBox();
+    await t.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await t.mouse.down();
+    await t.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + 140, { steps: 6 });
+    await t.mouse.up();
+    check('touch: dragging the grabber down closes the sheet', await t.isHidden(T('cash-sheet')));
     await t.tap(T('tab-settings'));
     await t.tap(`${T('settings-caps')} > summary`);
     check('touch: settings open on tap', (await t.getAttribute(T('settings-caps'), 'open')) !== null);

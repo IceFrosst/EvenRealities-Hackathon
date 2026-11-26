@@ -272,9 +272,8 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
       'onboarding-done', 'onboarding-summary', 'onboarding-draft', 'onboarding-edit', 'onboarding-heading', 'onboarding-skip',
       'onboarding-form', 'demo-note', 'etherfi-guide', 'etherfi-status', 'robinhood-guide', 'robinhood-to-wallet',
       'robinhood-status', 'wallet-draft', 'wallet-handoff', 'chain-error', 'wallet-address', 'address-hint', 'address-error',
-      'wallet-notice', 'onboarding-next', 'ai-chatgpt-panel', 'ai-chatgpt', 'ai-chatgpt-status', 'ai-openrouter-panel',
-      'ai-openrouter', 'ai-openrouter-status', 'ai-none', 'onboarding-back', 'source-demo', 'source-wallet', 'source-etherfi',
-      'source-robinhood', 'welcome-sample-note', 'onboarding-start', 'onboarding-finish', 'ai-device',
+      'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-etherfi',
+      'source-robinhood', 'welcome-sample-note', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
     ]) {
       expect(view, h).toContain(`'${h}'`);
     }

@@ -76,8 +76,8 @@ export function chainById(id: ChainId | null): ChainOption | undefined {
 }
 
 export const COPY = Object.freeze({
-  welcomeTitle: 'A second opinion before you spend.',
-  welcomeBody: 'Ask your glasses “Can I afford this?” and get a yes or no in about a second.',
+  welcomeTitle: 'Check purchases against your own budget.',
+  welcomeBody: 'Ask your glasses “Can I afford this?” and get a yes or no from your own numbers in a moment.',
   welcomeSample: 'This preview uses sample money data. Nothing is connected.',
   sourceTitle: 'Where should answers come from?',
   demoLabel: 'Sample data',
@@ -133,13 +133,6 @@ export const COPY = Object.freeze({
   tonZero: 'That is the all-zero TON address, not a wallet. Enter your TON wallet address.',
   walletNotice:
     'Two Cents does not query or read on-chain balances yet, so answers keep using sample data. The address stays in memory for this session.',
-  aiTitle: 'How should answers be explained?',
-  aiDeviceLabel: 'On this phone',
-  aiDeviceDetail: 'Fast, private and free.',
-  chatgptLabel: 'ChatGPT',
-  chatgptStatus: 'Use your own ChatGPT plan. Not available yet.',
-  openrouterLabel: 'OpenRouter',
-  openrouterStatus: 'Use credits on your own OpenRouter account. Not available yet.',
   tipTitle: 'Ask from your glasses',
   tipBody: 'Hold the temple or ring, then say what it is and the price.',
   tipExample: '“Headphones, 150 euros”',
@@ -150,6 +143,8 @@ export const COPY = Object.freeze({
   skip: 'Skip',
   skipped: 'Sample data, explained on this phone.',
   summaryDemo: 'Sample data, explained on this phone.',
+  etherfiReconnectSummary: 'Sample data for now: ether.fi isn’t connected. Reconnect to use your balance again.',
+  etherfiReconnect: 'Reconnect ether.fi',
   change: 'Change',
 });
 
@@ -368,6 +363,17 @@ export class OnboardingModel {
   reset(): void {
     this.step = 1;
     this.skipped = false;
+  }
+  /**
+   * A finished first run remembered from an earlier launch: the choice, never an address (the
+   * address is not kept, so a remembered wallet choice has no address).
+   */
+  restore(saved: { readonly source: SourceChoice; readonly chain: ChainId | null; readonly skipped: boolean }): void {
+    this.source = saved.skipped ? 'demo' : saved.source;
+    this.setChain(saved.skipped ? null : saved.chain);
+    this.#address = '';
+    this.skipped = saved.skipped;
+    this.step = 'done';
   }
   /** Data actually used downstream is always the synthetic demo profile in this build. */
   effectiveData(): 'demo' {

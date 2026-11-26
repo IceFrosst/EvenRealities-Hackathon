@@ -2,25 +2,54 @@
 
 /**
  * About this data: the one full description of what this preview is, shown in Settings. The rest
- * of the app discloses it once per surface (Welcome sentence, the Home "Sample data" chip).
+ * of the app discloses it once per surface (Welcome sentence, the Home "Sample data" chip and its
+ * short "Your data" sheet).
  */
 export const PHONE_LIMITATIONS: readonly string[] = [
   'Balances, bills and goals are a sample month, not your money.',
   'No bank or wallet is connected, and nothing on this screen leaves the phone.',
-  'Changes last until you close the app.',
+  'Your changes are saved on this phone, not encrypted. Reset app data clears them.',
   'Logging cash lowers cash on hand only; ATM withdrawals count as transfers, not spending.',
   'Asking your glasses about a price never logs spending.',
 ];
 
+/** Shown once, in Settings > About this data. */
+export const NOT_ADVICE = 'Budget arithmetic only, not financial advice.';
+
+/** The in-app confirm behind Settings > About this data > Reset app data. */
+export const RESET_QUESTION = 'Erase everything saved on this phone (setup, edits, bills, saved items and logged cash) and start over?';
+
+/** Home, under the figure, when the numbers are past their freshness limit (answers say "needs fresh data"). */
+export const STALE_NOTE = 'Balances are out of date; refresh before relying on this number.';
+
+/** Empty states inside the Even app: how to ask on the glasses (no Demo mode there). */
+export const HOW_TO_ASK = 'On your glasses, hold the temple or ring and say the item and the price, like “Headphones, 150 euros”.';
+
 /** Where the bank balance on the phone comes from (set by main.ts from the shared session state). */
-export type DataSourceView = { readonly kind: 'sample' } | { readonly kind: 'etherfi'; readonly sample: boolean };
+export type DataSourceView =
+  | { readonly kind: 'sample' }
+  | { readonly kind: 'etherfi'; readonly sample: boolean; /** "14:05" or "24 Nov, 14:05" */ readonly updated?: string };
 
 const LIVE_COMMON: readonly string[] = [
   'Bills, payday, goals and limits are still a sample month until you change them.',
   'The balance is read through the Two Cents server, never stored and never sent to an AI.',
-  'Changes last until you close the app; you’ll sign in to ether.fi again next time.',
+  'Your changes are saved on this phone, not encrypted; the balance is not, so you’ll reconnect ether.fi next time.',
   'Asking your glasses about a price never logs spending.',
 ];
+
+/** The "Your data" sheet behind the app-bar chip: three short lines. */
+export function statusLines(source: DataSourceView): readonly string[] {
+  const saved = 'Your changes are saved on this phone only, not encrypted.';
+  if (source.kind === 'sample') {
+    return ['Answers use a sample month: balances, bills and a savings goal. Nothing is connected.', saved];
+  }
+  const when = source.updated ? `, updated ${source.updated}` : '';
+  return [
+    source.sample ? `Bank balance: a sample ether.fi account${when}. It is not your money.` : `Bank balance: your ether.fi account${when}.`,
+    'Bills, payday and goals are still a sample month.',
+    `${saved} The ether.fi balance is never saved.`,
+  ];
+}
 
 /** About this data, for the current source: which parts are real and which are sample. */
 export function aboutLines(source: DataSourceView): readonly string[] {

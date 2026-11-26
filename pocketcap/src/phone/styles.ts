@@ -123,7 +123,7 @@ export const PHONE_CSS = `
 .pc-phone h2 { font-size: 18px; font-weight: 650; line-height: 1.3; }
 .pc-phone h3 { font-size: 16px; font-weight: 600; line-height: 1.35; }
 .pc-phone p { margin: 0; }
-.pc-phone ::placeholder { color: var(--pc-muted); opacity: 0.8; }
+.pc-phone ::placeholder { color: var(--pc-muted); opacity: 1; }
 
 /* App bar: compact brand and the one quiet "Sample data" disclosure. */
 .pc-phone .pc-appbar {
@@ -170,6 +170,11 @@ export const PHONE_CSS = `
 }
 .pc-phone .pc-hero[data-negative='true'] { color: var(--pc-fail); }
 .pc-phone .pc-hero-meta { color: var(--pc-muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.pc-phone .pc-hero[data-stale='true'] { color: var(--pc-muted); }
+.pc-phone .pc-stale {
+  margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 550;
+  color: var(--pc-pending); background: var(--pc-pending-bg);
+}
 .pc-phone .pc-goal { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }
 .pc-phone .pc-goal-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 15px; font-weight: 600; }
 .pc-phone .pc-goal-line .pc-money { color: var(--pc-muted); font-weight: 500; }
@@ -191,8 +196,10 @@ export const PHONE_CSS = `
 .pc-phone .pc-answer .pc-actions { margin-top: 8px; align-items: center; }
 .pc-phone .pc-saved-note { font-weight: 600; color: var(--pc-ok); font-size: 15px; }
 .pc-phone .pc-row-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pc-phone .pc-next-bill[data-state='SUGGESTED'] .pc-item-meta { color: var(--pc-pending); }
-.pc-phone .pc-review-note { color: var(--pc-pending); padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--pc-rule); }
+.pc-phone .pc-review-row .pc-item-meta { color: var(--pc-pending); }
+.pc-phone .pc-row-item + .pc-review-row { padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--pc-rule); }
+.pc-phone .pc-empty-block { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.pc-phone .pc-howto { color: var(--pc-ink); font-size: 14px; padding: 10px 12px; border-radius: 10px; background: var(--pc-raised); }
 .pc-phone button.pc-block { width: 100%; min-height: 52px; font-size: 16px; }
 
 /* Settings rows open in place; summary rows are full 56px targets. */
@@ -256,6 +263,12 @@ export const PHONE_CSS = `
 /* Programmatic focus targets (screen headings, card title, decided rows): ring only for keyboard users. */
 .pc-phone [tabindex='-1']:focus { outline: none; }
 .pc-phone [tabindex='-1']:focus-visible { outline: 3px solid var(--pc-accent); outline-offset: 4px; border-radius: 6px; }
+/* Headings that receive focus only to move the reading position never draw a box; keyboard users
+   still see where they are (accent underline), pointer and touch users see nothing. */
+.pc-phone :is(h1, h2, h3)[tabindex='-1']:focus-visible {
+  outline: none; text-decoration: underline; text-decoration-color: var(--pc-accent);
+  text-decoration-thickness: 2px; text-underline-offset: 5px;
+}
 
 /* Operation status lines. */
 .pc-phone [data-op-state='PENDING'] { color: var(--pc-pending); }
@@ -277,13 +290,22 @@ export const PHONE_CSS = `
   min-height: 56px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   background: transparent; border: 0; border-radius: 12px; color: var(--pc-muted); font-size: 12px; font-weight: 600;
 }
-@media (hover: hover) {
-  .pc-phone .pc-tabbar button:hover { background: var(--pc-raised); color: var(--pc-ink); }
-}
+/* Active = filled icon + ink label; inactive = outlined icon. No pill or hover box behind the icon. */
+.pc-phone .pc-tabbar button:hover, .pc-phone .pc-tabbar button:active { background: transparent; color: var(--pc-ink); }
 .pc-phone .pc-tabbar button[aria-current='page'] { color: var(--pc-ink); }
-.pc-phone .pc-tab-icon { width: 52px; height: 28px; padding: 2px 14px; border-radius: 999px; }
-.pc-phone .pc-tabbar button[aria-current='page'] .pc-tab-icon { background: var(--pc-track); }
-.pc-phone .pc-tab-icon path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pc-phone .pc-tabbar button:focus-visible { outline-offset: -3px; }
+.pc-phone .pc-tab-glyph { position: relative; display: inline-flex; width: 24px; height: 24px; }
+.pc-phone .pc-tab-icon { width: 24px; height: 24px; }
+.pc-phone .pc-icon-outline path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pc-phone .pc-icon-filled path { fill: currentColor; stroke: none; }
+.pc-phone .pc-tabbar button .pc-icon-filled, .pc-phone .pc-tabbar button[aria-current='page'] .pc-icon-outline { display: none; }
+.pc-phone .pc-tabbar button[aria-current='page'] .pc-icon-filled { display: block; }
+.pc-phone .pc-badge {
+  position: absolute; top: -4px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--pc-pending); color: var(--pc-surface); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 2px var(--pc-surface);
+}
+.pc-phone .pc-badge::after { content: attr(data-count); }
 
 /* Spending: Month | Bills segmented control. */
 .pc-phone .pc-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--pc-track); }
@@ -295,17 +317,33 @@ export const PHONE_CSS = `
 /* Log cash: bottom sheet over the app (inert behind it). */
 .pc-phone .pc-scrim { position: fixed; inset: 0; z-index: 4; background: rgba(10, 11, 13, 0.45); }
 .pc-phone .pc-sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; max-width: 560px; margin: 0 auto; max-height: 90%;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; max-width: 560px; margin: 0 auto; max-height: 60%;
   overflow-y: auto; overscroll-behavior: contain; background: var(--pc-surface); border-radius: 20px 20px 0 0;
+  border-top: 1px solid var(--pc-rule);
   padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -8px 32px rgba(10, 11, 13, 0.2);
 }
 .pc-phone .pc-sheet-head {
   position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 14px 0 8px; background: var(--pc-surface);
+  padding: 2px 0 8px; background: var(--pc-surface);
 }
+.pc-phone .pc-grabber { display: flex; justify-content: center; padding: 8px 0 6px; cursor: grab; touch-action: none; }
+.pc-phone .pc-grabber > span { width: 40px; height: 5px; border-radius: 999px; background: var(--pc-control-border); }
+.pc-phone .pc-impact { flex: 1 1 100%; font-size: 16px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.pc-phone .pc-impact[data-over='true'] { color: var(--pc-fail); }
+.pc-phone .pc-cash-form > .pc-note { flex: 1 1 100%; margin-top: -6px; }
+.pc-phone .pc-consent-slot { display: contents; }
+.pc-phone .pc-toast {
+  position: fixed; left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); z-index: 3;
+  max-width: 536px; margin: 0 auto; box-shadow: 0 8px 28px rgba(10, 11, 13, 0.22); border-radius: 16px;
+  background: var(--pc-surface);
+}
+.pc-phone[data-toast='open'] .pc-screens { padding-bottom: calc(240px + env(safe-area-inset-bottom, 0px)); }
+.pc-phone .pc-toast .pc-consent { background: var(--pc-surface); border-radius: 16px; padding: 12px 14px; gap: 4px; }
+.pc-phone .pc-toast .pc-consent h3 { font-size: 16px; }
+.pc-phone .pc-toast .pc-consent .pc-note { display: none; }
+.pc-phone .pc-toast .pc-actions { margin-top: 6px; }
 .pc-phone .pc-sheet-head h2 { font-size: 22px; }
-.pc-phone .pc-sheet-body { gap: 16px; padding-top: 4px; }
-.pc-phone .pc-balance { display: flex; flex-direction: column; gap: 2px; }
+.pc-phone .pc-sheet-body { gap: 14px; padding-top: 4px; }
 .pc-phone .pc-cash-form > button { flex: 1 1 100%; }
 .pc-phone .pc-consent {
   border: 2px solid var(--pc-accent); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px;
@@ -320,9 +358,13 @@ export const PHONE_CSS = `
 @media (prefers-reduced-motion: no-preference) {
   .pc-phone .pc-consent:not([data-step='EDIT']) { animation: pc-reveal 160ms ease-out; }
   .pc-phone .pc-sheet:not([hidden]) { animation: pc-sheet-in 180ms ease-out; }
+  .pc-phone .pc-toast:not([hidden]) { animation: pc-toast-in 180ms ease-out; }
 }
 @keyframes pc-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes pc-sheet-in { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+/* The toast slides in fully opaque, and its card does not fade (nothing shows through it). */
+@keyframes pc-toast-in { from { transform: translateY(16px); } to { transform: none; } }
+.pc-phone .pc-toast .pc-consent { animation: none; }
 
 /* Grouped lists: one surface per list, hairlines between rows. */
 .pc-phone ul.pc-list {
@@ -370,8 +412,16 @@ export const PHONE_CSS = `
 .pc-phone li[data-over='true'] .pc-bar-fill { background: var(--pc-fail); }
 .pc-phone li[data-over='true'] .pc-over { color: var(--pc-fail); font-weight: 550; }
 
-/* Settings: one grouped list of rows; each row opens in place (content is flat, no nested cards). */
+/* Settings: titled groups of rows; each row opens in place (content is flat, no nested cards). */
 .pc-phone .pc-settings { gap: 16px; }
+.pc-phone .pc-settings-group { display: flex; flex-direction: column; gap: 8px; }
+.pc-phone .pc-settings-group > h2.pc-group-title { font-size: 13px; font-weight: 650; color: var(--pc-muted); letter-spacing: 0.02em; text-transform: uppercase; padding: 0 4px; }
+.pc-phone .pc-not-advice { font-weight: 600; font-size: 15px; }
+.pc-phone .pc-reset { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 4px; }
+.pc-phone .pc-reset-confirm { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 12px; border-radius: 12px; background: var(--pc-fail-bg); }
+.pc-phone .pc-reset-q { font-size: 15px; }
+.pc-phone button.pc-danger { background: var(--pc-fail); border-color: var(--pc-fail); color: var(--pc-surface); font-weight: 650; }
+.pc-phone button.pc-danger:is(:hover, :active) { background: var(--pc-fail); border-color: var(--pc-fail); color: var(--pc-surface); filter: brightness(0.92); }
 .pc-phone .pc-settings-list {
   display: flex; flex-direction: column; background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 16px; overflow: hidden;
 }

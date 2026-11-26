@@ -140,6 +140,25 @@ describe('onboarding flow and copy', () => {
     expect(m.step).toBe('done');
     expect(m.summary()).toMatchObject({ source: 'demo', chain: null, hasAddress: false, skipped: true });
   });
+  it('Skip on the glasses tip keeps the chosen source and address (Settings > Change shows the same draft)', () => {
+    const m = new OnboardingModel();
+    m.setSource('wallet');
+    m.setChain('base');
+    m.setAddress(ADDR);
+    expect(m.next()).toBe(true);
+    m.continueWithoutAi(); // what Skip does on the tip
+    expect(m.summary()).toMatchObject({ step: 'done', source: 'wallet', chain: 'base', hasAddress: true, skipped: false });
+    m.reset();
+    expect(m.validateSource()).toEqual({}); // the address the view still shows is the one the model holds
+  });
+  it('a remembered setup restores the choice only: never an address, skipped means sample data', () => {
+    const m = new OnboardingModel();
+    m.restore({ source: 'wallet', chain: 'ton', skipped: false });
+    expect(m.summary()).toEqual({ step: 'done', source: 'wallet', chain: 'ton', hasAddress: false, skipped: false });
+    const s = new OnboardingModel();
+    s.restore({ source: 'etherfi', chain: 'base', skipped: true });
+    expect(s.summary()).toEqual({ step: 'done', source: 'demo', chain: null, hasAddress: false, skipped: true });
+  });
   it.each([ADDR, SOL, TON])('never exposes the address %s in serialised state', (a) => {
     const m = new OnboardingModel();
     m.setSource('wallet');
@@ -148,13 +167,9 @@ describe('onboarding flow and copy', () => {
     expect(JSON.stringify(Object.entries(m))).not.toContain(a);
     expect(String(Object.keys(m))).not.toContain(a);
   });
-  it('ChatGPT and OpenRouter copy is truthful and unavailable; no plan price in the first run', () => {
-    expect(COPY.chatgptLabel).toBe('ChatGPT');
-    expect(COPY.chatgptStatus).toMatch(/Not available yet/);
-    expect(COPY.openrouterStatus).toMatch(/Not available yet/);
-    expect(`${COPY.chatgptStatus} ${COPY.openrouterStatus}`).not.toMatch(/api key|paste|password|pay now/i);
-    expect(COPY.openrouterStatus).toMatch(/credits on your own OpenRouter account/);
-    expect(COPY.aiDeviceLabel).toBe('On this phone');
+  it('the first run offers no unavailable AI providers; no plan price in the first run', () => {
+    // ChatGPT / OpenRouter are not built: the first run does not show them at all.
+    expect(JSON.stringify(COPY)).not.toMatch(/ChatGPT|OpenRouter|api key|password|pay now/i);
     expect(COPY.soon).toBe('Soon');
     // The paid plan is mentioned only in Settings > Explanations (src/phone/messages.ts).
     expect(JSON.stringify(COPY)).not.toMatch(/\$\d|per month|\/month|\/year/);

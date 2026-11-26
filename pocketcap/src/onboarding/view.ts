@@ -49,18 +49,22 @@ export interface OnboardingOptions {
   readonly live?: LiveSourceUi;
   /** Open on Money source (returning from ether.fi) instead of Welcome. */
   readonly startAtSource?: boolean;
+  /** The finished setup changed (finished, skipped, or the source was disconnected): remember it. */
+  readonly onSetupChange?: () => void;
 }
 
 type Screen = 'welcome' | 'model' | 'tip';
 
 /**
- * Mounts the skippable full-screen first run: Welcome -> Money source -> Explanations -> glasses
- * tip. Local and in-memory; performs no network or storage access. When it ends, the host is
- * emptied and the setup summary lives in `summaryHost`.
+ * Mounts the skippable full-screen first run: Welcome -> Money source -> glasses tip (Skip on every
+ * step). Explanations are made on this phone, so there is no step for them. Performs no network or
+ * storage access itself; the host remembers the finished choice through `onSetupChange`. A model
+ * that is already done (a remembered setup) shows no first run, only the Settings summary.
  */
 export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
   host.dataset.testid = 'onboarding';
+  host.setAttribute('role', 'region');
   host.setAttribute('aria-label', 'Set up Two Cents');
   let screen: Screen = options.startAtSource ? 'model' : 'welcome';
   const live = options.live;
@@ -76,17 +80,20 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const finish = (): void => {
     screen = 'model';
     render();
+    options.onSetupChange?.();
     options.onFinish?.();
   };
 
   const skip = (): void => {
+    // On the glasses tip the source is already chosen: Skip keeps it (and the typed address, so
+    // Settings > Change shows exactly what the model holds). Earlier, Skip means sample data.
     if (model.step === 2) model.continueWithoutAi();
     else {
       model.skip();
+      address = '';
       // Skipping means sample data: a connection made on the way is dropped.
       if (isLive()) live?.disconnect();
     }
-    address = '';
     errors = {};
     fromRobinhood = false;
     finish();
@@ -105,9 +112,13 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const st = liveStatus();
     const connected = !model.skipped && model.source === 'etherfi' && st !== null && st.phase === 'connected' && st.updatedAtIso !== null;
     const updated = connected && live && st?.updatedAtIso ? live.formatUpdated(st.updatedAtIso) : '';
-    options.onSummary?.(connected ? `${st?.sample ? 'Sample ether.fi' : 'ether.fi'} · Updated ${updated}` : wallet && chain ? `Sample data · wallet on ${chain.label}` : 'Sample data');
+    const reconnectNeeded = !connected && !model.skipped && model.source === 'etherfi';
+    options.onSummary?.(
+      connected ? `${st?.sample ? 'Sample ether.fi' : 'ether.fi'} · Updated ${updated}` : reconnectNeeded ? 'Sample data · reconnect ether.fi' : wallet && chain ? `Sample data · wallet on ${chain.label}` : 'Sample data',
+    );
     if (!target) return;
     const done = el('div', 'ob-summary', undefined, 'onboarding-done');
+    const waiting = !connected && !model.skipped && model.source === 'etherfi' && live !== undefined;
     if (connected && st && live) {
       const sum = el('p', 'ob-summary-text', `${st.sample ? 'Sample ether.fi account' : 'ether.fi'} · Updated ${updated}`, 'onboarding-summary');
       sum.tabIndex = -1;
@@ -124,15 +135,49 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       const row = el('div', 'ob-actions');
       const refresh = btn(st.refreshing ? 'Refreshing…' : st.canRefresh ? 'Refresh' : 'Reconnect', 'etherfi-refresh', undefined, () => (st.canRefresh ? live.refresh() : live.connect()));
       refresh.disabled = st.refreshing;
-      row.append(refresh, btn('Disconnect', 'etherfi-disconnect', undefined, () => live.disconnect()));
+      row.append(
+        refresh,
+        btn('Disconnect', 'etherfi-disconnect', undefined, () => {
+          // Disconnecting goes back to sample data, and that choice is remembered.
+          model.setSource('demo');
+          live.disconnect();
+          options.onSetupChange?.();
+        }),
+      );
       done.append(row);
+    } else if (waiting && live) {
+      // A remembered ether.fi choice: the balance itself is never kept, so it needs a new sign-in.
+      const sum = el('p', 'ob-summary-text', COPY.etherfiReconnectSummary, 'onboarding-summary');
+      sum.tabIndex = -1;
+      done.append(sum, el('p', 'ob-summary-meta', COPY.etherfiSignInAgain, 'etherfi-signin-note'));
+      if (st?.message) {
+        const m = el('p', 'ob-error', st.message, 'etherfi-error');
+        m.setAttribute('role', 'alert');
+        done.append(m);
+      }
+      const reconnect = btn(st?.phase === 'connecting' ? COPY.etherfiConnecting : COPY.etherfiReconnect, 'etherfi-reconnect', 'primary', () => live.connect());
+      reconnect.disabled = st === null || st.phase !== 'available';
+      done.append(reconnect);
+      if (st?.phase === 'unavailable' || st?.phase === 'checking') {
+        done.append(el('p', 'ob-summary-meta', st.phase === 'checking' ? COPY.etherfiChecking : COPY.etherfiNeedsServer, 'etherfi-reconnect-note'));
+      }
     } else {
       const summary = el('p', 'ob-summary-text', model.skipped ? COPY.skipped : COPY.summaryDemo, 'onboarding-summary');
       summary.tabIndex = -1;
       done.append(summary);
     }
     if (wallet) {
-      done.append(el('p', 'ob-summary-meta', `Wallet on ${chain?.label ?? 'no network'} added for this session. Balances aren’t read yet, so answers use sample data.`, 'onboarding-draft'));
+      const where = chain?.label ?? 'no network';
+      done.append(
+        el(
+          'p',
+          'ob-summary-meta',
+          model.summary().hasAddress
+            ? `Wallet on ${where} added for this session. Balances aren’t read yet, so answers use sample data.`
+            : `Wallet on ${where} chosen. The address isn’t kept after you close the app, and balances aren’t read yet, so answers use sample data.`,
+          'onboarding-draft',
+        ),
+      );
     }
     done.append(
       btn(COPY.change, 'onboarding-edit', undefined, () => {
@@ -161,9 +206,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       top.append(
         btn('Back', 'onboarding-back', 'ob-quiet', () => {
           errors = {};
-          if (screen === 'tip') screen = 'model';
-          else if (model.step === 2) model.back();
-          else screen = 'welcome';
+          if (screen === 'tip') {
+            screen = 'model';
+            model.back();
+          } else screen = 'welcome';
           focusAfter = 'onboarding-heading';
           render();
         }),
@@ -171,8 +217,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       // Visual progress only; the heading already says what this step is.
       const dots = el('div', 'ob-dots');
       dots.setAttribute('aria-hidden', 'true');
-      const at = screen === 'tip' ? 3 : model.step === 2 ? 2 : 1;
-      for (const n of [1, 2, 3]) {
+      const at = screen === 'tip' ? 2 : 1;
+      for (const n of [1, 2]) {
         const d = el('span');
         d.dataset.on = String(n <= at);
         dots.append(d);
@@ -183,7 +229,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     }
     top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));
 
-    const body = screen === 'welcome' ? welcome() : screen === 'tip' ? tip() : model.step === 1 ? source() : explanations();
+    const body = screen === 'welcome' ? welcome() : screen === 'tip' ? tip() : source();
     host.replaceChildren(top, body);
     if (focusAfter) {
       (host.querySelector(`[data-testid="${focusAfter}"]`) as HTMLElement | null)?.focus();
@@ -225,6 +271,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         return;
       }
       if (model.next()) {
+        // Explanations are made on this phone (the only option today): straight to the glasses tip.
+        screen = 'tip';
         focusAfter = 'onboarding-heading';
         // Sample data or a wallet means sample balances: drop any ether.fi connection.
         if (model.source !== 'etherfi' && isLive()) live?.disconnect();
@@ -389,50 +437,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (errors.address) err.setAttribute('role', 'alert');
     w.append(lab, inp, hint, err, el('p', 'ob-note', COPY.walletNotice, 'wallet-notice'));
     return w;
-  };
-
-  const explanations = (): HTMLElement => {
-    const b = el('form', 'ob-body');
-    b.noValidate = true;
-    b.addEventListener('submit', (e) => {
-      e.preventDefault();
-      go('tip');
-    });
-    b.append(heading(COPY.aiTitle));
-    const fs = el('fieldset', 'ob-group');
-    fs.append(el('legend', 'visually-hidden', 'Explanations'));
-    fs.append(option('ai', 'device', COPY.aiDeviceLabel, COPY.aiDeviceDetail, 'ai-device', true, () => undefined, 'Recommended'));
-    // Planned only: no sign-in, no key field, no billing. Rendered as disabled "Soon" rows.
-    const soonRow = (panelId: string, title: string, statusId: string, status: string, input: HTMLInputElement): HTMLLabelElement => {
-      const l = el('label', 'ob-option ob-option-soon', undefined, panelId);
-      const text = el('span', 'ob-option-text');
-      const head = el('span', 'ob-option-head');
-      head.append(el('span', 'ob-option-title', title), el('span', 'ob-tag', COPY.soon));
-      text.append(head, el('span', 'ob-option-detail', status, statusId));
-      l.append(input, text);
-      return l;
-    };
-    const gb = el('input', undefined, undefined, 'ai-chatgpt');
-    gb.type = 'radio';
-    gb.name = 'ai';
-    gb.value = 'chatgpt';
-    gb.disabled = true;
-    const ob = el('input', undefined, undefined, 'ai-openrouter');
-    ob.type = 'radio';
-    ob.name = 'ai';
-    ob.value = 'openrouter';
-    ob.disabled = true;
-    fs.append(
-      soonRow('ai-chatgpt-panel', COPY.chatgptLabel, 'ai-chatgpt-status', COPY.chatgptStatus, gb),
-      soonRow('ai-openrouter-panel', COPY.openrouterLabel, 'ai-openrouter-status', COPY.openrouterStatus, ob),
-    );
-    b.append(fs);
-    const foot = el('div', 'ob-foot');
-    const next = el('button', 'primary', COPY.next, 'ai-none');
-    next.type = 'submit';
-    foot.append(next);
-    b.append(foot);
-    return b;
   };
 
   const tip = (): HTMLElement => {
