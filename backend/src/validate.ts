@@ -16,6 +16,8 @@ const REASONS_BY_VERDICT: Record<string, readonly string[]> = {
 };
 export const DATA_MODES = ['SYNTHETIC_SESSION', 'KEYLESS_FIXTURE'] as const;
 
+export const SUPPORTED_CURRENCIES = ['EUR', 'USD', 'GBP'] as const;
+
 export const MAX_INTERPRET_BODY_BYTES = 16_384;
 export const MAX_EXPLAIN_BODY_BYTES = 2_048;
 export const MAX_TRANSCRIPT_CHARS = 300;
@@ -34,8 +36,8 @@ function obj(v: unknown, name: string): Record<string, unknown> {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) fail(`${name} must be an object`);
   return v as Record<string, unknown>;
 }
-function exactKeys(o: Record<string, unknown>, keys: readonly string[], name: string): void {
-  for (const k of Object.keys(o)) if (!keys.includes(k)) fail(`${name} has unexpected key`);
+function exactKeys(o: Record<string, unknown>, keys: readonly string[], name: string, optional: readonly string[] = []): void {
+  for (const k of Object.keys(o)) if (!keys.includes(k) && !optional.includes(k)) fail(`${name} has unexpected key`);
   for (const k of keys) if (!(k in o)) fail(`${name}.${k} is required`);
 }
 function oneOf<T extends string>(v: unknown, list: readonly T[], name: string): T {
@@ -53,7 +55,8 @@ function int(v: unknown, name: string, min: number): number {
 
 export function validateInterpretRequest(input: unknown): InterpretInput {
   const o = obj(input, 'body');
-  exactKeys(o, ['locale', 'transcript', 'allowedCategoryIds', 'userCategoryCorrections'], 'body');
+  exactKeys(o, ['locale', 'transcript', 'allowedCategoryIds', 'userCategoryCorrections'], 'body', ['homeCurrency']);
+  const homeCurrency = o.homeCurrency === undefined ? 'EUR' : oneOf(o.homeCurrency, SUPPORTED_CURRENCIES, 'homeCurrency');
   const locale = oneOf(o.locale, SUPPORTED_LOCALES, 'locale');
   const transcript = str(o.transcript, 'transcript', MAX_TRANSCRIPT_CHARS);
   if (transcript.trim() === '') fail('transcript invalid');
@@ -75,7 +78,7 @@ export function validateInterpretRequest(input: unknown): InterpretInput {
     if (!ISO.test(updatedAtIso) || Number.isNaN(Date.parse(updatedAtIso))) fail('correction.updatedAtIso invalid');
     return { phraseNormalized: str(co.phraseNormalized, 'correction.phraseNormalized', 80), categoryId, updatedAtIso };
   });
-  return { locale, transcript, allowedCategoryIds: allowed, userCategoryCorrections: corrections };
+  return { locale, transcript, allowedCategoryIds: allowed, userCategoryCorrections: corrections, homeCurrency };
 }
 
 export interface ExplainInput {
@@ -98,12 +101,12 @@ export function validateExplainRequest(input: unknown): ExplainInput {
   const verdict = oneOf(f.verdict, VERDICT_DECISIONS, 'facts.verdict');
   const reasonCode = oneOf(f.reasonCode, VERDICT_REASON_CODES, 'facts.reasonCode');
   if (!REASONS_BY_VERDICT[verdict]!.includes(reasonCode)) fail('facts.reasonCode inconsistent');
-  if (f.currency !== 'EUR') fail('facts.currency invalid');
+  const currency = oneOf(f.currency, SUPPORTED_CURRENCIES, 'facts.currency');
   const facts = {
     verdict,
     reasonCode,
     amountCents: int(f.amountCents, 'facts.amountCents', 1),
-    currency: 'EUR',
+    currency,
     categoryId: (() => {
       const c = str(f.categoryId, 'facts.categoryId', 32);
       if (!CATEGORY_ID.test(c)) fail('facts.categoryId invalid');
