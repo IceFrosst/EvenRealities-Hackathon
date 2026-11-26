@@ -51,6 +51,12 @@ const fixture = (page, expr) => page.evaluate(`(() => { const f = window.__pocke
 // Consent-card buttons ignore taps for 600 ms after the card changes step (double-tap guard).
 const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
+// Settings (limits, corrections, profile) are closed disclosures; open them like a user would.
+const openSettings = async (page) => {
+  for (const id of ['settings-caps', 'settings-corrections', 'settings-profile']) {
+    if (!(await page.getAttribute(T(id), 'open').then((v) => v !== null))) await page.click(`${T(id)} > summary`);
+  }
+};
 
 async function noClipping(page, label) {
   const r = await page.evaluate(() => {
@@ -215,6 +221,7 @@ async function mainFlow(browser, profile, contextOptions) {
   check(p('bill reserved'), /Confirmed: reserved before payday/.test(await text(page, T('bill-bill-streaming-suggested'))));
 
   // New category with a limit.
+  await openSettings(page);
   await page.selectOption(T('cap-select'), '__new__');
   await page.fill(T('cap-label'), 'Pets');
   await page.fill(T('cap-limit'), '40');

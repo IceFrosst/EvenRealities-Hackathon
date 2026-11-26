@@ -52,6 +52,12 @@ const text = async (page, sel) => ((await page.textContent(sel)) ?? '').trim();
 // Consent-card buttons ignore taps for 600 ms after the card changes step (double-tap guard).
 const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
+// Settings (limits, corrections, profile) are closed disclosures; open them like a user would.
+const openSettings = async (page) => {
+  for (const id of ['settings-caps', 'settings-corrections', 'settings-profile']) {
+    if (!(await page.getAttribute(T(id), 'open').then((v) => v !== null))) await page.click(`${T(id)} > summary`);
+  }
+};
 const waitAttr = (page, name, value) => page.waitForSelector(`${P}[data-${name}="${value}"]`, { timeout: 5000 });
 const waitText = (page, sel, needle) =>
   page.waitForFunction(([s, n]) => (document.querySelector(s)?.textContent ?? '').includes(n), [sel, needle], { timeout: 5000 });
@@ -287,6 +293,7 @@ async function run(browser, profile, contextOptions) {
   check(p('€40 groceries NO after bill confirmed'), (await typedCheck(page, 'groceries 40 euros')) === 'NO');
 
   // 7. Category correction drives the checkout parser.
+  await openSettings(page);
   check(p('"corner shop" unknown before'), (await typedCheck(page, 'corner shop 12 euros')) === 'CLARIFY');
   await page.fill(T('corr-phrase'), 'corner shop');
   await page.selectOption(T('corr-category'), 'groceries');
