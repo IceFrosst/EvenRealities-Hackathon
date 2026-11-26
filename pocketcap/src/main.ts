@@ -19,6 +19,7 @@ import {
   type SyntheticChange,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
+import { mountOnboarding } from './onboarding/index.ts';
 import { PhoneController, SessionPhonePort, mountPhoneSetup } from './phone/index.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -402,7 +403,9 @@ function renderApp(
   diagnostics.append(el('summary', { text: 'Harness diagnostics' }), metaEl);
   controls.setAttribute('aria-label', 'Harness: PTT and locale preview');
   instrument.append(lensFrame, checkout, el('h2', { text: 'Harness: PTT & locale preview' }), controls, diagnostics);
-  root.replaceChildren(header, instrument, phonePanel);
+  const onboarding = el('section');
+  mountOnboarding(onboarding);
+  root.replaceChildren(header, onboarding, instrument, phonePanel);
 
   const update = (snap: ShellSnapshot): void => {
     for (const locale of SUPPORTED_LOCALES) controls.querySelector(`[data-testid="locale-${locale}"]`)?.setAttribute('aria-pressed', String(snap.locale === locale));
