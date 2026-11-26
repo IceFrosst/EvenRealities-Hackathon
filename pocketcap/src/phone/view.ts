@@ -15,6 +15,7 @@ import { cloneLockup } from '../app/brand.ts';
 import {
   BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
 } from '../app/byok.ts';
+import type { HostedAiHooks } from '../app/hostedAi.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
 import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
 import {
@@ -78,6 +79,8 @@ export interface LastAnswer {
   readonly canSave: boolean;
   readonly saved: boolean;
   readonly origin?: 'glasses' | 'phone';
+  /** Optional quiet source label when AI assisted (e.g. "Two Cents demo AI" or "Your OpenRouter key"). */
+  readonly aiLabel?: string;
 }
 
 /** Where the Home card gets the last answer from (the shared checkout session in the app). */
@@ -108,6 +111,8 @@ export interface MountOptions {
   readonly resetData?: () => void;
   /** Settings > Explanation style > "Explain with AI" (your own OpenAI, Claude or OpenRouter key). Without it the block is not shown. */
   readonly byok?: ByokHooks;
+  /** Optional server-funded demo AI discovered via /health. Hidden when unavailable. */
+  readonly hostedAi?: HostedAiHooks;
 }
 
 export interface PhoneMount {
@@ -510,6 +515,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   answerOrigin.hidden = true;
   const answerVerdict = el('p', { className: 'pc-answer-verdict', testId: 'home-answer-verdict' });
   const answerReason = el('p', { className: 'pc-answer-reason', testId: 'home-answer-reason' });
+  const answerAi = el('p', { className: 'pc-note', testId: 'home-answer-ai' });
+  answerAi.hidden = true;
   const answerEmpty = el(
     'div',
     { className: 'pc-empty-block', testId: 'home-answer-empty' },
@@ -527,6 +534,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     answerEmpty,
     answerVerdict,
     answerReason,
+    answerAi,
     answerActions,
   );
 
@@ -1155,10 +1163,51 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   const sourceDetails = sourceSection.querySelector('details') as HTMLDetailsElement;
 
+  const explainSummaryMeta = el('span', { className: 'pc-summary-meta', testId: 'explain-overview', text: 'On this phone' });
+  const deviceOptionTag = el('span', { className: 'pc-tag', text: EXPLANATION_OPTIONS[0]!.status });
+  const deviceOptionRow = el(
+    'li',
+    { testId: `explain-option-${EXPLANATION_OPTIONS[0]!.id}`, attrs: { 'data-status': 'current' } },
+    el(
+      'div',
+      { className: 'pc-item' },
+      el('span', { className: 'pc-item-title', text: EXPLANATION_OPTIONS[0]!.title }),
+      el('span', { className: 'pc-item-meta', text: EXPLANATION_OPTIONS[0]!.detail }),
+    ),
+    deviceOptionTag,
+  );
+  const hostedAiMeta = el('span', {
+    className: 'pc-item-meta',
+    text: 'Funded for this demo. Reads what you say and words sample explanations; your numbers still decide.',
+  });
+  const hostedAiSwitch = el('button', {
+    className: 'pc-switch',
+    testId: 'hosted-ai-toggle',
+    text: 'On',
+    attrs: { type: 'button', role: 'switch', 'aria-checked': 'true', 'aria-labelledby': 'pc-h-hosted-ai' },
+  });
+  hostedAiSwitch.addEventListener('click', () => {
+    if (!options.hostedAi || options.byok?.saved() !== null) return;
+    options.hostedAi.setEnabled(!options.hostedAi.enabled());
+  });
+  const hostedAiRow = el(
+    'li',
+    { testId: 'hosted-ai-row', attrs: { 'data-status': 'current' } },
+    el(
+      'div',
+      { className: 'pc-item' },
+      el('span', { className: 'pc-item-title', text: 'Included demo AI', attrs: { id: 'pc-h-hosted-ai' } }),
+      hostedAiMeta,
+    ),
+    hostedAiSwitch,
+  );
+  hostedAiRow.hidden = true;
   const explainRows = el(
     'ul',
     { className: 'pc-list pc-options' },
-    ...EXPLANATION_OPTIONS.map((o) =>
+    hostedAiRow,
+    deviceOptionRow,
+    ...EXPLANATION_OPTIONS.slice(1).map((o) =>
       el(
         'li',
         { testId: `explain-option-${o.id}`, attrs: { 'data-status': o.status === 'In use' ? 'current' : 'soon' } },
@@ -1231,6 +1280,34 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(byokInterpret, BYOK_COPY.interpret(p));
     byokHint.hidden = p !== 'openai';
   };
+  const renderExplainMode = (): void => {
+    const saved = options.byok?.saved() ?? null;
+    const hostedProv = options.hostedAi?.provider() ?? null;
+    const hostedOn = hostedProv !== null && (options.hostedAi?.enabled() ?? false);
+    hostedAiRow.hidden = hostedProv === null;
+    if (hostedProv !== null) {
+      const activeHosted = saved === null && hostedOn;
+      hostedAiRow.dataset.status = activeHosted ? 'current' : 'soon';
+      hostedAiSwitch.setAttribute('aria-checked', String(activeHosted));
+      setBlocked(hostedAiSwitch, saved !== null);
+      setText(hostedAiSwitch, saved !== null ? 'Paused' : hostedOn ? 'On' : 'Off');
+      setText(
+        hostedAiMeta,
+        saved !== null
+          ? 'Paused while your own key is saved.'
+          : hostedOn
+            ? 'Funded for this demo. Reads what you say and words sample explanations; your numbers still decide.'
+            : 'Off. Everything stays on this phone.',
+      );
+    }
+    const localOnly = saved === null && !hostedOn;
+    deviceOptionRow.dataset.status = localOnly ? 'current' : 'soon';
+    setText(deviceOptionTag, localOnly ? 'In use' : 'Fallback');
+    setText(
+      explainSummaryMeta,
+      saved !== null ? BYOK_PROVIDER_LABEL[saved.provider] : hostedOn ? 'Included demo AI' : 'On this phone',
+    );
+  };
   const renderByok = (): void => {
     const saved = options.byok?.saved() ?? null;
     if (saved && saved.provider !== chosenProvider() && byokInput.value === '') {
@@ -1246,6 +1323,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     } else setText(byokSaved, 'No key saved.');
     byokTest.hidden = saved === null;
     byokRemove.hidden = saved === null;
+    renderExplainMode();
   };
   byokProvider.addEventListener('change', () => {
     setText(byokStatus, '');
@@ -1267,6 +1345,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   byokBlock.hidden = !options.byok;
   renderByok();
+  const unsubscribeHostedAi = options.hostedAi?.subscribe(renderExplainMode);
 
   const explainSection = el(
     'section',
@@ -1275,7 +1354,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'settings-explain',
       'pc-h-explain',
       'Explanation style',
-      el('span', { className: 'pc-summary-meta', text: 'On this phone' }),
+      explainSummaryMeta,
       'explain',
       el('p', { className: 'pc-note', text: BYOK_COPY.sectionNote, testId: 'explain-section-note' }),
       explainRows,
@@ -1570,6 +1649,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const checkStatus = el('p', { className: 'pc-status', testId: 'check-status', attrs: { role: 'status' } });
   const checkResultVerdict = el('p', { className: 'pc-check-verdict', testId: 'check-result-verdict' });
   const checkResultReason = el('p', { className: 'pc-check-reason', testId: 'check-result-reason' });
+  const checkResultAi = el('p', { className: 'pc-note', testId: 'check-result-ai' });
+  checkResultAi.hidden = true;
   const checkResultSave = button('Save for later', 'check-result-save', () => options.lastAnswer?.save(), 'pc-primary');
   const checkResultSavedNote = el('span', { className: 'pc-saved-note', text: 'Saved for later ✓', testId: 'check-result-saved' });
   const checkResultOpenSaved = button('See saved', 'check-result-open-saved', () => {
@@ -1582,6 +1663,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     { className: 'pc-check-result', testId: 'check-result', attrs: { 'aria-live': 'polite' } },
     checkResultVerdict,
     checkResultReason,
+    checkResultAi,
     checkResultActions,
   );
   checkResultCard.hidden = true;
@@ -3019,6 +3101,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     answerOrigin.hidden = a === null;
     answerVerdict.hidden = a === null;
     answerReason.hidden = a === null || a.reason === '';
+    answerAi.hidden = a === null || !a.aiLabel;
     answerActions.hidden = a === null || (!a.canSave && !a.saved);
     if (a) {
       setText(answerOrigin, a.origin === 'phone' ? 'From this phone' : 'From your glasses');
@@ -3026,6 +3109,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       const reasonText = maskInline(a.reason);
       setText(answerVerdict, verdictText);
       setText(answerReason, reasonText);
+      if (a.aiLabel) setText(answerAi, a.aiLabel);
       const answerSaveHadFocus = document.activeElement === answerSave;
       answerSave.hidden = !a.canSave || a.saved;
       answerSavedNote.hidden = !a.saved;
@@ -3040,6 +3124,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         checkResultCard.dataset.decision = a.decision;
         setText(checkResultVerdict, verdictText);
         setText(checkResultReason, reasonText);
+        checkResultAi.hidden = !a.aiLabel;
+        if (a.aiLabel) setText(checkResultAi, a.aiLabel);
         checkResultActions.hidden = !a.canSave && !a.saved;
         checkResultSave.hidden = !a.canSave || a.saved;
         checkResultSavedNote.hidden = !a.saved;
@@ -3078,6 +3164,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       hideWishToast();
       unsubscribe();
       unsubscribeAnswer?.();
+      unsubscribeHostedAi?.();
       app.remove();
     },
   };

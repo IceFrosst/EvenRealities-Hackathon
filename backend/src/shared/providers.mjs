@@ -9,15 +9,15 @@ export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 /** From platform.claude.com "API versions" (latest listed version). */
 export const ANTHROPIC_VERSION = '2026-10-21';
-/** Pinned, small and cheap. OpenRouter slug: the user cannot choose. */
+/** Pinned, fast and capable. OpenRouter slug: the user cannot choose. */
 export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
-export const OPENROUTER_MODEL = 'google/gemini-2.5-flash-lite';
+export const OPENROUTER_MODEL = 'openai/gpt-4.1-mini';
 
 /** USD per 1M tokens {input, output} per provider: the prices pinned in BYOK.md (used only by the eval spend estimate). */
 export const PRICES_USD_PER_M = {
   openai: { input: 0.10, output: 0.50 },
   anthropic: { input: 0.10, output: 0.50 },
-  openrouter: { input: 0.10, output: 0.40 },
+  openrouter: { input: 0.40, output: 1.60 },
 };
 
 /**

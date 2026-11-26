@@ -26,6 +26,8 @@ import {
 
 export interface Env {
   OPENAI_API_KEY?: string;
+  /** Optional server-funded OpenRouter key (Wrangler secret) for hosted demo AI without BYOK headers. */
+  OPENROUTER_API_KEY?: string;
   ALLOWED_ORIGINS?: string;
   DAILY_REQUEST_CAP?: string;
   /** Separate global daily cap for /v1/connect/* (fails closed with 503 if unset/invalid). */
@@ -46,8 +48,16 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'etherfi' | 'connect' | 'fx' | 'byok';
+export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok';
 const BYOK_DAILY_CAP_DEFAULT = 20000;
+
+export type HostedAiProvider = 'openrouter' | 'openai';
+
+function hostedAiProvider(env: Env): HostedAiProvider | null {
+  if (env.OPENROUTER_API_KEY) return 'openrouter';
+  if (env.OPENAI_API_KEY) return 'openai';
+  return null;
+}
 
 /**
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
@@ -81,7 +91,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -239,31 +249,53 @@ async function callOpenAI(
   }
 }
 
+/** Plain-text explanation from OpenRouter (either BYOK or server-funded key; pinned URL, pinned model). */
+async function callOpenRouterExplain(
+  locale: string, facts: unknown, apiKey: string, cors: Record<string, string>, userKey: boolean,
+): Promise<{ ok: true; text: string | null } | { ok: false; res: Response }> {
+  const r = await callUpstream(
+    OPENROUTER_URL,
+    { authorization: `Bearer ${apiKey}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
+    buildOpenRouterExplain(locale, facts),
+    PLAIN_UPSTREAM_TIMEOUT_MS,
+    cors,
+    userKey,
+  );
+  if (!r.ok) return r;
+  return { ok: true, text: extractOpenRouterText(r.payload) };
+}
+
 /** Plain-text explanation from the tester's own Anthropic or OpenRouter key (pinned URL, pinned model). */
 async function callPlainProvider(
   ai: UserAi, locale: string, facts: unknown, cors: Record<string, string>,
 ): Promise<{ ok: true; text: string | null } | { ok: false; res: Response }> {
-  const anthropic = ai.provider === 'anthropic';
-  const r = anthropic
-    ? await callUpstream(
-        ANTHROPIC_URL, { 'x-api-key': ai.key, 'anthropic-version': ANTHROPIC_VERSION },
-        buildAnthropicExplain(locale, facts), PLAIN_UPSTREAM_TIMEOUT_MS, cors, true)
-    : await callUpstream(
-        OPENROUTER_URL, { authorization: `Bearer ${ai.key}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
-        buildOpenRouterExplain(locale, facts), PLAIN_UPSTREAM_TIMEOUT_MS, cors, true);
+  if (ai.provider === 'openrouter') return callOpenRouterExplain(locale, facts, ai.key, cors, true);
+  const r = await callUpstream(
+    ANTHROPIC_URL,
+    { 'x-api-key': ai.key, 'anthropic-version': ANTHROPIC_VERSION },
+    buildAnthropicExplain(locale, facts),
+    PLAIN_UPSTREAM_TIMEOUT_MS,
+    cors,
+    true,
+  );
   if (!r.ok) return r;
-  return { ok: true, text: anthropic ? extractAnthropicText(r.payload) : extractOpenRouterText(r.payload) };
+  return { ok: true, text: extractAnthropicText(r.payload) };
 }
 
 /**
- * One interpret call to the provider the key belongs to (OpenAI server key when `ai` is null). Same prompt and strict
- * schema for every provider. Returns the model's parsed JSON, or `undefined` when the model answered but its output is
- * not parseable JSON (the caller turns that into 502 invalid_output).
+ * One interpret call to the provider the key belongs to (or the configured server key when `ai` is null). Same prompt
+ * and strict schema for every provider. Returns the model's parsed JSON, or `undefined` when the model answered but
+ * its output is not parseable JSON (the caller turns that into 502 invalid_output).
  */
 async function callInterpretProvider(
-  ai: UserAi | null, input: ReturnType<typeof validateInterpretRequest>, env: Env, cors: Record<string, string>,
+  ai: UserAi | null,
+  input: ReturnType<typeof validateInterpretRequest>,
+  env: Env,
+  cors: Record<string, string>,
+  serverProvider: HostedAiProvider = 'openai',
 ): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
-  const provider = ai === null ? 'openai' : ai.provider;
+  const provider = ai === null ? serverProvider : ai.provider;
+  const userKey = ai !== null;
   let r: Awaited<ReturnType<typeof callUpstream>>;
   let text: (p: unknown) => string | null;
   if (provider === 'anthropic') {
@@ -272,14 +304,16 @@ async function callInterpretProvider(
       buildAnthropicInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
     text = extractAnthropicJsonText;
   } else if (provider === 'openrouter') {
+    const bearer = ai === null ? env.OPENROUTER_API_KEY : ai.key;
+    if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
     r = await callUpstream(
-      OPENROUTER_URL, { authorization: `Bearer ${ai!.key}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
-      buildOpenRouterInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
+      OPENROUTER_URL, { authorization: `Bearer ${bearer}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
+      buildOpenRouterInterpret(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOpenRouterJsonText;
   } else {
     const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
-    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, ai !== null, 'invalid_output');
+    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOutputText;
   }
   if (!r.ok) return r;
@@ -302,17 +336,20 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
   } catch (e) {
     return badRequest(e, cors);
   }
-  // BYOK requests skip the server key and the OpenAI daily cap (the tester pays) but count toward the separate BYOK
-  // limiter/counter; without a key only the server's OpenAI route exists.
+  // BYOK requests skip the server key and the server daily cap (the tester pays) but count toward the separate BYOK
+  // limiter/counter; without a key the configured server AI route (OpenRouter or OpenAI) applies under DailyCap.
+  let serverProvider: HostedAiProvider = 'openai';
   if (ai !== null) {
     const g = await byokGate(request, env, cors);
     if (g) return g;
   } else {
-    if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
-    const capped = await dailyCap(env, cors, 'openai');
+    const hosted = hostedAiProvider(env);
+    if (!hosted) return json(503, { error: 'unavailable' }, cors);
+    serverProvider = hosted;
+    const capped = await dailyCap(env, cors, hosted);
     if (capped) return capped;
   }
-  const r = await callInterpretProvider(ai, input, env, cors);
+  const r = await callInterpretProvider(ai, input, env, cors, serverProvider);
   if (!r.ok) return r.res;
   // Same checks for every provider. Output the model did give but that is unusable is a different failure from a
   // transport error: the app must CLARIFY on it (never fall back to the local parser), so it gets its own code.
@@ -332,9 +369,9 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   } catch (e) {
     return badRequest(e, cors);
   }
-  // The body's provider must be the one the key was declared for; without a key only the server's OpenAI route exists.
-  if (input.provider !== (ai === null ? 'openai' : BODY_PROVIDER[ai.provider])) return json(400, { error: 'invalid_request' }, cors);
   if (ai !== null) {
+    // The body's provider must be the one the key was declared for.
+    if (input.provider !== BODY_PROVIDER[ai.provider]) return json(400, { error: 'invalid_request' }, cors);
     const g = await byokGate(request, env, cors);
     if (g) return g;
   }
@@ -343,7 +380,15 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
     const p = await callPlainProvider(ai, input.locale, input.facts, cors);
     if (!p.ok) return p.res;
     text = p.text;
+  } else if (ai === null && input.provider === 'openrouter') {
+    if (!env.OPENROUTER_API_KEY) return json(400, { error: 'invalid_request' }, cors);
+    const capped = await dailyCap(env, cors, 'openrouter');
+    if (capped) return capped;
+    const p = await callOpenRouterExplain(input.locale, input.facts, env.OPENROUTER_API_KEY, cors, false);
+    if (!p.ok) return p.res;
+    text = p.text;
   } else {
+    if (ai === null && input.provider !== 'openai') return json(400, { error: 'invalid_request' }, cors);
     const userKey = ai === null ? null : ai.key;
     if (userKey === null) {
       if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
@@ -489,7 +534,9 @@ export default {
       });
     }
     if (url.pathname === '/health') {
-      return request.method === 'GET' ? json(200, { ok: true }, cors) : json(405, { error: 'method_not_allowed' }, cors);
+      if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, cors);
+      const hostedAi = hostedAiProvider(env);
+      return json(200, hostedAi ? { ok: true, hostedAi } : { ok: true }, cors);
     }
     if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
