@@ -79,9 +79,9 @@ describe('M4 phone UI stylesheet', () => {
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^]*transition-duration: 0\.01ms !important; animation: none !important;/);
     const durations = [...PHONE_CSS.matchAll(/(\d+)ms/g)].map((m) => Number(m[1]));
     expect(Math.max(...durations)).toBeLessThanOrEqual(200);
-    // The only animations answer an action (result card reveal, a sheet, the logged toast), and only
+    // The only animations answer an action (result card reveal, a sheet, the logged toast, an onboarding step change), and only
     // without a reduced-motion preference; the reduced-motion block turns everything off.
-    expect(PHONE_CSS.match(/animation:/g)?.length).toBe(5); // incl. the toast card opting out of the reveal
+    expect(PHONE_CSS.match(/animation:/g)?.length).toBe(6); // incl. the toast card opting out of the reveal
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^}]*\}\s*\.pc-phone \.pc-sheet:not\(\[hidden\]\) \{ animation: pc-sheet-in/);
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pc-phone \.pc-consent/);
   });
