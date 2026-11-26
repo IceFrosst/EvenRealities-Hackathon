@@ -25,6 +25,14 @@ export function recheckFreshness(rc: WishlistRecheckView, item: WishlistItem | u
     : 'STALE';
 }
 
+/** Plain words for a verdict on the phone (the lens keeps its own short localized labels). */
+export const DECISION_WORDS: Readonly<Record<VerdictDecision, string>> = {
+  YES: 'Yes',
+  NO: 'No',
+  CLARIFY: 'Needs details',
+  REFRESH_REQUIRED: 'Needs fresh data',
+};
+
 export interface WishlistRowView {
   /** The phone's own recheck answer, only while it is not stale. */
   readonly current?: WishlistRecheckView;
@@ -42,13 +50,13 @@ export function wishlistRowView(state: PhoneState, item: WishlistItem): Wishlist
   if (current) {
     return {
       current,
-      resultText: `Now ${current.decision}: ${current.summaryText}`,
+      resultText: `Now ${DECISION_WORDS[current.decision]}: ${current.summaryText}`,
       decision: current.decision,
       recheckCount: current.item.recheckCount,
     };
   }
   if (item.lastRecheckVerdict) {
-    return { resultText: `Last answer: ${item.lastRecheckVerdict}.`, decision: item.lastRecheckVerdict, recheckCount: item.recheckCount };
+    return { resultText: `Last answer: ${DECISION_WORDS[item.lastRecheckVerdict]}.`, decision: item.lastRecheckVerdict, recheckCount: item.recheckCount };
   }
   return { resultText: 'Not rechecked yet.', decision: 'NONE', recheckCount: item.recheckCount };
 }

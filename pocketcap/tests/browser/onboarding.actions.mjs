@@ -1,14 +1,18 @@
 /**
- * Live browser actions for the Two Cents onboarding. Verification action, not a vitest file.
- *   npm --prefix pocketcap run build
- *   (cd pocketcap && ./node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1) &
- *   node pocketcap/tests/browser/onboarding.actions.mjs http://127.0.0.1:4173/
- * Needs `playwright` (PLAYWRIGHT_MODULE or ./node_modules). Runs desktop (mouse) and mobile (touch taps); exit 1 on failure.
+ * Live browser actions for the Two Cents first run (Welcome -> Money source -> Explanations ->
+ * glasses tip -> Home) in the production app page (?demo=0, what the Even app WebView loads).
+ * Verification action, not a vitest file. Two ways to run it:
+ *   - standalone:  node pocketcap/tests/browser/onboarding.actions.mjs http://127.0.0.1:4173/
+ *     (needs `playwright` via PLAYWRIGHT_MODULE or ./node_modules; exit 1 on failure)
+ *   - as an `--actions` module of the strict verify-local helper (uses the helper's browser and URL;
+ *     the desktop viewport runs mouse clicks, the mobile viewport real touch taps; throws on failure).
+ * Runs desktop (mouse) and mobile (touch taps) in fresh contexts of their own.
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const baseUrl = process.argv[2] ?? 'http://127.0.0.1:4173/';
+let baseUrl = 'http://127.0.0.1:4173/';
 function loadPlaywright() {
   for (const c of [process.env.PLAYWRIGHT_MODULE, path.resolve(process.cwd(), 'node_modules/playwright'), path.resolve(process.cwd(), 'pocketcap/node_modules/playwright')].filter(Boolean)) {
     try {
@@ -19,7 +23,6 @@ function loadPlaywright() {
   }
   throw new Error('playwright not found; set PLAYWRIGHT_MODULE');
 }
-const { chromium } = loadPlaywright();
 const T = (id) => `[data-testid="${id}"]`;
 const ADDR = '0x' + 'ab12'.repeat(10);
 const SOL = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
@@ -27,14 +30,15 @@ const TON = 'UQCD39VS5jcptHL8vMjEXrzGaRcCVYto7HUn4bpAOg8xqEBI';
 const AVAX_X = 'X-avax1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
 const SECRETS = [ADDR, 'ab12ab12', SOL, TON, AVAX_X];
 const CHAIN_LABELS = [
-  ['ethereum', 'Ethereum (ID 1)'],
-  ['base', 'Base (ID 8453)'],
-  ['arbitrum', 'Arbitrum One (ID 42161)'],
-  ['avalanche', 'Avalanche C-Chain (ID 43114)'],
-  ['robinhood', 'Robinhood Chain (ID 4663)'],
-  ['solana', 'Solana Mainnet (Base58 address)'],
-  ['ton', 'TON Mainnet (48-character address)'],
+  ['ethereum', 'Ethereum ID 1'],
+  ['base', 'Base ID 8453'],
+  ['arbitrum', 'Arbitrum One ID 42161'],
+  ['avalanche', 'Avalanche C-Chain ID 43114'],
+  ['robinhood', 'Robinhood Chain ID 4663'],
+  ['solana', 'Solana Mainnet Base58 address'],
+  ['ton', 'TON Mainnet 48-character address'],
 ];
+const appUrl = () => `${baseUrl.split('#')[0].split('?')[0]}?demo=0`;
 const failures = [];
 let checks = 0;
 const check = (name, ok, detail = '') => {
@@ -43,7 +47,7 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` (${detail})`}`);
 };
 
-async function run(browser, label, viewport, touch) {
+async function flow(browser, label, viewport, touch) {
   const ctx = await browser.newContext(touch ? { viewport, hasTouch: true, isMobile: true } : { viewport });
   const page = await ctx.newPage();
   const origin = new URL(baseUrl).origin;
@@ -54,7 +58,7 @@ async function run(browser, label, viewport, touch) {
   // Console 404s are attributed by URL below so the browser's implicit /favicon.ico probe is ignored.
   page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('/favicon.ico') && errors.push(`${r.status()} ${r.url()}`));
   page.on('console', (m) => m.type() === 'error' && !/status of 404/.test(m.text()) && errors.push(m.text()));
-  await page.goto(baseUrl);
+  await page.goto(appUrl());
   await page.waitForSelector(T('onboarding'));
   const c = (n, ok, d) => check(`${label}: ${n}`, ok, d);
   const txt = async (s) => ((await page.textContent(s)) ?? '').trim();
@@ -68,15 +72,20 @@ async function run(browser, label, viewport, touch) {
   };
   const step = () => page.getAttribute(T('onboarding'), 'data-step');
 
-  c('starts at step 1 with Demo checked', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && (await page.isChecked(T('source-demo'))));
+  c('starts full-screen on Welcome, app hidden', (await step()) === 'welcome' && !(await page.isVisible(T('tabbar'))));
+  c('Welcome: one sample-data sentence', /sample money data/.test(await txt(T('welcome-sample-note'))));
   c('skip control visible', await page.isVisible(T('onboarding-skip')));
+  await press('onboarding-start');
+  c('Money source: Sample data first and checked', (await step()) === '1' && (await page.isChecked(T('source-demo'))) && (await focused('onboarding-heading')));
+  c('unavailable sources are quiet Soon rows (guides closed)', !(await page.isVisible(T('etherfi-guide'))) && !(await page.isVisible(T('robinhood-guide'))));
 
-  await page.check(T('source-etherfi'));
+  await page.click(`${T('source-etherfi')} > summary`);
   const guide = await txt(T('etherfi-guide'));
   c('ether.fi guide read-only Balances, not connected', /read-only Balances/.test(guide) && /Not connected/.test(guide) && !/Connected\b(?!:)/.test(guide.replace(/Not connected/g, '')));
 
   // Robinhood guide: brokerage unsupported, Wallet addresses only, in-app handoff to the wallet choice.
-  c('Robinhood guide selectable', await pick('source-robinhood'));
+  await page.click(`${T('source-robinhood')} > summary`);
+  c('Robinhood guide opens behind How it works', await page.isVisible(T('robinhood-guide')));
   const rh = await txt(T('robinhood-guide'));
   c('Robinhood guide: brokerage/custodial unsupported', /brokerage and custodial accounts are not supported/.test(rh) && /cash, stocks or crypto/.test(rh));
   c('Robinhood guide: Wallet public addresses incl. Robinhood Chain', /Robinhood Wallet is a separate self-custody wallet/.test(rh) && /including Robinhood Chain/.test(rh));
@@ -145,13 +154,13 @@ async function run(browser, label, viewport, touch) {
   c('Enter in address form advances to step 2', (await page.getAttribute(T('onboarding'), 'data-step')) === '2');
   c('focus on step 2 heading after Enter', await focused('onboarding-heading'));
 
-  const plan = await txt(T('plan-managed'));
-  c('monthly and discounted annual plans planned, unavailable', /\$2\/month or \$20\/year \(save \$4\)/.test(plan) && /Planned, unavailable/.test(plan));
-  c('no link or payment control in onboarding', (await page.locator(`${T('onboarding')} a, ${T('onboarding')} [href]`).count()) === 0 && (await page.locator(`${T('plan-managed')} button, ${T('plan-managed')} input`).count()) === 0);
-  c('Sign in with ChatGPT disabled and unavailable', (await page.isDisabled(T('ai-chatgpt'))) && /Unavailable/.test(await txt(T('ai-chatgpt-status'))));
+  c('On this phone first and selected', (await page.isChecked(T('ai-device'))));
+  c('no plan price in the first run', !/\$\d/.test(await txt(T('onboarding'))) && (await page.locator(`${T('onboarding')} ${T('plan-managed')}`).count()) === 0);
+  c('no link or payment control in onboarding', (await page.locator(`${T('onboarding')} a, ${T('onboarding')} [href]`).count()) === 0);
+  c('ChatGPT is a disabled Soon row', (await page.isDisabled(T('ai-chatgpt'))) && /Not available yet/.test(await txt(T('ai-chatgpt-status'))) && /Soon/.test(await txt(T('ai-chatgpt-panel'))));
   const orStatus = await txt(T('ai-openrouter-status'));
-  c('OpenRouter credits option planned and disabled', (await page.isDisabled(T('ai-openrouter'))) && /^Planned, unavailable/.test(orStatus) && /no key entry and no billing/.test(orStatus) && /secure key storage/.test(orStatus));
-  c('OpenRouter has no key field or link', (await page.locator(`${T('ai-openrouter-panel')} input, ${T('ai-openrouter-panel')} textarea, ${T('ai-openrouter-panel')} a`).count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
+  c('OpenRouter is a disabled Soon row', (await page.isDisabled(T('ai-openrouter'))) && /Not available yet/.test(orStatus) && /OpenRouter account/.test(orStatus));
+  c('OpenRouter has no key field or link', (await page.locator(`${T('ai-openrouter-panel')} input:not([type=radio]), ${T('ai-openrouter-panel')} textarea, ${T('ai-openrouter-panel')} a`).count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
   const beforeOr = requests.length;
   await page.locator(T('ai-openrouter')).click({ force: true, timeout: 2000 }).catch(() => {});
   if (touch) await page.locator(T('ai-openrouter')).tap({ force: true, timeout: 2000 }).catch(() => {});
@@ -162,29 +171,37 @@ async function run(browser, label, viewport, touch) {
     await page.keyboard.press('Tab');
     tabbed.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''));
   }
-  c('keyboard Tab skips disabled AI buttons', !tabbed.includes('ai-openrouter') && !tabbed.includes('ai-chatgpt') && tabbed.includes('ai-none'), tabbed.join(','));
+  c('keyboard Tab skips the disabled Soon options', !tabbed.includes('ai-openrouter') && !tabbed.includes('ai-chatgpt') && tabbed.includes('ai-none'), tabbed.join(','));
 
   await page.click(T('onboarding-back'));
   c('back to step 1 keeps chain', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && (await page.isChecked(T('chain-arbitrum'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
   await page.check(T('chain-base'));
   await page.click(T('onboarding-next'));
   await page.click(T('ai-none'));
-  c('completes without AI', (await page.getAttribute(T('onboarding'), 'data-step')) === 'done' && /demo data/i.test(await txt(T('onboarding-summary'))));
-  c('focus on summary after Continue without AI', await focused('onboarding-summary'));
-  c('address not shown after completion', !(await page.content()).includes(ADDR) && (await page.locator(`${T('onboarding')} :text("${ADDR}")`).count()) === 0);
-  c('summary names the network only', /Wallet draft: Base, address held in memory only/.test(await txt(T('onboarding-draft'))));
+  c('Continue shows the glasses tip', (await step()) === 'tip' && (await focused('onboarding-heading')) && /Ask from your glasses/.test(await txt(T('onboarding-heading'))));
+  await press('onboarding-finish');
+  c('finishing lands on Home, focus on its heading', (await step()) === 'done' && (await page.isVisible(T('home-safe'))) && (await focused('home-heading')));
+  c('address not shown after completion', !(await page.content()).includes(ADDR) && (await page.locator(`:text("${ADDR}")`).count()) === 0);
+  await press('tab-settings');
+  await page.click(`${T('settings-source')} > summary`);
+  c('Settings > Money source summarises the setup', /sample data/i.test(await txt(T('onboarding-summary'))) && /wallet on Base/.test(await txt(T('source-overview'))));
+  c('summary names the network only', /Wallet on Base added for this session/.test(await txt(T('onboarding-draft'))));
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   c('no horizontal overflow (done)', overflow <= 0, String(overflow));
 
-  // Skip path from a fresh load, and keyless checkout stays usable.
-  await page.goto(baseUrl);
+  // Skip path from a fresh load: straight to Home; Change in Settings reopens the first run.
+  await page.goto(appUrl());
   await page.waitForSelector(T('onboarding'));
   await page.click(T('onboarding-skip'));
-  c('skip completes', (await page.getAttribute(T('onboarding'), 'data-step')) === 'done' && /skipped/i.test(await txt(T('onboarding-summary'))));
-  c('focus on summary after Skip setup', await focused('onboarding-summary'));
-  c('checkout still present', await page.isVisible(T('checkout-panel')));
+  c('Skip completes and lands on Home', (await step()) === 'done' && (await page.isVisible(T('home-safe'))));
+  c('focus on the Home heading after Skip', await focused('home-heading'));
+  c('the production page has no demo controls', (await page.locator(T('checkout-panel')).count()) === 0 && (await page.locator(T('lens')).count()) === 0);
+  await press('tab-settings');
+  await page.click(`${T('settings-source')} > summary`);
+  c('skipped setup reads as sample data', /sample data/i.test(await txt(T('onboarding-summary'))));
   await page.click(T('onboarding-edit'));
+  c('Change reopens the first run at Money source', (await step()) === '1' && (await page.isVisible(T('onboarding-next'))) && (await focused('onboarding-heading')));
   const o2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   c('no horizontal overflow (step 1)', o2 <= 0, String(o2));
   await page.check(T('source-wallet'));
@@ -200,15 +217,28 @@ async function run(browser, label, viewport, touch) {
   await ctx.close();
 }
 
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-try {
-  await run(browser, 'desktop', { width: 1280, height: 900 }, false);
-  await run(browser, 'mobile', { width: 360, height: 740 }, true);
-} finally {
-  await browser.close();
+/** verify-local `--actions` entry: one flow per helper viewport, on the helper's browser. */
+export async function run({ page, viewport }) {
+  baseUrl = page.url();
+  const before = failures.length;
+  if (viewport === 'mobile') await flow(page.context().browser(), 'mobile', { width: 360, height: 740 }, true);
+  else await flow(page.context().browser(), 'desktop', { width: 1280, height: 900 }, false);
+  if (failures.length > before) throw new Error(`${failures.length - before} onboarding checks failed`);
 }
-console.log(`${checks} checks, ${failures.length} failures`);
-if (failures.length) {
-  console.error(failures.join('\n'));
-  process.exit(1);
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  baseUrl = process.argv[2] ?? baseUrl;
+  const { chromium } = loadPlaywright();
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  try {
+    await flow(browser, 'desktop', { width: 1280, height: 900 }, false);
+    await flow(browser, 'mobile', { width: 360, height: 740 }, true);
+  } finally {
+    await browser.close();
+  }
+  console.log(`${checks} checks, ${failures.length} failures`);
+  if (failures.length) {
+    console.error(failures.join('\n'));
+    process.exit(1);
+  }
 }

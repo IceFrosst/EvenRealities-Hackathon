@@ -1,5 +1,5 @@
 /**
- * Real-user walkthrough of the Two Cents PHONE companion in the main app, as an `--actions`
+ * Real-user walkthrough of the Two Cents PHONE app (inside the Demo mode phone frame), as an `--actions`
  * module for the strict verify-local helper (skills/anthropic/webapp-testing/scripts/verify-local.mjs):
  *
  *   POCKETCAP_UI_SHOTS=/tmp/pocketcap-phone-ui node <skill>/scripts/verify-local.mjs \
@@ -8,11 +8,13 @@
  *     -- npm --prefix pocketcap run dev -- --host 127.0.0.1 --port 5180 --strictPort
  *
  * Per viewport it checks: palette separation (green lens vs neutral phone) and WCAG contrast in
- * light AND dark colour schemes; keyboard cash preview -> confirm -> undo -> done with stable,
- * visible focus; Escape cancel; save-for-later from the checkout and a phone recheck; finding and
- * confirming a suggested bill; opening settings and editing a limit (not saved); reduced motion;
- * no horizontal overflow, no clipped controls and >= 44px targets. On the mobile viewport it also
- * runs the cash flow with REAL touch taps in a separate hasTouch context (own error listeners).
+ * light AND dark colour schemes; the first run is skipped; Home leads with safe to spend; keyboard
+ * Log cash sheet: open -> preview -> confirm -> undo -> done (sheet closes, focus back on Log cash)
+ * with stable, visible focus; Escape cancels a preview, then closes the sheet; save-for-later from
+ * the glasses and a phone recheck on Saved; confirming a suggested bill on Spending > Bills;
+ * Settings rows and editing a limit (not saved); reduced motion; no horizontal overflow, no clipped
+ * controls and >= 44px targets. On the mobile viewport it also runs the cash flow with REAL touch
+ * taps in a separate hasTouch context (own error listeners).
  *
  * Extra element/full-page PNGs go to $POCKETCAP_UI_SHOTS (default /tmp/pocketcap-phone-ui),
  * named <viewport>-<step>.png; the helper adds desktop.png/mobile.png (final state, light scheme).
@@ -42,9 +44,16 @@ export async function run({ page, viewport }) {
     return a ? { testid: a.dataset?.testid ?? '', id: a.id, tag: a.tagName } : null;
   });
   const waitStep = (step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
+  const tab = async (name) => {
+    await page.click(T(`tab-${name}`));
+    await page.waitForSelector(`${T(`screen-${name}`)}:not([hidden])`);
+  };
 
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
+  check('first run shown, skippable', await page.isVisible(T('onboarding-skip')));
+  await page.click(T('onboarding-skip'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
 
   // ---------------------------------------------------------------- palette and contrast
   for (const scheme of ['light', 'dark']) {
@@ -59,12 +68,21 @@ export async function run({ page, viewport }) {
   }
   await page.emulateMedia({ colorScheme: 'light' });
   await layout(page, check, 'boot');
-  check('synthetic pill visible', (await text(T('phone-banner'))) === 'SYNTHETIC · SESSION ONLY');
-  check('limitations reachable', (await page.locator(`${T('limitations')} > summary`).isVisible()) && /No bank is connected/.test(await text(T('limitations'))));
-  check('primary task first: Log cash is the first section', await page.evaluate(() => document.querySelector('.pc-phone section.pc-section h2')?.textContent === 'Log cash'));
-  check('settings start closed (progressive disclosure)', await page.evaluate(() => [...document.querySelectorAll('.pc-phone details.pc-disclosure')].every((d) => !d.open) && document.querySelectorAll('.pc-phone details.pc-disclosure').length === 3));
+  check('one quiet Sample data chip', (await text(T('phone-banner'))) === 'Sample data');
+  check('Home leads with safe to spend until payday', await page.evaluate(() => document.querySelector('.pc-phone [data-testid="screen-home"] h1')?.textContent === 'Safe to spend until payday') && (await text(T('home-safe'))) === '€50.00');
+  check('Home has exactly one primary action: Log cash', (await page.locator(`${T('screen-home')} button.pc-primary:visible`).allTextContents()).join('|') === 'Log cash');
+  await page.click(T('phone-banner'));
+  check('the chip opens About this data', (await page.getAttribute(T('limitations'), 'open')) !== null && /No bank or wallet is connected/.test(await text(T('limitations'))));
+  await page.click(`${T('limitations')} > summary`);
+  check('settings rows start closed (progressive disclosure)', await page.evaluate(() => [...document.querySelectorAll('.pc-phone details.pc-disclosure')].every((d) => !d.open) && document.querySelectorAll('.pc-phone details.pc-disclosure').length === 6));
+  await tab('home');
 
-  // ---------------------------------------------------------------- keyboard cash flow
+  // ---------------------------------------------------------------- keyboard cash flow (bottom sheet)
+  await page.focus(T('home-log-cash'));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
+  check('Enter on Log cash opens the sheet; focus in the amount', (await active())?.testid === 'cash-amount');
+  check('the app behind the sheet is inert', await page.evaluate(() => document.querySelector('.pc-phone .pc-screens').inert && document.querySelector('.pc-phone .pc-tabbar').inert));
   await page.focus(T('cash-amount'));
   await page.keyboard.type('4.20');
   await page.selectOption(T('cash-category'), 'dining');
@@ -78,13 +96,13 @@ export async function run({ page, viewport }) {
   check('Tab reaches Confirm', (await active())?.testid === 'cash-confirm');
   check('keyboard focus ring visible (>= 2px)', await page.evaluate(() => parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2 && getComputedStyle(document.activeElement).outlineStyle !== 'none'));
   await page.locator(T('cash-flow')).scrollIntoViewIfNeeded();
-  await shot('2-cash-preview', T('section-cash'));
+  await shot('2-cash-preview', T('cash-sheet'));
   await page.keyboard.press('Enter');
   await waitStep('POSTED');
   await page.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€45.80');
   check('confirm logs once and lowers cash', (await page.locator(`${T('cash-entries')} > li`).count()) === 1);
   check('focus on the result after confirm', (await active())?.testid === 'cash-flow-title');
-  await shot('3-cash-posted', T('section-cash'));
+  await shot('3-cash-posted', T('cash-sheet'));
   await page.waitForTimeout(GUARD_MS);
   await page.keyboard.press('Tab');
   check('Tab reaches Undo', (await active())?.testid === 'cash-undo');
@@ -94,8 +112,12 @@ export async function run({ page, viewport }) {
   check('focus stays on the card after Undo hides (Done)', (await active())?.testid === 'cash-done');
   await page.keyboard.press('Enter');
   await waitStep('EDIT');
-  check('Done keeps focus in the cash section', (await active())?.id === 'pc-h-cash');
-  // Escape cancels a preview and returns to the amount.
+  await page.waitForSelector(`${T('cash-sheet')}[hidden]`, { state: 'attached' });
+  check('Done closes the sheet; focus back on Log cash', (await active())?.testid === 'home-log-cash');
+  check('Home figure is back to €50.00 after the undo', (await text(T('home-safe'))) === '€50.00');
+  // Escape cancels a preview and returns to the amount; a second Escape closes the sheet.
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
   await page.fill(T('cash-amount'), '2');
   await page.focus(T('cash-amount'));
   await page.keyboard.press('Enter');
@@ -104,36 +126,44 @@ export async function run({ page, viewport }) {
   await waitStep('EDIT');
   check('Escape cancels; focus back on amount', (await active())?.testid === 'cash-amount');
   await page.fill(T('cash-amount'), '');
+  await page.keyboard.press('Escape');
+  check('Escape again closes the sheet', (await page.isHidden(T('cash-sheet'))) && (await active())?.testid === 'home-log-cash');
 
   // ---------------------------------------------------------------- saved for later + recheck
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`, { timeout: 5000 });
   await page.click(T('save-button'));
+  await tab('saved');
   const wishRow = page.locator(`${T('wishlist')} > li`);
   await wishRow.first().waitFor({ timeout: 5000 });
   check('saved item appears on the phone', /€150\.00/.test((await wishRow.first().textContent()) ?? ''));
   const wishId = ((await wishRow.first().getAttribute('data-testid')) ?? '').replace(/^wish-/, '');
   await page.click(T(`wish-recheck-${wishId}`));
   await page.waitForSelector(`${T(`wish-${wishId}`)}:not([data-decision="NONE"])`, { timeout: 5000 });
-  check('phone recheck shows an answer', /^Now (YES|NO|CLARIFY|REFRESH_REQUIRED)/.test(await text(T(`wish-result-${wishId}`))));
+  check('phone recheck shows an answer in plain words', /^Now (Yes|No|Needs details|Needs fresh data):/.test(await text(T(`wish-result-${wishId}`))));
+  await page.locator(T('section-wishlist')).scrollIntoViewIfNeeded();
+  await shot('4a-saved', T('section-wishlist'));
 
   // ---------------------------------------------------------------- bills (keyboard)
+  await tab('spending');
+  await page.focus(T('spending-month'));
+  await page.keyboard.press('ArrowRight');
+  check('Arrow key switches Spending to Bills', (await page.getAttribute(T('spending-bills'), 'aria-selected')) === 'true');
   const bill = page.locator(`${T('bills')} > li[data-state="SUGGESTED"]`).first();
   check('suggested bill is findable without opening settings', await bill.isVisible());
   const billId = ((await bill.getAttribute('data-testid')) ?? '').replace(/^bill-/, '');
-  await page.locator(T('section-wishlist')).scrollIntoViewIfNeeded();
-  await shot('4a-saved', T('section-wishlist'));
   await shot('4b-bills', T('section-bills'));
   await page.focus(T(`bill-confirm-${billId}`));
   await page.keyboard.press('Enter');
   await page.waitForSelector(`${T(`bill-${billId}`)}[data-state="RESERVED"]`, { timeout: 5000 });
-  check('bill confirmed and reserved', /Confirmed: reserved before payday/.test(await text(T(`bill-${billId}`))));
+  check('bill confirmed and set aside', /Set aside before payday/.test(await text(T(`bill-${billId}`))));
   check('focus stays on the decided bill row', (await active())?.testid === `bill-${billId}`);
 
   // ---------------------------------------------------------------- settings: find and edit a limit
+  await tab('settings');
   await page.focus(`${T('settings-caps')} > summary`);
   await page.keyboard.press('Enter');
-  check('Enter opens Categories and monthly limits', (await page.getAttribute(T('settings-caps'), 'open')) !== null);
+  check('Enter opens Categories & limits', (await page.getAttribute(T('settings-caps'), 'open')) !== null);
   check('closed summary already says what is inside', /categories, \d+ with a monthly limit/.test(await text(T('caps-overview'))));
   await page.click(T('cap-edit-groceries'));
   check('Edit loads the limit and focuses it', (await active())?.testid === 'cap-limit' && (await page.inputValue(T('cap-limit'))) !== '');
@@ -188,7 +218,7 @@ function paletteProbe() {
   const greenish = ({ r, g, b }) => g - Math.max(r, b) > 24;
   const lensColor = css('[data-testid="lens"]', 'color');
   const ground = rgb(css('[data-testid="phone-root"]', 'backgroundColor'));
-  const surface = rgb(css('.pc-phone .pc-cash-card', 'backgroundColor'));
+  const surface = rgb(css('.pc-phone .pc-card', 'backgroundColor'));
   const ink = rgb(css('[data-testid="phone-root"]', 'color'));
   const neutral = [
     ['ground', ground],
@@ -226,8 +256,8 @@ async function layout(page, check, label) {
     const vw = document.documentElement.clientWidth;
     const bad = [];
     const small = [];
-    for (const n of document.querySelectorAll('.pc-phone button, .pc-phone input, .pc-phone select, .pc-phone summary, .pc-phone h2, .pc-phone h3, .pc-phone p, .pc-phone li')) {
-      if (n.getClientRects().length === 0) continue;
+    for (const n of document.querySelectorAll('.pc-phone button, .pc-phone input:not([type="radio"]):not([type="checkbox"]), .pc-phone select, .pc-phone summary, .pc-phone h1, .pc-phone h2, .pc-phone h3, .pc-phone p, .pc-phone li')) {
+      if (n.getClientRects().length === 0 || n.closest('[inert]')) continue;
       const b = n.getBoundingClientRect();
       if (b.left < -0.5 || b.right > vw + 0.5) bad.push(n.dataset.testid || n.tagName);
       if (n.matches('button') && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)) bad.push(`clipped:${n.dataset.testid || n.tagName}`);
@@ -258,6 +288,10 @@ async function touchFlow(page, check, shot) {
     await t.goto(page.url(), { waitUntil: 'domcontentloaded' });
     await t.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
     const step = (s) => t.waitForSelector(`${FLOW}[data-step="${s}"]`, { state: 'attached', timeout: 5000 });
+    await t.tap(T('onboarding-skip'));
+    await t.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
+    await t.tap(T('home-log-cash'));
+    await t.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
     await t.tap(T('cash-amount'));
     await t.fill(T('cash-amount'), '12.50');
     await t.selectOption(T('cash-category'), 'dining');
@@ -278,7 +312,8 @@ async function touchFlow(page, check, shot) {
     await t.waitForFunction(() => document.querySelector('[data-testid="cash-balance"]')?.textContent === '€50.00');
     await t.tap(T('cash-done'));
     await step('EDIT');
-    check('touch: undo restores and Done closes', true);
+    check('touch: undo restores and Done closes the sheet', await t.isHidden(T('cash-sheet')));
+    await t.tap(T('tab-settings'));
     await t.tap(`${T('settings-caps')} > summary`);
     check('touch: settings open on tap', (await t.getAttribute(T('settings-caps'), 'open')) !== null);
     const overflow = await t.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

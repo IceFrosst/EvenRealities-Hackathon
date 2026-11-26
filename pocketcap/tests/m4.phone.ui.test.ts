@@ -79,8 +79,10 @@ describe('M4 phone UI stylesheet', () => {
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^]*transition-duration: 0\.01ms !important; animation: none !important;/);
     const durations = [...PHONE_CSS.matchAll(/(\d+)ms/g)].map((m) => Number(m[1]));
     expect(Math.max(...durations)).toBeLessThanOrEqual(200);
-    // The only animation is the consent card reveal, and only without a reduced-motion preference.
-    expect(PHONE_CSS.match(/animation:/g)?.length).toBe(2);
+    // The only animations answer an action (consent card reveal, Log cash sheet), and only without a
+    // reduced-motion preference; the reduced-motion block turns everything off.
+    expect(PHONE_CSS.match(/animation:/g)?.length).toBe(3);
+    expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^}]*\}\s*\.pc-phone \.pc-sheet:not\(\[hidden\]\) \{ animation: pc-sheet-in/);
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.pc-phone \.pc-consent/);
   });
 
@@ -121,11 +123,15 @@ describe('M4 phone UI host separation (index.html)', () => {
     expect(html).toMatch(/\.g2-lens \{[^}]*color: #7dff9b;/);
   });
 
-  it('the phone panel host rule paints nothing of its own (no green frame or fill)', () => {
+  it('the phone panel host rules paint nothing of their own (no green frame or fill)', () => {
     const rules = [...html.matchAll(/([^{}]*\.phone-panel[^{}]*)\{([^}]*)\}/g)];
-    const last = rules.at(-1);
-    expect(last?.[2]).toMatch(/border: 0;/);
-    expect(last?.[2]).toMatch(/background: none;/);
+    expect(rules.length).toBeGreaterThan(0);
+    const own = rules.find((r) => r[1]!.trim() === '.phone-panel');
+    expect(own?.[2]).toMatch(/border: 0;/);
+    expect(own?.[2]).toMatch(/background: none;/);
+    for (const r of rules) {
+      expect(r[2], r[1]).not.toMatch(/(background|border)(-color)?: (?!none|0)/);
+    }
     expect(html).not.toMatch(/\.checkout, \.phone-panel \{ background/);
   });
 });
@@ -136,6 +142,12 @@ describe('M4 phone UI structure (view.ts)', () => {
   it('keeps every existing test hook', () => {
     const hooks = [
       'phone-root', 'phone-banner', 'harness-notice', 'limitations', 'load-status', 'load-retry',
+      'home-heading', 'home-safe', 'home-payday', 'home-goal', 'home-answer', 'home-answer-verdict', 'home-answer-reason',
+      'home-answer-empty', 'home-answer-save', 'home-answer-saved', 'home-answer-open-saved', 'home-next-bill', 'home-bill-review',
+      'home-bills-review', 'home-log-cash', 'section-home', 'cash-sheet', 'cash-sheet-close', 'cash-sheet-scrim', 'tabbar',
+      'spending-tabs', 'bills-payday', 'money-source', 'source-overview', 'section-source', 'settings-source',
+      'section-explain', 'settings-explain', 'plan-managed', 'plan-managed-status', 'section-about', 'section-demo',
+      'settings-demo-toggle',
       'cash-balance', 'cash-amount', 'cash-category', 'cash-preview', 'cash-form', 'cash-error',
       'cash-flow-title', 'cash-flow-change', 'cash-flow-note', 'cash-flow-error', 'cash-confirm', 'cash-cancel',
       'cash-undo', 'cash-done', 'cash-flow', 'cash-entries', 'cash-entries-empty', 'section-cash',
@@ -147,19 +159,37 @@ describe('M4 phone UI structure (view.ts)', () => {
       'section-profile',
     ];
     for (const h of hooks) expect(view, h).toMatch(new RegExp(`'${h}'`));
-    for (const prefix of ['cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'bill-confirm-', 'bill-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-']) {
+    for (const prefix of ['cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'bill-confirm-', 'bill-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-', 'explain-option-']) {
       expect(view, prefix).toContain(`\`${prefix}\${`);
     }
   });
 
-  it('puts settings behind labelled disclosures with a live overview, after the daily sections', () => {
-    for (const id of ['settings-caps', 'settings-corrections', 'settings-profile', 'section-settings', 'caps-overview', 'corrections-overview', 'profile-overview']) {
+  it('four screens behind a bottom tab bar: Home, Saved, Spending (Month | Bills), Settings', () => {
+    expect(view).toContain('screens.append(homeScreen, savedScreen, spendingScreen, settingsScreen);');
+    expect(view).toContain("el('nav', { className: 'pc-tabbar', testId: 'tabbar', attrs: { 'aria-label': 'Main' } })");
+    expect(view).toContain("if (t === tab) b.setAttribute('aria-current', 'page');");
+    expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
+    expect(view).toContain("v === 'month' ? summarySection : billsSection");
+    // Home: safe to spend, goal, last glasses answer, next bill, one primary Log cash.
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeGoal,[^;]*answerCard,\s*homeNextBill,\s*logCashBtn,\s*\)/);
+    expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
+  });
+
+  it('Log cash is a bottom sheet that keeps preview, confirm and undo, with the app inert behind it', () => {
+    expect(view).toContain("attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-cash' }");
+    expect(view).toMatch(/testId: 'section-cash'[^;]*cashForm,\s*cashFormError,\s*consent,/);
+    expect(view).toContain("if (on) n.setAttribute('inert', '');");
+    expect(view).toContain("if (e.key === 'Escape' && !e.defaultPrevented)");
+  });
+
+  it('puts settings behind labelled rows with a live overview, in the agreed order', () => {
+    for (const id of ['settings-source', 'settings-caps', 'settings-corrections', 'settings-profile', 'settings-explain', 'limitations', 'section-settings', 'caps-overview', 'corrections-overview', 'profile-overview']) {
       expect(view).toContain(`'${id}'`);
     }
-    // Daily order: cash, month, saved items, bills, then settings.
-    const order = ["testId: 'section-cash'", "testId: 'section-summary'", 'wishSection,', "testId: 'section-bills'", "testId: 'section-settings'"].map((s) => view.indexOf(s));
-    expect(order.every((i) => i > 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(view).toContain('sourceSection, capsSection, corrSection, profileSection, explainSection, aboutSection, demoSection');
+    for (const title of ["'Money source'", "'Categories & limits'", "'Phrases'", "'Sample profile'", "'Explanations'", "'About this data'", "'Demo mode'"]) {
+      expect(view).toContain(title);
+    }
     expect(view).not.toMatch(/'details',\s*\{[^}]*open/);
   });
 
@@ -169,8 +199,14 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toMatch(/if \(hadFocus && undo\.hidden\) row\.focus/);
   });
 
-  it('still shows the synthetic disclaimer on every screen', () => {
-    expect(view).toContain("text: 'SYNTHETIC · SESSION ONLY', testId: 'phone-banner'");
-    expect(view).toContain('PHONE_LIMITATIONS.map');
+  it('discloses sample data once: a quiet chip in the app bar that opens About this data', () => {
+    expect(view).toContain("const sampleChip = button('', 'phone-banner', () => openAbout(), 'pc-chip');");
+    expect(view).toContain("sampleChip.append(el('span', { text: 'Sample data' }));");
+    expect(view.match(/PHONE_LIMITATIONS\.map/g)?.length).toBe(1);
+    expect(view).not.toMatch(/SYNTHETIC|What this preview can and cannot do/);
+  });
+
+  it('no dashed outlines for disabled, pending, read-only or empty states', () => {
+    expect(PHONE_CSS).not.toMatch(/dashed/);
   });
 });

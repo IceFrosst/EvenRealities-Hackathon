@@ -1,37 +1,76 @@
 /**
- * DOM view of the phone setup/review UI. Safe DOM creation only (createElement +
- * textContent; never HTML string parsing). Persistent forms keep focus and typed text; lists are
- * keyed so a focused button survives re-renders. Action buttons use aria-disabled (not
- * `disabled`) so focus is not lost while a request is pending; the controller ignores taps
- * that are not allowed, so a duplicate tap is always harmless.
+ * DOM view of the Two Cents phone app: the screen the Even app WebView loads. Safe DOM creation
+ * only (createElement + textContent; never HTML string parsing). Persistent forms keep focus and
+ * typed text; lists are keyed so a focused button survives re-renders. Action buttons use
+ * aria-disabled (not `disabled`) so focus is not lost while a request is pending; the controller
+ * ignores taps that are not allowed, so a duplicate tap is always harmless.
+ *
+ * Layout: an optional full-screen first run, then a compact app bar, four screens (Home, Saved,
+ * Spending, Settings) behind a bottom tab bar, and a Log cash bottom sheet that keeps the
+ * preview -> confirm -> undo flow.
  */
-import type { CashEntry, NoVerdictReasonCode, WishlistItem } from '../contracts/index.ts';
+import type { CashEntry, VerdictDecision, WishlistItem } from '../contracts/index.ts';
+import { cloneLockup } from '../app/brand.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
+import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
 import {
   buildMonthlySummary,
   categoryLabel,
   deriveBills,
   deriveCategories,
+  deriveNextBill,
   deriveProfile,
+  deriveSafeToSpend,
   type BillRow,
   type CategoryOption,
   type SummaryRow,
 } from './derive.ts';
 import { centsToInput, eur, isoToDateInput, monthLabel, shortDay } from './format.ts';
-import { PHONE_LIMITATIONS } from './messages.ts';
-import { displayedCashCents, nextSelection, postedCashView, wishlistRowView } from './viewModel.ts';
+import { EXPLANATION_OPTIONS, PHONE_LIMITATIONS, PLAN_DETAIL, PLAN_TITLE } from './messages.ts';
+import { DECISION_WORDS, displayedCashCents, nextSelection, postedCashView, wishlistRowView } from './viewModel.ts';
 import { PHONE_CSS, PHONE_STYLE_ID } from './styles.ts';
 import type { PhoneData } from './port.ts';
 
+/** The latest answer the glasses gave, as the Home card shows it (plain words, no codes). */
+export interface LastAnswer {
+  readonly decision: VerdictDecision;
+  /** e.g. "€150.00 · Electronics". */
+  readonly title: string;
+  /** One sentence. */
+  readonly reason: string;
+  readonly canSave: boolean;
+  readonly saved: boolean;
+}
+
+/** Where the Home card gets the last glasses answer from (the shared checkout session in the app). */
+export interface LastAnswerSource {
+  subscribe(listener: (answer: LastAnswer | null) => void): () => void;
+  save(): void;
+}
+
 export interface MountOptions {
-  /** Shown above everything, e.g. for the isolated harness: "actions go to a test fixture". */
+  /** Shown above the screens, e.g. for the isolated harness: "actions go to a test fixture". */
   readonly harnessNotice?: string;
   /** Inject the scoped stylesheet into document.head (default true). */
   readonly injectStyles?: boolean;
+  /** Start on the full-screen first run (its content is mounted into `firstRunHost`). */
+  readonly firstRun?: boolean;
+  /** Feeds the "Last answer from your glasses" card on Home. */
+  readonly lastAnswer?: LastAnswerSource;
+  /** Settings > Demo mode switch. Without it the row is not shown. */
+  readonly demoMode?: { readonly initial: boolean; readonly onChange: (on: boolean) => void };
 }
 
 export interface PhoneMount {
   readonly root: HTMLElement;
+  /** Empty container shown full-screen while the first run is active. */
+  readonly firstRunHost: HTMLElement;
+  /** Body of Settings > Money source (filled by the first-run module). */
+  readonly moneySourceHost: HTMLElement;
+  showFirstRun(show: boolean): void;
+  goTo(tab: PhoneTab): void;
+  setDemoMode(on: boolean): void;
+  setMoneySourceSummary(text: string): void;
   destroy(): void;
 }
 
@@ -70,9 +109,34 @@ function setText(node: Node, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
+  home: ['M4 10.5 12 4l8 6.5', 'M6 9v10h4.5v-5h3v5H18V9'],
+  saved: ['M7 4h10v16l-5-3.6L7 20z'],
+  spending: ['M5 20V11', 'M10 20V5', 'M15 20v-7', 'M20 20V8'],
+  settings: ['M4 7h10', 'M18 7h2', 'M4 17h4', 'M12 17h8', 'M16 5v4', 'M10 15v4'],
+};
+
+/** Simple stroked tab icon in the text colour (decorative; the label names the tab). */
+function icon(name: PhoneTab): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '24');
+  svg.setAttribute('height', '24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', 'pc-tab-icon');
+  for (const d of ICONS[name]) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 /**
- * A settings group that opens in place. The summary holds the group's name (the section's
- * accessible name) and a one-line live overview, so the closed state is still informative.
+ * A settings row that opens in place. The summary holds the row's name (the section's accessible
+ * name) and a one-line live overview, so the closed state is still informative.
  */
 function disclosure(testId: string, headingId: string, title: string, meta: HTMLElement, ...content: Node[]): HTMLDetailsElement {
   return el(
@@ -149,12 +213,14 @@ function syncList<T>(
   });
 }
 
-const REASON_TEXT: Record<NoVerdictReasonCode, string> = {
-  GOAL_AT_RISK: 'it would have put a protected goal at risk',
-  EXISTING_SHORTFALL_WORSENED: 'it would have deepened an existing shortfall',
-  NEW_SHORTFALL: 'it would have left you short before payday',
-  CATEGORY_CAP_EXCEEDED: 'it was over the category limit',
-};
+/** Nearest scrolling ancestor (the phone frame in Demo mode, else the page). */
+function scroller(node: HTMLElement): HTMLElement {
+  for (let p = node.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+}
 
 const NEW_CATEGORY = '__new__';
 
@@ -169,33 +235,100 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
 
   const app = el('div', { className: 'pc-phone', testId: 'phone-root' });
+  const firstRunHost = el('div', { className: 'pc-firstrun' });
+  firstRunHost.hidden = true;
 
-  // ------------------------------------------------------------ header + limitations
-  const header = el(
-    'header',
-    { className: 'pc-head' },
-    el(
-      'div',
-      { className: 'pc-head-text' },
-      el('h2', { text: 'Phone companion' }),
-      el('p', { className: 'pc-sub', text: 'Log cash, see your month and review saved items.' }),
-    ),
-    el('span', { className: 'pc-banner', text: 'SYNTHETIC · SESSION ONLY', testId: 'phone-banner' }),
-  );
-  app.append(header);
-  if (options.harnessNotice) app.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
-  const limits = el(
-    'details',
-    { className: 'pc-limits', testId: 'limitations' },
-    el('summary', { text: 'What this preview can and cannot do' }),
-    el('ul', {}, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
-  );
+  // ------------------------------------------------------------ app bar: compact brand + one quiet disclosure
+  const brand = el('div', { className: 'pc-brand' });
+  const brandIcon = cloneLockup('icon', 'pc-brand-icon');
+  if (brandIcon) brand.append(brandIcon);
+  brand.append(el('span', { className: 'pc-brand-name', text: 'two cents' }));
+  // The one quiet disclosure on Home: opens Settings > About this data.
+  const sampleChip = button('', 'phone-banner', () => openAbout(), 'pc-chip');
+  sampleChip.append(el('span', { text: 'Sample data' }));
+  sampleChip.setAttribute('aria-label', 'Sample data: about this data');
+  const appbar = el('header', { className: 'pc-appbar' }, brand, sampleChip);
+
+  const screens = el('div', { className: 'pc-screens' });
+  if (options.harnessNotice) screens.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
   const loadStatus = el('p', { className: 'pc-status', testId: 'load-status', attrs: { role: 'status' } });
   const retryLoad = button('Reload data', 'load-retry', () => void controller.load());
   retryLoad.hidden = true;
-  app.append(limits, el('div', { className: 'pc-row pc-loadrow' }, loadStatus, retryLoad));
+  screens.append(el('div', { className: 'pc-row pc-loadrow' }, loadStatus, retryLoad));
 
-  // ------------------------------------------------------------ cash
+  const screen = (tab: PhoneTab, ...children: Node[]): HTMLElement =>
+    el('section', { className: 'pc-screen', testId: `screen-${tab}`, attrs: { 'aria-label': TAB_LABELS[tab] } }, ...children);
+
+  // ------------------------------------------------------------ Home
+  const homeHeading = el('h1', { text: 'Safe to spend until payday', testId: 'home-heading', attrs: { id: 'pc-h-home', tabindex: '-1' } });
+  const homeSafe = el('p', { className: 'pc-hero', testId: 'home-safe' });
+  const homePayday = el('p', { className: 'pc-hero-meta', testId: 'home-payday' });
+  const goalLine = el('p', { className: 'pc-goal-line' }, el('span', { className: 'pc-goal-name' }), el('span', { className: 'pc-money' }));
+  const goalFill = el('div', { className: 'pc-bar-fill' });
+  const goalNote = el('p', { className: 'pc-note' });
+  const homeGoal = el(
+    'div',
+    { className: 'pc-goal', testId: 'home-goal' },
+    goalLine,
+    el('div', { className: 'pc-bar-track', attrs: { 'aria-hidden': 'true' } }, goalFill),
+    goalNote,
+  );
+
+  const answerVerdict = el('p', { className: 'pc-answer-verdict', testId: 'home-answer-verdict' });
+  const answerReason = el('p', { className: 'pc-answer-reason', testId: 'home-answer-reason' });
+  const answerEmpty = el('p', {
+    className: 'pc-empty',
+    testId: 'home-answer-empty',
+    text: 'Ask your glasses “Can I afford this?” and the answer shows up here.',
+  });
+  const answerSave = button('Save for later', 'home-answer-save', () => options.lastAnswer?.save(), 'pc-primary');
+  const answerSavedNote = el('span', { className: 'pc-saved-note', text: 'Saved for later ✓', testId: 'home-answer-saved' });
+  const answerOpenSaved = button('See saved', 'home-answer-open-saved', () => goTo('saved', true), 'pc-quiet');
+  const answerActions = el('div', { className: 'pc-actions' }, answerSave, answerSavedNote, answerOpenSaved);
+  const answerCard = el(
+    'section',
+    { className: 'pc-card pc-answer', testId: 'home-answer', attrs: { 'aria-labelledby': 'pc-h-answer', 'aria-live': 'polite' } },
+    el('h2', { text: 'Last answer from your glasses', attrs: { id: 'pc-h-answer' } }),
+    answerEmpty,
+    answerVerdict,
+    answerReason,
+    answerActions,
+  );
+
+  const nextBillTitle = el('span', { className: 'pc-item-title' });
+  const nextBillMeta = el('span', { className: 'pc-item-meta' });
+  const nextBillReview = button('Review', 'home-bill-review', () => {
+    goTo('spending', false);
+    setSpending('bills');
+    billsHeading.focus({ preventScroll: true });
+  });
+  const homeNextBill = el(
+    'section',
+    { className: 'pc-card pc-next-bill', testId: 'home-next-bill', attrs: { 'aria-labelledby': 'pc-h-nextbill' } },
+    el('h2', { text: 'Next bill', attrs: { id: 'pc-h-nextbill' } }),
+    el('div', { className: 'pc-row-item' }, el('div', { className: 'pc-item' }, nextBillTitle, nextBillMeta), nextBillReview),
+  );
+  const billsToReview = el('p', { className: 'pc-note pc-review-note', testId: 'home-bills-review' });
+  homeNextBill.append(billsToReview);
+  const logCashBtn = button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block');
+  logCashBtn.setAttribute('aria-haspopup', 'dialog');
+
+  const homeScreen = screen(
+    'home',
+    el(
+      'section',
+      { className: 'pc-section pc-home-hero', testId: 'section-home', attrs: { 'aria-labelledby': 'pc-h-home' } },
+      homeHeading,
+      homeSafe,
+      homePayday,
+      homeGoal,
+    ),
+    answerCard,
+    homeNextBill,
+    logCashBtn,
+  );
+
+  // ------------------------------------------------------------ Log cash (bottom sheet)
   const cashHeading = el('h2', { text: 'Log cash', attrs: { id: 'pc-h-cash', tabindex: '-1' } });
   const cashBalance = el('p', { className: 'pc-big', testId: 'cash-balance' });
   const cashAmount = input('cash-amount', { inputmode: 'decimal', placeholder: '12.50', enterkeyhint: 'go' });
@@ -235,7 +368,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       if (f.step === 'POSTED') void controller.undoCash(f.write.entry.entryId);
     }),
   );
-  const doneBtn = button('Done', 'cash-done', armed(() => void controller.cancelCash()), 'pc-quiet');
+  // Done finishes the entry and closes the sheet: back to Home with the new figures.
+  const doneBtn = button('Done', 'cash-done', armed(() => void controller.cancelCash().then(() => closeSheet())), 'pc-quiet');
   const consent = el(
     'div',
     { className: 'pc-consent', testId: 'cash-flow', attrs: { 'aria-live': 'polite' } },
@@ -251,80 +385,125 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       void controller.cancelCash().then(() => cashAmount.focus());
     }
   });
-  const cashEntries = el('ul', { className: 'pc-list', testId: 'cash-entries', attrs: { 'aria-label': 'Cash logged this session' } });
-  const cashEntriesEmpty = el('p', { className: 'pc-empty', text: 'No cash logged yet this session.', testId: 'cash-entries-empty' });
-  app.append(
+  const cashEntries = el('ul', { className: 'pc-list', testId: 'cash-entries', attrs: { 'aria-label': 'Cash you logged' } });
+  const cashEntriesEmpty = el('p', { className: 'pc-empty', text: 'No cash logged yet.', testId: 'cash-entries-empty' });
+  const sheetClose = button('Close', 'cash-sheet-close', () => closeSheet(), 'pc-quiet');
+  const sheetScrim = el('div', { className: 'pc-scrim', testId: 'cash-sheet-scrim', attrs: { 'aria-hidden': 'true' } });
+  sheetScrim.hidden = true;
+  sheetScrim.addEventListener('click', () => closeSheet());
+  const sheet = el(
+    'div',
+    { className: 'pc-sheet', testId: 'cash-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-cash' } },
+    el('div', { className: 'pc-sheet-head' }, cashHeading, sheetClose),
     el(
       'section',
-      { className: 'pc-section', testId: 'section-cash', attrs: { 'aria-labelledby': 'pc-h-cash' } },
-      cashHeading,
-      el(
-        'div',
-        { className: 'pc-cash-card' },
-        el('div', { className: 'pc-balance' }, el('p', { className: 'pc-label', text: 'Cash on hand' }), cashBalance),
-        cashForm,
-        cashFormError,
-        consent,
-      ),
-      el('h3', { text: 'Logged this session' }),
+      { className: 'pc-section pc-sheet-body', testId: 'section-cash', attrs: { 'aria-labelledby': 'pc-h-cash' } },
+      el('div', { className: 'pc-balance' }, el('p', { className: 'pc-label', text: 'Cash on hand' }), cashBalance),
+      cashForm,
+      cashFormError,
+      consent,
+      el('h3', { text: 'Cash you logged' }),
       cashEntriesEmpty,
       cashEntries,
     ),
   );
+  sheet.hidden = true;
+  sheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeSheet();
+    }
+  });
 
-  // ------------------------------------------------------------ wishlist
+  // ------------------------------------------------------------ Saved
   const wishList = el('ul', { className: 'pc-list', testId: 'wishlist', attrs: { 'aria-label': 'Saved for later' } });
   const wishEmpty = el('p', {
     className: 'pc-empty',
     testId: 'wishlist-empty',
-    text: 'Nothing saved yet. When the glasses say NO, tap Save for later and the item appears here.',
+    text: 'When your glasses say no, save it here and recheck after payday.',
   });
   const wishSection = el(
     'section',
     { className: 'pc-section', testId: 'section-wishlist', attrs: { 'aria-labelledby': 'pc-h-wish' } },
-    el('h2', { text: 'Saved for later', attrs: { id: 'pc-h-wish' } }),
-    el('p', { className: 'pc-note', text: 'Recheck only looks: it never buys, logs or removes anything.' }),
+    el('h1', { text: 'Saved for later', attrs: { id: 'pc-h-wish', tabindex: '-1' } }),
+    el('p', { className: 'pc-lede', text: 'Recheck any time to see if the answer has changed.' }),
     wishEmpty,
     wishList,
   );
+  const savedScreen = screen('saved', wishSection);
 
-  // ------------------------------------------------------------ monthly summary
+  // ------------------------------------------------------------ Spending: Month | Bills
   const summaryTitle = el('h2', { attrs: { id: 'pc-h-month' } });
   const summaryTotal = el('p', { className: 'pc-lead', testId: 'summary-total' });
   const summaryTransfers = el('p', { className: 'pc-note', testId: 'summary-transfers' });
   const summaryBars = el('ul', { className: 'pc-bars', testId: 'summary', attrs: { 'aria-label': 'Spending by category' } });
-  // Daily order: log cash, see the month, then saved items and bills; settings come last.
-  app.append(
-    el(
-      'section',
-      { className: 'pc-section', testId: 'section-summary', attrs: { 'aria-labelledby': 'pc-h-month' } },
-      summaryTitle,
-      summaryTotal,
-      summaryBars,
-      summaryTransfers,
-    ),
-    wishSection,
+  const summarySection = el(
+    'section',
+    { className: 'pc-section', testId: 'section-summary', attrs: { 'aria-labelledby': 'pc-h-month' } },
+    summaryTitle,
+    summaryTotal,
+    summaryBars,
+    summaryTransfers,
   );
-
-  // ------------------------------------------------------------ bills
-  const billsTitle = el('h2', { attrs: { id: 'pc-h-bills' } });
+  const billsHeading = el('h2', { text: 'Bills before payday', attrs: { id: 'pc-h-bills', tabindex: '-1' } });
+  const billsMeta = el('p', { className: 'pc-note', testId: 'bills-payday' });
   const billsList = el('ul', { className: 'pc-list', testId: 'bills' });
   const billsEmpty = el('p', { className: 'pc-empty', text: 'No recurring bills in this profile.' });
-  app.append(
-    el(
-      'section',
-      { className: 'pc-section', testId: 'section-bills', attrs: { 'aria-labelledby': 'pc-h-bills' } },
-      billsTitle,
-      el('p', {
-        className: 'pc-note',
-        text: 'Suggested bills are not reserved until you confirm them. Confirmed bills are set aside before the glasses say YES.',
-      }),
-      billsEmpty,
-      billsList,
-    ),
+  const billsSection = el(
+    'section',
+    { className: 'pc-section', testId: 'section-bills', attrs: { 'aria-labelledby': 'pc-h-bills' } },
+    billsHeading,
+    billsMeta,
+    el('p', { className: 'pc-note', text: 'Confirm a bill and Two Cents sets it aside before saying yes.' }),
+    billsEmpty,
+    billsList,
+  );
+  type SpendingView = 'month' | 'bills';
+  const SPENDING_VIEWS: readonly SpendingView[] = ['month', 'bills'];
+  let spendingView: SpendingView = 'month';
+  const segTabs = new Map<SpendingView, HTMLButtonElement>();
+  const segPanels = new Map<SpendingView, HTMLElement>();
+  const segmented = el('div', { className: 'pc-segmented', testId: 'spending-tabs', attrs: { role: 'tablist', 'aria-label': 'Spending view' } });
+  for (const v of SPENDING_VIEWS) {
+    const tab = el('button', {
+      text: v === 'month' ? 'Month' : 'Bills',
+      testId: `spending-${v}`,
+      attrs: { type: 'button', role: 'tab', id: `pc-seg-${v}`, 'aria-controls': `pc-panel-${v}` },
+    });
+    tab.addEventListener('click', () => setSpending(v));
+    tab.addEventListener('keydown', (e) => {
+      const next = tabForKey(SPENDING_VIEWS, v, e.key);
+      if (next === v) return;
+      e.preventDefault();
+      setSpending(next);
+      segTabs.get(next)?.focus();
+    });
+    segTabs.set(v, tab);
+    segmented.append(tab);
+    const panel = el(
+      'div',
+      { className: 'pc-tabpanel', testId: `panel-${v}`, attrs: { role: 'tabpanel', id: `pc-panel-${v}`, 'aria-labelledby': `pc-seg-${v}` } },
+      v === 'month' ? summarySection : billsSection,
+    );
+    segPanels.set(v, panel);
+  }
+  const setSpending = (v: SpendingView): void => {
+    spendingView = v;
+    for (const [k, tab] of segTabs) {
+      tab.setAttribute('aria-selected', String(k === v));
+      tab.tabIndex = k === v ? 0 : -1;
+    }
+    for (const [k, panel] of segPanels) panel.hidden = k !== v;
+    app.dataset.spending = v;
+  };
+  const spendingScreen = screen(
+    'spending',
+    el('h1', { text: 'Spending', attrs: { id: 'pc-h-spending', tabindex: '-1' } }),
+    segmented,
+    ...segPanels.values(),
   );
 
-  // ------------------------------------------------------------ categories + caps
+  // ------------------------------------------------------------ Settings: categories + limits
   const capList = el('ul', { className: 'pc-list', testId: 'caps' });
   const capSelect = el('select', { testId: 'cap-select' });
   const capLabel = input('cap-label', { maxlength: '30' });
@@ -372,25 +551,25 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     disclosure(
       'settings-caps',
       'pc-h-caps',
-      'Categories and monthly limits',
+      'Categories & limits',
       capMeta,
-      el('p', { className: 'pc-note', text: 'Starter categories match what you say on the glasses. Add your own or change a limit here.' }),
+      el('p', { className: 'pc-note', text: 'These are the words your glasses understand. Add your own or change a limit.' }),
       capList,
       capForm,
       capStatus,
     ),
   );
 
-  // ------------------------------------------------------------ corrections
+  // ------------------------------------------------------------ Settings: phrases
   const corrList = el('ul', { className: 'pc-list', testId: 'corrections' });
-  const corrEmpty = el('p', { className: 'pc-empty', text: 'No corrections yet.', testId: 'corrections-empty' });
+  const corrEmpty = el('p', { className: 'pc-empty', text: 'No phrases yet.', testId: 'corrections-empty' });
   const corrPhrase = input('corr-phrase', { maxlength: '40', placeholder: 'corner shop', autocapitalize: 'none' });
   const corrCategory = el('select', { testId: 'corr-category' });
   const corrAdd = el('button', { text: 'Remember', testId: 'corr-add', attrs: { type: 'submit' } });
   const corrStatus = el('p', { className: 'pc-status', testId: 'corr-status', attrs: { role: 'status' } });
   const corrForm = el(
     'form',
-    { testId: 'corr-form', attrs: { 'aria-label': 'Remember a category correction' } },
+    { testId: 'corr-form', attrs: { 'aria-label': 'Remember a phrase' } },
     field('When I say', corrPhrase),
     field('Use category', corrCategory),
     corrAdd,
@@ -408,9 +587,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     disclosure(
       'settings-corrections',
       'pc-h-corr',
-      'Category corrections',
+      'Phrases',
       corrMeta,
-      el('p', { className: 'pc-note', text: 'When you enter a matching phrase, Two Cents uses your category instead of guessing.' }),
+      el('p', { className: 'pc-note', text: 'Teach Two Cents your own words, like “corner shop” for groceries.' }),
       corrEmpty,
       corrList,
       corrForm,
@@ -418,7 +597,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     ),
   );
 
-  // ------------------------------------------------------------ profile
+  // ------------------------------------------------------------ Settings: sample profile
   const pBank = input('profile-bank', { inputmode: 'decimal' });
   const pCash = input('profile-cash', { readonly: '' });
   const pPayday = input('profile-payday', { type: 'date' });
@@ -436,9 +615,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const pStatus = el('p', { className: 'pc-status', testId: 'profile-status', attrs: { role: 'status' } });
   const pForm = el(
     'form',
-    { className: 'pc-stack', testId: 'profile-form', attrs: { 'aria-label': 'Synthetic profile' } },
+    { className: 'pc-stack', testId: 'profile-form', attrs: { 'aria-label': 'Sample profile' } },
     el('div', { className: 'pc-row' }, field('Bank balance (€)', pBank), field('Cash on hand (€)', pCash)),
-    el('p', { className: 'pc-note', text: 'Cash on hand changes only when you log or undo cash above.' }),
+    el('p', { className: 'pc-note', text: 'Cash on hand changes when you log cash.' }),
     el('div', { className: 'pc-row' }, field('Next payday', pPayday)),
     goalFields,
     pSave,
@@ -453,26 +632,190 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       goalSavedText: pGoalSaved.value,
     });
   });
-  const profileMode = el('p', { className: 'pc-note', testId: 'profile-mode' });
+  const profileMode = el('p', { className: 'pc-note', testId: 'profile-mode', text: 'Made-up numbers. Change them to see how answers on your glasses change.' });
   const profileMeta = el('span', { className: 'pc-summary-meta', testId: 'profile-overview' });
   const profileSection = el(
     'section',
     { className: 'pc-section', testId: 'section-profile', attrs: { 'aria-labelledby': 'pc-h-profile' } },
-    disclosure('settings-profile', 'pc-h-profile', 'Synthetic profile', profileMeta, profileMode, pForm, pStatus),
+    disclosure('settings-profile', 'pc-h-profile', 'Sample profile', profileMeta, profileMode, pForm, pStatus),
   );
-  // Settings change rarely, so they open in place instead of crowding the daily view.
-  app.append(
-    el(
-      'section',
-      { className: 'pc-section pc-settings', testId: 'section-settings', attrs: { 'aria-labelledby': 'pc-h-settings' } },
-      el('h2', { text: 'Settings', attrs: { id: 'pc-h-settings' } }),
-      capsSection,
-      corrSection,
-      profileSection,
+
+  // ------------------------------------------------------------ Settings: money source, explanations, about, demo
+  const moneySourceHost = el('div', { className: 'pc-source-body', testId: 'money-source' });
+  moneySourceHost.append(el('p', { className: 'pc-note', text: 'This preview uses sample data.' }));
+  const sourceMeta = el('span', { className: 'pc-summary-meta', testId: 'source-overview', text: 'Sample data' });
+  const sourceSection = el(
+    'section',
+    { className: 'pc-section pc-static', testId: 'section-source', attrs: { 'aria-labelledby': 'pc-h-source' } },
+    disclosure('settings-source', 'pc-h-source', 'Money source', sourceMeta, moneySourceHost),
+  );
+
+  const explainRows = el(
+    'ul',
+    { className: 'pc-list pc-options' },
+    ...EXPLANATION_OPTIONS.map((o) =>
+      el(
+        'li',
+        { testId: `explain-option-${o.id}`, attrs: { 'data-status': o.status === 'In use' ? 'current' : 'soon' } },
+        el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title', text: o.title }), el('span', { className: 'pc-item-meta', text: o.detail })),
+        el('span', { className: 'pc-tag', text: o.status }),
+      ),
+    ),
+  );
+  const plan = el(
+    'div',
+    { className: 'pc-plan', testId: 'plan-managed' },
+    el('p', { className: 'pc-item-title', text: PLAN_TITLE }),
+    el('p', { className: 'pc-item-meta', text: PLAN_DETAIL, testId: 'plan-managed-status' }),
+  );
+  const explainSection = el(
+    'section',
+    { className: 'pc-section pc-static', testId: 'section-explain', attrs: { 'aria-labelledby': 'pc-h-explain' } },
+    disclosure(
+      'settings-explain',
+      'pc-h-explain',
+      'Explanations',
+      el('span', { className: 'pc-summary-meta', text: 'On this phone' }),
+      el('p', { className: 'pc-note', text: 'The yes or no always comes from your numbers; this only changes the wording.' }),
+      explainRows,
+      plan,
     ),
   );
 
+  const aboutSection = el(
+    'section',
+    { className: 'pc-section pc-static', testId: 'section-about', attrs: { 'aria-labelledby': 'pc-h-about' } },
+    disclosure(
+      'limitations',
+      'pc-h-about',
+      'About this data',
+      el('span', { className: 'pc-summary-meta', text: 'Sample month, nothing connected' }),
+      el('ul', { className: 'pc-about' }, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
+    ),
+  );
+  const aboutDetails = aboutSection.querySelector('details') as HTMLDetailsElement;
+
+  const demoSwitch = el('button', {
+    className: 'pc-switch',
+    testId: 'settings-demo-toggle',
+    attrs: { type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-labelledby': 'pc-h-demo' },
+  });
+  const setDemoMode = (on: boolean): void => {
+    demoSwitch.setAttribute('aria-checked', String(on));
+    setText(demoSwitch, on ? 'On' : 'Off');
+  };
+  demoSwitch.addEventListener('click', () => {
+    const on = demoSwitch.getAttribute('aria-checked') !== 'true';
+    setDemoMode(on);
+    options.demoMode?.onChange(on);
+  });
+  const demoSection = el(
+    'section',
+    { className: 'pc-section pc-static pc-setting-row', testId: 'section-demo', attrs: { 'aria-labelledby': 'pc-h-demo' } },
+    el(
+      'div',
+      { className: 'pc-summary-text' },
+      el('span', { className: 'pc-summary-title', text: 'Demo mode', attrs: { id: 'pc-h-demo' } }),
+      el('span', { className: 'pc-summary-meta', text: 'Show the glasses preview next to this app.' }),
+    ),
+    demoSwitch,
+  );
+  demoSection.hidden = !options.demoMode;
+  setDemoMode(options.demoMode?.initial ?? false);
+
+  const settingsScreen = screen(
+    'settings',
+    el(
+      'section',
+      { className: 'pc-section pc-static pc-settings', testId: 'section-settings', attrs: { 'aria-labelledby': 'pc-h-settings' } },
+      el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
+      el('div', { className: 'pc-settings-list' }, sourceSection, capsSection, corrSection, profileSection, explainSection, aboutSection, demoSection),
+    ),
+  );
+  screens.append(homeScreen, savedScreen, spendingScreen, settingsScreen);
+
+  // ------------------------------------------------------------ tab bar
+  const tabButtons = new Map<PhoneTab, HTMLButtonElement>();
+  const tabbar = el('nav', { className: 'pc-tabbar', testId: 'tabbar', attrs: { 'aria-label': 'Main' } });
+  for (const t of PHONE_TABS) {
+    const b = el('button', { testId: `tab-${t}`, attrs: { type: 'button' } }, icon(t), el('span', { text: TAB_LABELS[t] }));
+    b.addEventListener('click', () => goTo(t, false));
+    tabButtons.set(t, b);
+    tabbar.append(b);
+  }
+  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, saved: savedScreen, spending: spendingScreen, settings: settingsScreen };
+  let currentTab: PhoneTab = 'home';
+  function goTo(tab: PhoneTab, focusHeading: boolean): void {
+    const changed = tab !== currentTab;
+    currentTab = tab;
+    app.dataset.tab = tab;
+    for (const t of PHONE_TABS) {
+      screenFor[t].hidden = t !== tab;
+      const b = tabButtons.get(t)!;
+      if (t === tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    }
+    if (changed) {
+      // A new screen starts at its top: inside the Demo phone frame, or the page in the app.
+      const s = scroller(app);
+      if (s !== document.documentElement && s !== document.scrollingElement) s.scrollTop = 0;
+      else if (app.getBoundingClientRect().top < 0) app.scrollIntoView({ block: 'start' });
+    }
+    if (focusHeading) (screenFor[tab].querySelector('h1') as HTMLElement | null)?.focus({ preventScroll: true });
+  }
+
+  function openAbout(): void {
+    goTo('settings', false);
+    aboutDetails.open = true;
+    const summary = aboutDetails.querySelector('summary') as HTMLElement;
+    summary.focus({ preventScroll: true });
+    aboutDetails.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ------------------------------------------------------------ sheet open/close
+  let sheetOpener: HTMLElement | null = null;
+  const setInert = (on: boolean): void => {
+    for (const n of [appbar, screens, tabbar]) {
+      if (on) n.setAttribute('inert', '');
+      else n.removeAttribute('inert');
+    }
+  };
+  function openSheet(): void {
+    sheetOpener = document.activeElement instanceof HTMLElement ? document.activeElement : logCashBtn;
+    sheet.hidden = false;
+    sheetScrim.hidden = false;
+    app.dataset.sheet = 'open';
+    setInert(true);
+    cashAmount.focus({ preventScroll: true });
+  }
+  function closeSheet(): void {
+    if (sheet.hidden) return;
+    const step = controller.getState().cash.step;
+    if (step === 'PREVIEW' || step === 'POSTED') void controller.cancelCash();
+    sheet.hidden = true;
+    sheetScrim.hidden = true;
+    delete app.dataset.sheet;
+    setInert(false);
+    const back = sheetOpener && app.contains(sheetOpener) && !sheetOpener.closest('[hidden]') ? sheetOpener : logCashBtn;
+    back.focus({ preventScroll: true });
+    sheetOpener = null;
+  }
+
+  app.append(firstRunHost, appbar, screens, tabbar, sheetScrim, sheet);
   root.replaceChildren(app);
+
+  const showFirstRun = (show: boolean, focus = true): void => {
+    firstRunHost.hidden = !show;
+    app.dataset.firstRun = String(show);
+    for (const n of [appbar, screens, tabbar]) n.hidden = show;
+    if (show) {
+      if (!sheet.hidden) closeSheet();
+      return;
+    }
+    goTo('home', false);
+    // Finishing the first run lands on Home with focus on its heading (never on page load).
+    if (focus) homeHeading.focus({ preventScroll: true });
+  };
 
   // ------------------------------------------------------------ render
   let lastStep: CashFlow['step'] = 'EDIT';
@@ -480,8 +823,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   // succeeds (a new DONE op object), never on unrelated refreshes that would clobber typing.
   let profileFilled = false;
   let profileDoneSeen: OpStatus | undefined;
-  // The shared session can change the profile from elsewhere (e.g. a labelled bank deposit on the
-  // checkout panel). Fields the user has not edited follow the data; edited fields keep the text.
+  // The shared session can change the profile from elsewhere (e.g. a labelled bank deposit in
+  // Demo mode). Fields the user has not edited follow the data; edited fields keep the text.
   let profileData: PhoneData | undefined;
   const profileShown = new Map<HTMLInputElement, string>();
   let capFilled = false;
@@ -508,6 +851,31 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       if (force || shown === undefined || field.value === shown) field.value = value;
       profileShown.set(field, value);
     }
+  };
+
+  const renderHome = (data: PhoneData): void => {
+    const safe = deriveSafeToSpend(data.snapshot, controller.nowIso());
+    setText(homeSafe, eur(safe.safeCents));
+    homeSafe.dataset.negative = String(safe.safeCents < 0);
+    setText(homePayday, `Payday ${shortDay(data.snapshot.nextPaydayIso)} · ${safe.daysToPayday > 0 ? `in ${daysText(safe.daysToPayday)}` : 'today'}`);
+    const goal = deriveProfile(data.snapshot).goal;
+    homeGoal.hidden = !goal;
+    if (goal) {
+      const [name, money] = Array.from(goalLine.children) as HTMLElement[];
+      setText(name!, goal.name);
+      setText(money!, `${eur(goal.allocatedCents)} of ${eur(goal.targetCents)}`);
+      goalFill.style.width = `${goal.targetCents > 0 ? Math.min(100, Math.floor((goal.allocatedCents * 100) / goal.targetCents)) : 0}%`;
+      setText(goalNote, 'Protected: answers never spend what this goal needs.');
+    }
+    const next = deriveNextBill(data.snapshot);
+    homeNextBill.hidden = !next;
+    if (next) {
+      setText(nextBillTitle, `${displayLabel(next.bill.label)} · ${eur(next.bill.amountCents)}`);
+      setText(nextBillMeta, `Due ${shortDay(next.bill.dueAtIso)}${next.state === 'SUGGESTED' ? ' · needs review' : ' · set aside'}`);
+      homeNextBill.dataset.state = next.state;
+    }
+    setText(billsToReview, safe.billsToReview === 0 ? '' : safe.billsToReview === 1 ? '1 suggested bill to review before some answers are sure.' : `${safe.billsToReview} suggested bills to review before some answers are sure.`);
+    billsToReview.hidden = safe.billsToReview === 0;
   };
 
   const renderCash = (state: PhoneState, data: PhoneData, categories: readonly CategoryOption[]): void => {
@@ -547,7 +915,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setBlocked(confirmBtn, pending);
       setBlocked(cancelBtn, pending);
       const retry = flow.step === 'PREVIEW' && flow.error?.unknownOutcome === true;
-      setText(confirmBtn, pending ? 'Logging…' : retry ? `Try again: log ${eur(d.amountCents)}` : `Confirm and log ${eur(d.amountCents)}`);
+      setText(confirmBtn, pending ? 'Logging…' : retry ? `Try again: log ${eur(d.amountCents)}` : `Log ${eur(d.amountCents)} cash`);
       if (flow.step === 'PREVIEW' && flow.error) {
         setText(consentError, flow.error.unknownOutcome ? flow.error.message : `${flow.error.message}`);
       }
@@ -574,14 +942,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setText(consentChange, '');
       setText(consentNote, '');
     }
-    if (flow.step !== lastStep && (flow.step === 'PREVIEW' || flow.step === 'POSTED')) {
+    if (flow.step !== lastStep && (flow.step === 'PREVIEW' || flow.step === 'POSTED') && !sheet.hidden) {
       consentArmedAt = performance.now() + CONSENT_ARM_MS;
       consentTitle.focus({ preventScroll: false });
     }
     undoBtn.hidden = !showUndo;
     lastStep = flow.step;
     // A consent-card button that just hid itself (Undo after undoing, Done) must not drop focus
-    // to the page: keep it on the card's next action, or on the section heading.
+    // to the page: keep it on the card's next action, or on the sheet heading.
     if (consentFocus && (flow.step === 'EDIT' || consentFocus.hidden) && document.activeElement !== consentTitle) {
       (flow.step === 'POSTED' && !doneBtn.hidden ? doneBtn : cashHeading).focus({ preventScroll: true });
     }
@@ -647,7 +1015,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         const [item, actions] = Array.from(row.children) as HTMLElement[];
         const [title, meta, result, status] = Array.from(item!.children) as HTMLElement[];
         setText(title!, `${eur(i.amountCents)} · ${categoryLabel(data.snapshot, i.categoryId)}`);
-        setText(meta!, `Saved ${shortDay(i.savedAtIso)} because ${REASON_TEXT[i.sourceReasonCode]}.`);
+        setText(meta!, `Saved ${shortDay(i.savedAtIso)} · ${SAVED_REASON[i.sourceReasonCode]}`);
         // Never a stale phone answer: once the shared item is rechecked elsewhere (the glasses),
         // text, decision and count all follow the item's own last verdict.
         const rv = wishlistRowView(state, i);
@@ -665,7 +1033,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
 
   const renderSummary = (data: PhoneData): void => {
     const s = buildMonthlySummary(data.snapshot, data.cashEntries);
-    setText(summaryTitle, `Spending in ${monthLabel(data.snapshot.asOfIso)}`);
+    setText(summaryTitle, monthLabel(data.snapshot.asOfIso));
     setText(
       summaryTotal,
       `Spent ${eur(s.totalSpentCents)} so far${s.totalCashCents > 0 ? `, ${eur(s.totalCashCents)} of it in cash` : ''}.`,
@@ -673,8 +1041,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(
       summaryTransfers,
       s.ownTransfersCents > 0
-        ? `${eur(s.ownTransfersCents)} moved between your own accounts (like ATM withdrawals) is not counted as spending.`
-        : 'Moves between your own accounts are never counted as spending.',
+        ? `${eur(s.ownTransfersCents)} moved between your own accounts, like ATM withdrawals, isn’t counted as spending.`
+        : 'Moves between your own accounts never count as spending.',
     );
     syncList<SummaryRow>(
       summaryBars,
@@ -708,7 +1076,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
 
   const renderBills = (data: PhoneData): void => {
-    setText(billsTitle, `Bills before payday (${shortDay(data.snapshot.nextPaydayIso)})`);
+    setText(billsMeta, `Payday ${shortDay(data.snapshot.nextPaydayIso)}`);
     const rows = deriveBills(data.snapshot);
     billsEmpty.hidden = rows.length > 0;
     syncList<BillRow>(
@@ -736,12 +1104,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         row.dataset.state = r.state;
         const [item, actions] = Array.from(row.children) as HTMLElement[];
         const [title, meta, tag, status] = Array.from(item!.children) as HTMLElement[];
-        setText(title!, r.bill.label);
-        setText(meta!, `${eur(r.bill.amountCents)} · due ${shortDay(r.bill.dueAtIso)}${r.beforePayday ? '' : ' (after payday)'}`);
-        setText(
-          tag!,
-          r.state === 'SUGGESTED' ? 'Suggested: not reserved yet' : r.state === 'RESERVED' ? 'Confirmed: reserved before payday' : 'Paid this cycle',
-        );
+        setText(title!, displayLabel(r.bill.label));
+        setText(meta!, `${eur(r.bill.amountCents)} · due ${shortDay(r.bill.dueAtIso)}${r.beforePayday ? '' : ' · after payday'}`);
+        setText(tag!, r.state === 'SUGGESTED' ? 'Suggested · not set aside yet' : r.state === 'RESERVED' ? 'Set aside before payday' : 'Paid this cycle');
         const op = controller.op(`bill:${r.bill.id}`);
         renderOp(status!, op, 'Saving…');
         const hadFocus = actions!.contains(document.activeElement);
@@ -850,18 +1215,24 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(
       loadStatus,
       load.kind === 'LOADING'
-        ? 'Loading synthetic profile…'
+        ? 'Loading…'
         : load.kind === 'FAILED'
-          ? `${state.data ? 'Could not refresh; showing the last loaded data.' : 'Could not load the profile.'} ${load.failure.code === 'PORT_ERROR' ? '' : load.failure.message}`.trim()
+          ? `${state.data ? 'Could not refresh; showing the last loaded data.' : 'Could not load your numbers.'} ${load.failure.code === 'PORT_ERROR' ? '' : load.failure.message}`.trim()
           : '',
     );
     retryLoad.hidden = load.kind !== 'FAILED';
     app.dataset.load = load.kind;
     const data = state.data;
-    for (const s of Array.from(app.querySelectorAll<HTMLElement>('section.pc-section'))) s.hidden = !data;
-    if (!data) return;
+    for (const s of Array.from(app.querySelectorAll<HTMLElement>('section.pc-section:not(.pc-static)'))) s.hidden = !data;
+    answerCard.hidden = !data;
+    logCashBtn.hidden = !data;
+    if (!data) {
+      homeNextBill.hidden = true;
+      return;
+    }
 
     const categories = deriveCategories(data.snapshot);
+    renderHome(data);
     renderCash(state, data, categories);
     renderWishlist(state, data);
     renderSummary(data);
@@ -873,10 +1244,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(
       profileMeta,
       `${profile.bank ? `Bank ${eur(profile.bank.balanceCents)}, ` : ''}next payday ${shortDay(profile.nextPaydayIso)}`,
-    );
-    setText(
-      profileMode,
-      `Made-up numbers (${profile.dataMode === 'KEYLESS_FIXTURE' ? 'keyless fixture' : 'synthetic session'}). Edit them to see how answers on the glasses change.`,
     );
     const pOp = controller.op('profile');
     if (!profileFilled || (pOp.kind === 'DONE' && pOp !== profileDoneSeen)) {
@@ -890,11 +1257,38 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     renderOp(pStatus, pOp, 'Saving…');
   };
 
+  // ------------------------------------------------------------ last glasses answer (Home card)
+  const renderAnswer = (a: LastAnswer | null): void => {
+    answerCard.dataset.decision = a ? a.decision : 'NONE';
+    answerEmpty.hidden = a !== null;
+    answerVerdict.hidden = a === null;
+    answerReason.hidden = a === null || a.reason === '';
+    answerActions.hidden = a === null || (!a.canSave && !a.saved);
+    if (!a) return;
+    setText(answerVerdict, `${DECISION_WORDS[a.decision]}${a.title ? ` · ${a.title}` : ''}`);
+    setText(answerReason, a.reason);
+    answerSave.hidden = !a.canSave || a.saved;
+    answerSavedNote.hidden = !a.saved;
+    answerOpenSaved.hidden = !a.saved;
+  };
+  renderAnswer(null);
+  const unsubscribeAnswer = options.lastAnswer?.subscribe(renderAnswer);
+
+  setSpending(spendingView);
+  goTo('home', false);
+  showFirstRun(options.firstRun === true, false);
   const unsubscribe = controller.subscribe(render);
   return {
     root: app,
+    firstRunHost,
+    moneySourceHost,
+    showFirstRun: (show) => showFirstRun(show, true),
+    goTo: (tab) => goTo(tab, true),
+    setDemoMode,
+    setMoneySourceSummary: (text) => setText(sourceMeta, text),
     destroy: () => {
       unsubscribe();
+      unsubscribeAnswer?.();
       app.remove();
     },
   };

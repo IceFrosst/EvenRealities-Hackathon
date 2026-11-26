@@ -19,8 +19,11 @@ import {
   type SyntheticChange,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
-import { mountOnboarding } from './onboarding/index.ts';
-import { PhoneController, SessionPhonePort, mountPhoneSetup } from './phone/index.ts';
+import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
+import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
+import { cloneLockup } from './app/brand.ts';
+import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
+import { DEMO_SCENARIO_LABELS, fixtureChipLabel } from './app/demoCopy.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -38,17 +41,18 @@ function el<K extends keyof HTMLElementTagNameMap>(
 const MOCK_ROUTES = import.meta.env.VITE_POCKETCAP_BFF === 'mock';
 
 const ROUTE_LABELS: Record<ExplainRoute, string> = {
-  keyless: 'Keyless (on-device)',
+  keyless: 'On this phone',
   claude: 'Claude',
-  openai: 'ChatGPT (OpenAI)',
+  openai: 'ChatGPT',
   openrouter: 'OpenRouter',
 };
 const PROVIDER_NAMES = { claude: 'Claude', openai: 'ChatGPT', openrouter: 'OpenRouter' } as const;
 const FALLBACK_WORDS: Record<string, string> = {
   timeout: 'it took too long',
   provider_error: 'it returned an error',
-  contradiction: 'its answer did not match the verified facts',
+  contradiction: 'its answer did not match your numbers',
 };
+// Demo mode > Advanced only: build details (routes, BFF) are allowed here and nowhere else.
 const DISCLOSURE_KEYLESS =
   'Provider explanations are not available in this build. Nothing is sent anywhere: the explanation is the verified-facts text made on this device.';
 const DISCLOSURE_MOCK =
@@ -70,50 +74,96 @@ function speechStatusText(v: SpeechCheckoutView): string {
   }
   if (v.status === 'DONE') return `Mock speech route returned scripted text: "${v.transcript ?? ''}"`;
   if (v.status === 'FAILED') return `${v.failure ?? 'The speech route failed.'} Nothing was checked.`;
-  return 'Speech on (mock): hold press-to-talk, then release.';
+  return 'Speech on (mock): hold to talk, then release.';
 }
 
-/** The single, honest source line for the explanation block. */
+/** The single, honest source line for the explanation (inside the verdict card's "Why?"). */
 function explanationSource(v: CheckoutView): string {
   const x = v.explanation;
   if (!v.result) return '';
-  if (!x) return 'Verified facts';
+  if (!x) return 'From your numbers';
   const name = x.provider ? PROVIDER_NAMES[x.provider] : '';
   if (x.status === 'PENDING') return `Waiting for ${name} (mock route)…`;
   if (x.source === 'provider') return `From ${name} (mock route)`;
   if (x.providerCalled) {
     const why = FALLBACK_WORDS[x.fallbackReason ?? ''] ?? 'it returned an error';
-    return `${name} did not give a usable answer (${why}). Showing verified facts. No other provider was tried.`;
+    return `${name} did not give a usable answer (${why}). Showing the explanation from your numbers. No other provider was tried.`;
   }
-  if (v.result.kind === 'CHECKOUT' && !x.provider) return 'Verified facts (keyless: no provider called)';
-  return 'Verified facts';
+  if (v.result.kind === 'CHECKOUT' && !x.provider) return 'From your numbers, explained on this device';
+  return 'From your numbers';
 }
+
+const titleCase = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+
+/** The checkout session as the phone's "Last answer from your glasses" card sees it. */
+function toLastAnswer(v: CheckoutView): LastAnswer | null {
+  const r = v.result;
+  if (!r) return null;
+  return {
+    decision: r.decision,
+    title: [r.amountText ?? '', r.categoryId ? titleCase(r.categoryId) : ''].filter(Boolean).join(' · '),
+    reason: firstSentence(r.detailText),
+    canSave: v.canSave,
+    saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
+  };
+}
+
+interface DemoHooks {
+  /** Shows the phone's Saved tab and brings the phone into view. */
+  openSaved(): void;
+}
+
+const motion = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 function renderCheckoutPanel(
   session: PocketCapCheckoutSession,
   controller: PocketCapShellController,
   speech: PocketCapSpeechCheckout | undefined,
-): HTMLElement {
-  const panel = el('section', { className: 'checkout card', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
-  panel.append(el('h3', { text: 'Check a purchase (read-only)' }));
+  hooks: DemoHooks,
+): { panel: HTMLElement; advanced: HTMLDetailsElement; controls: HTMLElement; metaEl: HTMLElement } {
+  const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Ask the glasses' } });
+  panel.id = 'checkout';
   panel.append(
     el('p', {
       className: 'sim-label',
       testId: 'sim-label',
-      text: 'Simulated input: no live speech recognition. Nothing is spent.',
+      text: 'Type what you would say to your glasses; this demo doesn’t listen, and nothing is spent.',
     }),
   );
 
-  const fixtures = el('div', { className: 'row', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Example phrases' } });
+  const form = el('form', { className: 'say-form', testId: 'checkout-form' });
+  const sayLabel = el('label', { className: 'say-label', text: 'Say', attrs: { for: 'say-input' } });
+  const input = el('input', {
+    testId: 'transcript-input',
+    attrs: {
+      id: 'say-input',
+      type: 'text',
+      name: 'transcript',
+      placeholder: 'headphones for 150 euros',
+      autocomplete: 'off',
+      autocapitalize: 'none',
+      enterkeyhint: 'go',
+    },
+  });
+  const submit = el('button', { text: 'Ask', testId: 'check-button', attrs: { type: 'submit' } });
+  const sayRow = el('div', { className: 'say-row' });
+  sayRow.append(input, submit);
+  form.append(sayLabel, sayRow);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void session.submitTranscript(input.value, 'typed');
+  });
+
+  const fixtures = el('div', { className: 'chips', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Try a situation' } });
   let fixturesLocale: string | null = null;
-  /** Fixture phrases follow the shell locale; rebuilt only when it changes (keeps focus stable). */
+  /** Situation chips follow the shell locale; rebuilt only when it changes (keeps focus stable). */
   const renderFixtures = (locale: keyof typeof CHECKOUT_FIXTURE_PHRASES_BY_LOCALE): void => {
     if (locale === fixturesLocale) return;
     fixturesLocale = locale;
     panel.dataset.locale = locale;
     fixtures.replaceChildren(
       ...CHECKOUT_FIXTURE_PHRASES_BY_LOCALE[locale].map((phrase) => {
-        const b = el('button', { text: phrase.label.replace('(expect ', '('), testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
+        const b = el('button', { text: fixtureChipLabel(locale, phrase.id, phrase.label), testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
           void session.submitTranscript(phrase.transcript, 'fixture');
@@ -122,26 +172,8 @@ function renderCheckoutPanel(
       }),
     );
   };
-
-  const form = el('form', { className: 'row', testId: 'checkout-form' });
-  const input = el('input', {
-    testId: 'transcript-input',
-    attrs: {
-      type: 'text',
-      name: 'transcript',
-      placeholder: 'e.g. headphones for 150 euros',
-      'aria-label': 'Simulated transcript',
-      autocomplete: 'off',
-      autocapitalize: 'none',
-      enterkeyhint: 'go',
-    },
-  });
-  const submit = el('button', { text: 'Check', testId: 'check-button', attrs: { type: 'submit' } });
-  form.append(input, submit);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    void session.submitTranscript(input.value, 'typed');
-  });
+  const tryRow = el('div', { className: 'try-row' });
+  tryRow.append(el('span', { className: 'try-label', text: 'Try' }), fixtures);
 
   // Speech opt-in (session-only, never persisted). Without a speech controller nothing can be sent.
   const speechBox = el('div', { className: 'speech-box', testId: 'speech-box' });
@@ -180,13 +212,55 @@ function renderCheckoutPanel(
     speechStatusEl.textContent = speechStatusText(sv);
   });
 
+  // Verdict card: headline, one reason, the next step and actions; the rest sits behind "Why?".
   const result = el('div', { className: 'result', testId: 'result', attrs: { 'aria-live': 'polite' } });
   const verdictEl = el('div', { className: 'verdict', testId: 'verdict' });
+  const reasonEl = el('p', { className: 'reason', testId: 'verdict-reason' });
+  const guidance = el('p', { className: 'guidance', testId: 'decision-guidance' });
   const inputSourceEl = el('div', { className: 'meta', testId: 'input-source' });
   const detailEl = el('div', { className: 'detail', testId: 'detail' });
   const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
-  result.append(verdictEl, inputSourceEl, detailEl, detailLanguageEl);
+  const explanationEl = el('div', { className: 'explanation', testId: 'explanation' });
+  const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
+  const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
+  explanationEl.append(explanationTextEl, explanationSourceEl);
+  const noticeEl = el('div', { className: 'meta', testId: 'notice' });
+  const why = el('details', { className: 'why', testId: 'why' });
+  const whyBody = el('div', { className: 'why-body' });
+  whyBody.append(detailEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);
+  why.append(el('summary', { text: 'Why?' }), whyBody);
 
+  const actions = el('div', { className: 'result-actions' });
+  const saveBtn = el('button', { text: 'Save for later', testId: 'save-button', attrs: { type: 'button' } });
+  saveBtn.addEventListener('click', () => void session.save());
+  const recheckBtn = el('button', { text: 'Recheck', testId: 'recheck-button', attrs: { type: 'button' } });
+  recheckBtn.addEventListener('click', () => void session.recheck());
+  actions.append(saveBtn, recheckBtn);
+  result.append(verdictEl, reasonEl, guidance, actions, why);
+
+  const savedRow = el('div', { className: 'saved-row' });
+  const savedEl = el('p', { className: 'meta', testId: 'saved' });
+  const savedLink = el('button', { className: 'link-button', text: 'See it on the phone', testId: 'open-saved', attrs: { type: 'button' } });
+  savedLink.addEventListener('click', () => hooks.openSaved());
+  savedRow.append(savedEl, savedLink);
+
+  // Situations: labelled by what happens, never by the verdict they lead to.
+  const synth = el('div', { className: 'chips', testId: 'synthetic-controls', attrs: { role: 'group', 'aria-label': 'Change the situation' } });
+  const mk = (change: SyntheticChange, testId: string): HTMLButtonElement => {
+    const b = el('button', { text: DEMO_SCENARIO_LABELS[change], testId, attrs: { type: 'button' } });
+    b.addEventListener('click', () => session.applySyntheticChange(change));
+    return b;
+  };
+  synth.append(
+    // Shared session: cash on hand moves only through a confirmed cash entry (phone app).
+    mk('ADD_BANK_DEPOSIT', 'change-add-bank'),
+    mk('GO_STALE', 'change-stale'),
+    mk('RESET', 'change-reset'),
+  );
+  const scenarios = el('div', { className: 'scenarios' });
+  scenarios.append(el('h3', { text: 'Change the situation' }), synth);
+
+  // Advanced: build details, explanation route, speech, hold-to-talk, lens language, diagnostics.
   const routeRow = el('div', { className: 'route-row' });
   const routeLabel = el('label', { text: 'Explanation route', attrs: { for: 'explain-route' } });
   const routeSelect = el('select', { testId: 'explain-route', attrs: { id: 'explain-route', name: 'explain-route' } });
@@ -215,42 +289,26 @@ function renderCheckoutPanel(
     testId: 'explain-disclosure',
     text: MOCK_ROUTES ? DISCLOSURE_MOCK : DISCLOSURE_KEYLESS,
   });
-  const explanationEl = el('div', { className: 'explanation', testId: 'explanation', });
-  const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
-  const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
-  explanationEl.append(explanationTextEl, explanationSourceEl);
-
-  const actions = el('div', { className: 'row' });
-  const saveBtn = el('button', { text: 'Save for later', testId: 'save-button', attrs: { type: 'button' } });
-  saveBtn.addEventListener('click', () => void session.save());
-  const recheckBtn = el('button', { text: 'Recheck (read-only)', testId: 'recheck-button', attrs: { type: 'button' } });
-  recheckBtn.addEventListener('click', () => void session.recheck());
-  actions.append(saveBtn, recheckBtn);
-
-  const synth = el('div', { className: 'row', testId: 'synthetic-controls' });
-  const mk = (text: string, testId: string, change: SyntheticChange): HTMLButtonElement => {
-    const b = el('button', { text, testId, attrs: { type: 'button' } });
-    b.addEventListener('click', () => session.applySyntheticChange(change));
-    return b;
-  };
-  synth.append(
-    // Shared session: cash on hand moves only through a confirmed cash entry (phone below).
-    mk('Synthetic: +€200 bank deposit', 'change-add-bank', 'ADD_BANK_DEPOSIT'),
-    mk('Synthetic: data goes stale', 'change-stale', 'GO_STALE'),
-    mk('Synthetic: reset deposit + clock', 'change-reset', 'RESET'),
-  );
-
   const stateEl = el('div', { className: 'meta', testId: 'synthetic-state' });
-  const savedEl = el('div', { className: 'meta', testId: 'saved' });
-  const noticeEl = el('div', { className: 'notice', testId: 'notice', attrs: {} });
+  const controls = el('div', { className: 'controls', attrs: { role: 'group', 'aria-label': 'Glasses controls and lens language' } });
+  const metaEl = el('div', { className: 'meta', testId: 'meta' });
+  const advanced = el('details', { className: 'advanced', testId: 'dev-tools' });
+  const advBody = el('div', { className: 'advanced-body' });
+  advBody.append(
+    el('h3', { text: 'Explanations' }),
+    routeRow,
+    disclosureEl,
+    el('h3', { text: 'Speech' }),
+    speechBox,
+    el('h3', { text: 'Glasses controls and lens language' }),
+    controls,
+    el('h3', { text: 'Diagnostics' }),
+    stateEl,
+    metaEl,
+  );
+  advanced.append(el('summary', { text: 'Advanced' }), advBody);
 
-  const guidance = el('div', { className: 'notice', testId: 'decision-guidance' });
-  result.append(explanationEl, guidance, noticeEl);
-  const savedLink = el('a', { className: 'jump', text: 'View saved items in Phone companion', attrs: { href: '#phone-companion' } });
-  const harness = el('section', { className: 'harness', attrs: { 'aria-label': 'Demo state and settings' } });
-  harness.append(el('h4', { text: 'Demo state & settings' }), synth, stateEl, routeRow, disclosureEl, speechBox);
-  const examplesLabel = el('p', { className: 'meta', text: 'Or try an example phrase:' });
-  panel.append(form, examplesLabel, fixtures, result, actions, savedEl, savedLink, harness);
+  panel.append(form, tryRow, result, savedRow, scenarios);
 
   let lastSpokenShown: string | null = null;
   session.subscribe((v: CheckoutView) => {
@@ -258,9 +316,10 @@ function renderCheckoutPanel(
     renderFixtures(controller.getSnapshot().locale);
     panel.dataset.decision = r ? r.decision : 'NONE';
     verdictEl.textContent = r
-      ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${r.categoryId.charAt(0).toUpperCase() + r.categoryId.slice(1)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
+      ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${titleCase(r.categoryId)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
       : 'No result yet';
-    guidance.textContent = r?.decision === 'CLARIFY' ? 'Add the amount and a category (for example, groceries), then Check again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
+    reasonEl.textContent = r ? firstSentence(r.detailText) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : 'Pick a situation or type one above.';
+    guidance.textContent = r?.decision === 'CLARIFY' ? 'Add the amount and a category (for example, groceries), then ask again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
     const fromSpeech = r !== null && v.inputSource === 'speech';
     inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
     if (fromSpeech && r.kind === 'CHECKOUT' && v.transcript !== null && v.transcript !== lastSpokenShown) input.value = v.transcript;
@@ -272,23 +331,29 @@ function renderCheckoutPanel(
     explanationEl.dataset.status = x ? x.status : 'NONE';
     explanationEl.dataset.source = x ? (x.source === 'provider' ? 'provider' : 'verified_facts_fallback') : 'none';
     explanationEl.dataset.provider = x?.provider ?? '';
-    // The verified-facts template is already shown in `detail`: only a provider sentence is added here.
+    // The template text is already in `detail`: only a provider sentence is added here.
     const providerSentence = x && x.source === 'provider' ? x.text : '';
     explanationTextEl.textContent = providerSentence;
     explanationTextEl.hidden = providerSentence === '';
     explanationSourceEl.textContent = explanationSource(v);
+    why.hidden = r === null;
     saveBtn.disabled = !v.canSave;
     recheckBtn.disabled = !v.canRecheck;
-    saveBtn.textContent = v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE' ? 'Saved ✓ (tap again is safe)' : 'Save for later';
+    // Save shows on a NO (disabled once it can no longer be saved); other answers have nothing to save.
+    saveBtn.hidden = !v.canSave && r?.decision !== 'NO';
+    recheckBtn.hidden = !v.canRecheck;
+    actions.hidden = saveBtn.hidden && recheckBtn.hidden;
+    saveBtn.textContent = v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE' ? 'Saved ✓' : 'Save for later';
     stateEl.textContent = `Demo balances: ${v.syntheticState.description}`;
     savedEl.textContent = `Saved items: ${v.savedCount}${v.savedItem ? ` · Rechecked ${v.savedItem.recheckCount} times` : ''}${v.recheckStatus !== 'NONE' ? ` · ${v.recheckStatus === 'UNCHANGED' ? 'Answer unchanged' : 'Answer updated'}` : ''}`;
     savedLink.hidden = v.savedCount === 0;
+    savedRow.hidden = v.savedCount === 0;
     noticeEl.textContent = v.notice;
     panel.dataset.saveStatus = v.saveStatus;
     panel.dataset.recheckStatus = v.recheckStatus;
     panel.dataset.savedCount = String(v.savedCount);
   });
-  return panel;
+  return { panel, advanced, controls, metaEl };
 }
 
 function renderApp(
@@ -298,66 +363,93 @@ function renderApp(
   phone: PhoneController,
   speech: PocketCapSpeechCheckout | undefined,
 ): void {
-  const lens = document.createElement('section');
-  lens.className = 'g2-lens';
-  lens.setAttribute('aria-label', 'Even G2 576x288 Preview');
-  lens.dataset.testid = 'lens';
+  const adapter = controller.getAdapter();
+  const browserHarness = adapter instanceof BrowserHarnessBridgeAdapter;
+  const currentMode = (): AppMode => resolveAppMode({ search: window.location.search, hash: window.location.hash, browserHarness });
 
-  const bannerEl = document.createElement('div');
-  bannerEl.className = 'g2-banner';
-  bannerEl.dataset.testid = 'banner';
+  // ------------------------------------------------------------ the production phone app
+  // Phone app over the SAME session state the glasses checkout reads (cash ledger, wishlist, setup).
+  const phonePanel = el('section', { className: 'phone-panel', testId: 'phone-panel', attrs: { 'aria-label': 'Two Cents' } });
+  phonePanel.id = 'phone-companion';
+  const lastAnswer: LastAnswerSource = {
+    subscribe: (listener) => session.subscribe((v) => listener(toLastAnswer(v))),
+    save: () => void session.save(),
+  };
+  const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
+    firstRun: true,
+    lastAnswer,
+    demoMode: {
+      initial: currentMode() === 'demo',
+      onChange: (on) => {
+        window.location.hash = hashForMode(on ? 'demo' : 'app');
+      },
+    },
+  });
+  mountOnboarding(mount.firstRunHost, new OnboardingModel(), {
+    summaryHost: mount.moneySourceHost,
+    onFinish: () => mount.showFirstRun(false),
+    onRestart: () => mount.showFirstRun(true),
+    onSummary: (text) => mount.setMoneySourceSummary(text),
+  });
 
-  const bodyEl = document.createElement('div');
-  bodyEl.className = 'g2-body';
-
-  const headlineEl = document.createElement('div');
-  headlineEl.className = 'g2-headline';
-  headlineEl.dataset.testid = 'lens-headline';
-
-  const reasonEl = document.createElement('div');
-  reasonEl.className = 'g2-reason';
-  reasonEl.dataset.testid = 'lens-reason';
-
-  const hintEl = document.createElement('div');
-  hintEl.className = 'g2-hint';
-  hintEl.dataset.testid = 'lens-hint';
-
+  // ------------------------------------------------------------ Demo mode: lens, Say, situations, Advanced
+  const lens = el('section', { className: 'g2-lens', testId: 'lens', attrs: { 'aria-label': 'Even G2 576x288 Preview' } });
+  const bannerEl = el('div', { className: 'g2-banner', testId: 'banner' });
+  const bodyEl = el('div', { className: 'g2-body' });
+  const headlineEl = el('div', { className: 'g2-headline', testId: 'lens-headline' });
+  const reasonEl = el('div', { className: 'g2-reason', testId: 'lens-reason' });
+  const hintEl = el('div', { className: 'g2-hint', testId: 'lens-hint' });
   bodyEl.append(headlineEl, reasonEl, hintEl);
   lens.append(bannerEl, bodyEl);
 
-  const controls = document.createElement('div');
-  controls.className = 'controls';
-  controls.setAttribute('role', 'group');
+  const phoneColumn = el('section', { className: 'demo-phone', testId: 'companion-frame', attrs: { 'aria-label': 'Phone app' } });
+  const frame = el('div', { className: 'phone-frame', testId: 'phone-frame' });
+  // The viewport (not the scroller) contains the app's fixed tab bar and sheet.
+  const frameViewport = el('div', { className: 'phone-viewport' });
+  const frameScreen = el('div', { className: 'phone-screen' });
+  frameViewport.append(frameScreen);
+  frame.append(frameViewport);
+  phoneColumn.append(frame, el('p', { className: 'phone-caption', text: 'The phone app, exactly as the Even app shows it.' }));
 
-  // Native SDK capture is exclusively controlled by native events: no harness
-  // button or blur listener is installed there. Locale preview stays available.
-  const adapter = controller.getAdapter();
+  const hooks: DemoHooks = {
+    openSaved: () => {
+      mount.goTo('saved');
+      frame.scrollIntoView({ block: 'nearest', behavior: motion() });
+    },
+  };
+  const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks);
+
+  // Native SDK capture is exclusively controlled by native events: no harness button or blur
+  // listener is installed there. Lens language preview stays available.
   if (adapter instanceof BrowserHarnessBridgeAdapter) {
-    const pttButton = document.createElement('button');
-    pttButton.type = 'button';
-    pttButton.textContent = 'Hold PTT (Harness)';
-    pttButton.title = 'Hold Space, Enter, or pointer for one synthetic audio frame. Wait for cleanup before a new press.';
-    pttButton.setAttribute('aria-pressed', 'false');
+    const pttButton = el('button', { text: 'Hold to talk', testId: 'ptt-button', attrs: { type: 'button', 'aria-pressed': 'false' } });
+    pttButton.title = 'Hold Space, Enter or the pointer to send one test audio frame. Wait for cleanup before a new press.';
     const ptt = createHarnessPtt({
       start: () => controller.startPttListening(),
       stop: () => controller.stopPttListening(),
       frame: () => adapter.emitSyntheticPcmFrame(3200, AudioInputSource.Glasses),
-      pressed: value => pttButton.setAttribute('aria-pressed', String(value)),
+      pressed: (value) => pttButton.setAttribute('aria-pressed', String(value)),
     });
-    pttButton.addEventListener('pointerdown', e => {
+    pttButton.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if (e.isTrusted) { try { pttButton.setPointerCapture(e.pointerId); } catch { /* detached pointer */ } }
+      if (e.isTrusted) {
+        try {
+          pttButton.setPointerCapture(e.pointerId);
+        } catch {
+          /* detached pointer */
+        }
+      }
       ptt.press({ source: 'pointer', id: e.pointerId });
     });
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      pttButton.addEventListener(event, e => ptt.release({ source: 'pointer', id: e.pointerId }));
+      pttButton.addEventListener(event, (e) => ptt.release({ source: 'pointer', id: e.pointerId }));
     }
-    pttButton.addEventListener('keydown', e => {
+    pttButton.addEventListener('keydown', (e) => {
       if (e.code !== 'Space' && e.code !== 'Enter') return;
       e.preventDefault();
       if (!e.repeat) ptt.press({ source: 'keyboard', id: e.code });
     });
-    pttButton.addEventListener('keyup', e => {
+    pttButton.addEventListener('keyup', (e) => {
       if (e.code !== 'Space' && e.code !== 'Enter') return;
       e.preventDefault();
       ptt.release({ source: 'keyboard', id: e.code });
@@ -366,72 +458,80 @@ function renderApp(
     window.addEventListener('blur', () => ptt.release());
     controls.appendChild(pttButton);
   }
-
   for (const locale of SUPPORTED_LOCALES) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = `${locale.toUpperCase()} (${LOCALE_METADATA[locale].nativeName})`;
+    const btn = el('button', { text: LOCALE_METADATA[locale].nativeName, attrs: { type: 'button', lang: locale } });
     btn.dataset.testid = `locale-${locale}`;
+    btn.setAttribute('aria-label', `Lens language: ${LOCALE_METADATA[locale].englishName}`);
     btn.addEventListener('click', () => {
       void controller.renderSevenScriptSpike(locale);
     });
     controls.appendChild(btn);
   }
 
-  const metaEl = document.createElement('div');
-  metaEl.className = 'meta';
-  metaEl.dataset.testid = 'meta';
-
-  // Phone setup/review UI over the SAME session state the checkout reads (cash ledger, wishlist, setup).
-  const phonePanel = document.createElement('section');
-  phonePanel.className = 'phone-panel';
-  phonePanel.dataset.testid = 'phone-panel';
-  phonePanel.setAttribute('aria-label', 'Phone setup and review');
-  mountPhoneSetup(phonePanel, phone);
-
-  // Product header: the owner brand lockup (inlined SVG <template> in index.html; no asset request).
-  const header = el('header', { className: 'product-head' });
-  const title = el('h1');
-  const lockup = document.getElementById('tc-lockup');
-  if (lockup instanceof HTMLTemplateElement) title.append(lockup.content.cloneNode(true));
-  title.append(el('span', { className: 'visually-hidden', text: 'Two Cents' }));
-  const nav = el('nav', { attrs: { 'aria-label': 'Quick jumps' } });
-  nav.append(el('a', { text: 'Checkout', attrs: { href: '#checkout' } }), el('a', { text: 'Phone companion', attrs: { href: '#phone-companion' } }));
-  const headCopy = el('div', { className: 'head-copy' });
-  headCopy.append(
-    el('p', { className: 'lede', text: 'Check a purchase against your plan. Review the same session on your phone.' }),
-    el('p', { className: 'status-pill', testId: 'shell-status', text: `SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified` }),
-  );
-  header.append(title, nav, headCopy);
-
-  // Glasses: the simulated G2 lens in a graphite bezel, then the checkout that drives it.
-  const glasses = el('section', { className: 'stage glasses', testId: 'glasses-stage', attrs: { 'aria-labelledby': 'glasses-title' } });
-  glasses.id = 'checkout';
-  const glassesHead = el('div', { className: 'stage-head' });
+  const glasses = el('section', { className: 'demo-panel', testId: 'glasses-stage', attrs: { 'aria-labelledby': 'glasses-title' } });
+  const glassesHead = el('div', { className: 'demo-panel-head' });
   glassesHead.append(
-    el('h2', { text: 'Glasses checkout', attrs: { id: 'glasses-title' } }),
-    el('p', { text: 'Type or pick a purchase. The answer appears on the lens, the way Even G2 would show it.' }),
+    el('h2', { text: 'Glasses', attrs: { id: 'glasses-title' } }),
+    el('p', { text: 'Ask the way you would out loud. The answer appears on the lens.' }),
   );
-  const lensFrame = el('figure', { className: 'lens-bezel lens-frame', testId: 'lens-bezel' });
-  lensFrame.append(lens, el('figcaption', { className: 'lens-caption', text: 'Even G2 lens preview, simulated 576×288 monochrome display' }));
-  const checkout = renderCheckoutPanel(session, controller, speech);
-  glasses.append(glassesHead, lensFrame, checkout);
+  const lensFrame = el('figure', { className: 'lens-bezel', testId: 'lens-bezel' });
+  lensFrame.append(lens, el('figcaption', { className: 'lens-caption', text: 'Simulated Even G2 lens, 576 × 288' }));
+  const toPhone = el('button', { className: 'link-button to-phone', text: 'Go to the phone app', testId: 'demo-to-phone', attrs: { type: 'button' } });
+  toPhone.addEventListener('click', () => {
+    frame.scrollIntoView({ block: 'start', behavior: motion() });
+    (frame.querySelector('h1:not([hidden])') as HTMLElement | null)?.focus({ preventScroll: true });
+  });
+  glasses.append(glassesHead, lensFrame, checkout, advanced, toPhone);
 
-  // Phone companion: its own neutral UI, shown inside a quiet device frame.
-  phonePanel.id = 'phone-companion';
-  const companion = el('div', { className: 'companion', testId: 'companion-frame' });
-  companion.append(phonePanel);
+  // Demo bar: amber on small screens so Demo mode is never mistaken for the app.
+  const demoBar = el('header', { className: 'demo-bar', testId: 'demo-bar' });
+  const demoBrand = el('div', { className: 'demo-brand' });
+  const icon = cloneLockup('icon', 'demo-icon');
+  if (icon) demoBrand.append(icon);
+  demoBrand.append(el('span', { className: 'demo-name', text: 'two cents' }), el('span', { className: 'demo-label', text: 'Demo mode' }));
+  const exit = el('button', { className: 'demo-exit', text: 'Exit demo', testId: 'demo-exit', attrs: { type: 'button' } });
+  exit.addEventListener('click', () => {
+    window.location.hash = hashForMode('app');
+  });
+  demoBar.append(demoBrand, el('p', { className: 'demo-note', testId: 'shell-status', text: 'Sample data. Nothing is connected.' }), exit);
 
-  // Developer tools: harness PTT, lens locale preview and diagnostics, collapsed by default.
-  const devtools = el('details', { className: 'devtools', testId: 'dev-tools' });
-  const devBody = el('div', { className: 'devtools-body' });
-  controls.setAttribute('aria-label', 'Harness: PTT and locale preview');
-  devBody.append(el('h2', { text: 'Harness: PTT & lens language preview' }), controls, el('h2', { text: 'Diagnostics' }), metaEl);
-  devtools.append(el('summary', { text: 'Developer tools' }), devBody);
+  // Three-step walkthrough: the story a first-time viewer should follow.
+  const walk = el('ol', { className: 'walkthrough', testId: 'walkthrough', attrs: { 'aria-label': 'Try it in three steps' } });
+  const steps = [
+    ['Ask on the glasses', 'Type what you would say, or tap a situation.'],
+    ['Save a no for later', 'When the answer is no, tap Save for later.'],
+    ['Find it on the phone', 'Open Saved in the phone app and recheck after payday.'],
+  ] as const;
+  const stepEls = steps.map(([title, body], i) => {
+    const li = el('li', { testId: `walkthrough-${i + 1}` });
+    li.append(el('span', { className: 'walk-num', text: String(i + 1), attrs: { 'aria-hidden': 'true' } }), el('span', { className: 'walk-title', text: title }), el('span', { className: 'walk-body', text: body }));
+    walk.append(li);
+    return li;
+  });
+  session.subscribe((v) => {
+    const at = v.savedCount > 0 ? 2 : v.result ? 1 : 0;
+    stepEls.forEach((li, i) => {
+      li.dataset.state = i < at ? 'done' : i === at ? 'current' : 'todo';
+      if (i === at) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    });
+  });
 
-  const onboarding = el('section', { className: 'card' });
-  mountOnboarding(onboarding);
-  root.replaceChildren(header, onboarding, glasses, companion, devtools);
+  const stage = el('div', { className: 'demo-stage' });
+  stage.append(glasses, phoneColumn);
+
+  const applyMode = (mode: AppMode): void => {
+    document.body.dataset.mode = mode;
+    mount.setDemoMode(mode === 'demo');
+    if (mode === 'demo') {
+      frameScreen.append(phonePanel);
+      root.replaceChildren(demoBar, walk, stage);
+    } else {
+      root.replaceChildren(phonePanel);
+    }
+  };
+  applyMode(currentMode());
+  window.addEventListener('hashchange', () => applyMode(currentMode()));
 
   const update = (snap: ShellSnapshot): void => {
     for (const locale of SUPPORTED_LOCALES) controls.querySelector(`[data-testid="locale-${locale}"]`)?.setAttribute('aria-pressed', String(snap.locale === locale));
@@ -519,7 +619,7 @@ if (root) {
       })
     : new PocketCapCheckoutSession(controller, { sharedState: state });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
-  // Changes made by the checkout (Save for later, synthetic changes) refresh the phone view.
+  // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
   // Speech path (MOCK build only): same same-origin transport, opt-in per session, scripted text.
   const speech = transport

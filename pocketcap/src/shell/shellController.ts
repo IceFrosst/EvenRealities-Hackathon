@@ -152,7 +152,6 @@ export class PocketCapShellController {
       dataMode: this.dataMode,
       categoryLabel: 'Two Cents Ready',
       reasonLine: meta.pttPrompt,
-      actionHint: 'Hold to speak',
     });
 
     const startupContainer = buildG2StartupPageContainer(readyCard);

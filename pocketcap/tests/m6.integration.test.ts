@@ -141,10 +141,10 @@ describe('M6 integration: glasses session and lens', () => {
     expect(shell.getSnapshot().card).toMatchObject({
       headlineLine: LOCALE_METADATA.en.verdictLabels.CLARIFY,
       reasonLine: 'Say amount + what it is for',
-      actionHintLine: 'Simulated input · no STT',
+      actionHintLine: 'Hold to ask again',
     });
     await session.submitTranscript(phraseOf('en', 'no'), 'fixture');
-    expect(shell.getSnapshot().card).toMatchObject({ headlineLine: 'NO · €150.00 · Electronics', actionHintLine: 'Tap: Save · simulated input' });
+    expect(shell.getSnapshot().card).toMatchObject({ headlineLine: 'NO · €150.00 · Electronics', actionHintLine: 'Tap: Save for later' });
     await session.submitTranscript(phraseOf('en', 'yes'), 'fixture');
     expect(shell.getSnapshot().card!.headlineLine).toBe('YES · €18.50 · Groceries');
     expect(shell.getSnapshot().card!.reasonLine).toMatch(/^Leaves €\d+\.\d{2} safe$/);

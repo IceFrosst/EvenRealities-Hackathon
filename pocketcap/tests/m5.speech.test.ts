@@ -242,10 +242,10 @@ describe('M5 speech path: press-to-talk clip -> consent -> BFF -> SCRIPTED trans
     const card = rig.controller.getSnapshot().card!;
     expect(card.actionHintLine).toBe('Tap: Save · mock speech');
     expect(card.actionHintLine).not.toMatch(/simulated|no STT/i);
-    // typed / fixture input keeps the existing label and hints byte for byte
+    // typed / fixture input keeps the simulated label in the view; the lens shows the next action
     const typed = await rig.session.submitTranscript(phrase('yes'), 'fixture');
     expect(typed.inputLabel).toBe(SIMULATED_TRANSCRIPT_LABEL);
-    expect(rig.controller.getSnapshot().card!.actionHintLine).toBe('Simulated input · no STT');
+    expect(rig.controller.getSnapshot().card!.actionHintLine).toBe('Hold to ask again');
   });
 
   it('a2. the second and third clips cycle the script in order (YES then CLARIFY)', async () => {
@@ -810,7 +810,7 @@ describe('M5 speech path: a NEWER card render that is still pending is never pai
     const v = rig.session.getView();
     expect(snap.state).toBe('CHECKOUT');
     expect(snap.card!.headlineLine).not.toMatch(SPEECH_CARD);
-    expect(snap.card!.actionHintLine).toBe('Tap: Save · simulated input');
+    expect(snap.card!.actionHintLine).toBe('Tap: Save for later');
     expect(v.result).toMatchObject({ kind: 'CHECKOUT', decision: 'NO' });
     expect(v.inputSource).toBe('typed');
     expect(v.canSave).toBe(true);

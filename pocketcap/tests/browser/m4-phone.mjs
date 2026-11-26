@@ -51,8 +51,29 @@ const fixture = (page, expr) => page.evaluate(`(() => { const f = window.__pocke
 // Consent-card buttons ignore taps for 600 ms after the card changes step (double-tap guard).
 const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
-// Settings (limits, corrections, profile) are closed disclosures; open them like a user would.
+// Four tabs: Home / Saved / Spending (Month, Bills) / Settings. Only the active screen is visible.
+const goTab = async (page, tab) => {
+  await page.click(T(`tab-${tab}`));
+  await page.waitForSelector(T(`screen-${tab}`), { state: 'visible' });
+};
+const spendingView = async (page, view) => {
+  await goTab(page, 'spending');
+  await page.click(T(`spending-${view}`));
+  await page.waitForSelector(T(`panel-${view}`), { state: 'visible' });
+};
+// Logging cash happens in a sheet opened from Home; while it is open the rest of the app is inert.
+const openSheet = async (page, tap = (s) => page.click(s)) => {
+  await goTab(page, 'home');
+  await tap(T('home-log-cash'));
+  await page.waitForSelector(T('cash-sheet'), { state: 'visible' });
+};
+const closeSheet = async (page) => {
+  await page.click(T('cash-sheet-close'));
+  await page.waitForSelector(T('cash-sheet'), { state: 'hidden' });
+};
+// Settings (limits, corrections, profile) are closed disclosures inside the Settings tab; open them like a user would.
 const openSettings = async (page) => {
+  await goTab(page, 'settings');
   for (const id of ['settings-caps', 'settings-corrections', 'settings-profile']) {
     if (!(await page.getAttribute(T(id), 'open').then((v) => v !== null))) await page.click(`${T(id)} > summary`);
   }
@@ -117,23 +138,45 @@ async function mainFlow(browser, profile, contextOptions) {
 
   // Boot: labelled synthetic data, explicit limitations, harness label.
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-  check(p('banner'), (await text(page, T('phone-banner'))) === 'SYNTHETIC · SESSION ONLY');
+  check(p('home is the first tab'), (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page' && (await page.isVisible(T('screen-home'))) && !(await page.isVisible(T('screen-settings'))));
+  check(p('four tabs'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join('|') === 'Home|Saved|Spending|Settings');
+  check(p('sample-data chip'), (await text(page, T('phone-banner'))) === 'Sample data');
+  check(p('home safe to spend'), /^€/.test(await text(page, T('home-safe'))), await text(page, T('home-safe')));
   check(p('harness labelled as not integrated'), /fixture double, not the PocketCap cash ledger/.test(await text(page, T('harness-notice'))));
+  // The chip opens Settings > About this data, which lists the limitations.
+  await page.click(T('phone-banner'));
+  await page.waitForSelector(T('screen-settings'), { state: 'visible' });
+  check(p('chip opens About this data'), (await page.getAttribute(T('limitations'), 'open')) !== null);
   const limits = await text(page, T('limitations'));
-  for (const needle of ['No bank is connected', 'Session only', 'sent over the network', 'bank balance is not changed', 'never logs spending']) {
+  for (const needle of ['No bank or wallet is connected', 'leaves the phone', 'until you close the app', 'lowers cash on hand only', 'never logs spending']) {
     check(p(`limitation shown: ${needle}`), limits.includes(needle));
   }
+  await goTab(page, 'home');
   check(p('cash on hand €50.00'), (await text(page, T('cash-balance'))) === '€50.00');
+  await noClipping(page, p('boot home'));
+  await smallTargets(page, p('boot home'));
+  await shot(page, '1-boot');
+  await goTab(page, 'saved');
+  check(p('wishlist item listed'), /€150\.00 · Electronics/.test(await text(page, T('wish-wl-fixture-headphones'))));
+  await noClipping(page, p('boot saved'));
+  await smallTargets(page, p('boot saved'));
+  await spendingView(page, 'month');
   check(p('summary total'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
   check(p('transfers excluded'), /€100\.00 moved between your own accounts/.test(await text(page, T('summary-transfers'))));
   check(p('summary over-limit marker absent at boot'), (await page.locator('[data-over="true"]').count()) === 0);
-  check(p('wishlist item listed'), /€150\.00 · Electronics/.test(await text(page, T('wish-wl-fixture-headphones'))));
+  await noClipping(page, p('boot spending month'));
+  await smallTargets(page, p('boot spending month'));
+  await spendingView(page, 'bills');
   check(p('suggested bill not reserved'), (await page.getAttribute(T('bill-bill-streaming-suggested'), 'data-state')) === 'SUGGESTED');
-  await noClipping(page, p('boot'));
-  await smallTargets(page, p('boot'));
-  await shot(page, '1-boot');
+  await noClipping(page, p('boot spending bills'));
+  await smallTargets(page, p('boot spending bills'));
+  await openSettings(page);
+  await noClipping(page, p('boot settings'));
+  await smallTargets(page, p('boot settings'));
 
-  // Cash: preview is read-only and asks for consent.
+  // Cash: preview is read-only and asks for consent. Opened from Home's "Log cash".
+  await openSheet(page, tap);
+  check(p('sheet focuses the amount'), (await page.evaluate(() => document.activeElement?.dataset.testid)) === 'cash-amount');
   await page.fill(T('cash-amount'), '12.50');
   await page.selectOption(T('cash-category'), 'dining');
   await tap(T('cash-preview'));
@@ -188,8 +231,11 @@ async function mainFlow(browser, profile, contextOptions) {
   check(p('summary back after undo'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
   await tap(T('cash-done'));
   await waitStep(page, 'EDIT');
+  await page.waitForSelector(T('cash-sheet'), { state: 'hidden' });
+  check(p('Done closes the sheet'), await page.isHidden(T('cash-sheet')));
 
   // Keyboard: Enter previews, Escape cancels; nothing logged.
+  await openSheet(page, tap);
   await page.focus(T('cash-amount'));
   await page.fill(T('cash-amount'), '5');
   await page.keyboard.press('Enter');
@@ -205,20 +251,23 @@ async function mainFlow(browser, profile, contextOptions) {
   await tap(T('cash-preview'));
   await page.waitForSelector(`${T('cash-error')}:not(:empty)`);
   check(p('invalid amount message'), /up to two decimals/.test(await text(page, T('cash-error'))));
+  await closeSheet(page);
 
-  // Wishlist recheck (read-only).
+  // Wishlist recheck (read-only), on the Saved tab.
+  await goTab(page, 'saved');
   await tap(T('wish-recheck-wl-fixture-headphones'));
   await page.waitForSelector(`${T('wish-wl-fixture-headphones')}[data-decision="NO"]`);
-  check(p('recheck NO with facts'), /^Now NO: €150\.00 would leave a protected goal/.test(await text(page, T('wish-result-wl-fixture-headphones'))));
+  check(p('recheck NO with facts'), /^Now No: €150\.00 would leave a protected goal/.test(await text(page, T('wish-result-wl-fixture-headphones'))));
   await tap(T('wish-recheck-wl-fixture-headphones'));
   await page.waitForSelector(`${T('wish-status-wl-fixture-headphones')}[data-op-state="DONE"]:not(:empty)`);
   check(p('second recheck reports no change'), (await text(page, T('wish-status-wl-fixture-headphones'))) === 'No change since the last check.');
   check(p('unchanged recheck not counted'), (await page.getAttribute(T('wish-wl-fixture-headphones'), 'data-recheck-count')) === '1');
 
-  // Bill confirmation.
+  // Bill confirmation, on Spending > Bills.
+  await spendingView(page, 'bills');
   await tap(T('bill-confirm-bill-streaming-suggested'));
   await page.waitForSelector(`${T('bill-bill-streaming-suggested')}[data-state="RESERVED"]`);
-  check(p('bill reserved'), /Confirmed: reserved before payday/.test(await text(page, T('bill-bill-streaming-suggested'))));
+  check(p('bill reserved'), /Set aside before payday/.test(await text(page, T('bill-bill-streaming-suggested'))));
 
   // New category with a limit.
   await openSettings(page);
@@ -270,9 +319,10 @@ async function mainFlow(browser, profile, contextOptions) {
   await page.waitForSelector(`${T('profile-status')}[data-op-state="DONE"]`);
   check(p('profile saved'), (await text(page, T('profile-status'))) === 'Profile saved.');
   check(p('profile field keeps saved value'), (await page.inputValue(T('profile-bank'))) === '800.00');
+  await goTab(page, 'saved');
   await tap(T('wish-recheck-wl-fixture-headphones'));
   await page.waitForSelector(`${T('wish-wl-fixture-headphones')}[data-decision="YES"]`);
-  check(p('recheck YES after explicit profile change'), /^Now YES: Within your safe spend/.test(await text(page, T('wish-result-wl-fixture-headphones'))));
+  check(p('recheck YES after explicit profile change'), /^Now Yes: Within your safe spend/.test(await text(page, T('wish-result-wl-fixture-headphones'))));
   check(p('recheck count 2'), (await page.getAttribute(T('wish-wl-fixture-headphones'), 'data-recheck-count')) === '2');
   check(p('wishlist never wrote cash'), (await fixture(page, 'f.postedCount()')) === 0);
 
@@ -290,6 +340,7 @@ async function failureFlows(browser, profile, contextOptions) {
   {
     const { page, finish } = await open(browser, contextOptions, '?fail=confirmCashSpend:throw', profile);
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+    await openSheet(page);
     await page.fill(T('cash-amount'), '12.50');
     await page.click(T('cash-preview'));
     await waitStep(page, 'PREVIEW');
@@ -313,6 +364,7 @@ async function failureFlows(browser, profile, contextOptions) {
   {
     const { page, finish } = await open(browser, contextOptions, '?delay=700', profile);
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 8000 });
+    await openSheet(page);
     await page.fill(T('cash-amount'), '3');
     await page.click(T('cash-preview'));
     await waitStep(page, 'PREVIEW_PENDING');
@@ -351,6 +403,7 @@ async function failureFlows(browser, profile, contextOptions) {
   {
     const { page, finish } = await open(browser, contextOptions, '', profile);
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+    await openSheet(page);
     await page.fill(T('cash-amount'), '12.50');
     await page.selectOption(T('cash-category'), 'dining');
     await page.click(T('cash-preview'));
@@ -375,9 +428,13 @@ async function failureFlows(browser, profile, contextOptions) {
     check(p('undo balance after failed refresh'), (await text(page, T('cash-flow-change'))) === 'Cash on hand now €50.00');
     check(p('undo button gone after undo'), await page.isHidden(T('cash-undo')));
     check(p('header agrees after undo'), (await text(page, T('cash-balance'))) === '€50.00');
+    await closeSheet(page);
     await page.click(T('load-retry'));
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-    check(p('card back on fresh data'), (await page.getAttribute(FLOW, 'data-source')) === 'read' && (await text(page, T('cash-flow-change'))) === 'Cash on hand now €50.00');
+    await openSheet(page);
+    // Closing the sheet dismissed the finished card; after the reload the sheet opens on a clean form
+    // and the balance comes from fresh data, with no leftover write result.
+    check(p('card back on fresh data'), (await page.getAttribute(FLOW, 'data-step')) === 'EDIT' && (await text(page, T('cash-balance'))) === '€50.00' && (await page.isHidden(T('cash-flow-change'))));
     check(p('undone once'), (await fixture(page, 'f.postedCount()')) === 0 && (await fixture(page, "f.calls.filter((c) => c === 'undoCashSpend').length")) === 1);
     await finish();
   }
@@ -386,7 +443,7 @@ async function failureFlows(browser, profile, contextOptions) {
   {
     const { page, finish } = await open(browser, contextOptions, '?fail=readData:throw', profile);
     await page.waitForSelector(`${T('phone-root')}[data-load="FAILED"]`);
-    check(p('load failure text'), (await text(page, T('load-status'))) === 'Could not load the profile.');
+    check(p('load failure text'), (await text(page, T('load-status'))) === 'Could not load your numbers.');
     check(p('sections hidden without data'), await page.isHidden(T('section-cash')));
     await shot(page, '7-load-failed');
     await page.click(T('load-retry'));
@@ -405,7 +462,7 @@ try {
   await failureFlows(browser, 'desktop', desktop);
   await failureFlows(browser, 'mobile', mobile);
 } catch (err) {
-  failures.push(`exception: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`);
+  failures.push(`exception: ${err instanceof Error ? err.message.split('\n').slice(0, 6).join(' ; ') : 'unknown'}`);
 } finally {
   await browser.close();
 }

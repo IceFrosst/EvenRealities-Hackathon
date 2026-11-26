@@ -243,7 +243,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     expect(phone.op(`recheck:${itemId}`).kind).toBe('IDLE');
     const item = s.data!.wishlist.find((i) => i.itemId === itemId)!;
     expect(item).toMatchObject({ recheckCount: 1, lastRecheckVerdict: 'YES' });
-    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: YES.', decision: 'YES', recheckCount: 1 });
+    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: Yes.', decision: 'YES', recheckCount: 1 });
     expect(session.getView().savedItem).toMatchObject({ recheckCount: 1, lastRecheckVerdict: 'YES' });
   });
 
@@ -269,7 +269,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     const item = s.data!.wishlist.find((i) => i.itemId === itemId)!;
     expect(item).toMatchObject({ recheckCount: 2, lastRecheckVerdict: 'REFRESH_REQUIRED' });
     const row = wishlistRowView(s, item);
-    expect(row).toEqual({ resultText: 'Last answer: REFRESH_REQUIRED.', decision: 'REFRESH_REQUIRED', recheckCount: 2 });
+    expect(row).toEqual({ resultText: 'Last answer: Needs fresh data.', decision: 'REFRESH_REQUIRED', recheckCount: 2 });
     expect(row.resultText).not.toMatch(/YES/);
     // Read-only throughout: nothing bought or logged, item kept.
     expect(state.cashEntries()).toEqual([]);
@@ -301,7 +301,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     expect(s.rechecks[itemId]).toBeUndefined();
     expect(phone.op(`recheck:${itemId}`).kind).toBe('IDLE'); // no stale "No change since the last check."
     const item = s.data!.wishlist[0]!;
-    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: YES.', decision: 'YES', recheckCount: 1 });
+    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: Yes.', decision: 'YES', recheckCount: 1 });
   });
 
   it('a NO card stops being saveable when cash is logged on the phone, and is saveable again after undo', async () => {

@@ -179,6 +179,11 @@ export class PhoneController {
     return this.state;
   }
 
+  /** The session clock the controller was given (read-only; used for "until payday" figures). */
+  nowIso(): string {
+    return this.now();
+  }
+
   subscribe(fn: (s: PhoneState) => void): () => void {
     this.listeners.add(fn);
     fn(this.state);

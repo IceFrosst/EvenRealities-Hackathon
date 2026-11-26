@@ -148,21 +148,21 @@ describe('onboarding flow and copy', () => {
     expect(JSON.stringify(Object.entries(m))).not.toContain(a);
     expect(String(Object.keys(m))).not.toContain(a);
   });
-  it('plan, ChatGPT and OpenRouter copy is truthful and unavailable', () => {
-    expect(COPY.managedPlan).toContain('$2/month or $20/year (save $4)');
-    expect(COPY.managedStatus).toMatch(/Planned, unavailable/);
-    expect(COPY.chatgptButton).toBe('Sign in with ChatGPT');
-    expect(COPY.chatgptStatus).toMatch(/Unavailable.*not signed in/);
-    expect(COPY.openrouterButton).toMatch(/OpenRouter credits/);
-    expect(COPY.openrouterStatus).toMatch(/^Planned, unavailable/);
-    expect(COPY.openrouterStatus).toMatch(/no OpenRouter sign-in, no key entry and no billing/);
-    expect(COPY.openrouterStatus).toMatch(/credits you fund on your own OpenRouter account/);
-    expect(COPY.openrouterStatus).toMatch(/waits for secure key storage/);
-    expect(COPY.noAiButton).toBe('Continue without AI');
+  it('ChatGPT and OpenRouter copy is truthful and unavailable; no plan price in the first run', () => {
+    expect(COPY.chatgptLabel).toBe('ChatGPT');
+    expect(COPY.chatgptStatus).toMatch(/Not available yet/);
+    expect(COPY.openrouterStatus).toMatch(/Not available yet/);
+    expect(`${COPY.chatgptStatus} ${COPY.openrouterStatus}`).not.toMatch(/api key|paste|password|pay now/i);
+    expect(COPY.openrouterStatus).toMatch(/credits on your own OpenRouter account/);
+    expect(COPY.aiDeviceLabel).toBe('On this phone');
+    expect(COPY.soon).toBe('Soon');
+    // The paid plan is mentioned only in Settings > Explanations (src/phone/messages.ts).
+    expect(JSON.stringify(COPY)).not.toMatch(/\$\d|per month|\/month|\/year/);
     expect(COPY.etherfiStatus).toMatch(/Not connected/);
     expect(COPY.etherfiGuide.join(' ')).toMatch(/read-only Balances/);
     expect(COPY.walletNotice).toMatch(/does not query or read on-chain balances/);
-    expect(COPY.walletNotice).toMatch(/synthetic checkout/);
+    expect(COPY.walletNotice).toMatch(/sample data/);
+    expect(COPY.welcomeSample).toBe('This preview uses sample money data. Nothing is connected.');
   });
   it('Robinhood copy: brokerage unsupported, Wallet addresses only, no Avalanche/TON claim', () => {
     const g = COPY.robinhoodGuide.join(' ');

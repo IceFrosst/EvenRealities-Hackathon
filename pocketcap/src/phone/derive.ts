@@ -4,6 +4,8 @@
  */
 import type { BudgetSnapshot, CashEntry, ProtectedGoal, RecurringBill, SnapshotAccount } from '../contracts/index.ts';
 import { KNOWN_CATEGORY_IDS } from '../checkout/categories.ts';
+import { reconcileSnapshot } from '../engine/reconcile.ts';
+import { evaluateBound } from '../engine/solvency.ts';
 import { utcMonthKey } from './format.ts';
 
 export interface CategoryOption {
@@ -182,4 +184,43 @@ export function buildMonthlySummary(snapshot: BudgetSnapshot, cashEntries: reado
     totalCashCents: rows.reduce((s, r) => s + r.cashCents, 0),
     ownTransfersCents,
   };
+}
+
+export interface SafeToSpendView {
+  /** What can be spent before payday without touching confirmed bills or the protected goal (may be negative). */
+  readonly safeCents: number;
+  /** Whole days from `nowIso` to the next payday (at least 0). */
+  readonly daysToPayday: number;
+  /** Suggested bills the user has not confirmed or dismissed; they make some answers uncertain. */
+  readonly billsToReview: number;
+}
+
+/**
+ * The Home figure: the engine's own baseline "safe before" amount (confirmed bills, baseline
+ * holds, confirmed income, protected goal floor), the same number the glasses call "Spendable
+ * now". Read-only; independent of any amount or category.
+ */
+export function deriveSafeToSpend(snapshot: BudgetSnapshot, nowIso: string): SafeToSpendView {
+  const r = reconcileSnapshot(snapshot, nowIso);
+  const nowMs = Date.parse(nowIso);
+  const bound = evaluateBound({
+    totalLiquidityCents: r.totalLiquidityCents,
+    holdsCents: r.baselineHoldsCents,
+    bills: r.unretiredConfirmedBills,
+    incomes: r.confirmedIncomes,
+    protectedGoalFloorCents: r.protectedGoalFloorCents,
+    categoryCaps: [],
+    categoryId: 'home-figure',
+    amountCents: 1,
+    nowMs,
+  });
+  const days = Math.max(0, Math.ceil((Date.parse(snapshot.nextPaydayIso) - nowMs) / 86_400_000));
+  return { safeCents: bound.safeBeforeCents, daysToPayday: days, billsToReview: r.unretiredSuggestedBills.length };
+}
+
+/** The next unpaid bill due on or before payday (suggested or confirmed), or undefined. */
+export function deriveNextBill(snapshot: BudgetSnapshot): BillRow | undefined {
+  return deriveBills(snapshot)
+    .filter((r) => r.state !== 'PAID' && r.beforePayday)
+    .sort((a, b) => Date.parse(a.bill.dueAtIso) - Date.parse(b.bill.dueAtIso))[0];
 }

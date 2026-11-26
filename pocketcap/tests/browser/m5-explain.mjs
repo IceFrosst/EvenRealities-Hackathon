@@ -66,12 +66,14 @@ const P = T('checkout-panel');
 const X = T('explanation');
 const text = async (page, sel) => ((await page.textContent(sel)) ?? '').trim();
 const waitAttr = (page, name, value) => page.waitForSelector(`${P}[data-${name}="${value}"]`, { timeout: 5000 });
-const waitExplanation = (page, status) => page.waitForSelector(`${X}[data-status="${status}"]`, { timeout: 8000 });
+// The explanation sits behind the verdict card's "Why?": wait for its state, not its visibility.
+const waitExplanation = (page, status) => page.waitForSelector(`${X}[data-status="${status}"]`, { state: 'attached', timeout: 8000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const NO_VERDICT = 'NO · €150.00 · Electronics';
 const NO_LENS = 'NO · €150.00 · Electronics';
-const KEYLESS_LINE = 'Verified facts (keyless: no provider called)';
+const KEYLESS_LINE = 'From your numbers, explained on this device';
+const FACTS_LINE = 'From your numbers';
 const ALLOWED_TOP = ['facts', 'locale', 'provider', 'schemaVersion'];
 const ALLOWED_FACTS = [
   'amountCents', 'categoryId', 'currency', 'dataMode', 'goalImpactCents', 'preExistingShortfallCents',
@@ -90,13 +92,20 @@ async function noClipping(page, label) {
       if (b.left < -0.5 || b.right > vw + 0.5) bad.push(`${n.tagName}[${n.dataset.testid ?? n.className}]:${Math.round(b.left)}..${Math.round(b.right)}/${vw}`);
       if (n.matches('button') && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)) bad.push(`button text clipped: ${n.textContent}`);
     }
-    const panel = document.querySelector('[data-testid="checkout-panel"]').getBoundingClientRect();
+    // The route controls live in Demo mode > Advanced and the source line in the verdict card's
+    // "Why?": open both (as a user would) and keep them inside the Demo panel.
+    for (const id of ['why', 'dev-tools']) {
+      const d = document.querySelector(`[data-testid="${id}"]`);
+      if (d && !d.hidden) d.open = true;
+    }
+    const panel = document.querySelector('[data-testid="glasses-stage"]').getBoundingClientRect();
     for (const id of ['explain-route', 'explain-disclosure', 'explain-mode', 'explanation', 'explanation-source']) {
       const node = document.querySelector(`[data-testid="${id}"]`);
       const b = node.getBoundingClientRect();
       // Only the source line may be hidden, and only while it is empty; anything else must be laid out.
+      if (b.width === 0 && b.height === 0 && (id === 'explanation-source' || id === 'explanation') && node.closest('[data-testid="why"]')?.hidden) continue;
       if (b.width === 0 && b.height === 0 && id === 'explanation-source' && (node.textContent ?? '').trim() === '') continue;
-      if (b.left < panel.left - 0.5 || b.right > panel.right + 0.5) bad.push(`${id} outside the checkout panel`);
+      if (b.left < panel.left - 0.5 || b.right > panel.right + 0.5) bad.push(`${id} outside the Demo panel`);
     }
     return { bad, overflowX: document.documentElement.scrollWidth - vw };
   });
@@ -148,6 +157,8 @@ async function run(browser, profile, contextOptions) {
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
+  // Demo mode is the default in the browser harness; the route selector is in Advanced.
+  check(p('Demo mode by default in the browser'), await page.isVisible(T('demo-bar')));
   { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   await waitAttr(page, 'locale', 'en');
 
@@ -156,9 +167,9 @@ async function run(browser, profile, contextOptions) {
   check(p(`mode badge says ${mode === 'mock' ? 'MOCK ROUTES' : 'KEYLESS ONLY'}`), badge === (mode === 'mock' ? 'MOCK ROUTES' : 'KEYLESS ONLY'), badge);
   const opts = await page.$$eval(`${T('explain-route')} option`, (os) => os.map((o) => ({ value: o.value, label: o.textContent, disabled: o.disabled })));
   check(p('select has the four routes with the exact labels'), JSON.stringify(opts.map((o) => [o.value, o.label])) === JSON.stringify([
-    ['keyless', 'Keyless (on-device)'],
+    ['keyless', 'On this phone'],
     ['claude', 'Claude'],
-    ['openai', 'ChatGPT (OpenAI)'],
+    ['openai', 'ChatGPT'],
     ['openrouter', 'OpenRouter'],
   ]), JSON.stringify(opts));
   check(p('keyless option always enabled'), opts[0].disabled === false);
@@ -214,7 +225,7 @@ async function run(browser, profile, contextOptions) {
     check(p('after forced selection: still the keyless line'), (await srcLine()) === KEYLESS_LINE, await srcLine());
     await tap(T('fixture-clarify'));
     await waitAttr(page, 'decision', 'CLARIFY');
-    check(p('CLARIFY: plain Verified facts line'), (await srcLine()) === 'Verified facts', await srcLine());
+    check(p('CLARIFY: plain Verified facts line'), (await srcLine()) === FACTS_LINE, await srcLine());
     check(p('CLARIFY: explanation block NONE'), (await page.getAttribute(X, 'data-status')) === 'NONE');
     await tap(T('locale-es'));
     await waitAttr(page, 'locale', 'es');
@@ -287,7 +298,7 @@ async function run(browser, profile, contextOptions) {
   await waitExplanation(page, 'DONE');
   await sleep(250);
   expect5xx = false;
-  const failLine = 'ChatGPT did not give a usable answer (it returned an error). Showing verified facts. No other provider was tried.';
+  const failLine = 'ChatGPT did not give a usable answer (it returned an error). Showing the explanation from your numbers. No other provider was tried.';
   check(p('chatgpt: did-not-answer line'), (await srcLine()) === failLine, await srcLine());
   check(p('chatgpt: source verified_facts_fallback, provider openai'), (await page.getAttribute(X, 'data-source')) === 'verified_facts_fallback' && (await page.getAttribute(X, 'data-provider')) === 'openai');
   check(p('chatgpt: verdict unchanged'), (await text(page, T('verdict'))) === NO_VERDICT && (await text(page, T('lens-headline'))) === NO_LENS);
@@ -302,7 +313,7 @@ async function run(browser, profile, contextOptions) {
   await tap(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
   await waitExplanation(page, 'DONE');
-  const contraLine = 'OpenRouter did not give a usable answer (its answer did not match the verified facts). Showing verified facts. No other provider was tried.';
+  const contraLine = 'OpenRouter did not give a usable answer (its answer did not match your numbers). Showing the explanation from your numbers. No other provider was tried.';
   check(p('openrouter: contradiction discarded, did-not-answer line'), (await srcLine()) === contraLine, await srcLine());
   check(p('openrouter: verdict unchanged, text is the template, no go-ahead sentence'),
     (await text(page, T('verdict'))) === NO_VERDICT && (await text(page, T('explanation-text'))) === '' && !/go ahead|affordable/i.test(await text(page, T('checkout-panel'))));
@@ -313,13 +324,13 @@ async function run(browser, profile, contextOptions) {
   const before = v1.length;
   await tap(T('fixture-clarify'));
   await waitAttr(page, 'decision', 'CLARIFY');
-  check(p('CLARIFY: plain Verified facts line, block NONE'), (await srcLine()) === 'Verified facts' && (await page.getAttribute(X, 'data-status')) === 'NONE', await srcLine());
+  check(p('CLARIFY: plain Verified facts line, block NONE'), (await srcLine()) === FACTS_LINE && (await page.getAttribute(X, 'data-status')) === 'NONE', await srcLine());
   await tap(T('locale-es'));
   await waitAttr(page, 'locale', 'es');
   await tap(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
   await sleep(250);
-  check(p('es NO with a provider route: plain Verified facts line'), (await srcLine()) === 'Verified facts', await srcLine());
+  check(p('es NO with a provider route: plain Verified facts line'), (await srcLine()) === FACTS_LINE, await srcLine());
   check(p('es NO: English-template label still shown'), /Explanation shown in English/.test(await text(page, T('detail-language'))));
   check(p('CLARIFY and non-English locale: zero new /v1 requests'), v1.length === before, `${v1.length} vs ${before}`);
   await noClipping(page, p('es NO'));
@@ -340,7 +351,7 @@ async function run(browser, profile, contextOptions) {
   await tap(T('change-add-bank'));
   await tap(T('recheck-button'));
   await waitAttr(page, 'recheck-status', 'RECHECKED');
-  check(p('recheck result: plain Verified facts line'), (await srcLine()) === 'Verified facts', await srcLine());
+  check(p('recheck result: plain Verified facts line'), (await srcLine()) === FACTS_LINE, await srcLine());
   await noClipping(page, p('final'));
   await shot('7-final');
 

@@ -178,7 +178,7 @@ async function main() {
     await page.focus(T('speech-consent'));
     if (!(await page.isChecked(T('speech-consent')))) await page.keyboard.press('Space');
     check('speech consent is on (mock route)', await page.isChecked(T('speech-consent')));
-    const PTT = 'button:has-text("Hold PTT (Harness)")';
+    const PTT = '[data-testid="ptt-button"]';
     await scenario('mock_speech_scripted_cycle', 'mock', 'mock_speech', async () => {
       await page.locator(PTT).scrollIntoViewIfNeeded();
       const box = await page.locator(PTT).boundingBox();

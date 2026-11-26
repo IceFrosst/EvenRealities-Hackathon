@@ -1,3 +1,4 @@
+import { cloneLockup } from '../app/brand.ts';
 import { CHAINS, COPY, OnboardingModel, chainById, type SourceChoice } from './model.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string, testId?: string): HTMLElementTagNameMap[K] {
@@ -8,8 +9,16 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return n;
 }
 
-function radio(group: string, value: string, label: string, testId: string, checked: boolean, onPick: () => void): HTMLLabelElement {
-  const l = el('label', 'ob-choice');
+function btn(text: string, testId: string, className: string | undefined, onClick: () => void): HTMLButtonElement {
+  const b = el('button', className, text, testId);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+/** A selectable row: radio, title, one-line detail and an optional tag. */
+function option(group: string, value: string, title: string, detail: string, testId: string, checked: boolean, onPick: () => void, tag?: string): HTMLLabelElement {
+  const l = el('label', 'ob-option');
   const i = el('input');
   i.type = 'radio';
   i.name = group;
@@ -17,107 +26,168 @@ function radio(group: string, value: string, label: string, testId: string, chec
   i.checked = checked;
   i.dataset.testid = testId;
   i.addEventListener('change', onPick);
-  l.append(i, el('span', undefined, label));
+  const text = el('span', 'ob-option-text');
+  const head = el('span', 'ob-option-head');
+  head.append(el('span', 'ob-option-title', title));
+  if (tag) head.append(el('span', 'ob-tag', tag));
+  text.append(head, el('span', 'ob-option-detail', detail));
+  l.append(i, text);
   return l;
 }
 
-/** Mounts the skippable two-step onboarding. Local, in-memory; performs no network or storage access. */
-export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel()): void {
+export interface OnboardingOptions {
+  /** Where the finished setup is summarised (Settings > Money source). */
+  readonly summaryHost?: HTMLElement;
+  /** The first run ended (finished or skipped): show the app. */
+  readonly onFinish?: () => void;
+  /** The user chose Change in Settings: show the first run again. */
+  readonly onRestart?: () => void;
+  /** One-line overview for the Settings row, e.g. "Sample data". */
+  readonly onSummary?: (text: string) => void;
+}
+
+type Screen = 'welcome' | 'model' | 'tip';
+
+/**
+ * Mounts the skippable full-screen first run: Welcome -> Money source -> Explanations -> glasses
+ * tip. Local and in-memory; performs no network or storage access. When it ends, the host is
+ * emptied and the setup summary lives in `summaryHost`.
+ */
+export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
   host.dataset.testid = 'onboarding';
-  host.setAttribute('aria-label', 'Two Cents setup');
+  host.setAttribute('aria-label', 'Set up Two Cents');
+  let screen: Screen = 'welcome';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
   let focusAfter: string | null = null;
   /** True after the in-app Robinhood guide handoff; only changes guidance text. */
   let fromRobinhood = false;
 
-  const render = (): void => {
-    host.dataset.step = String(model.step);
-    const kids: HTMLElement[] = [];
-    if (model.step === 'done') {
-      const done = el('div', 'ob-done', undefined, 'onboarding-done');
-      done.append(el('h2', undefined, 'Setup complete'));
-      const summary = el('p', 'notice', model.skipped ? COPY.skipped : 'Using demo data (synthetic) with on-device explanations. No AI account is connected.', 'onboarding-summary');
-      summary.tabIndex = -1;
-      done.append(summary);
-      if (!model.skipped && model.source !== 'demo') {
-        const chain = chainById(model.chain);
-        const text =
-          model.source === 'wallet'
-            ? `Wallet draft: ${chain?.label ?? 'no chain'}, address held in memory only, not read.`
-            : model.source === 'robinhood'
-              ? 'Robinhood guide viewed. Not connected.'
-              : 'ether.fi guide viewed. Not connected.';
-        done.append(el('p', 'meta', text, 'onboarding-draft'));
-      }
-      const row = el('div', 'row');
-      const edit = el('button', undefined, 'Edit setup', 'onboarding-edit');
-      edit.type = 'button';
-      edit.addEventListener('click', () => {
-        model.reset();
-        focusAfter = 'onboarding-heading';
-        render();
-      });
-      row.append(edit);
-      done.append(row);
-      kids.push(done);
-    } else {
-      const head = el('div', 'ob-head');
-      const title = el('div', 'ob-title');
-      const h = el('h2', undefined, model.step === 1 ? 'Step 1 of 2 · Money source' : 'Step 2 of 2 · AI', 'onboarding-heading');
-      h.tabIndex = -1;
-      // Visual progress only; the heading already says which step this is.
-      const steps = el('div', 'ob-steps');
-      steps.setAttribute('aria-hidden', 'true');
-      for (const n of [1, 2]) {
-        const s = el('span');
-        s.dataset.on = String(n <= (model.step === 1 ? 1 : 2));
-        steps.append(s);
-      }
-      title.append(h, el('p', 'ob-lede', 'Optional setup. Your choices stay in memory for this session only.'), steps);
-      head.append(title);
-      if (model.step === 1) {
-        const skip = el('button', undefined, COPY.skip, 'onboarding-skip');
-        skip.type = 'button';
-        skip.addEventListener('click', () => {
-          model.skip();
-          address = '';
-          errors = {};
-          fromRobinhood = false;
-          focusAfter = 'onboarding-summary';
-          render();
-        });
-        head.append(skip);
-      }
-      kids.push(head);
-      kids.push(model.step === 1 ? step1() : step2());
+  const finish = (): void => {
+    screen = 'model';
+    render();
+    options.onFinish?.();
+  };
+
+  const skip = (): void => {
+    if (model.step === 2) model.continueWithoutAi();
+    else model.skip();
+    address = '';
+    errors = {};
+    fromRobinhood = false;
+    finish();
+  };
+
+  const go = (next: Screen): void => {
+    screen = next;
+    focusAfter = 'onboarding-heading';
+    render();
+  };
+
+  const renderSummary = (): void => {
+    const target = options.summaryHost;
+    const chain = chainById(model.chain);
+    const wallet = !model.skipped && model.source === 'wallet';
+    options.onSummary?.(wallet && chain ? `Sample data · wallet on ${chain.label}` : 'Sample data');
+    if (!target) return;
+    const done = el('div', 'ob-summary', undefined, 'onboarding-done');
+    const summary = el('p', 'ob-summary-text', model.skipped ? COPY.skipped : COPY.summaryDemo, 'onboarding-summary');
+    summary.tabIndex = -1;
+    done.append(summary);
+    if (wallet) {
+      done.append(el('p', 'ob-summary-meta', `Wallet on ${chain?.label ?? 'no network'} added for this session. Balances aren’t read yet, so answers use sample data.`, 'onboarding-draft'));
     }
-    host.replaceChildren(...kids);
+    done.append(
+      btn(COPY.change, 'onboarding-edit', undefined, () => {
+        model.reset();
+        screen = 'model';
+        focusAfter = 'onboarding-heading';
+        options.onRestart?.();
+        render();
+      }),
+    );
+    target.replaceChildren(done);
+  };
+
+  const render = (): void => {
+    if (model.step === 'done') {
+      host.dataset.step = 'done';
+      host.replaceChildren();
+      renderSummary();
+      return;
+    }
+    const step = screen === 'model' ? String(model.step) : screen;
+    host.dataset.step = step;
+
+    const top = el('div', 'ob-top');
+    if (screen !== 'welcome') {
+      top.append(
+        btn('Back', 'onboarding-back', 'ob-quiet', () => {
+          errors = {};
+          if (screen === 'tip') screen = 'model';
+          else if (model.step === 2) model.back();
+          else screen = 'welcome';
+          focusAfter = 'onboarding-heading';
+          render();
+        }),
+      );
+      // Visual progress only; the heading already says what this step is.
+      const dots = el('div', 'ob-dots');
+      dots.setAttribute('aria-hidden', 'true');
+      const at = screen === 'tip' ? 3 : model.step === 2 ? 2 : 1;
+      for (const n of [1, 2, 3]) {
+        const d = el('span');
+        d.dataset.on = String(n <= at);
+        dots.append(d);
+      }
+      top.append(dots);
+    } else {
+      top.append(el('span'));
+    }
+    top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));
+
+    const body = screen === 'welcome' ? welcome() : screen === 'tip' ? tip() : model.step === 1 ? source() : explanations();
+    host.replaceChildren(top, body);
     if (focusAfter) {
       (host.querySelector(`[data-testid="${focusAfter}"]`) as HTMLElement | null)?.focus();
       focusAfter = null;
     }
   };
 
-  const step1 = (): HTMLElement => {
+  const heading = (text: string): HTMLHeadingElement => {
+    const h = el('h1', 'ob-title', text, 'onboarding-heading');
+    h.tabIndex = -1;
+    return h;
+  };
+
+  const welcome = (): HTMLElement => {
+    const b = el('div', 'ob-body ob-welcome');
+    const lockup = cloneLockup('full', 'ob-lockup');
+    const mark = el('div', 'ob-mark');
+    if (lockup) mark.append(lockup);
+    mark.append(el('span', 'visually-hidden', 'Two Cents'));
+    const sample = el('p', 'ob-sample', COPY.welcomeSample, 'welcome-sample-note');
+    b.append(mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody), sample);
+    const foot = el('div', 'ob-foot');
+    foot.append(btn(COPY.start, 'onboarding-start', 'primary', () => go('model')));
+    b.append(foot);
+    return b;
+  };
+
+  const source = (): HTMLElement => {
     const f = el('form', 'ob-body', undefined, 'onboarding-form');
     f.noValidate = true;
-    const advance = (): void => {
-      errors = model.validateSource();
-      if (model.next()) {
-        focusAfter = 'onboarding-heading';
-      } else {
-        focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
-      }
-      render();
-    };
     f.addEventListener('submit', (e) => {
       e.preventDefault();
-      advance();
+      errors = model.validateSource();
+      if (model.next()) focusAfter = 'onboarding-heading';
+      else focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
+      render();
     });
-    const fs = el('fieldset');
-    fs.append(el('legend', undefined, 'Choose a money source'));
+    f.append(heading(COPY.sourceTitle));
+    const fs = el('fieldset', 'ob-group');
+    fs.append(el('legend', 'visually-hidden', 'Money source'));
     const pick = (s: SourceChoice) => (): void => {
       model.setSource(s);
       errors = {};
@@ -125,136 +195,169 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       focusAfter = `source-${s}`;
       render();
     };
-    fs.append(radio('source', 'demo', COPY.demoLabel, 'source-demo', model.source === 'demo', pick('demo')));
-    fs.append(radio('source', 'etherfi', COPY.etherfiLabel, 'source-etherfi', model.source === 'etherfi', pick('etherfi')));
-    fs.append(radio('source', 'robinhood', COPY.robinhoodLabel, 'source-robinhood', model.source === 'robinhood', pick('robinhood')));
-    fs.append(radio('source', 'wallet', COPY.walletLabel, 'source-wallet', model.source === 'wallet', pick('wallet')));
+    fs.append(option('source', 'demo', COPY.demoLabel, COPY.demoNote, 'source-demo', model.source === 'demo', pick('demo'), 'Recommended'));
+    fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet')));
     f.append(fs);
+    if (model.source === 'demo') f.append(el('p', 'ob-note', 'You can change this later in Settings.', 'demo-note'));
+    if (model.source === 'wallet') f.append(walletPanel());
 
-    if (model.source === 'demo') f.append(el('p', 'notice', COPY.demoNote, 'demo-note'));
-    if (model.source === 'etherfi') {
-      const g = el('div', 'ob-panel', undefined, 'etherfi-guide');
-      const ol = el('ol');
-      for (const s of COPY.etherfiGuide) ol.append(el('li', undefined, s));
-      g.append(ol, el('p', 'notice', COPY.etherfiStatus, 'etherfi-status'));
-      f.append(g);
-    }
-    if (model.source === 'robinhood') {
-      const g = el('div', 'ob-panel', undefined, 'robinhood-guide');
-      const ol = el('ol');
-      for (const s of COPY.robinhoodGuide) ol.append(el('li', undefined, s));
-      const go = el('button', undefined, COPY.robinhoodToWallet, 'robinhood-to-wallet');
-      go.type = 'button';
-      go.addEventListener('click', () => {
-        // In-app switch only: no link, no app launch, no network. The network stays unselected.
-        model.setSource('wallet');
-        errors = {};
-        fromRobinhood = true;
-        focusAfter = 'wallet-handoff';
-        render();
-      });
-      g.append(ol, el('p', 'notice', COPY.robinhoodStatus, 'robinhood-status'), go);
-      f.append(g);
-    }
-    if (model.source === 'wallet') {
-      const w = el('div', 'ob-panel', undefined, 'wallet-draft');
-      if (fromRobinhood) {
-        const h = el('p', 'notice', COPY.robinhoodHandoff, 'wallet-handoff');
-        h.tabIndex = -1;
-        w.append(h);
-      }
-      w.append(el('p', 'notice', COPY.walletIntro));
-      const cf = el('fieldset');
-      cf.append(el('legend', undefined, 'Chain (required)'));
-      for (const c of CHAINS) {
-        cf.append(
-          radio('chain', c.id, `${c.label} (${c.detail})`, `chain-${c.id}`, model.chain === c.id, () => {
-            model.setChain(c.id);
-            delete errors.chain;
-            // Re-check only if the user already saw an address error, so guidance matches the new network.
-            if (errors.address !== undefined) {
-              const next = model.validateSource().address;
-              if (next === undefined) delete errors.address;
-              else errors.address = next;
-            }
-            focusAfter = `chain-${c.id}`;
-            render();
-          }),
-        );
-      }
-      if (errors.chain) {
-        const e = el('p', 'ob-error', errors.chain, 'chain-error');
-        e.setAttribute('role', 'alert');
-        cf.append(e);
-      }
-      w.append(cf);
-      const lab = el('label', undefined, 'Public wallet address');
-      lab.htmlFor = 'ob-address';
-      const inp = el('input', undefined, undefined, 'wallet-address');
-      inp.id = 'ob-address';
-      inp.type = 'text';
-      inp.value = address;
-      inp.autocomplete = 'off';
-      inp.spellcheck = false;
-      inp.setAttribute('autocapitalize', 'none');
-      const selected = chainById(model.chain);
-      inp.setAttribute('placeholder', selected?.placeholder ?? '');
-      inp.setAttribute('aria-describedby', 'ob-address-hint ob-address-err');
-      if (errors.address) inp.setAttribute('aria-invalid', 'true');
-      inp.addEventListener('input', () => {
-        address = inp.value;
-        model.setAddress(address);
-      });
-      const hint = el('p', 'meta', selected?.hint ?? COPY.chainHintNone, 'address-hint');
-      hint.id = 'ob-address-hint';
-      const err = el('p', 'ob-error', errors.address ?? '', 'address-error');
-      err.id = 'ob-address-err';
-      if (errors.address) err.setAttribute('role', 'alert');
-      w.append(lab, inp, hint, err, el('p', 'notice', COPY.walletNotice, 'wallet-notice'));
-      f.append(w);
-    }
-    const row = el('div', 'row');
-    const next = el('button', 'primary', 'Next: AI', 'onboarding-next');
+    // Sources that are not built yet: quiet rows, their guides behind "How it works".
+    const soon = el('div', 'ob-soon');
+    soon.append(el('h2', 'ob-subtitle', COPY.moreSoon));
+    const etherfi = guide('source-etherfi', COPY.etherfiLabel, 'etherfi-guide', COPY.etherfiGuide, el('p', 'ob-note', COPY.etherfiStatus, 'etherfi-status'));
+    const toWallet = btn(COPY.robinhoodToWallet, 'robinhood-to-wallet', undefined, () => {
+      // In-app switch only: no link, no app launch, no network. The network stays unselected.
+      model.setSource('wallet');
+      errors = {};
+      fromRobinhood = true;
+      focusAfter = 'wallet-handoff';
+      render();
+    });
+    const robinhood = guide('source-robinhood', COPY.robinhoodLabel, 'robinhood-guide', COPY.robinhoodGuide, el('p', 'ob-note', COPY.robinhoodStatus, 'robinhood-status'), toWallet);
+    soon.append(etherfi, robinhood);
+    f.append(soon);
+
+    const foot = el('div', 'ob-foot');
+    const next = el('button', 'primary', COPY.next, 'onboarding-next');
     next.type = 'submit';
-    row.append(next);
-    f.append(row);
+    foot.append(next);
+    f.append(foot);
     return f;
   };
 
-  const step2 = (): HTMLElement => {
-    const b = el('div', 'ob-body');
-    const managed = el('div', 'ob-panel', undefined, 'plan-managed');
-    managed.append(el('h3', undefined, COPY.managedPlan), el('p', 'notice', COPY.managedStatus, 'plan-managed-status'));
-    const gpt = el('div', 'ob-panel', undefined, 'ai-chatgpt-panel');
-    const gb = el('button', undefined, COPY.chatgptButton, 'ai-chatgpt');
-    gb.type = 'button';
+  const guide = (testId: string, title: string, guideId: string, steps: readonly string[], ...extra: HTMLElement[]): HTMLDetailsElement => {
+    const d = el('details', 'ob-soon-row', undefined, testId);
+    const s = el('summary');
+    s.append(el('span', 'ob-option-title', title), el('span', 'ob-tag', COPY.soon), el('span', 'ob-how', COPY.howItWorks));
+    const g = el('div', 'ob-guide', undefined, guideId);
+    const ol = el('ol');
+    for (const t of steps) ol.append(el('li', undefined, t));
+    g.append(ol, ...extra);
+    d.append(s, g);
+    return d;
+  };
+
+  const walletPanel = (): HTMLElement => {
+    const w = el('div', 'ob-panel', undefined, 'wallet-draft');
+    if (fromRobinhood) {
+      const h = el('p', 'ob-note ob-handoff', COPY.robinhoodHandoff, 'wallet-handoff');
+      h.tabIndex = -1;
+      w.append(h);
+    }
+    w.append(el('p', 'ob-note', COPY.walletIntro));
+    const cf = el('fieldset', 'ob-group ob-chains');
+    cf.append(el('legend', 'ob-legend', 'Network'));
+    for (const c of CHAINS) {
+      const l = el('label', 'ob-choice');
+      const i = el('input');
+      i.type = 'radio';
+      i.name = 'chain';
+      i.value = c.id;
+      i.checked = model.chain === c.id;
+      i.dataset.testid = `chain-${c.id}`;
+      i.addEventListener('change', () => {
+        model.setChain(c.id);
+        delete errors.chain;
+        // Re-check only if the user already saw an address error, so guidance matches the new network.
+        if (errors.address !== undefined) {
+          const next = model.validateSource().address;
+          if (next === undefined) delete errors.address;
+          else errors.address = next;
+        }
+        focusAfter = `chain-${c.id}`;
+        render();
+      });
+      l.append(i, el('span', 'ob-chain-name', c.label), document.createTextNode(' '), el('span', 'ob-chain-detail', c.detail));
+      cf.append(l);
+    }
+    if (errors.chain) {
+      const e = el('p', 'ob-error', errors.chain, 'chain-error');
+      e.setAttribute('role', 'alert');
+      cf.append(e);
+    }
+    w.append(cf);
+    const lab = el('label', 'ob-legend', 'Public wallet address');
+    lab.htmlFor = 'ob-address';
+    const inp = el('input', undefined, undefined, 'wallet-address');
+    inp.id = 'ob-address';
+    inp.type = 'text';
+    inp.value = address;
+    inp.autocomplete = 'off';
+    inp.spellcheck = false;
+    inp.setAttribute('autocapitalize', 'none');
+    const selected = chainById(model.chain);
+    inp.setAttribute('placeholder', selected?.placeholder ?? '');
+    inp.setAttribute('aria-describedby', 'ob-address-hint ob-address-err');
+    if (errors.address) inp.setAttribute('aria-invalid', 'true');
+    inp.addEventListener('input', () => {
+      address = inp.value;
+      model.setAddress(address);
+    });
+    const hint = el('p', 'ob-note', selected?.hint ?? COPY.chainHintNone, 'address-hint');
+    hint.id = 'ob-address-hint';
+    const err = el('p', 'ob-error', errors.address ?? '', 'address-error');
+    err.id = 'ob-address-err';
+    if (errors.address) err.setAttribute('role', 'alert');
+    w.append(lab, inp, hint, err, el('p', 'ob-note', COPY.walletNotice, 'wallet-notice'));
+    return w;
+  };
+
+  const explanations = (): HTMLElement => {
+    const b = el('form', 'ob-body');
+    b.noValidate = true;
+    b.addEventListener('submit', (e) => {
+      e.preventDefault();
+      go('tip');
+    });
+    b.append(heading(COPY.aiTitle));
+    const fs = el('fieldset', 'ob-group');
+    fs.append(el('legend', 'visually-hidden', 'Explanations'));
+    fs.append(option('ai', 'device', COPY.aiDeviceLabel, COPY.aiDeviceDetail, 'ai-device', true, () => undefined, 'Recommended'));
+    // Planned only: no sign-in, no key field, no billing. Rendered as disabled "Soon" rows.
+    const soonRow = (panelId: string, title: string, statusId: string, status: string, input: HTMLInputElement): HTMLLabelElement => {
+      const l = el('label', 'ob-option ob-option-soon', undefined, panelId);
+      const text = el('span', 'ob-option-text');
+      const head = el('span', 'ob-option-head');
+      head.append(el('span', 'ob-option-title', title), el('span', 'ob-tag', COPY.soon));
+      text.append(head, el('span', 'ob-option-detail', status, statusId));
+      l.append(input, text);
+      return l;
+    };
+    const gb = el('input', undefined, undefined, 'ai-chatgpt');
+    gb.type = 'radio';
+    gb.name = 'ai';
+    gb.value = 'chatgpt';
     gb.disabled = true;
-    gpt.append(gb, el('p', 'notice', COPY.chatgptStatus, 'ai-chatgpt-status'));
-    // Planned only: no sign-in, no key field, no billing. Disabled and inert like ChatGPT.
-    const or = el('div', 'ob-panel', undefined, 'ai-openrouter-panel');
-    const ob = el('button', undefined, COPY.openrouterButton, 'ai-openrouter');
-    ob.type = 'button';
+    const ob = el('input', undefined, undefined, 'ai-openrouter');
+    ob.type = 'radio';
+    ob.name = 'ai';
+    ob.value = 'openrouter';
     ob.disabled = true;
-    or.append(ob, el('p', 'notice', COPY.openrouterStatus, 'ai-openrouter-status'));
-    const none = el('div', 'ob-panel');
-    const nb = el('button', 'primary', COPY.noAiButton, 'ai-none');
-    nb.type = 'button';
-    nb.addEventListener('click', () => {
-      model.continueWithoutAi();
-      focusAfter = 'onboarding-summary';
-      render();
-    });
-    none.append(nb, el('p', 'notice', COPY.noAiStatus));
-    const row = el('div', 'row');
-    const back = el('button', undefined, 'Back', 'onboarding-back');
-    back.type = 'button';
-    back.addEventListener('click', () => {
-      model.back();
-      focusAfter = 'onboarding-heading';
-      render();
-    });
-    row.append(back);
-    b.append(managed, gpt, or, none, row);
+    fs.append(
+      soonRow('ai-chatgpt-panel', COPY.chatgptLabel, 'ai-chatgpt-status', COPY.chatgptStatus, gb),
+      soonRow('ai-openrouter-panel', COPY.openrouterLabel, 'ai-openrouter-status', COPY.openrouterStatus, ob),
+    );
+    b.append(fs);
+    const foot = el('div', 'ob-foot');
+    const next = el('button', 'primary', COPY.next, 'ai-none');
+    next.type = 'submit';
+    foot.append(next);
+    b.append(foot);
+    return b;
+  };
+
+  const tip = (): HTMLElement => {
+    const b = el('div', 'ob-body ob-tip');
+    const quote = el('p', 'ob-quote', COPY.tipExample);
+    b.append(heading(COPY.tipTitle), el('p', 'ob-lede', COPY.tipBody), quote, el('p', 'ob-note', COPY.tipAfter));
+    const foot = el('div', 'ob-foot');
+    foot.append(
+      btn(COPY.finish, 'onboarding-finish', 'primary', () => {
+        model.continueWithoutAi();
+        finish();
+      }),
+    );
+    b.append(foot);
     return b;
   };
 

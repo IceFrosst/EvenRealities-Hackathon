@@ -113,7 +113,8 @@ describe('M3 shell checkout integration (simulated transcript, keyless, read-onl
     expect(card.bannerLine).toBe(SYNTHETIC_SESSION_BANNER);
     expect(card.headlineLine).toContain('NO');
     expect(card.headlineLine).toContain('€150.00');
-    expect(card.actionHintLine).toMatch(/simulated/i);
+    // The lens hint names the next action only; the simulated-input label lives in the view model.
+    expect(card.actionHintLine).toBe('Tap: Save for later');
     expect(controller.getSnapshot().state).toBe('CHECKOUT');
   });
 

@@ -1,13 +1,27 @@
 /** English UI copy for the phone setup/review screens. Plain text only (rendered via textContent). */
 
-/** Shown on every phone screen. Each line is a limitation the user must not have to guess. */
+/**
+ * About this data: the one full description of what this preview is, shown in Settings. The rest
+ * of the app discloses it once per surface (Welcome sentence, the Home "Sample data" chip).
+ */
 export const PHONE_LIMITATIONS: readonly string[] = [
-  'Synthetic data only. No bank is connected; balances, bills and goals are made up.',
-  'Session only. Changes reset when the app closes.',
-  'Nothing on this screen is sent over the network.',
-  'Logging cash lowers cash on hand only. Your bank balance is not changed, and ATM withdrawals count as transfers, not spending.',
-  'Checking a price on the glasses never logs spending. Only a confirmed cash entry does.',
+  'Balances, bills and goals are a sample month, not your money.',
+  'No bank or wallet is connected, and nothing on this screen leaves the phone.',
+  'Changes last until you close the app.',
+  'Logging cash lowers cash on hand only; ATM withdrawals count as transfers, not spending.',
+  'Asking your glasses about a price never logs spending.',
 ];
+
+/** Settings > Explanations. Only "On this phone" is available; the rest are labelled as coming. */
+export const EXPLANATION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly detail: string; readonly status: string }> = [
+  { id: 'device', title: 'On this phone', detail: 'Fast, private and free.', status: 'In use' },
+  { id: 'chatgpt', title: 'ChatGPT', detail: 'Use your own ChatGPT plan.', status: 'Soon' },
+  { id: 'openrouter', title: 'OpenRouter', detail: 'Use credits on your OpenRouter account.', status: 'Soon' },
+];
+
+/** The paid plan is mentioned here only, as not yet available. */
+export const PLAN_TITLE = 'Two Cents plan · coming soon';
+export const PLAN_DETAIL = '$2/month or $20/year once it launches. Nothing to pay today.';
 
 const FAILURE_TEXT: Readonly<Record<string, string>> = {
   INSUFFICIENT_CASH: 'That is more than your cash on hand. Nothing was logged.',

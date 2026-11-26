@@ -85,7 +85,8 @@ async function run(profile, contextOptions) {
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   check(p('boot banner'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
   check(p('boot has no off-origin request'), requests.every((u) => u.startsWith(origin) || u.startsWith('data:')), requests.filter((u) => !u.startsWith(origin)).join(','));
-  check(p('simulated label visible'), /no live speech recognition/i.test((await page.textContent(T('sim-label'))) ?? ''));
+  check(p('Demo mode by default in the browser harness'), await page.isVisible(T('demo-bar')));
+  check(p('typed-input label visible'), /doesn’t listen, and nothing is spent/i.test((await page.textContent(T('sim-label'))) ?? '') && (await page.isVisible(T('sim-label'))));
   check(p('save disabled before a result'), await page.isDisabled(T('save-button')));
   check(p('recheck disabled before a save'), await page.isDisabled(T('recheck-button')));
   await noClipping(page, p('boot'));
@@ -96,7 +97,7 @@ async function run(profile, contextOptions) {
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
   check(p('NO verdict text'), /^NO · €150\.00/.test((await page.textContent(T('verdict'))) ?? ''));
   check(p('lens headline NO €150.00'), /NO.*€150\.00/.test((await page.textContent(T('lens-headline'))) ?? ''));
-  check(p('lens hint says simulated'), /simulated/i.test((await page.textContent(T('lens-hint'))) ?? ''));
+  check(p('lens hint names the next action only'), ((await page.textContent(T('lens-hint'))) ?? '').trim() === 'Tap: Save for later');
   check(p('lens banner unchanged'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
   check(p('read-only notice'), /nothing was spent/i.test((await page.textContent(T('notice'))) ?? ''));
   check(p('save enabled on NO'), !(await page.isDisabled(T('save-button'))));
@@ -120,7 +121,8 @@ async function run(profile, contextOptions) {
   // M4: the app runs on the shared session state; the labelled money change is a +€200 bank
   // deposit (cash on hand moves only through a confirmed cash entry on the phone panel).
   await page.click(T('change-add-bank'));
-  await page.waitForSelector(`${T('synthetic-state')}:has-text("synthetic bank deposit")`);
+  // The balances line is a diagnostic in Demo mode > Advanced (closed): read it, don't require it visible.
+  await page.waitForSelector(`${T('synthetic-state')}:has-text("synthetic bank deposit")`, { state: 'attached' });
   check(p('state change does not re-evaluate'), (await page.getAttribute(T('checkout-panel'), 'data-decision')) === 'NO');
   await page.click(T('recheck-button'));
   await waitAttr(page, 'recheck-status', 'RECHECKED');
@@ -132,13 +134,13 @@ async function run(profile, contextOptions) {
 
   // Stale data -> REFRESH_REQUIRED on recheck.
   await page.click(T('change-stale'));
-  await page.waitForSelector(`${T('synthetic-state')}:has-text("stale")`);
+  await page.waitForSelector(`${T('synthetic-state')}:has-text("stale")`, { state: 'attached' });
   await page.click(T('recheck-button'));
   await waitAttr(page, 'decision', 'REFRESH_REQUIRED');
   check(p('REFRESH_REQUIRED after stale recheck'), (await page.getAttribute(T('checkout-panel'), 'data-decision')) === 'REFRESH_REQUIRED');
   await page.screenshot({ path: path.join(outDir, `${profile}-5-refresh.png`), fullPage: true });
   await page.click(T('change-reset'));
-  await page.waitForSelector(`${T('synthetic-state')}:has-text("data fresh")`);
+  await page.waitForSelector(`${T('synthetic-state')}:has-text("data fresh")`, { state: 'attached' });
 
   // YES and CLARIFY.
   await page.click(T('fixture-yes'));
@@ -161,9 +163,9 @@ async function run(profile, contextOptions) {
   await noClipping(page, p('typed'));
 
   // Stability: PTT still works, no network after load, no console errors.
-  await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerdown');
+  await page.dispatchEvent(T('ptt-button'), 'pointerdown');
   await page.waitForSelector(`${T('meta')}:has-text("LISTENING")`, { state: 'attached' });
-  await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerup');
+  await page.dispatchEvent(T('ptt-button'), 'pointerup');
   await page.waitForSelector(`${T('meta')}:has-text("lastPCM=3200B")`, { state: 'attached' });
   check(p('PTT/PCM harness still works'), true);
 
@@ -171,10 +173,10 @@ async function run(profile, contextOptions) {
   await page.click(T('change-reset'));
   await page.click(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
-  await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerdown');
+  await page.dispatchEvent(T('ptt-button'), 'pointerdown');
   await page.waitForSelector(`${T('meta')}:has-text("LISTENING")`, { state: 'attached' });
   await page.waitForSelector(`${T('save-button')}:disabled`);
-  await page.dispatchEvent('button:has-text("Hold PTT")', 'pointerup');
+  await page.dispatchEvent(T('ptt-button'), 'pointerup');
   await page.waitForSelector(`${T('meta')}:has-text("CAPTURED")`, { state: 'attached' });
   check(p('Save disabled for stale NO after capture'), await page.isDisabled(T('save-button')));
   check(p('no extra item saved by stale NO'), (await page.getAttribute(P, 'data-saved-count')) === '1');

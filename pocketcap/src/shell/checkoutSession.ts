@@ -9,8 +9,8 @@
  *
  * Boundaries:
  *  - There is NO speech-to-text here. Every transcript is typed or a fixture and is labeled
- *    as simulated in the view model and on the glasses hint line. Captured PCM is never
- *    transcribed.
+ *    as simulated in the view model (`inputLabel`) and in Demo mode; the glasses hint line
+ *    shows the next action only. Captured PCM is never transcribed.
  *  - No network and no secrets here. Without an explanation client (or on the keyless route)
  *    text comes from the deterministic verified-facts template (`outcome.templateText`).
  *    A client, when given, is the only egress path and is injected by the host.
@@ -842,9 +842,9 @@ export class PocketCapCheckoutSession {
           : 'Mock speech · scripted text'
         : outcome.decision === 'NO'
           ? existing
-            ? 'Saved · simulated input'
-            : 'Tap: Save · simulated input'
-          : 'Simulated input · no STT',
+            ? 'Saved for later'
+            : 'Tap: Save for later'
+          : 'Hold to ask again',
     );
     if (!presented && mySeq === this.shownSeq) {
       this.notice =
@@ -879,7 +879,7 @@ export class PocketCapCheckoutSession {
         result.status === 'SAVED'
           ? `Saved for later: ${what}. Nothing was spent.`
           : `Already saved for later: ${what}. No duplicate created.`;
-      await this.render(shown.outcome, this.inputSource === 'speech' ? 'Saved · mock speech' : 'Saved · simulated input');
+      await this.render(shown.outcome, this.inputSource === 'speech' ? 'Saved · mock speech' : 'Saved for later');
     } else {
       this.notice = 'Could not save: this result is not eligible.';
     }

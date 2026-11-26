@@ -116,7 +116,7 @@ async function run(browser, profile, contextOptions) {
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   await waitAttr(page, 'locale', 'en');
-  check(`${profile}: simulated-transcript label present`, /no live speech recognition/.test(await text(page, T('sim-label'))));
+  check(`${profile}: typed-input label present`, /doesn’t listen, and nothing is spent/.test(await text(page, T('sim-label'))));
 
   let n = 0;
   for (const L of LOCALES) {
@@ -126,10 +126,11 @@ async function run(browser, profile, contextOptions) {
       await tap(T(`locale-${L.id}`));
       await waitAttr(page, 'locale', L.id);
     }
-    check(p('three labelled fixtures'), (await page.locator(`${T('fixtures')} button`).count()) === 3);
+    check(p('three situation chips'), (await page.locator(`${T('fixtures')} button`).count()) === 3);
     for (const id of ['yes', 'no', 'clarify']) {
       const label = await text(page, T(`fixture-${id}`));
-      check(p(`fixture ${id} label states the expectation`), label.includes(`(${id.toUpperCase()})`), label);
+      // Chips name the situation; the verdict is what the viewer sees arrive on the lens.
+      check(p(`chip ${id} names the situation, not the verdict`), label.length > 1 && !/\((YES|NO|CLARIFY)\)|expect/.test(label), label);
     }
 
     // YES: groceries €18.50

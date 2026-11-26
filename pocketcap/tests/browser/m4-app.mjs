@@ -1,7 +1,9 @@
 /**
- * Live browser assertions for the INTEGRATED M4 app (main page: G2 lens + checkout panel +
- * phone setup/review UI on ONE shared synthetic session state). Verification action, not a
- * vitest file. Run against the production build, on desktop AND mobile:
+ * Live browser assertions for the INTEGRATED M4 app in Demo mode (the browser default: G2 lens +
+ * Say input + situations next to the phone app, on ONE shared synthetic session state). The phone
+ * app has a first run (skipped here), a bottom tab bar (Home, Saved, Spending, Settings) and a Log
+ * cash bottom sheet; the walk navigates them like a user. Verification action, not a vitest file.
+ * Run against the production build, on desktop AND mobile:
  *
  *   npm --prefix pocketcap run build
  *   (cd pocketcap && ./node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1) &
@@ -52,6 +54,17 @@ const text = async (page, sel) => ((await page.textContent(sel)) ?? '').trim();
 // Consent-card buttons ignore taps for 600 ms after the card changes step (double-tap guard).
 const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
+// Phone app navigation: bottom tabs, the Spending segmented control and the Log cash sheet.
+const tab = async (page, tap, name) => {
+  if ((await page.getAttribute(T(`tab-${name}`), 'aria-current')) !== 'page') await tap(T(`tab-${name}`));
+  await page.waitForSelector(`${T(`screen-${name}`)}:not([hidden])`);
+};
+const openSheet = async (page, tap) => {
+  if (await page.isVisible(T('cash-sheet'))) return;
+  await tab(page, tap, 'home');
+  await tap(T('home-log-cash'));
+  await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
+};
 // Settings (limits, corrections, profile) are closed disclosures; open them like a user would.
 const openSettings = async (page) => {
   for (const id of ['settings-caps', 'settings-corrections', 'settings-profile']) {
@@ -91,6 +104,7 @@ async function typedCheck(page, transcript) {
 }
 
 async function logCash(page, tap, amount, category) {
+  await openSheet(page, tap);
   await page.fill(T('cash-amount'), amount);
   await page.selectOption(T('cash-category'), category);
   await tap(T('cash-preview'));
@@ -128,18 +142,27 @@ async function run(browser, profile, contextOptions) {
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
   check(p('lens banner'), (await text(page, T('banner'))) === 'SYNTHETIC · SESSION ONLY');
-  check(p('phone banner'), (await text(page, T('phone-banner'))) === 'SYNTHETIC · SESSION ONLY');
+  check(p('Demo mode by default in the browser'), await page.isVisible(T('demo-bar')));
+  check(p('phone app starts on its first run'), await page.isVisible(T('onboarding')));
+  await tap(T('onboarding-skip'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
+  check(p('skip lands on Home'), await page.isVisible(T('home-safe')));
+  check(p('Home: safe to spend €50.00 matches the glasses'), (await text(page, T('home-safe'))) === '€50.00', await text(page, T('home-safe')));
+  check(p('phone discloses sample data once (chip)'), (await text(page, T('phone-banner'))) === 'Sample data');
   check(p('no fixture harness notice in the app'), (await page.locator(T('harness-notice')).count()) === 0);
   check(p('phone panel mounted in the app'), (await page.locator(`${T('phone-panel')} ${T('phone-root')}`).count()) === 1);
   check(p('cash on hand €50.00'), (await text(page, T('cash-balance'))) === '€50.00');
   check(p('shared state line'), /bank €550\.00, cash on hand €50\.00, data fresh/.test(await state()), await state());
   check(p('M3-only +cash control not offered'), (await page.locator(T('change-add-cash')).count()) === 0);
   check(p('summary total at boot'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
+  await tab(page, tap, 'saved');
   check(p('wishlist empty at boot'), await page.isVisible(T('wishlist-empty')));
+  await tab(page, tap, 'home');
   await noClipping(page, p('boot'));
   await shot('1-boot');
 
   // 2. Preview spends nothing.
+  await openSheet(page, tap);
   await page.fill(T('cash-amount'), '12.50');
   await page.selectOption(T('cash-category'), 'dining');
   await tap(T('cash-preview'));
@@ -165,6 +188,7 @@ async function run(browser, profile, contextOptions) {
   check(p('bank untouched (state line)'), /bank €550\.00/.test(await state()));
   check(p('bank untouched (profile field)'), (await page.inputValue(T('profile-bank'))) === '550.00');
   check(p('dining summary includes cash'), /€12\.50 cash/.test(await text(page, T('summary-dining'))));
+  check(p('Home figure follows the ledger'), (await text(page, T('home-safe'))) === '€37.50', await text(page, T('home-safe')));
   await page.click(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
   check(p('checkout sees the ledger: spendable €37.50'), /Spendable now: €37\.50/.test(await text(page, T('detail'))), await text(page, T('detail')));
@@ -180,13 +204,18 @@ async function run(browser, profile, contextOptions) {
   check(p('undo: flow shows undone'), /^Undone: €12\.50/.test(await text(page, T('cash-flow-title'))));
   await tap(T('cash-done'));
   await waitStep(page, 'EDIT');
+  check(p('Done closes the Log cash sheet'), await page.isHidden(T('cash-sheet')));
   await page.click(T('fixture-no'));
   await waitAttr(page, 'decision', 'NO');
   check(p('checkout after undo: spendable €50.00'), /Spendable now: €50\.00/.test(await text(page, T('detail'))));
 
   // 5. Save on the glasses side -> listed on the phone; recheck shared; nothing bought.
+  check(p('Home shows the last glasses answer'), /^No · €150\.00 · Electronics/.test(await text(page, T('home-answer-verdict'))), await text(page, T('home-answer-verdict')));
   await page.click(T('save-button'));
   await waitAttr(page, 'save-status', 'SAVED');
+  await page.waitForSelector(`${T('home-answer-saved')}:not([hidden])`);
+  check(p('Home answer card says Saved'), await page.isVisible(T('home-answer-saved')));
+  await tab(page, tap, 'saved');
   const wishRow = page.locator(`${T('wishlist')} > li`);
   await wishRow.first().waitFor({ timeout: 5000 });
   check(p('saved item listed on the phone'), (await wishRow.count()) === 1 && /€150\.00 · Electronics/.test((await wishRow.first().textContent()) ?? ''));
@@ -200,7 +229,7 @@ async function run(browser, profile, contextOptions) {
   check(p('deposit reaches the phone profile'), (await page.inputValue(T('profile-bank'))) === '750.00');
   await tap(T(`wish-recheck-${itemId}`));
   await page.waitForSelector(`${T(wishTestId)}[data-decision="YES"]`);
-  check(p('phone recheck now YES'), /^Now YES/.test(await text(page, T(`wish-result-${itemId}`))));
+  check(p('phone recheck now YES'), /^Now Yes/.test(await text(page, T(`wish-result-${itemId}`))));
   check(p('recheck counted on the shared item'), (await page.getAttribute(T(wishTestId), 'data-recheck-count')) === '1');
   await waitText(page, T('saved'), 'Rechecked 1 times');
   check(p('checkout panel sees the phone recheck'), /Saved items: 1 · Rechecked 1 times/.test(await text(page, T('saved'))));
@@ -217,7 +246,7 @@ async function run(browser, profile, contextOptions) {
   await page.click(T('recheck-button'));
   await waitAttr(page, 'decision', 'REFRESH_REQUIRED');
   await page.waitForSelector(`${WROW}[data-decision="REFRESH_REQUIRED"][data-recheck-count="2"]`, { timeout: 5000 });
-  check(p('glasses stale recheck: phone row no longer says YES'), (await text(page, WRES)) === 'Last answer: REFRESH_REQUIRED.');
+  check(p('glasses stale recheck: phone row no longer says YES'), (await text(page, WRES)) === 'Last answer: Needs fresh data.');
   check(p('glasses stale recheck: no stale phone note'), (await text(page, WSTAT)) === '');
   await waitText(page, T('saved'), 'Rechecked 2 times');
   await page.click(T('change-reset'));
@@ -226,13 +255,13 @@ async function run(browser, profile, contextOptions) {
   // Phone recheck NO, then a deposit and a glasses recheck YES: the phone follows to YES.
   await tap(T(`wish-recheck-${itemId}`));
   await page.waitForSelector(`${WROW}[data-decision="NO"][data-recheck-count="3"]`, { timeout: 5000 });
-  check(p('phone recheck after reset: Now NO'), /^Now NO/.test(await text(page, WRES)));
+  check(p('phone recheck after reset: Now NO'), /^Now No:/.test(await text(page, WRES)));
   await page.click(T('change-add-bank'));
   await waitText(page, T('synthetic-state'), 'synthetic bank deposit');
   await page.click(T('recheck-button'));
   await waitAttr(page, 'decision', 'YES');
   await page.waitForSelector(`${WROW}[data-decision="YES"][data-recheck-count="4"]`, { timeout: 5000 });
-  check(p('glasses YES recheck: phone row follows'), (await text(page, WRES)) === 'Last answer: YES.');
+  check(p('glasses YES recheck: phone row follows'), (await text(page, WRES)) === 'Last answer: Yes.');
   check(p('glasses YES recheck: no stale phone note'), (await text(page, WSTAT)) === '');
   check(p('glasses rechecks bought nothing'), (await text(page, T('cash-balance'))) === '€50.00' && (await wishRow.count()) === 1);
   await noClipping(page, p('glasses recheck'));
@@ -247,7 +276,7 @@ async function run(browser, profile, contextOptions) {
   await waitText(page, T('synthetic-state'), 'data stale');
   await tap(T(`wish-recheck-${itemId}`));
   await page.waitForSelector(`${WROW}[data-decision="REFRESH_REQUIRED"][data-recheck-count="5"]`, { timeout: 5000 });
-  check(p('phone->glasses: phone row Now REFRESH_REQUIRED'), /^Now REFRESH_REQUIRED/.test(await text(page, WRES)), await text(page, WRES));
+  check(p('phone->glasses: phone row Now REFRESH_REQUIRED'), /^Now Needs fresh data/.test(await text(page, WRES)), await text(page, WRES));
   await waitAttr(page, 'decision', 'NONE');
   await waitText(page, LENS_H, 'Saved item updated');
   check(p('phone->glasses: panel has no stale verdict'), (await text(page, T('verdict'))) === 'No result yet', await text(page, T('verdict')));
@@ -288,11 +317,14 @@ async function run(browser, profile, contextOptions) {
   check(p('€40 groceries uncertain before bill decision'), (await typedCheck(page, 'groceries 40 euros')) === 'REFRESH_REQUIRED');
   check(p('fresh uncertainty guidance reviews bills, not reset'), /Review suggested bills/.test(await text(page, T('decision-guidance'))) && !/Reset/.test(await text(page, T('decision-guidance'))));
   check(p('Check remains available for fresh unsaved uncertainty'), await page.isEnabled(T('check-button')));
+  await tab(page, tap, 'spending');
+  await tap(T('spending-bills'));
   await tap(T('bill-confirm-bill-streaming-suggested'));
   await page.waitForSelector(`${T('bill-bill-streaming-suggested')}[data-state="RESERVED"]`);
   check(p('€40 groceries NO after bill confirmed'), (await typedCheck(page, 'groceries 40 euros')) === 'NO');
 
   // 7. Category correction drives the checkout parser.
+  await tab(page, tap, 'settings');
   await openSettings(page);
   check(p('"corner shop" unknown before'), (await typedCheck(page, 'corner shop 12 euros')) === 'CLARIFY');
   await page.fill(T('corr-phrase'), 'corner shop');
@@ -308,6 +340,7 @@ async function run(browser, profile, contextOptions) {
   check(p('summary: health cash row'), /€9\.00, no limit/.test(await text(page, T('summary-health'))));
   check(p('summary total includes cash once'), (await text(page, T('summary-total'))) === 'Spent €654.00 so far, €9.00 of it in cash.');
   await tap(T('cash-done'));
+  await tab(page, tap, 'settings');
   await tap(T('cap-remove-groceries'));
   await waitText(page, T('cap-row-groceries'), 'would drop €170.00');
   check(p('groceries limit kept'), (await page.locator(T('summary-groceries')).count()) === 1);

@@ -74,7 +74,7 @@ const waitSpeech = (page, status) => page.waitForSelector(`${T('speech-status')}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const OFF_LINE = 'Speech off: clips stay on this device.';
-const ON_LINE = 'Speech on (mock): hold press-to-talk, then release.';
+const ON_LINE = 'Speech on (mock): hold to talk, then release.';
 const KEYLESS_LINE = 'Speech not available in this build.';
 const CONSENT_LABEL = 'Send my press-to-talk clips to the speech route';
 const FIRST_PHRASE = 'Headphones for 150 euros';
@@ -94,12 +94,13 @@ async function noClipping(page, label) {
       if (b.left < -0.5 || b.right > vw + 0.5) bad.push(`${n.tagName}[${n.dataset.testid ?? n.className}]:${Math.round(b.left)}..${Math.round(b.right)}/${vw}`);
       if (n.matches('button') && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)) bad.push(`button text clipped: ${n.textContent}`);
     }
-    const panel = document.querySelector('[data-testid="checkout-panel"]').getBoundingClientRect();
+    // Speech controls live in the Advanced disclosure (dev-tools), not in the checkout panel.
+    const panel = document.querySelector('[data-testid="dev-tools"]').getBoundingClientRect();
     for (const id of ['speech-consent', 'speech-disclosure', 'speech-status']) {
       const node = document.querySelector(`[data-testid="${id}"]`);
       if (node.hidden) continue; // Unavailable speech has one disclosure, not a duplicate status.
       const b = node.getBoundingClientRect();
-      if (b.left < panel.left - 0.5 || b.right > panel.right + 0.5) bad.push(`${id} outside the checkout panel`);
+      if (b.left < panel.left - 0.5 || b.right > panel.right + 0.5) bad.push(`${id} outside the Advanced panel`);
     }
     return { bad, overflowX: document.documentElement.scrollWidth - vw };
   });
@@ -156,7 +157,7 @@ async function run(browser, profile, contextOptions) {
     hint: await text(page, T('lens-hint')),
   });
 
-  const PTT = 'button:has-text("Hold PTT (Harness)")';
+  const PTT = '[data-testid="ptt-button"]';
   /** Real pointer press and release with a short hold (mouse, or touch on the mobile profile). */
   async function holdAndRelease(holdMs = 400) {
     // Pointer coordinates are viewport-relative: the button is below the fold on both profiles.
