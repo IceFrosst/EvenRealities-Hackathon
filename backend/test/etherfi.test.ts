@@ -48,7 +48,7 @@ describe('register', () => {
     const [url, init] = f.mock.calls[0]!;
     expect(url).toBe('https://mcp.ether.fi/oauth2/register');
     expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({
-      redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none', scope: 'balances:read transactions:read',
+      redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], scope: 'balances:read transactions:read',
     });
   });
   it.each([
@@ -645,10 +645,44 @@ describe('transactions', () => {
   it('sanitizes merchant: control chars stripped, trimmed, capped at 80', async () => {
     txCall(txPayload([tx({ merchant: `  \u0000Ca\nfe\u202e\u0085 ${'x'.repeat(200)}` }), tx({ id: 'b', merchant: null })]));
     const out = await (await txReq(envWithStore().env)).json() as { transactions: { merchant: string }[] };
-    expect(out.transactions[0]!.merchant).toMatch(/^Cafe\u202e /);
+    expect(out.transactions[0]!.merchant).toMatch(/^Cafe x/);
     expect(out.transactions[0]!.merchant).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
     expect(out.transactions[0]!.merchant.length).toBeLessThanOrEqual(80);
     expect(out.transactions[1]!.merchant).toBe('');
+  });
+  it('merchant: strips bidi, zero-width, tag, separators; truncates by code point', async () => {
+    const emoji = '\u{1F600}';
+    txCall(txPayload([
+      tx({ merchant: 'A\u202eB\u200bC\u{E0041}D\u2028E\u2029F\ufeffG' }),
+      tx({ id: 'b', merchant: `${'x'.repeat(79)}${emoji}${emoji}` }),
+    ]));
+    const out = await (await txReq(envWithStore().env)).json() as { transactions: { merchant: string }[] };
+    expect(out.transactions[0]!.merchant).toBe('ABCDEFG');
+    expect(out.transactions[1]!.merchant).toBe('x'.repeat(79) + emoji);
+    expect(out.transactions[1]!.merchant).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/);
+  });
+  it('accepts mixed-case/alnum currency, keeps localCurrency fiat-strict', async () => {
+    txCall(txPayload([tx({ currency: 'weETH' }), tx({ id: 'b', currency: 'LiquidUSD' }), tx({ id: 'c', currency: 'USDT0' })]));
+    expect((await txReq(envWithStore().env)).status).toBe(200);
+  });
+  it('502 when UTF-8 size exceeds 64 KiB even though UTF-16 length is under', async () => {
+    const big = Array.from({ length: 100 }, (_, i) => tx({ id: `${i}`.padEnd(128, 'a'), merchant: '\u{1F600}'.repeat(80), category: 'c'.repeat(40) }));
+    txCall(txPayload(big));
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+  });
+  it('502 when nextPage does not advance', async () => {
+    txCall(txPayload([tx()], { nextPage: 1 }));
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+    txCall(txPayload([tx()], { nextPage: 3 }));
+    expect((await txReq(envWithStore().env, { page: 3 })).status).toBe(502);
+    txCall(txPayload([tx()], { nextPage: 4 }));
+    expect((await txReq(envWithStore().env, { page: 3 })).status).toBe(200);
+  });
+  it('maps upstream 403 to 403 scope_not_allowed (not token_rejected)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 403 }));
+    const res = await txReq(envWithStore().env);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'scope_not_allowed' });
   });
   it.each([
     ['amount float', { amount: 12.5 }],
@@ -656,9 +690,12 @@ describe('transactions', () => {
     ['amount comma', { amount: '1,000.00' }],
     ['amount empty', { amount: '' }],
     ['amount too long', { amount: '1'.repeat(19) }],
-    ['lowercase currency', { currency: 'usdc' }],
-    ['short currency', { currency: 'US' }],
-    ['long currency', { currency: 'ABCDEF' }],
+    ['short currency', { currency: 'U' }],
+    ['long currency', { currency: 'ABCDEFGHIJK' }],
+    ['punct currency', { currency: 'US-D' }],
+    ['blank date', { date: '        ' }],
+    ['impossible date', { date: '9999-99-99' }],
+    ['feb 30', { date: '2026-02-30T00:00:00Z' }],
     ['bad category', { category: 'Food Dining' }],
     ['category too long', { category: 'a'.repeat(41) }],
     ['numeric category', { category: 5 }],
@@ -834,5 +871,6 @@ describe('neon suggestions', () => {
       method: 'POST', headers: { origin: 'http://localhost' }, body: JSON.stringify({ redirectUri: 'http://localhost/' }),
     }), env);
     expect(ok.status).not.toBe(403);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost');
   });
 });

@@ -3,7 +3,7 @@ import {
   normalizeInterpretation,
 } from './shared/openai.mjs';
 import {
-  TOKEN_RE, cachedClientId, exchangeToken, fetchBalance, fetchTransactions, isAllowedRedirectUri, refreshToken,
+  TOKEN_RE, REFRESH_RE, cachedClientId, exchangeToken, fetchBalance, fetchTransactions, isAllowedRedirectUri, refreshToken,
   registerClient, validTxQuery,
 } from './etherfi.ts';
 import { discard, readCapped } from './limits.ts';
@@ -23,7 +23,7 @@ export interface Env {
 const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
-const CLIENT_PREFIX = 'etherfi:client:';
+const CLIENT_PREFIX = 'etherfi:client:v2:';
 export type CapKind = 'openai' | 'etherfi';
 
 /**
@@ -251,7 +251,7 @@ async function handleEtherfi(
         if (!str(b.clientId, /^[A-Za-z0-9._~:-]{1,256}$/)) throw new ValidationError('fields');
         if (route === 'token') {
           if (!str(b.code, /^[\x21-\x7e]{1,2048}$/) || !str(b.codeVerifier, /^[A-Za-z0-9\-._~]{43,128}$/)) throw new ValidationError('fields');
-        } else if (!str(b.refreshToken, /^[\x21-\x7e]{8,4096}$/)) throw new ValidationError('fields');
+        } else if (!str(b.refreshToken, REFRESH_RE)) throw new ValidationError('fields');
       }
     }
   } catch (e) {

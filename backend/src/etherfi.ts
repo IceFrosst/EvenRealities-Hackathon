@@ -26,6 +26,7 @@ const json = (status: number, body: unknown, headers: HeadersInit = {}): Respons
 class Timeout extends Error {}
 class Upstream extends Error {}
 class Rejected extends Error {}
+class Forbidden extends Error {}
 
 const isTimeout = (e: unknown) => {
   const n = (e as { name?: string })?.name;
@@ -33,6 +34,7 @@ const isTimeout = (e: unknown) => {
 };
 
 function failure(e: unknown, cors: Record<string, string>): Response {
+  if (e instanceof Forbidden) return json(403, { error: 'scope_not_allowed' }, cors);
   if (e instanceof Rejected) return json(401, { error: 'token_rejected' }, cors);
   if (isTimeout(e)) return json(504, { error: 'upstream_timeout' }, cors);
   return json(502, { error: 'upstream_error' }, cors);
@@ -125,7 +127,7 @@ export async function registerClient(
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
-        client_name: 'Two Cents', redirect_uris: [redirectUri], grant_types: ['authorization_code'],
+        client_name: 'Two Cents', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'], token_endpoint_auth_method: 'none', scope: SCOPE,
       }),
     }, overall);
@@ -147,7 +149,7 @@ export async function registerClient(
 // ---- /v1/etherfi/token ----
 export interface TokenInput { clientId: string; code: string; codeVerifier: string; redirectUri: string }
 
-const REFRESH_RE = /^[\x21-\x7e]{8,4096}$/;
+export const REFRESH_RE = /^[\x21-\x7e]{8,4096}$/;
 
 /**
  * Token endpoint call shared by code exchange and refresh. The refresh token (if any) is passed through
@@ -246,7 +248,8 @@ async function callTool(
       method: 'POST', headers,
       body: JSON.stringify({ jsonrpc: '2.0', ...(id !== undefined ? { id } : {}), method, ...(params !== undefined ? { params } : {}) }),
     }, overall);
-    if (res.status === 401 || res.status === 403) { await discard(res); throw new Rejected(); }
+    if (res.status === 401) { await discard(res); throw new Rejected(); }
+    if (res.status === 403) { await discard(res); throw new Forbidden(); }
     if (notify) {
       await discard(res);
       if (res.status !== 202 && res.status !== 200) throw new Upstream();
@@ -331,34 +334,43 @@ export function validTxQuery(b: Record<string, unknown>): TxQuery {
 }
 
 const ENUM_RE = /^[a-z_]{1,32}$/;
-const CURRENCY_RE = /^[A-Z]{3,5}$/;
+const FIAT_RE = /^[A-Z]{3,5}$/;
+const CURRENCY_RE = /^[A-Za-z0-9]{2,10}$/;
 const CATEGORY_RE = /^[a-z_]{1,40}$/;
 const DATE_RE = /^[0-9TZ:.+\- ]{8,40}$/;
 const ID_RE = /^[\x21-\x7e]{1,128}$/;
+
+function validDate(d: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  if (!m) return false;
+  const [y, mo, da] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, da));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== da) return false;
+  return !Number.isNaN(Date.parse(d));
+}
 
 function sanitizeTx(v: unknown): Record<string, unknown> | null {
   if (!isObj(v)) return null;
   const { id, date, type, direction, status, amount, currency, merchant, category, localAmount, localCurrency } = v;
   const re = (x: unknown, r: RegExp): x is string => typeof x === 'string' && r.test(x);
-  if (!re(id, ID_RE) || !re(date, DATE_RE) || !re(type, ENUM_RE) || !re(direction, ENUM_RE) || !re(status, ENUM_RE)) return null;
+  if (!re(id, ID_RE) || !re(date, DATE_RE) || !validDate(date) || !re(type, ENUM_RE) || !re(direction, ENUM_RE) || !re(status, ENUM_RE)) return null;
   if (!re(amount, SIGNED) || !re(currency, CURRENCY_RE)) return null;
   if (merchant !== null && merchant !== undefined && typeof merchant !== 'string') return null;
   if (category !== null && category !== undefined && !re(category, CATEGORY_RE)) return null;
   const out: Record<string, unknown> = {
     id, date, type, direction, status, amount, currency,
-    // eslint-disable-next-line no-control-regex
-    merchant: (merchant ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 80).trim(),
+    merchant: Array.from((merchant ?? '').replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, '').trim()).slice(0, 80).join('').trim(),
     category: category ?? null,
   };
   const hasLA = localAmount !== undefined && localAmount !== null;
   const hasLC = localCurrency !== undefined && localCurrency !== null;
   if (hasLA && !re(localAmount, SIGNED)) return null;
-  if (hasLC && !re(localCurrency, CURRENCY_RE)) return null;
+  if (hasLC && !re(localCurrency, FIAT_RE)) return null;
   if (hasLA && hasLC) { out.localAmount = localAmount; out.localCurrency = localCurrency; }
   return out;
 }
 
-export function sanitizeTransactions(data: unknown): Record<string, unknown> | null {
+export function sanitizeTransactions(data: unknown, page = 1): Record<string, unknown> | null {
   if (!isObj(data) || !Array.isArray(data.transactions) || data.transactions.length > MAX_TX) return null;
   const transactions: Record<string, unknown>[] = [];
   for (const t of data.transactions) {
@@ -367,14 +379,14 @@ export function sanitizeTransactions(data: unknown): Record<string, unknown> | n
     transactions.push(s);
   }
   const np = data.nextPage;
-  if (np !== null && (typeof np !== 'number' || !Number.isInteger(np) || np < 1 || np > MAX_PAGE)) return null;
+  if (np !== null && (typeof np !== 'number' || !Number.isInteger(np) || np < 1 || np > MAX_PAGE || np <= page)) return null;
   if (typeof data.incomplete !== 'boolean') return null;
   const out = { transactions, nextPage: np, incomplete: data.incomplete, fetchedAt: new Date().toISOString() };
-  if (JSON.stringify(out).length > MAX_TX_RESPONSE_BYTES) return null;
+  if (new TextEncoder().encode(JSON.stringify(out)).byteLength > MAX_TX_RESPONSE_BYTES) return null;
   return out;
 }
 
 export function fetchTransactions(token: string, q: TxQuery, cors: Record<string, string>): Promise<Response> {
   const args: Record<string, unknown> = { limit: MAX_TX, ...q };
-  return callTool(token, TX_TOOL, args, MAX_TX_UPSTREAM_BYTES, sanitizeTransactions, cors);
+  return callTool(token, TX_TOOL, args, MAX_TX_UPSTREAM_BYTES, (d) => sanitizeTransactions(d, q.page ?? 1), cors);
 }
