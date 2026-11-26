@@ -20,6 +20,9 @@ CONNECT_DAILY_CAP = "5000"
 # random well-formed keys cannot use Worker resources without bound. A [[ratelimits]] binding named BYOK_RATE_LIMITER
 # (per-IP) would be used instead when present.
 BYOK_DAILY_CAP = "20000"
+# Speech to text (POST /v1/stt, see STT.md). Server-key STT for the future managed plan is OFF: unless STT_SERVER_KEY_ENABLED is
+# exactly "1", a /v1/stt request without the user's own key gets 401 key_required and OPENAI_API_KEY is never used for speech.
+# (Not set here on purpose: leave unset until billing exists.)
 # ether.fi blocks Cloudflare Workers egress; calls go through the Vercel relay (relay/).
 # Secret (never in this file): wrangler secret put ETHERFI_RELAY_SECRET
 ETHERFI_RELAY_URL = "https://two-cents-relay.vercel.app/api/etherfi"

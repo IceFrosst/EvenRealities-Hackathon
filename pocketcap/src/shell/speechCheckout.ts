@@ -18,6 +18,7 @@
  */
 import type { SupportedLocale } from '../contracts/index.ts';
 import type { SttClient } from '../bff/index.ts';
+import { VOICE_TEXT } from '../app/byokKeys.ts';
 import { BFF_MAX_STT_BYTES } from '../bff/index.ts';
 import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
 import { PCM_BYTES_PER_SAMPLE, PCM_SAMPLE_RATE_HZ } from './constants.ts';
@@ -48,7 +49,8 @@ function sessionKey(v: CheckoutView): string {
   ]);
 }
 
-export type SpeechStatus = 'IDLE' | 'SENDING' | 'DONE' | 'FAILED';
+/** BLOCKED: live route only; the clip was NOT sent because voice is not set up (no key, provider without speech, consent off). */
+export type SpeechStatus = 'IDLE' | 'SENDING' | 'DONE' | 'FAILED' | 'BLOCKED';
 
 export interface SpeechCheckoutView {
   /** True when a speech client was provided (the route can be used once consent is given). */
@@ -62,13 +64,30 @@ export interface SpeechCheckoutView {
   readonly failure: string | null;
   /** Length of the latest clip in milliseconds (never the audio itself). */
   readonly clipMs: number | null;
+  /** Live route only: display name of the provider that turned the latest clip into text. Absent otherwise. */
+  readonly provider?: string;
+}
+
+/** Live route: what is true right now about the saved key. Evaluated at every capture (the key can change any time). */
+export type SpeechAvailability =
+  | { readonly ok: true; readonly provider: string }
+  | { readonly ok: false; readonly reason: 'no_key' | 'provider_unsupported' };
+
+export interface SpeechLiveOptions {
+  /** Display name of the provider ("OpenAI") when a key that supports speech is saved. */
+  readonly availability: () => SpeechAvailability;
 }
 
 export interface SpeechCheckoutOptions {
   readonly client?: SttClient;
   /** Client-side deadline for the one request (default 10 s). */
   readonly timeoutMs?: number;
+  /** Present for the REAL route (hosted Worker + the user's own key). Absent = the MOCK route, exactly as before. */
+  readonly live?: SpeechLiveOptions;
 }
+
+/** Plain-words messages of the live route (what the glasses card and the phone say; never a provider's own message). */
+export const SPEECH_VOICE_TEXT = VOICE_TEXT;
 
 export const SPEECH_FAILURE_TEXT = {
   empty: 'The clip was empty, so nothing was sent.',
@@ -81,11 +100,18 @@ export const SPEECH_FAILURE_TEXT = {
   timeout: 'The speech route took too long.',
   noText: 'The speech route did not return usable text.',
   network: 'The speech route could not be reached.',
+  keyRejected: 'The provider did not accept your API key.',
+  keyQuota: 'Your key has no quota left or hit a rate limit.',
   shellError: 'Stopped because the glasses session reported an error.',
   checkFailed: 'The check could not run.',
 } as const;
 
-function failureForStatus(status: number): string {
+function failureForStatus(status: number, code: string | undefined, live: boolean): string {
+  if (live) {
+    if (status === 401) return SPEECH_FAILURE_TEXT.keyRejected;
+    if (status === 429) return SPEECH_FAILURE_TEXT.keyQuota;
+    if (status === 400 && code === 'provider_unsupported') return SPEECH_VOICE_TEXT.unsupported;
+  }
   if (status === 403) return SPEECH_FAILURE_TEXT.consent;
   if (status === 503) return SPEECH_FAILURE_TEXT.disabled;
   if (status === 400 || status === 413 || status === 415) return SPEECH_FAILURE_TEXT.rejected;
@@ -102,9 +128,26 @@ function clipRuleFailure(bytes: number): string | null {
   return null;
 }
 
+const NOTICE_NO_TRANSCRIPT = { headline: 'No transcript', reason: 'Nothing was checked', hint: 'Hold to speak again' } as const;
+const NOTICE_NO_KEY = {
+  message: SPEECH_VOICE_TEXT.noKey,
+  card: { headline: 'Voice needs a key', reason: 'Add your API key in Settings', hint: 'Or type what you would buy' },
+} as const;
+const NOTICE_UNSUPPORTED = {
+  message: SPEECH_VOICE_TEXT.unsupported,
+  card: { headline: 'Voice needs OpenAI', reason: 'This provider has no voice', hint: 'Use an OpenAI key or switch' },
+} as const;
+const noticeConsentOff = (provider: string) => ({
+  message: SPEECH_VOICE_TEXT.consentOff(provider),
+  card: { headline: 'Voice is off', reason: 'Turn it on in Settings', hint: 'Hold to speak again' },
+});
+const PROVIDER_DISPLAY: Readonly<Record<string, string>> = { openai: 'OpenAI', openrouter: 'OpenRouter' };
+const displayProvider = (p: string | undefined): string | null => (p !== undefined ? (PROVIDER_DISPLAY[p] ?? null) : null);
+
 export class PocketCapSpeechCheckout {
   private readonly client: SttClient | undefined;
   private readonly timeoutMs: number;
+  private readonly live: SpeechLiveOptions | undefined;
   private readonly listeners = new Set<(view: SpeechCheckoutView) => void>();
   private readonly unsubShell: () => void;
   private readonly unsubSession: () => void;
@@ -114,6 +157,7 @@ export class PocketCapSpeechCheckout {
   private transcript: string | null = null;
   private failure: string | null = null;
   private clipMs: number | null = null;
+  private provider: string | null = null;
 
   private lastSeenCapture: MicCaptureResult | null;
   private seq = 0;
@@ -134,6 +178,7 @@ export class PocketCapSpeechCheckout {
   ) {
     this.client = options.client;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_SPEECH_TIMEOUT_MS;
+    this.live = options.live;
     // A capture that already exists when this controller is created is never sent.
     this.lastSeenCapture = controller.getSnapshot().lastCapture;
     this.unsubShell = controller.subscribe((snap) => this.onShell(snap));
@@ -148,6 +193,7 @@ export class PocketCapSpeechCheckout {
       transcript: this.transcript,
       failure: this.failure,
       clipMs: this.clipMs,
+      ...(this.provider !== null ? { provider: this.provider } : {}),
     };
   }
 
@@ -179,7 +225,9 @@ export class PocketCapSpeechCheckout {
       this.setIdle();
       return;
     }
-    this.emit();
+    // Turning it on clears a "voice is off" notice from an earlier press.
+    if (this.status === 'BLOCKED') this.setIdle();
+    else this.emit();
   }
 
   dispose(): void {
@@ -232,8 +280,16 @@ export class PocketCapSpeechCheckout {
     if (sessionKey(view) !== this.baseline) this.supersede();
   }
 
+  /** The key or the provider changed in Settings: clears a "voice is not set up" message and tells subscribers to repaint. */
+  refresh(): void {
+    if (this.disposed) return;
+    if (this.status === 'BLOCKED') this.setIdle();
+    else this.emit();
+  }
+
   private setIdle(): void {
     this.status = 'IDLE';
+    this.provider = null;
     this.transcript = null;
     this.failure = null;
     this.clipMs = null;
@@ -291,14 +347,32 @@ export class PocketCapSpeechCheckout {
     // A newer capture always replaces whatever was in flight.
     if (this.inflight) this.abortInflight();
     const mySeq = ++this.seq;
+    if (this.live !== undefined && this.client !== undefined) {
+      const a = this.live.availability();
+      const blocked =
+        !a.ok ? (a.reason === 'no_key' ? NOTICE_NO_KEY : NOTICE_UNSUPPORTED) : !this.consent ? noticeConsentOff(a.provider) : null;
+      if (blocked !== null) {
+        const epoch = this.controller.getCardEpoch(); // captured before emitting
+        this.clipMs = capture.durationMs;
+        this.transcript = null;
+        this.provider = null;
+        this.status = 'BLOCKED';
+        this.failure = blocked.message;
+        this.emit();
+        void this.presentFailure(capturedCard, epoch, blocked.card);
+        return;
+      }
+    }
     if (!this.consent || this.client === undefined) {
       // Not opted in (or no route): send nothing and change nothing on the shell.
       if (this.status !== 'IDLE' || this.transcript !== null || this.failure !== null) this.setIdle();
       return;
     }
     const client = this.client;
+    const liveProvider = this.live !== undefined ? this.live.availability() : null;
     this.clipMs = capture.durationMs;
     this.transcript = null;
+    this.provider = null;
     const ruleFailure = clipRuleFailure(capture.pcmBytes.byteLength);
     if (ruleFailure !== null) {
       const ruleEpoch = this.controller.getCardEpoch(); // captured before emitting
@@ -324,8 +398,8 @@ export class PocketCapSpeechCheckout {
     const sending = this.card(
       this.controller.getSnapshot(),
       'Sending clip',
-      'Mock speech route · scripted text',
-      'No audio is recognised',
+      liveProvider !== null && liveProvider.ok ? `To ${liveProvider.provider} with your key` : 'Mock speech route · scripted text',
+      liveProvider !== null ? 'Two Cents does not keep it' : 'No audio is recognised',
     );
     this.ownedCards = new Set([sending]);
     if (capturedCard) this.ownedCards.add(capturedCard);
@@ -334,7 +408,11 @@ export class PocketCapSpeechCheckout {
 
     const current = (): boolean => !this.disposed && mySeq === this.seq && !ctl.signal.aborted;
     try {
-      const res = await client.transcribe(capture.pcmBytes, { signal: ctl.signal, consent: true });
+      const res = await client.transcribe(capture.pcmBytes, {
+        signal: ctl.signal,
+        consent: true,
+        ...(this.sendLocale !== null ? { locale: this.sendLocale } : {}),
+      });
       if (!current()) return;
       // Anything newer than this clip wins, before an empty text counts as a failure or the checkout runs.
       if (this.supersededNow()) {
@@ -352,9 +430,12 @@ export class PocketCapSpeechCheckout {
       this.status = 'DONE';
       this.transcript = text;
       this.failure = null;
+      const shownProvider = liveProvider !== null ? (displayProvider(res?.provider) ?? (liveProvider.ok ? liveProvider.provider : null)) : null;
+      this.provider = shownProvider;
       this.emit();
       try {
-        await this.session.submitTranscript(text, 'speech');
+        // The same pipeline as typed text: closed-world gate and validator (Arm B) or the local parser (Arm A), then the engine.
+        await this.session.submitTranscript(text, 'speech', shownProvider !== null ? { mode: 'live', provider: shownProvider } : undefined);
       } catch {
         if (mySeq === this.seq && !this.disposed) this.fail(SPEECH_FAILURE_TEXT.checkFailed);
       }
@@ -366,7 +447,12 @@ export class PocketCapSpeechCheckout {
         return;
       }
       const status = (e as { status?: unknown } | null)?.status;
-      this.fail(timedOut ? SPEECH_FAILURE_TEXT.timeout : failureForStatus(typeof status === 'number' ? status : 0));
+      const code = (e as { code?: unknown } | null)?.code;
+      this.fail(
+        timedOut
+          ? SPEECH_FAILURE_TEXT.timeout
+          : failureForStatus(typeof status === 'number' ? status : 0, typeof code === 'string' ? code : undefined, this.live !== undefined),
+      );
     } finally {
       clearTimeout(timer);
       if (this.inflight === ctl) {
@@ -391,18 +477,23 @@ export class PocketCapSpeechCheckout {
     this.sendCardEpoch = null;
     this.status = 'FAILED';
     this.transcript = null;
+    this.provider = null;
     this.failure = reason;
     this.emit();
     void this.presentFailure(null, expected);
   }
 
   /** Truthful failure card; skipped when something newer than our own cards is on the lens. */
-  private async presentFailure(capturedCard: G2CardViewModel | null, expectedEpoch: number | null): Promise<void> {
+  private async presentFailure(
+    capturedCard: G2CardViewModel | null,
+    expectedEpoch: number | null,
+    texts: { readonly headline: string; readonly reason: string; readonly hint: string } = NOTICE_NO_TRANSCRIPT,
+  ): Promise<void> {
     const snap = this.controller.getSnapshot();
     if (capturedCard) this.ownedCards.add(capturedCard);
     if (snap.state !== 'CAPTURED' || !this.lensIsOurs(snap)) return;
     if (expectedEpoch === null || this.controller.getCardEpoch() !== expectedEpoch) return;
-    const card = this.card(snap, 'No transcript', 'Nothing was checked', 'Hold to speak again');
+    const card = this.card(snap, texts.headline, texts.reason, texts.hint);
     await this.controller.presentCard(card, 'CAPTURED');
   }
 }

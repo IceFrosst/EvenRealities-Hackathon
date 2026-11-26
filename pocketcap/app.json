@@ -10,6 +10,13 @@
     {
       "name": "g2-microphone",
       "desc": "Listens through the G2 glasses microphone when you press and hold to ask whether you can afford a purchase."
+    },
+    {
+      "name": "network",
+      "desc": "Sends your voice clip, with your own API key, to the Two Cents server, which passes it to your AI provider to turn it into text, and reads your explanations. Nothing is kept.",
+      "whitelist": [
+        "https://two-cents-backend.two-cents-backend.workers.dev"
+      ]
     }
   ],
   "supported_languages": [

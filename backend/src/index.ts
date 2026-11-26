@@ -17,7 +17,11 @@ import {
   PLAIN_UPSTREAM_TIMEOUT_MS, buildAnthropicExplain, buildOpenRouterExplain, extractAnthropicText,
   extractOpenRouterText, mapUpstreamStatus, readUserAi, type UserAi,
 } from './byok.ts';
-import { discard, readCapped } from './limits.ts';
+import { discard, readCapped, readCappedBytes } from './limits.ts';
+import {
+  MAX_STT_PCM_BYTES, MAX_STT_RESPONSE_BYTES, STT_CONSENT_HEADER, STT_LOCALE_HEADER, STT_UPSTREAM_TIMEOUT_MS, buildSttRequest,
+  parseSttLocale, sanitizeTranscript, supportsStt, validPcmLength, wrapPcmAsWav, type SttProvider,
+} from './stt.ts';
 import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
   MAX_EXPLAIN_BODY_BYTES, MAX_INTERPRET_BODY_BYTES, ValidationError, validateExplainRequest,
@@ -36,6 +40,11 @@ export interface Env {
   BYOK_RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   DAILY_CAP?: DurableObjectNamespace;
+  /**
+   * Server-key speech-to-text for the future managed plan. OFF unless exactly "1". While off, /v1/stt without a
+   * tester key answers 401 key_required and OPENAI_API_KEY is never used for speech. See backend/STT.md.
+   */
+  STT_SERVER_KEY_ENABLED?: string;
   /** ether.fi egress relay (https only). Set both to route all ether.fi calls via the relay; unset = direct. */
   ETHERFI_RELAY_URL?: string;
   /** Wrangler secret shared with the relay's RELAY_SECRET. */
@@ -321,6 +330,82 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
   return json(200, n.value, cors);
 }
 
+/**
+ * POST /v1/stt: one clip of raw 16 kHz s16le mono PCM -> {text, provider}. BYOK only (server-key path behind
+ * STT_SERVER_KEY_ENABLED, off by default). The audio and the key are never logged, stored, cached or echoed.
+ */
+async function handleStt(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  if (request.headers.get(STT_CONSENT_HEADER) !== 'granted') return json(403, { error: 'consent_required' }, cors);
+  const locale = parseSttLocale(request.headers.get(STT_LOCALE_HEADER));
+  if (locale === null) return json(400, { error: 'invalid_request' }, cors);
+  if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/octet-stream') {
+    return json(400, { error: 'invalid_request' }, cors);
+  }
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_request' }, cors);
+  const serverKey = ai === null;
+  if (serverKey && env.STT_SERVER_KEY_ENABLED !== '1') return json(401, { error: 'key_required' }, cors);
+  if (ai !== null && !supportsStt(ai.provider)) return json(400, { error: 'provider_unsupported' }, cors);
+  const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
+  if (!bearer) return json(503, { error: 'unavailable' }, cors);
+  const provider: SttProvider = ai === null ? 'openai' : (ai.provider as SttProvider);
+
+  const declared = request.headers.get('content-length');
+  if (declared !== null) {
+    if (!/^\d{1,15}$/.test(declared)) return json(400, { error: 'invalid_request' }, cors);
+    if (Number(declared) > MAX_STT_PCM_BYTES) return json(413, { error: 'payload_too_large' }, cors);
+  }
+  if (ai !== null) {
+    const g = await byokGate(request, env, cors);
+    if (g) return g;
+  } else {
+    const capped = await dailyCap(env, cors, 'openai');
+    if (capped) return capped;
+  }
+  const pcm = await readCappedBytes(request.body, MAX_STT_PCM_BYTES);
+  if (pcm === null) return json(413, { error: 'payload_too_large' }, cors);
+  if (!validPcmLength(pcm.byteLength)) return json(400, { error: 'invalid_request' }, cors);
+
+  const up = buildSttRequest(provider, wrapPcmAsWav(pcm), locale, bearer);
+  let upstream: Response;
+  try {
+    upstream = await fetch(up.url, {
+      method: 'POST',
+      headers: up.headers,
+      body: up.body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(STT_UPSTREAM_TIMEOUT_MS),
+    });
+  } catch (e) {
+    const name = (e as { name?: string })?.name;
+    if (name === 'TimeoutError' || name === 'AbortError') return json(504, { error: 'upstream_timeout' }, cors);
+    return json(502, { error: 'upstream_error' }, cors);
+  }
+  if (!upstream.ok) {
+    console.warn(JSON.stringify({ evt: 'stt_upstream_status', status: upstream.status }));
+    await discard(upstream);
+    if (!serverKey) {
+      const m = mapUpstreamStatus(upstream.status);
+      if (m.error !== 'upstream_error') return json(m.status, { error: m.error }, cors);
+    }
+    return json(502, { error: 'upstream_error' }, cors);
+  }
+  let text = '';
+  try {
+    const raw = await readCapped(upstream.body, MAX_STT_RESPONSE_BYTES);
+    if (raw === null) return json(502, { error: 'upstream_error' }, cors);
+    text = sanitizeTranscript((JSON.parse(raw) as { text?: unknown } | null)?.text);
+  } catch (e) {
+    const name = (e as { name?: string })?.name;
+    if (name === 'TimeoutError' || name === 'AbortError') return json(504, { error: 'upstream_timeout' }, cors);
+    return json(502, { error: 'upstream_error' }, cors);
+  }
+  if (text === '') return json(502, { error: 'no_text' }, cors);
+  return json(200, { text, provider }, cors);
+}
+
 async function handleExplain(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
   if (limited) return limited;
@@ -483,7 +568,7 @@ export default {
         headers: {
           ...cors,
           'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key',
+          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key, x-pocketcap-stt-consent, x-pocketcap-locale',
           'access-control-max-age': '600',
         },
       });
@@ -495,6 +580,11 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
+    }
+    if (url.pathname === '/v1/stt') {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      return handleStt(request, env, cors);
     }
     if (url.pathname === '/v1/fx/rates') {
       if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'GET' });

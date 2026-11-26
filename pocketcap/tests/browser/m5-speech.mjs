@@ -16,7 +16,10 @@
  *   run one profile per start with M5_PROFILE=desktop or M5_PROFILE=mobile (without it both profiles
  *   run in sequence and the second one would see the script restarted from the beginning).
  *
- * MODE keyless (production build, flag unset, no BFF, no proxy):
+ * MODE keyless (production HOSTED build, flag unset, no BFF, no proxy, NO API key saved). Speech exists here now
+ * (real speech to text needs the person's own key) but with no key nothing may leave the device: hold-to-talk shows
+ * "Voice needs your own API key..." and there are zero /v1 requests. (The faked /v1/stt happy path is in
+ * stt-live.actions.mjs.)
  *   npm --prefix pocketcap run build
  *   (cd pocketcap && ./node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1) &
  *   node pocketcap/tests/browser/m5-speech.mjs http://127.0.0.1:4173/ keyless [outDir]
@@ -75,8 +78,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const OFF_LINE = 'Speech off: clips stay on this device.';
 const ON_LINE = 'Speech on (mock): hold to talk, then release.';
-const KEYLESS_LINE = 'Speech not available in this build.';
-const CONSENT_LABEL = 'Send my press-to-talk clips to the speech route';
+const NO_KEY_LINE = "Voice needs your own API key. Add one in Settings, or type what you'd buy.";
+const MOCK_CONSENT_LABEL = 'Send my press-to-talk clips to the speech route';
+const CONSENT_LABEL = mode === 'mock' ? MOCK_CONSENT_LABEL : 'Turn my voice into text with my own API key';
 const FIRST_PHRASE = 'Headphones for 150 euros';
 const SECOND_PHRASE = 'Groceries eighteen euros fifty';
 const THIRD_FAILURE_LINE = 'Nothing was checked.';
@@ -202,7 +206,7 @@ async function run(browser, profile, contextOptions) {
   check(p('consent box is labelled with the exact text'), (await page.getByLabel(CONSENT_LABEL).count()) === 1);
   check(p('consent label text is exact'), (await text(page, 'label[for="speech-consent"]')) === CONSENT_LABEL, await text(page, 'label[for="speech-consent"]'));
   check(p('consent box is off at load (nothing persisted)'), (await page.isChecked(T('speech-consent'))) === false);
-  check(p(mode === 'mock' ? 'consent box enabled' : 'consent box disabled'), (await page.isDisabled(T('speech-consent'))) === (mode === 'keyless'));
+  check(p('consent box enabled'), (await page.isDisabled(T('speech-consent'))) === false);
   const labelBox = await page.locator('label[for="speech-consent"]').boundingBox();
   check(p('consent tap target is at least 44px high'), labelBox !== null && labelBox.height >= 44 - 0.5, JSON.stringify(labelBox));
   const statusEl = T('speech-status');
@@ -218,17 +222,12 @@ async function run(browser, profile, contextOptions) {
       disclosure);
     check(p('status line: speech off'), (await statusLine()) === OFF_LINE && (await page.getAttribute(statusEl, 'data-status')) === 'IDLE', await statusLine());
   } else {
-    check(p('disclosure: not available, no audio leaves the device'),
-      /not available in this build/.test(disclosure) && /no audio leaves this device/.test(disclosure), disclosure);
-    check(p('status line: speech not available'), (await statusLine()) === KEYLESS_LINE, await statusLine());
+    check(p('disclosure: voice needs your own API key (no key saved, nothing is sent)'), disclosure === NO_KEY_LINE, disclosure);
+    check(p('status line: speech off'), (await statusLine()) === OFF_LINE, await statusLine());
   }
   check(p('input-source element is empty at load'), (await text(page, T('input-source'))) === '');
-  if (mode === 'mock') {
-    await page.focus(T('speech-consent'));
-    check(p('consent box is keyboard focusable'), await page.$eval(T('speech-consent'), (n) => document.activeElement === n));
-  } else {
-    check(p('consent box is disabled, so it takes no focus'), await page.isDisabled(T('speech-consent')));
-  }
+  await page.focus(T('speech-consent'));
+  check(p('consent box is keyboard focusable'), await page.$eval(T('speech-consent'), (n) => document.activeElement === n));
   await noClipping(page, p('initial'));
   await shot('1-initial');
 
@@ -236,31 +235,32 @@ async function run(browser, profile, contextOptions) {
   await holdAndRelease();
   await sleep(300);
   let l = await lens();
-  check(p('box off: lens shows the Captured Audio card'), /captured audio/i.test(l.headline) && /no STT/.test(l.hint), JSON.stringify(l));
+  if (mode === 'mock') {
+    check(p('box off: lens shows the Captured Audio card'), /captured audio/i.test(l.headline) && /no STT/.test(l.hint), JSON.stringify(l));
+    check(p('box off: status line unchanged'), (await statusLine()) === OFF_LINE, await statusLine());
+  } else {
+    check(p('no key: lens says voice needs a key'), /voice needs a key/i.test(l.headline) && /api key in settings/i.test(l.reason) && /type what you would buy/i.test(l.hint), JSON.stringify(l));
+    check(p('no key: the status line shows the exact message'), (await statusLine()) === NO_KEY_LINE && (await page.getAttribute(statusEl, 'data-status')) === 'BLOCKED', await statusLine());
+  }
   check(p('box off: zero /v1 requests'), v1.length === 0, JSON.stringify(v1.map((r) => `${r.method} ${r.path}`)));
-  check(p('box off: status line unchanged'), (await statusLine()) === (mode === 'mock' ? OFF_LINE : KEYLESS_LINE), await statusLine());
   check(p('box off: no input-source label'), (await text(page, T('input-source'))) === '');
   await shot('2-ptt-consent-off');
 
   if (mode === 'keyless') {
-    // A forced change event on the disabled box still cannot switch anything on.
-    await page.evaluate(() => {
-      const c = document.querySelector('[data-testid="speech-consent"]');
-      c.checked = true;
-      c.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    // Consent on but still no key: still nothing is sent and the same message shows.
+    await setConsent(true);
     await holdAndRelease();
     await sleep(300);
     l = await lens();
-    check(p('forced change: still the Captured Audio card'), /captured audio/i.test(l.headline), JSON.stringify(l));
-    check(p('forced change: status still says not available'), (await statusLine()) === KEYLESS_LINE, await statusLine());
+    check(p('consent on, no key: still the voice-needs-a-key card'), /voice needs a key/i.test(l.headline), JSON.stringify(l));
+    check(p('consent on, no key: status line shows the message'), (await statusLine()) === NO_KEY_LINE, await statusLine());
     await tap(T('fixture-no'));
     await waitAttr(page, 'decision', 'NO');
     check(p('fixture input still works, no input-source label'), (await text(page, T('input-source'))) === '');
-    await noClipping(page, p('keyless final'));
+    await noClipping(page, p('hosted no-key final'));
     await shot('3-final');
     await sleep(200);
-    check(p('keyless build: zero requests to /v1 during the whole run'), v1.length === 0, JSON.stringify(v1.map((r) => `${r.method} ${r.path}`)));
+    check(p('hosted build with no key: zero requests to /v1 during the whole run'), v1.length === 0, JSON.stringify(v1.map((r) => `${r.method} ${r.path}`)));
     check(p('no console/page/network errors, no off-origin requests'), problems.length === 0, problems.join(' | '));
     await context.close();
     return;

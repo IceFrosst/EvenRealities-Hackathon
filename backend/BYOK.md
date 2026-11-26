@@ -142,3 +142,7 @@ re-verified in this change.
 ## Not verified live
 No live provider call was made (no keys). Everything above is from the docs and from fake-fetch tests
 (`test/byok.test.ts`, `test/byok.providers.test.ts`). First real use should be a Test key click per provider.
+
+## Speech to text
+`POST /v1/stt` uses the same `x-user-ai-provider` / `x-user-ai-key` headers and key validation for OpenAI and OpenRouter (Anthropic has no
+audio input: `400 provider_unsupported`). Pinned URLs, models, formats, the OFF-by-default server-key flag and the open risks are in [STT.md](./STT.md).

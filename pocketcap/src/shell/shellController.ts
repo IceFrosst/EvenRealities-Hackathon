@@ -356,6 +356,49 @@ export class PocketCapShellController {
       await this.startPttListening();
     } else if (eventType === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
       await this.stopPttListening();
+    } else if (
+      eventType === OsEventTypeList.SYSTEM_EXIT_EVENT ||
+      eventType === OsEventTypeList.ABNORMAL_EXIT_EVENT ||
+      eventType === OsEventTypeList.FOREGROUND_EXIT_EVENT ||
+      eventType === OsEventTypeList.FOREGROUND_ENTER_EVENT
+    ) {
+      // Background & Lifecycle docs: close the mic when the app exits or leaves the foreground, and never assume a
+      // stream is still live after returning (Android may have suspended the WebView). Capture here is press-to-talk:
+      // the mic is NEVER reopened on its own; the next long press calls audioControl(true) again with the same source.
+      await this.abortCaptureForLifecycle();
+    }
+  }
+
+  /**
+   * Stops a press-to-talk capture that is in progress because the app is leaving (or came back to) the foreground.
+   * The half clip is discarded (never sent, never kept as `lastCapture`) and the shell is ready for the next press.
+   */
+  private async abortCaptureForLifecycle(): Promise<void> {
+    if (!this.micCapture.isListening) return;
+    this.captureSeq += 1; // a start still waiting for the host sees this and closes the mic itself
+    this.cardEpoch += 1;
+    try {
+      await this.adapter.audioControl(false);
+    } catch {
+      /* the host is going away: nothing more to do */
+    }
+    this.micCapture.endCapture();
+    if (this.state === 'LISTENING') {
+      const meta = LOCALE_METADATA[this.locale];
+      const readyCard = buildG2CardViewModel({
+        locale: this.locale,
+        dataMode: this.dataMode,
+        categoryLabel: 'Two Cents Ready',
+        reasonLine: meta.pttPrompt,
+      });
+      this.currentCard = readyCard;
+      this.state = 'PTT_READY';
+      this.emit();
+      try {
+        await this.writeCard(readyCard);
+      } catch {
+        /* best effort while backgrounded */
+      }
     }
   }
 

@@ -697,10 +697,11 @@ describe('M5 proxy hardening: oversized declared length, stalled body, silent BF
   });
 });
 
-describe('M5 built keyless client contains no speech call and no provider URL (needs `npm run build` with the variable unset)', () => {
-  // /v1/explain IS in the hosted bundle now (bring-your-own OpenAI key, same-origin only, route off until a key is saved);
-  // speech stays out, and no provider host may ever appear in client code.
-  it('dist/ never mentions the /v1/stt path, the speech consent header or a provider URL', () => {
+describe('M5 built hosted client: speech only through the Worker with the user\'s own key, and no provider URL (needs `npm run build` with the variable unset)', () => {
+  // /v1/explain and /v1/stt ARE in the hosted bundle now (bring-your-own key, same-origin Worker only; speech goes out
+  // only with a saved key + consent), so the STT path and the consent header are allowed. No provider host, no
+  // provider transcription path, no env key name and no mock text may ever appear in client code.
+  it('dist/ never mentions a provider URL, the provider transcription path, an env key name or the mock speech route', () => {
     const distDir = path.resolve(ROOT, 'dist');
     expect(fs.existsSync(distDir)).toBe(true);
     const collect = (d: string): string[] =>
@@ -710,7 +711,7 @@ describe('M5 built keyless client contains no speech call and no provider URL (n
     const findings: string[] = [];
     for (const f of files) {
       const t = fs.readFileSync(f, 'utf8');
-      for (const needle of ['/v1/stt', 'x-pocketcap-stt-consent', 'api.openai.com', 'api.anthropic.com', 'openrouter.ai']) {
+      for (const needle of ['/v1/audio/transcriptions', 'api.openai.com', 'api.anthropic.com', 'openrouter.ai', 'OPENAI_API_KEY', 'POCKETCAP_STT', 'STT_SERVER_KEY']) {
         if (t.includes(needle)) findings.push(`${path.relative(distDir, f)}: ${needle}`);
       }
     }

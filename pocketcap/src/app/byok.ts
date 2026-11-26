@@ -8,9 +8,10 @@ import { BffClientError, type ExplainClient } from '../bff/index.ts';
 import { validateExplainRequest, validateExplainResponse, type VerifiedFactsPayload } from '../contracts/index.ts';
 import { acceptExplanationText } from '../checkout/guard.ts';
 import {
-  BYOK_KEY_PREFIX, BYOK_PROVIDER_IDS, isByokKey, isByokProvider, maskKey, type ByokCredential, type ByokProviderId,
+  BYOK_KEY_PREFIX, BYOK_PROVIDER_IDS, VOICE_TEXT, byokSupportsStt, isByokKey, isByokProvider, maskKey, type ByokCredential, type ByokProviderId,
 } from './byokKeys.ts';
 
+export { VOICE_TEXT, byokSupportsStt };
 export { BYOK_KEY_PREFIX, BYOK_PROVIDER_IDS, isByokKey, isByokProvider, maskKey };
 export type { ByokCredential, ByokProviderId };
 
@@ -90,6 +91,14 @@ export async function testByokKey(client: ExplainClient, provider: ByokProviderI
   }
 }
 
+/** Voice (speech to text with the saved key): the session-only consent switch in Settings. */
+export interface ByokVoiceHooks {
+  consent(): boolean;
+  setConsent(on: boolean): void;
+  /** Called with the current state now and on every change (consent, or a "voice is not set up" message). */
+  subscribe(listener: (s: { readonly consent: boolean; readonly message: string | null }) => void): () => void;
+}
+
 /** What Settings talks to. The host (main.ts) owns the key and the encrypted write. */
 export interface ByokHooks {
   /** The saved provider and its `prefix…last4` mask, or null when no key is saved. */
@@ -99,4 +108,6 @@ export interface ByokHooks {
   test(): Promise<ByokTestResult>;
   /** Deletes the key from this session and the encrypted store. False when the stored copy could not be deleted (the key stays saved). */
   remove(): Promise<boolean>;
+  /** Present on the hosted build: the voice consent switch. Absent = no voice controls. */
+  readonly voice?: ByokVoiceHooks;
 }
