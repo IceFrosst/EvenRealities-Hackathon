@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COPY, OnboardingModel } from '../src/onboarding/index.ts';
+import { EXCHANGE_COPY } from '../src/onboarding/exchangeCopy.ts';
 import { PHONE_CSS } from '../src/phone/styles.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -20,18 +21,21 @@ const block = (start: string, end: string): string => {
   expect(j, end).toBeGreaterThan(i);
   return view.slice(i, j);
 };
-const sourceStep = block('const source = (): HTMLElement =>', 'const connect = (): HTMLElement =>');
+const sourceStep = block('const source = (): HTMLElement =>', 'const provider = (): HTMLElement =>');
+const providerStep = block('const provider = (): HTMLElement =>', 'const connect = (): HTMLElement =>');
 const connectStep = block('const connect = (): HTMLElement =>', 'const currency = (): HTMLElement =>');
 const currencyStep = block('const currency = (): HTMLElement =>', 'const guide = (');
 const summary = block('const renderSummary = (): void =>', 'const back = (): void =>');
 
 describe('first run: one decision per step', () => {
   it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths', () => {
-    expect(view).toContain("type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'tip';");
+    expect(view).toContain("type Screen = 'welcome' | 'source' | 'provider' | 'connect' | 'currency' | 'tip';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
-    expect(view).toContain("const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';");
-    expect(view).toContain("needsConnect() ? ['source', 'connect', 'currency', 'tip'] : ['source', 'currency', 'tip']");
+    expect(view).toContain("const needsConnect = (): boolean => model.source === 'wallet' || inGroup();");
+    // The four crypto card / exchange options sit behind ONE source card and a picker step.
+    expect(view).toContain("inGroup() ? ['source', 'provider', 'connect', 'currency', 'tip']");
+    expect(view).toContain("model.source === 'wallet' ? ['source', 'connect', 'currency', 'tip'] : ['source', 'currency', 'tip']");
   });
 
   it('progress shows the real number of steps for the chosen path and stays decorative', () => {
@@ -42,7 +46,9 @@ describe('first run: one decision per step', () => {
   });
 
   it('Money source asks only for the source: no currency, no connect panel, no Robinhood row', () => {
-    for (const id of ['source-demo', 'source-etherfi', 'source-wallet']) expect(sourceStep).toContain(id);
+    for (const id of ['source-demo', 'source-exchange', 'source-wallet']) expect(sourceStep).toContain(id);
+    for (const id of ['provider-${id}', 'provider-error']) expect(providerStep).toContain(id);
+    expect(sourceStep).not.toContain('source-etherfi');
     expect(sourceStep).toContain('foot(nextButton())');
     expect(sourceStep).not.toMatch(/currency-|HOME_CURRENCIES|HomeCurrency|etherfiPanel|walletPanel|robinhood-|robinhoodGuide|guide\(/i);
     expect(sourceStep).not.toContain('etherfi-connect');
@@ -66,7 +72,7 @@ describe('first run: one decision per step', () => {
   });
 
   it('source cards carry one short line each', () => {
-    for (const line of [COPY.demoNote, COPY.etherfiDetail, COPY.walletDetail]) expect(line.length).toBeLessThanOrEqual(45);
+    for (const line of [COPY.demoNote, COPY.etherfiDetail, COPY.walletDetail, EXCHANGE_COPY.groupDetail]) expect(line.length).toBeLessThanOrEqual(45);
   });
 
   it('the Robinhood "Soon" row moved to Settings > Money source', () => {

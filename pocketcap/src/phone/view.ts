@@ -1062,7 +1062,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const chip = sourceChipText(source);
     setText(chipText, chip);
     sampleChip.setAttribute('aria-label', `${chip}: about your data`);
-    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.sample ? 'etherfi-sample' : 'etherfi';
+    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.kind === 'exchange' ? source.provider : source.sample ? 'etherfi-sample' : 'etherfi';
     setText(aboutMeta, aboutMetaText(source));
     const lines = aboutLines(source, saveOk);
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
@@ -1536,7 +1536,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(
       summaryTransfers,
       data.liveSpending
-        ? 'Only completed card purchases count. Top-ups, withdrawals, borrows, repayments and cashback never do.'
+        ? dataSource.kind === 'exchange'
+          ? 'Only settled card purchases count. Pending ones are shown but not counted; declined, refunded and other activity never counts.'
+          : 'Only completed card purchases count. Top-ups, withdrawals, borrows, repayments and cashback never do.'
         : s.ownTransfersCents > 0
         ? `${eur(s.ownTransfersCents)} moved between your own accounts, like ATM withdrawals, isn’t counted as spending.`
         : 'Moves between your own accounts never count as spending.',

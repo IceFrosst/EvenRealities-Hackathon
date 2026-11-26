@@ -133,7 +133,7 @@ async function walk({ page, viewport }) {
   await page.click(T('onboarding-start'));
   check('Get started: focus on the Money source heading', (await active()) === 'onboarding-heading');
   check('recommended option first and selected', (await page.isChecked(T('source-demo'))) && (await page.evaluate(() => document.querySelector('.ob-group .ob-option input')?.dataset.testid)) === 'source-demo');
-  check('Money source: three source cards only (no currency group, no Robinhood row); ether.fi needs the server here', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && (await page.locator(`${T('onboarding')} ${T('currency-picker')}`).count()) === 0 && (await page.locator(`${T('onboarding')} ${T('source-robinhood')}`).count()) === 0 && (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await text(`label:has(${T('source-etherfi')})`)));
+  check('Money source: three source cards only (no currency group, no Robinhood row); the four crypto card / exchange options sit behind one card', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && (await page.locator(`${T('onboarding')} ${T('currency-picker')}`).count()) === 0 && (await page.locator(`${T('onboarding')} ${T('source-robinhood')}`).count()) === 0 && (await page.locator(`${T('onboarding')} ${T('source-etherfi')}`).count()) === 0 && /Crypto card or exchange/.test(await text(`label:has(${T('source-exchange')})`)));
   await layout(page, check, 'first run Money source');
   await page.click(T('source-wallet'));
   await page.click(T('onboarding-next'));

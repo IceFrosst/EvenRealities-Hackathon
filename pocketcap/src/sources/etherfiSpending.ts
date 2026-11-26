@@ -162,14 +162,14 @@ const norm = (s: string): string => s.trim().toLowerCase().replace(/[^a-z0-9]+/g
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const cleanText = (s: string): string => s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
 
-type Money =
+export type Money =
   | { readonly kind: 'home'; readonly cents: number; readonly from: string | null }
   | { readonly kind: 'norates' }
   | { readonly kind: 'excluded'; readonly currency: string }
   | { readonly kind: 'unreadable' };
 
 /** Liability: absolute value, rounded UP, converted with the 2% safe margin when the currency differs. */
-function liability(raw: string, from: string, home: SupportedCurrency, rates: FxRates | null): Money {
+export function liability(raw: string, from: string, home: SupportedCurrency, rates: FxRates | null): Money {
   const v = parseDecimal(raw);
   if (v === null) return { kind: 'unreadable' };
   const abs = v < 0n ? -v : v;

@@ -6,6 +6,8 @@ const proxyTarget = process.env.POCKETCAP_BFF_PROXY_TARGET;
 
 export default defineConfig({
   base: './',
+  // The phone signs requests with ../backend/src/shared/connectors.mjs (the same module the Worker uses).
+  server: { fs: { allow: ['..'] } },
   ...(proxyTarget ? { plugins: [explainProxyPlugin(proxyTarget)] } : {}),
   build: {
     outDir: 'dist',

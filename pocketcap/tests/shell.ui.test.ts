@@ -272,7 +272,7 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
       'onboarding-done', 'onboarding-summary', 'onboarding-draft', 'onboarding-edit', 'onboarding-heading', 'onboarding-skip',
       'onboarding-form', 'demo-note', 'etherfi-guide', 'etherfi-status', 'robinhood-guide', 'robinhood-to-wallet',
       'robinhood-status', 'wallet-draft', 'wallet-handoff', 'chain-error', 'wallet-address', 'address-hint', 'address-error',
-      'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-etherfi',
+      'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-exchange',
       'source-robinhood', 'welcome-sample-note', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
       // The stepped first run: progress, Home currency step, ether.fi Connect step, Settings "More sources soon".
       'onboarding-progress', 'currency-lede', 'currency-from-source', 'etherfi-reads', 'money-source-more',
