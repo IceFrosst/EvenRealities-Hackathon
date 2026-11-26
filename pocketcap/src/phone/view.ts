@@ -70,6 +70,23 @@ function setText(node: Node, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
 
+/**
+ * A settings group that opens in place. The summary holds the group's name (the section's
+ * accessible name) and a one-line live overview, so the closed state is still informative.
+ */
+function disclosure(testId: string, headingId: string, title: string, meta: HTMLElement, ...content: Node[]): HTMLDetailsElement {
+  return el(
+    'details',
+    { className: 'pc-disclosure', testId },
+    el(
+      'summary',
+      {},
+      el('span', { className: 'pc-summary-text' }, el('span', { className: 'pc-summary-title', text: title, attrs: { id: headingId } }), meta),
+    ),
+    el('div', { className: 'pc-disclosure-body' }, ...content),
+  );
+}
+
 function field(label: string, control: HTMLElement): HTMLLabelElement {
   return el('label', { className: 'pc-field' }, document.createTextNode(label), control);
 }
@@ -157,7 +174,12 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const header = el(
     'header',
     { className: 'pc-head' },
-    el('h2', { text: 'Phone companion & setup' }),
+    el(
+      'div',
+      { className: 'pc-head-text' },
+      el('h2', { text: 'Phone companion' }),
+      el('p', { className: 'pc-sub', text: 'Log cash, see your month and review saved items.' }),
+    ),
     el('span', { className: 'pc-banner', text: 'SYNTHETIC · SESSION ONLY', testId: 'phone-banner' }),
   );
   app.append(header);
@@ -171,16 +193,17 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const loadStatus = el('p', { className: 'pc-status', testId: 'load-status', attrs: { role: 'status' } });
   const retryLoad = button('Reload data', 'load-retry', () => void controller.load());
   retryLoad.hidden = true;
-  app.append(limits, el('div', { className: 'pc-row' }, loadStatus, retryLoad));
+  app.append(limits, el('div', { className: 'pc-row pc-loadrow' }, loadStatus, retryLoad));
 
   // ------------------------------------------------------------ cash
+  const cashHeading = el('h2', { text: 'Log cash', attrs: { id: 'pc-h-cash', tabindex: '-1' } });
   const cashBalance = el('p', { className: 'pc-big', testId: 'cash-balance' });
   const cashAmount = input('cash-amount', { inputmode: 'decimal', placeholder: '12.50', enterkeyhint: 'go' });
   const cashCategory = el('select', { testId: 'cash-category' });
-  const cashPreviewBtn = el('button', { text: 'Preview entry', testId: 'cash-preview', attrs: { type: 'submit' } });
+  const cashPreviewBtn = el('button', { text: 'Preview entry', testId: 'cash-preview', className: 'pc-primary', attrs: { type: 'submit' } });
   const cashForm = el(
     'form',
-    { testId: 'cash-form', attrs: { 'aria-label': 'Log a cash payment' } },
+    { className: 'pc-cash-form', testId: 'cash-form', attrs: { 'aria-label': 'Log a cash payment' } },
     field('Amount (€)', cashAmount),
     field('Category', cashCategory),
     cashPreviewBtn,
@@ -234,11 +257,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el(
       'section',
       { className: 'pc-section', testId: 'section-cash', attrs: { 'aria-labelledby': 'pc-h-cash' } },
-      el('h2', { text: 'Log cash', attrs: { id: 'pc-h-cash' } }),
-      el('div', {}, el('p', { className: 'pc-note', text: 'Cash on hand' }), cashBalance),
-      cashForm,
-      cashFormError,
-      consent,
+      cashHeading,
+      el(
+        'div',
+        { className: 'pc-cash-card' },
+        el('div', { className: 'pc-balance' }, el('p', { className: 'pc-label', text: 'Cash on hand' }), cashBalance),
+        cashForm,
+        cashFormError,
+        consent,
+      ),
       el('h3', { text: 'Logged this session' }),
       cashEntriesEmpty,
       cashEntries,
@@ -252,22 +279,21 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     testId: 'wishlist-empty',
     text: 'Nothing saved yet. When the glasses say NO, tap Save for later and the item appears here.',
   });
-  app.append(
-    el(
-      'section',
-      { className: 'pc-section', testId: 'section-wishlist', attrs: { 'aria-labelledby': 'pc-h-wish' } },
-      el('h2', { text: 'Saved for later', attrs: { id: 'pc-h-wish' } }),
-      el('p', { className: 'pc-note', text: 'Recheck only looks: it never buys, logs or removes anything.' }),
-      wishEmpty,
-      wishList,
-    ),
+  const wishSection = el(
+    'section',
+    { className: 'pc-section', testId: 'section-wishlist', attrs: { 'aria-labelledby': 'pc-h-wish' } },
+    el('h2', { text: 'Saved for later', attrs: { id: 'pc-h-wish' } }),
+    el('p', { className: 'pc-note', text: 'Recheck only looks: it never buys, logs or removes anything.' }),
+    wishEmpty,
+    wishList,
   );
 
   // ------------------------------------------------------------ monthly summary
   const summaryTitle = el('h2', { attrs: { id: 'pc-h-month' } });
-  const summaryTotal = el('p', { testId: 'summary-total' });
+  const summaryTotal = el('p', { className: 'pc-lead', testId: 'summary-total' });
   const summaryTransfers = el('p', { className: 'pc-note', testId: 'summary-transfers' });
   const summaryBars = el('ul', { className: 'pc-bars', testId: 'summary', attrs: { 'aria-label': 'Spending by category' } });
+  // Daily order: log cash, see the month, then saved items and bills; settings come last.
   app.append(
     el(
       'section',
@@ -277,6 +303,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       summaryBars,
       summaryTransfers,
     ),
+    wishSection,
   );
 
   // ------------------------------------------------------------ bills
@@ -338,11 +365,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         }
       });
   });
-  app.append(
-    el(
-      'section',
-      { className: 'pc-section', testId: 'section-caps', attrs: { 'aria-labelledby': 'pc-h-caps' } },
-      el('h2', { text: 'Categories and monthly limits', attrs: { id: 'pc-h-caps' } }),
+  const capMeta = el('span', { className: 'pc-summary-meta', testId: 'caps-overview' });
+  const capsSection = el(
+    'section',
+    { className: 'pc-section', testId: 'section-caps', attrs: { 'aria-labelledby': 'pc-h-caps' } },
+    disclosure(
+      'settings-caps',
+      'pc-h-caps',
+      'Categories and monthly limits',
+      capMeta,
       el('p', { className: 'pc-note', text: 'Starter categories match what you say on the glasses. Add your own or change a limit here.' }),
       capList,
       capForm,
@@ -370,11 +401,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       if (saved) corrPhrase.value = '';
     });
   });
-  app.append(
-    el(
-      'section',
-      { className: 'pc-section', testId: 'section-corrections', attrs: { 'aria-labelledby': 'pc-h-corr' } },
-      el('h2', { text: 'Category corrections', attrs: { id: 'pc-h-corr' } }),
+  const corrMeta = el('span', { className: 'pc-summary-meta', testId: 'corrections-overview' });
+  const corrSection = el(
+    'section',
+    { className: 'pc-section', testId: 'section-corrections', attrs: { 'aria-labelledby': 'pc-h-corr' } },
+    disclosure(
+      'settings-corrections',
+      'pc-h-corr',
+      'Category corrections',
+      corrMeta,
       el('p', { className: 'pc-note', text: 'When you enter a matching phrase, Two Cents uses your category instead of guessing.' }),
       corrEmpty,
       corrList,
@@ -419,14 +454,21 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     });
   });
   const profileMode = el('p', { className: 'pc-note', testId: 'profile-mode' });
+  const profileMeta = el('span', { className: 'pc-summary-meta', testId: 'profile-overview' });
+  const profileSection = el(
+    'section',
+    { className: 'pc-section', testId: 'section-profile', attrs: { 'aria-labelledby': 'pc-h-profile' } },
+    disclosure('settings-profile', 'pc-h-profile', 'Synthetic profile', profileMeta, profileMode, pForm, pStatus),
+  );
+  // Settings change rarely, so they open in place instead of crowding the daily view.
   app.append(
     el(
       'section',
-      { className: 'pc-section', testId: 'section-profile', attrs: { 'aria-labelledby': 'pc-h-profile' } },
-      el('h2', { text: 'Synthetic profile', attrs: { id: 'pc-h-profile' } }),
-      profileMode,
-      pForm,
-      pStatus,
+      { className: 'pc-section pc-settings', testId: 'section-settings', attrs: { 'aria-labelledby': 'pc-h-settings' } },
+      el('h2', { text: 'Settings', attrs: { id: 'pc-h-settings' } }),
+      capsSection,
+      corrSection,
+      profileSection,
     ),
   );
 
@@ -469,6 +511,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
 
   const renderCash = (state: PhoneState, data: PhoneData, categories: readonly CategoryOption[]): void => {
+    const consentFocus = document.activeElement instanceof HTMLElement && consent.contains(document.activeElement) ? document.activeElement : null;
     const shownCash = displayedCashCents(state);
     setText(cashBalance, shownCash !== undefined ? eur(shownCash) : 'No cash wallet');
     pCash.value = shownCash !== undefined ? centsToInput(shownCash) : '';
@@ -485,7 +528,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
 
     confirmBtn.hidden = !(flow.step === 'PREVIEW' || flow.step === 'CONFIRM_PENDING');
     cancelBtn.hidden = confirmBtn.hidden;
-    undoBtn.hidden = true;
+    // Visibility is decided once per render: hiding and re-showing a focused button blurs it.
+    let showUndo = false;
     doneBtn.hidden = flow.step !== 'POSTED';
     setText(consentError, '');
 
@@ -519,7 +563,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       } else {
         setText(consentTitle, `Logged ${eur(entry.amountCents)} cash for ${label}`);
         setText(consentNote, flow.write.replayed ? 'This entry was already logged; it counts once.' : 'Changed your mind? Undo puts it back.');
-        undoBtn.hidden = false;
+        showUndo = true;
         setBlocked(undoBtn, undoOp.kind === 'PENDING');
         setText(undoBtn, undoOp.kind === 'PENDING' ? 'Undoing…' : undoOp.kind === 'FAILED' ? 'Try undo again' : 'Undo');
         if (undoOp.kind === 'FAILED') setText(consentError, undoOp.failure.message);
@@ -534,7 +578,13 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       consentArmedAt = performance.now() + CONSENT_ARM_MS;
       consentTitle.focus({ preventScroll: false });
     }
+    undoBtn.hidden = !showUndo;
     lastStep = flow.step;
+    // A consent-card button that just hid itself (Undo after undoing, Done) must not drop focus
+    // to the page: keep it on the card's next action, or on the section heading.
+    if (consentFocus && (flow.step === 'EDIT' || consentFocus.hidden) && document.activeElement !== consentTitle) {
+      (flow.step === 'POSTED' && !doneBtn.hidden ? doneBtn : cashHeading).focus({ preventScroll: true });
+    }
 
     const entries = [...data.cashEntries].reverse();
     cashEntriesEmpty.hidden = entries.length > 0;
@@ -549,7 +599,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         const undo = button('Undo', `cash-entry-undo-${e.entryId}`, () => void controller.undoCash(e.entryId));
         return el(
           'li',
-          { testId: `cash-entry-${e.entryId}` },
+          { testId: `cash-entry-${e.entryId}`, attrs: { tabindex: '-1' } },
           el('div', { className: 'pc-item' }, title, meta, status),
           el('div', { className: 'pc-actions' }, undo),
         );
@@ -563,7 +613,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         const op = controller.op(`undo:${e.entryId}`);
         renderOp(status!, op.kind === 'DONE' ? { kind: 'IDLE' } : op, 'Undoing…');
         const undo = actions!.firstElementChild as HTMLButtonElement;
+        const hadFocus = document.activeElement === undo;
         undo.hidden = e.status !== 'POSTED';
+        if (hadFocus && undo.hidden) row.focus({ preventScroll: true });
         setBlocked(undo, op.kind === 'PENDING');
       },
     );
@@ -668,7 +720,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         const dismiss = button('Not a bill', `bill-dismiss-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'));
         return el(
           'li',
-          { testId: `bill-${r.bill.id}` },
+          { testId: `bill-${r.bill.id}`, attrs: { tabindex: '-1' } },
           el(
             'div',
             { className: 'pc-item' },
@@ -692,13 +744,18 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         );
         const op = controller.op(`bill:${r.bill.id}`);
         renderOp(status!, op, 'Saving…');
+        const hadFocus = actions!.contains(document.activeElement);
         actions!.hidden = r.state !== 'SUGGESTED';
+        // The decided row keeps focus, so its new state is what is read out next.
+        if (hadFocus && actions!.hidden) row.focus({ preventScroll: true });
         for (const b of Array.from(actions!.children)) setBlocked(b as HTMLElement, op.kind === 'PENDING');
       },
     );
   };
 
   const renderCaps = (categories: readonly CategoryOption[]): void => {
+    const limited = categories.filter((c) => c.monthlyLimitCents !== undefined).length;
+    setText(capMeta, `${categories.length} categories, ${limited} with a monthly limit`);
     syncList<CategoryOption>(
       capList,
       categories,
@@ -761,6 +818,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setOptions(corrCategory, categories.map((c) => ({ value: c.id, label: c.label })));
     const corrections = [...data.snapshot.userCategoryCorrections].sort((a, b) => a.phraseNormalized.localeCompare(b.phraseNormalized));
     corrEmpty.hidden = corrections.length > 0;
+    setText(corrMeta, corrections.length === 0 ? 'None yet' : corrections.length === 1 ? '1 phrase remembered' : `${corrections.length} phrases remembered`);
     syncList(
       corrList,
       corrections,
@@ -812,6 +870,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     renderCorrections(data, categories);
 
     const profile = deriveProfile(data.snapshot);
+    setText(
+      profileMeta,
+      `${profile.bank ? `Bank ${eur(profile.bank.balanceCents)}, ` : ''}next payday ${shortDay(profile.nextPaydayIso)}`,
+    );
     setText(
       profileMode,
       `Made-up numbers (${profile.dataMode === 'KEYLESS_FIXTURE' ? 'keyless fixture' : 'synthetic session'}). Edit them to see how answers on the glasses change.`,

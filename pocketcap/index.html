@@ -246,8 +246,9 @@
       .lens-frame h2 { color: #9cc7a5; font-size: 12px; margin-bottom: 6px; }
       .g2-lens { width: 100%; min-height: 150px; margin: auto; }
       .g2-banner { color: #7fc38d; }
-      .checkout, .phone-panel { background: #101913; }
-      .phone-panel { padding: 16px; border: 1px solid #365540; border-radius: 10px; }
+      .checkout { background: #101913; }
+      /* Phone companion: its own neutral graphite/off-white surface (src/phone/styles.ts), never the green lens palette. */
+      .phone-panel { padding: 0; border: 0; background: none; scroll-margin-top: 16px; }
       .harness { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #365540; padding-top: 12px; }
       .result { padding: 12px; border: 1px solid #80978a; border-radius: 6px; }
       [data-decision='YES'] { --decision: #8ff0a4; }
