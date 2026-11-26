@@ -1,0 +1,11 @@
+import type { InterpretInput } from './openai.mjs';
+export const ANTHROPIC_URL: string;
+export const OPENROUTER_URL: string;
+export const ANTHROPIC_VERSION: string;
+export const ANTHROPIC_MODEL: string;
+export const OPENROUTER_MODEL: string;
+export const PRICES_USD_PER_M: Record<'openai' | 'anthropic' | 'openrouter', { input: number; output: number }>;
+export function buildAnthropicInterpret(input: InterpretInput): Record<string, any>;
+export function buildOpenRouterInterpret(input: InterpretInput): Record<string, any>;
+export function extractAnthropicJsonText(payload: unknown): string | null;
+export function extractOpenRouterJsonText(payload: unknown): string | null;

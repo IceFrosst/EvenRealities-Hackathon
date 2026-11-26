@@ -20,6 +20,7 @@ export interface InterpretInput {
   homeCurrency?: 'EUR' | 'USD' | 'GBP';
   userCategoryCorrections: { phraseNormalized: string; categoryId: string; updatedAtIso: string }[];
 }
+export function interpretUserMessage(input: InterpretInput): string;
 export function buildInterpretRequest(input: InterpretInput): Record<string, any>;
 export function buildExplainRequest(locale: string, facts: Record<string, unknown>): Record<string, any>;
 export function extractOutputText(payload: unknown): string | null;

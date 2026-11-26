@@ -2,7 +2,7 @@ import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createExplainClient, createFetchTransport, createSttClient } from './bff/index.ts';
+import { createExplainClient, createFetchTransport, createInterpretClient, createSttClient } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
@@ -20,6 +20,7 @@ import {
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
+import { BYOK_BILLING_NAME, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
 import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
@@ -89,16 +90,29 @@ function speechStatusText(v: SpeechCheckoutView): string {
   return 'Speech on (mock): hold to talk, then release.';
 }
 
+/** Which provider read the purchase (only when a BYOK key was saved for that checkout). */
+function interpretationSource(v: CheckoutView): string {
+  const i = v.interpretation;
+  if (!i || !v.result) return '';
+  const name = BYOK_BILLING_NAME[i.provider];
+  return i.mode === 'READ_BY_PROVIDER'
+    ? `Read by your ${name} key; the amount was checked on this device.`
+    : `Your ${name} key could not be reached, so this was read on this device.`;
+}
+
 /** The single, honest source line for the explanation (inside the verdict card's "Why?"). */
 function explanationSource(v: CheckoutView): string {
   const x = v.explanation;
   if (!v.result) return '';
   if (!x) return 'From your numbers';
-  const name = x.provider ? PROVIDER_NAMES[x.provider] : '';
-  if (x.status === 'PENDING') return `Waiting for ${name} (mock route)…`;
-  if (x.source === 'provider') return `From ${name} (mock route)`;
+  // Hosted build: the only provider route is the tester's own OpenAI key, labelled neutrally.
+  const name = x.provider ? (MOCK_ROUTES ? PROVIDER_NAMES[x.provider] : `AI (your ${BYOK_BILLING_NAME[x.provider]} key)`) : '';
+  const via = MOCK_ROUTES ? ' (mock route)' : '';
+  if (x.status === 'PENDING') return `Waiting for ${name}${via}…`;
+  if (x.source === 'provider') return `Explained with ${name}${via}`;
   if (x.providerCalled) {
     const why = FALLBACK_WORDS[x.fallbackReason ?? ''] ?? 'it returned an error';
+    if (!MOCK_ROUTES) return 'AI explanation unavailable right now. Showing the explanation from your numbers.';
     return `${name} did not give a usable answer (${why}). Showing the explanation from your numbers. No other provider was tried.`;
   }
   if (v.result.kind === 'CHECKOUT' && !x.provider) return 'From your numbers, explained on this device';
@@ -124,6 +138,8 @@ function toLastAnswer(v: CheckoutView): LastAnswer | null {
 interface AppMemory {
   /** The finished first run from an earlier launch, or null (show the first run). */
   readonly onboarding: SavedOnboarding | null;
+  /** Settings > Explanation style > your own OpenAI, Claude or OpenRouter key (encrypted on this phone). */
+  readonly byok: ByokHooks;
   remember(onboarding: SavedOnboarding): void;
   reset(): void;
   /** Nothing can be saved on this phone this session (no encryption available, key missing, unreadable value). */
@@ -250,6 +266,7 @@ function renderCheckoutPanel(
   const inputSourceEl = el('div', { className: 'meta', testId: 'input-source' });
   const detailEl = el('div', { className: 'detail', testId: 'detail' });
   const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
+  const interpretSourceEl = el('div', { className: 'meta', testId: 'interpret-source' });
   const explanationEl = el('div', { className: 'explanation', testId: 'explanation' });
   const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
   const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
@@ -257,7 +274,7 @@ function renderCheckoutPanel(
   const noticeEl = el('div', { className: 'meta', testId: 'notice' });
   const why = el('details', { className: 'why', testId: 'why' });
   const whyBody = el('div', { className: 'why-body' });
-  whyBody.append(detailEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);
+  whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);
   why.append(el('summary', { text: 'Why?' }), whyBody);
 
   const actions = el('div', { className: 'result-actions' });
@@ -366,6 +383,8 @@ function renderCheckoutPanel(
     explanationTextEl.textContent = providerSentence;
     explanationTextEl.hidden = providerSentence === '';
     explanationSourceEl.textContent = explanationSource(v);
+    interpretSourceEl.textContent = interpretationSource(v);
+    interpretSourceEl.hidden = interpretSourceEl.textContent === '';
     why.hidden = r === null;
     saveBtn.disabled = !v.canSave;
     recheckBtn.disabled = !v.canRecheck;
@@ -428,6 +447,7 @@ function renderApp(
     firstRun: !firstRunDone,
     lastAnswer,
     resetData: () => memory.reset(),
+    byok: memory.byok,
     ...(browserHarness
       ? {
           demoMode: {
@@ -715,16 +735,19 @@ async function boot(root: HTMLElement): Promise<void> {
   const controller = new PocketCapShellController();
   // Provider routes only in the MOCK build: same-origin /v1/explain, no credentials. Otherwise no
   // client is created at all and the app never requests /v1.
-  const transport = MOCK_ROUTES
-    ? createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }))
-    : undefined;
-  const explainClient = transport ? createExplainClient(transport) : undefined;
-  const session = explainClient
-    ? new PocketCapCheckoutSession(controller, {
-        sharedState: state,
-        explain: { client: explainClient, route: 'keyless' },
-      })
-    : new PocketCapCheckoutSession(controller, { sharedState: state });
+  // The hosted build also gets a client for the tester's OWN OpenAI/Claude/OpenRouter key, but the route stays
+  // 'keyless' (zero requests to /v1) until a key is saved. The credential lives only in memory here (decrypted
+  // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain and /v1/interpret.
+  let byokCred: ByokCredential | null = null;
+  const transport = createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }));
+  const explainClient = createExplainClient(transport, () => byokCred);
+  // The same key also reads what the person says (Arm B): /v1/interpret with the same headers, validated on the
+  // phone. With no key saved the session never makes that request (keyless local parser, exactly as before).
+  const session = new PocketCapCheckoutSession(controller, {
+    sharedState: state,
+    explain: { client: explainClient, route: 'keyless' },
+    interpret: { client: createInterpretClient(transport, () => byokCred), credential: () => byokCred },
+  });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -736,6 +759,8 @@ async function boot(root: HTMLElement): Promise<void> {
     () => collectSaved(state, rememberedOnboarding),
   );
   const loaded = await persistence.load();
+  byokCred = persistence.byok();
+  if (byokCred !== null) session.setExplainRoute(byokCred.provider);
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
@@ -749,13 +774,31 @@ async function boot(root: HTMLElement): Promise<void> {
     reset: () => {
       void persistence.clear().finally(() => window.location.reload());
     },
+    byok: {
+      saved: () => (byokCred === null ? null : { provider: byokCred.provider, masked: maskKey(byokCred.provider, byokCred.key) }),
+      save: async (provider, key) => {
+        const cred: ByokCredential = { provider, key };
+        if (!(await persistence.setByok(cred))) return false;
+        byokCred = cred;
+        session.setExplainRoute(provider);
+        return true;
+      },
+      test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
+      remove: async () => {
+        // Only forget the key in this session once the encrypted store no longer holds it.
+        if (!(await persistence.setByok(null))) return false;
+        byokCred = null;
+        session.setExplainRoute('keyless');
+        return true;
+      },
+    },
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
   };
   // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
   // Speech path (MOCK build only): same same-origin transport, opt-in per session, scripted text.
-  const speech = transport
+  const speech = MOCK_ROUTES
     ? new PocketCapSpeechCheckout(controller, session, { client: createSttClient(transport) })
     : undefined;
   if (new URLSearchParams(window.location.search).get('bench') === '1') attachBenchHook(controller, session, speech);

@@ -12,6 +12,9 @@
  */
 import { CURRENCY_SYMBOLS, snapshotCurrency, type CashEntry, type SupportedCurrency, type VerdictDecision, type WishlistItem } from '../contracts/index.ts';
 import { cloneLockup } from '../app/brand.ts';
+import {
+  BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
+} from '../app/byok.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
 import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
 import {
@@ -90,6 +93,8 @@ export interface MountOptions {
   readonly sampleCheck?: () => void;
   /** Settings > About this data > Reset app data (after an in-app confirm). Without it the button is not shown. */
   readonly resetData?: () => void;
+  /** Settings > Explanation style > "Explain with AI" (your own OpenAI, Claude or OpenRouter key). Without it the block is not shown. */
+  readonly byok?: ByokHooks;
 }
 
 export interface PhoneMount {
@@ -899,6 +904,101 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el('p', { className: 'pc-item-title', text: PLAN_TITLE }),
     el('p', { className: 'pc-item-meta', text: PLAN_DETAIL, testId: 'plan-managed-status' }),
   );
+  // Bring your own API key (OpenAI, Claude or OpenRouter): provider picker, password input, Save/Test/Remove.
+  // The key is never rendered back: once saved the field is emptied and only "prefix…last4" is shown.
+  const byokProvider = el('select', { testId: 'byok-provider', attrs: { name: 'byok-provider' } });
+  for (const id of BYOK_PROVIDER_IDS) byokProvider.append(el('option', { text: BYOK_PROVIDER_LABEL[id], attrs: { value: id } }));
+  const chosenProvider = (): ByokProviderId => {
+    const v: string = byokProvider.value;
+    return isByokProvider(v) ? v : 'openai';
+  };
+  const byokInput = input('byok-input', {
+    type: 'password', name: 'api-key', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '310', placeholder: 'sk-…',
+  });
+  const byokKeyField = field('', byokInput);
+  const byokSaved = el('p', { className: 'pc-item-meta', testId: 'byok-saved' });
+  const byokStatus = el('p', { className: 'pc-status', testId: 'byok-status', attrs: { role: 'status' } });
+  const byokPrivacy = el('p', { className: 'pc-note', testId: 'byok-privacy' });
+  const byokInterpret = el('p', { className: 'pc-note', testId: 'byok-interpret' });
+  const byokEgress = el('p', { className: 'pc-note', text: BYOK_COPY.egress, testId: 'byok-egress' });
+  const byokHint = el('p', { className: 'pc-note', text: BYOK_COPY.hint, testId: 'byok-hint' });
+  const byokSave = button('Save key', 'byok-save', () => {
+    const provider = chosenProvider();
+    const v = byokInput.value.trim();
+    if (!isByokKey(provider, v)) {
+      setText(byokStatus, BYOK_COPY.badKey(provider));
+      return;
+    }
+    setBlocked(byokSave, true);
+    void (async () => {
+      const ok = await options.byok!.save(provider, v);
+      setBlocked(byokSave, false);
+      if (ok) byokInput.value = '';
+      renderByok();
+      setText(byokStatus, ok ? 'Saved on this phone, encrypted.' : 'The key could not be saved encrypted on this phone, so it was not kept or used.');
+    })();
+  });
+  const byokTest = button('Test key', 'byok-test', () => {
+    setBlocked(byokTest, true);
+    setText(byokStatus, 'Testing with a sample check…');
+    void options.byok!.test().then((r) => {
+      setBlocked(byokTest, false);
+      setText(byokStatus, BYOK_TEST_TEXT[r]);
+    });
+  });
+  const byokRemove = button('Remove key', 'byok-remove', () => {
+    void options.byok!.remove().then((ok) => {
+      if (ok) byokInput.value = '';
+      renderByok();
+      setText(byokStatus, ok ? 'Key removed.' : 'Could not delete the saved key from this phone. It is still saved; try again.');
+    });
+  });
+  /** Provider-specific words (field label, placeholder, billing sentence, the OpenAI-only credits hint). */
+  const renderByokCopy = (): void => {
+    const p = chosenProvider();
+    byokKeyField.firstChild!.textContent = BYOK_COPY.row(p);
+    byokInput.placeholder = BYOK_COPY.placeholder(p);
+    setText(byokPrivacy, BYOK_COPY.privacy(p));
+    setText(byokInterpret, BYOK_COPY.interpret(p));
+    byokHint.hidden = p !== 'openai';
+  };
+  const renderByok = (): void => {
+    const saved = options.byok?.saved() ?? null;
+    if (saved && saved.provider !== chosenProvider() && byokInput.value === '') {
+      byokProvider.value = saved.provider;
+    }
+    renderByokCopy();
+    if (saved) {
+      // The mask never wraps mid-way ("sk-ant-…" / "WXYZ" on two lines).
+      byokSaved.replaceChildren(
+        document.createTextNode(`Key saved: ${BYOK_PROVIDER_LABEL[saved.provider]} `),
+        el('span', { className: 'pc-nowrap', text: saved.masked }),
+      );
+    } else setText(byokSaved, 'No key saved.');
+    byokTest.hidden = saved === null;
+    byokRemove.hidden = saved === null;
+  };
+  byokProvider.addEventListener('change', () => {
+    setText(byokStatus, '');
+    renderByokCopy();
+  });
+  const byokBlock = el(
+    'div',
+    { className: 'pc-byok', testId: 'byok', attrs: { role: 'group', 'aria-label': BYOK_COPY.title } },
+    el('p', { className: 'pc-item-title', text: BYOK_COPY.title }),
+    field(BYOK_COPY.providerLabel, byokProvider),
+    byokKeyField,
+    el('div', { className: 'pc-actions pc-wide' }, byokSave, byokTest, byokRemove),
+    byokSaved,
+    byokPrivacy,
+    byokInterpret,
+    byokEgress,
+    byokHint,
+    byokStatus,
+  );
+  byokBlock.hidden = !options.byok;
+  renderByok();
+
   const explainSection = el(
     'section',
     { className: 'pc-section pc-static', testId: 'section-explain', attrs: { 'aria-labelledby': 'pc-h-explain' } },
@@ -907,8 +1007,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'pc-h-explain',
       'Explanation style',
       el('span', { className: 'pc-summary-meta', text: 'On this phone' }),
-      el('p', { className: 'pc-note', text: 'The yes or no always comes from your numbers; this only changes the wording.' }),
+      el('p', { className: 'pc-note', text: BYOK_COPY.sectionNote, testId: 'explain-section-note' }),
       explainRows,
+      byokBlock,
       plan,
     ),
   );

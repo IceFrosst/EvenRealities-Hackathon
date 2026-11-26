@@ -20,6 +20,7 @@ import { isSupportedCurrency, snapshotCurrency, type BudgetSnapshot, type Suppor
 import type { WishlistRecord } from '../checkout/index.ts';
 import { SyntheticSessionState } from '../shell/sessionState.ts';
 import { ENVELOPE_KEY, type SecureStore } from './secureStore.ts';
+import { isByokKey, parseByokCredential, type ByokCredential } from './byokKeys.ts';
 
 /** The one key (its name carries the format version, and so does the value). */
 export const STORAGE_KEY = ENVELOPE_KEY;
@@ -151,11 +152,31 @@ export function parseConnection(v: unknown): SavedConnection | null {
 export interface SavedDocument {
   readonly app: SavedApp | null;
   readonly connection: SavedConnection | null;
+  /** The tester's own API provider + key (BYOK), encrypted with the rest. Never sent anywhere but our /v1/explain headers. */
+  readonly byok: ByokCredential | null;
+}
+
+/** `{provider, key}`; a document from the OpenAI-only version holds a bare `openaiKey` string, migrated to provider openai. */
+export function parseByok(v: { byok?: unknown; openaiKey?: unknown }): ByokCredential | null {
+  const cur = parseByokCredential(v.byok);
+  if (cur) return cur;
+  return isByokKey('openai', v.openaiKey) ? { provider: 'openai', key: v.openaiKey } : null;
+}
+
+/** True when the stored document still has the OpenAI-only `openaiKey` field (to be rewritten as `byok`). */
+function hasLegacyKey(plaintext: string | null): boolean {
+  if (plaintext === null || !plaintext.includes('"openaiKey"')) return false;
+  try {
+    const v = JSON.parse(plaintext) as { byok?: unknown; openaiKey?: unknown };
+    return parseByokCredential(v.byok) === null && isByokKey('openai', v.openaiKey);
+  } catch {
+    return false;
+  }
 }
 
 /** Parses a decrypted document, or a migrated plaintext v1 value (which is just the app part). */
 export function parseDocument(plaintext: string | null): SavedDocument {
-  const none: SavedDocument = { app: null, connection: null };
+  const none: SavedDocument = { app: null, connection: null, byok: null };
   if (plaintext === null || plaintext.length === 0 || plaintext.length > 2_000_000) return none;
   let v: unknown;
   try {
@@ -164,9 +185,9 @@ export function parseDocument(plaintext: string | null): SavedDocument {
     return none;
   }
   if (!isObj(v)) return none;
-  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null };
+  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, byok: null };
   if (v.v !== DOCUMENT_VERSION) return none;
-  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection) };
+  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v) };
 }
 
 /** What would be written for this state right now (pure read; no live balance by construction). */
@@ -251,6 +272,8 @@ export class AppPersistence {
   private disabled = false;
   private memory: boolean;
   private conn: SavedConnection | null = null;
+  private cred: ByokCredential | null = null;
+  private byokChain: Promise<void> = Promise.resolve();
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(memoryOnly: boolean) => void>();
   private readonly delayMs: number;
@@ -282,7 +305,7 @@ export class AppPersistence {
 
   /** The saved document (decrypted; migrated once from v1), or empty. Never throws. */
   async load(): Promise<SavedDocument> {
-    if (!this.store) return { app: null, connection: null };
+    if (!this.store) return { app: null, connection: null, byok: null };
     let opened;
     try {
       opened = await this.store.open();
@@ -292,6 +315,9 @@ export class AppPersistence {
     this.setMemory(opened.status !== 'ready');
     const doc = parseDocument(opened.plaintext);
     this.conn = this.memory ? null : doc.connection;
+    this.cred = this.memory ? null : doc.byok;
+    // One-time migration: rewrite the OpenAI-only field as {provider, key} so the old field does not linger.
+    if (this.cred && hasLegacyKey(opened.plaintext)) this.schedule();
     return doc;
   }
 
@@ -307,7 +333,46 @@ export class AppPersistence {
       this.clearTimer(this.timer);
       this.timer = null;
     }
-    return this.enqueue();
+    return this.enqueue().then(() => undefined);
+  }
+
+  /** The saved provider + API key (null when none). */
+  byok(): ByokCredential | null {
+    return this.cred;
+  }
+
+  /**
+   * Keeps (or with null deletes) the provider + API key and writes at once. False, and nothing kept,
+   * when this phone cannot save encrypted data (the key is never held unencrypted) or the key does not
+   * match the provider's format.
+   */
+  setByok(cred: ByokCredential | null): Promise<boolean> {
+    // Credential operations are serialized: a save/remove never starts until the previous one has finished
+    // (including its rollback), so `previous` is always the last durable value and a failed operation can never
+    // restore a value that a later, successful operation already replaced.
+    const op = this.byokChain.then(() => this.setByokNow(cred), () => this.setByokNow(cred));
+    this.byokChain = op.then(() => undefined, () => undefined);
+    return op;
+  }
+
+  private async setByokNow(cred: ByokCredential | null): Promise<boolean> {
+    if (cred !== null && (this.memory || this.disabled || !this.store || parseByokCredential(cred) === null)) return false;
+    // Nothing durable can exist on a phone that cannot store: removal is trivially complete.
+    if (cred === null && (this.memory || this.disabled || !this.store)) {
+      this.cred = null;
+      return true;
+    }
+    const previous = this.cred;
+    this.cred = cred === null ? null : { provider: cred.provider, key: cred.key };
+    if (this.timer !== null) {
+      this.clearTimer(this.timer);
+      this.timer = null;
+    }
+    // True only when the encrypted write really succeeded. On failure the old credential is restored so memory and
+    // storage agree (a failed save is not kept; a failed removal is reported, and the saved key is still shown).
+    if (await this.enqueue()) return true;
+    this.cred = previous;
+    return false;
   }
 
   /** Schedules one write after the quiet period (repeated calls collapse into one). */
@@ -325,7 +390,7 @@ export class AppPersistence {
     if (this.timer === null) return this.chain.then(() => undefined);
     this.clearTimer(this.timer);
     this.timer = null;
-    return this.enqueue();
+    return this.enqueue().then(() => undefined);
   }
 
   /** Reset app data: deletes the ciphertext AND the key (and the connection), and stops writing. */
@@ -334,23 +399,27 @@ export class AppPersistence {
     this.timer = null;
     this.disabled = true;
     this.conn = null;
+    this.cred = null;
     await this.chain.catch(() => undefined);
     await this.store?.erase();
   }
 
-  private enqueue(): Promise<void> {
-    if (this.disabled || this.memory || !this.store) return Promise.resolve();
-    const run = async (): Promise<void> => {
-      if (this.disabled || this.memory || !this.store) return;
+  /** Queues one write; resolves true when the document was durably written, false when it was not (never throws). */
+  private enqueue(): Promise<boolean> {
+    if (this.disabled || this.memory || !this.store) return Promise.resolve(false);
+    const run = async (): Promise<boolean> => {
+      if (this.disabled || this.memory || !this.store) return false;
       try {
-        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn };
-        await this.store.write(JSON.stringify(doc));
+        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred };
+        // SecureStore.write reports failure by returning false (encrypt/storage error), not by throwing.
+        return (await this.store.write(JSON.stringify(doc))) === true;
       } catch {
         /* keep working without saving */
+        return false;
       }
     };
     const next = this.chain.then(run, run);
-    this.chain = next;
+    this.chain = next.then(() => undefined);
     return next;
   }
 

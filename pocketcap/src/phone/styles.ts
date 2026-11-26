@@ -385,6 +385,10 @@ export const PHONE_CSS = `
 .pc-phone .pc-item-title { font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .pc-phone .pc-item-meta { color: var(--pc-muted); font-size: 14px; overflow-wrap: anywhere; }
 .pc-phone .pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-phone .pc-byok { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+.pc-phone .pc-byok > p { margin: 0; }
+.pc-phone .pc-nowrap { white-space: nowrap; }
+.pc-phone .pc-byok > label.pc-field { flex: 0 0 auto; }
 .pc-phone .pc-tag { font-size: 13px; font-weight: 550; color: var(--pc-muted); }
 .pc-phone li[data-state='SUGGESTED'] .pc-tag { color: var(--pc-pending); }
 .pc-phone .pc-card-block > p.pc-note { margin-top: 10px; }

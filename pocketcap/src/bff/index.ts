@@ -6,11 +6,14 @@
  * Nothing here runs automatically: callers must construct a client and call it.
  */
 import type { ExplainRequest } from '../contracts/index.ts';
+import type { ModelClient } from '../interpret/interpreter.ts';
+import { BYOK_HEADER_PROVIDER, type ByokCredential } from '../app/byokKeys.ts';
 import { MAX_MIC_CAPTURE_MS, PCM_BYTES_PER_SAMPLE, PCM_SAMPLE_RATE_HZ } from '../shell/constants.ts';
 
 export const M5_BFF_STATUS = 'IMPLEMENTED_M5' as const;
 
 export const BFF_EXPLAIN_PATH = '/v1/explain' as const;
+export const BFF_INTERPRET_PATH = '/v1/interpret' as const;
 export const BFF_STT_PATH = '/v1/stt' as const;
 export const BFF_STT_CONSENT_HEADER = 'x-pocketcap-stt-consent' as const;
 export const BFF_STT_CONSENT_VALUE = 'granted' as const;
@@ -40,8 +43,8 @@ export interface BffTransportResponse {
 /** Typed transport seam: tests/hosts inject it; nothing here knows about fetch. */
 export interface BffTransport {
   post(
-    path: typeof BFF_EXPLAIN_PATH | typeof BFF_STT_PATH,
-    payload: { readonly json: unknown } | { readonly pcm: Uint8Array; readonly headers: Record<string, string> },
+    path: typeof BFF_EXPLAIN_PATH | typeof BFF_INTERPRET_PATH | typeof BFF_STT_PATH,
+    payload: { readonly json: unknown; readonly headers?: Record<string, string> } | { readonly pcm: Uint8Array; readonly headers: Record<string, string> },
     signal: AbortSignal,
   ): Promise<BffTransportResponse>;
 }
@@ -55,13 +58,50 @@ export class BffClientError extends Error {
   }
 }
 
-export function createExplainClient(transport: BffTransport): ExplainClient {
+/** Headers carrying the tester's own provider + key to our same-origin /v1/explain (one request, never stored server-side). */
+export const BFF_USER_PROVIDER_HEADER = 'x-user-ai-provider' as const;
+export const BFF_USER_KEY_HEADER = 'x-user-ai-key' as const;
+
+/**
+ * `credential` is read at call time. The headers are added only while a credential is set and only
+ * for a request addressed to that credential's provider; with none the request is byte-for-byte what
+ * it was before.
+ */
+export function createExplainClient(transport: BffTransport, credential?: () => ByokCredential | null): ExplainClient {
   return {
     async explain(request, options) {
-      const res = await transport.post(BFF_EXPLAIN_PATH, { json: request }, options.signal);
+      const c = credential?.() ?? null;
+      const send = c !== null && request.provider === c.provider;
+      const payload = send
+        ? { json: request, headers: { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } }
+        : { json: request };
+      const res = await transport.post(BFF_EXPLAIN_PATH, payload, options.signal);
       if (res.status !== 200) throw new BffClientError('explain failed', res.status);
       return res.body;
     },
+  };
+}
+
+/**
+ * Model interpretation with the tester's own key (Arm B transport): POST /v1/interpret with the strict egress DTO
+ * (locale, transcript, allowed category ids, taught phrases: never a budget or balance) and the BYOK headers.
+ * Resolves to the model's record for the deterministic validator. A reply the Worker rejected as unusable model
+ * output (502 invalid_output) resolves to null: the validator turns that into CLARIFY (never the local parser).
+ * Every other failure (network, timeout, 4xx, other 5xx, key rejected/quota) throws, and the interpreter falls
+ * back to the local parser.
+ */
+export function createInterpretClient(transport: BffTransport, credential: () => ByokCredential | null): ModelClient {
+  return async (dto, options) => {
+    const c = credential();
+    if (c === null) throw new BffClientError('no credential', 0);
+    const res = await transport.post(
+      BFF_INTERPRET_PATH,
+      { json: dto, headers: { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } },
+      options.signal,
+    );
+    if (res.status === 200) return res.body;
+    if (res.status === 502 && (res.body as { error?: unknown } | null)?.error === 'invalid_output') return null;
+    throw new BffClientError('interpret failed', res.status);
   };
 }
 
@@ -100,7 +140,7 @@ export function createFetchTransport(baseUrl: string, fetchImpl: FetchLike): Bff
       const res = await fetchImpl(`${base}${path}`, {
         method: 'POST',
         headers: isJson
-          ? { 'content-type': 'application/json' }
+          ? { 'content-type': 'application/json', ...(payload.headers ?? {}) }
           : { 'content-type': 'application/octet-stream', ...payload.headers },
         body: isJson ? JSON.stringify(payload.json) : payload.pcm,
         signal,

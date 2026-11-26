@@ -305,7 +305,7 @@ describe('persistence: nothing persists when encryption cannot be trusted', () =
     const before = storage.getItem(STORAGE_KEY);
     const p = new AppPersistence(store(storage, keys), () => collectSaved(new SyntheticSessionState(), null), { delayMs: 0 });
     const doc = await p.load();
-    expect(doc).toEqual({ app: null, connection: null });
+    expect(doc).toEqual({ app: null, connection: null, byok: null });
     expect(p.memoryOnly).toBe(true);
     const writes = storage.writes;
     p.schedule();
@@ -320,7 +320,7 @@ describe('persistence: nothing persists when encryption cannot be trusted', () =
     keys.key = null; // the key is gone
     const before = storage.getItem(STORAGE_KEY);
     const p = new AppPersistence(store(storage, keys), () => collectSaved(new SyntheticSessionState(), null), { delayMs: 0 });
-    expect(await p.load()).toEqual({ app: null, connection: null });
+    expect(await p.load()).toEqual({ app: null, connection: null, byok: null });
     expect(p.memoryOnly).toBe(true);
     const writes = storage.writes;
     p.schedule();
@@ -352,7 +352,7 @@ describe('persistence: nothing persists when encryption cannot be trusted', () =
   ])('%s -> memory only, defaults, no write, no throw', async (_name, make) => {
     const storage = new MemStorage();
     const p = new AppPersistence(make(storage), () => collectSaved(new SyntheticSessionState(), null), { delayMs: 0 });
-    expect(await p.load()).toEqual({ app: null, connection: null });
+    expect(await p.load()).toEqual({ app: null, connection: null, byok: null });
     expect(p.memoryOnly).toBe(true);
     const seen: boolean[] = [];
     p.onMemoryOnlyChange((m) => seen.push(m));
@@ -369,7 +369,7 @@ describe('persistence: nothing persists when encryption cannot be trusted', () =
       const storage = new MemStorage();
       storage.map.set(STORAGE_KEY, junk);
       const p = new AppPersistence(store(storage, keys), NEVER);
-      expect(await p.load()).toEqual({ app: null, connection: null });
+      expect(await p.load()).toEqual({ app: null, connection: null, byok: null });
       expect(p.memoryOnly).toBe(true);
     }
   });
@@ -393,7 +393,7 @@ describe('persistence: corrupt or unknown content falls back to defaults', () =>
     ['bad saved item', JSON.stringify({ ...good(), saved: [{ idempotencyKey: 7, item: {} }] })],
   ])('%s -> defaults, no throw', async (_name, raw) => {
     expect(parseSaved(raw as string | null)).toBeNull();
-    expect(parseDocument(raw as string | null)).toEqual({ app: null, connection: null });
+    expect(parseDocument(raw as string | null)).toEqual({ app: null, connection: null, byok: null });
     // The same value, properly encrypted, is also ignored.
     const storage = new MemStorage();
     const keys = new MemKeys();
@@ -417,12 +417,12 @@ describe('persistence: corrupt or unknown content falls back to defaults', () =>
       },
     };
     const p = new AppPersistence(store(throwing, new MemKeys()), good, { delayMs: 0 });
-    expect(await p.load()).toEqual({ app: null, connection: null });
+    expect(await p.load()).toEqual({ app: null, connection: null, byok: null });
     expect(p.memoryOnly).toBe(true);
     p.schedule();
     await p.flush();
     await p.clear();
-    expect(await new AppPersistence(null, good).load()).toEqual({ app: null, connection: null });
+    expect(await new AppPersistence(null, good).load()).toEqual({ app: null, connection: null, byok: null });
   });
 
   it.each([
