@@ -3,7 +3,7 @@
  *   npm --prefix pocketcap run build
  *   (cd pocketcap && ./node_modules/.bin/vite preview --port 4173 --strictPort --host 127.0.0.1) &
  *   node pocketcap/tests/browser/onboarding.actions.mjs http://127.0.0.1:4173/
- * Needs `playwright` (PLAYWRIGHT_MODULE or ./node_modules). Runs desktop and mobile; exit 1 on failure.
+ * Needs `playwright` (PLAYWRIGHT_MODULE or ./node_modules). Runs desktop (mouse) and mobile (touch taps); exit 1 on failure.
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -22,6 +22,19 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 const T = (id) => `[data-testid="${id}"]`;
 const ADDR = '0x' + 'ab12'.repeat(10);
+const SOL = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const TON = 'UQCD39VS5jcptHL8vMjEXrzGaRcCVYto7HUn4bpAOg8xqEBI';
+const AVAX_X = 'X-avax1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
+const SECRETS = [ADDR, 'ab12ab12', SOL, TON, AVAX_X];
+const CHAIN_LABELS = [
+  ['ethereum', 'Ethereum (ID 1)'],
+  ['base', 'Base (ID 8453)'],
+  ['arbitrum', 'Arbitrum One (ID 42161)'],
+  ['avalanche', 'Avalanche C-Chain (ID 43114)'],
+  ['robinhood', 'Robinhood Chain (ID 4663)'],
+  ['solana', 'Solana Mainnet (Base58 address)'],
+  ['ton', 'TON Mainnet (48-character address)'],
+];
 const failures = [];
 let checks = 0;
 const check = (name, ok, detail = '') => {
@@ -30,8 +43,8 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` (${detail})`}`);
 };
 
-async function run(browser, label, viewport) {
-  const ctx = await browser.newContext({ viewport });
+async function run(browser, label, viewport, touch) {
+  const ctx = await browser.newContext(touch ? { viewport, hasTouch: true, isMobile: true } : { viewport });
   const page = await ctx.newPage();
   const origin = new URL(baseUrl).origin;
   const requests = [];
@@ -47,6 +60,13 @@ async function run(browser, label, viewport) {
   const txt = async (s) => ((await page.textContent(s)) ?? '').trim();
   const focused = (id) => page.evaluate((s) => document.activeElement === document.querySelector(s), T(id));
   const mark = requests.length; // actions below must add no requests
+  // Mobile uses real touch taps; desktop uses mouse clicks.
+  const press = (id) => (touch ? page.tap(T(id)) : page.click(T(id)));
+  const pick = async (id) => {
+    await press(id);
+    return page.isChecked(T(id));
+  };
+  const step = () => page.getAttribute(T('onboarding'), 'data-step');
 
   c('starts at step 1 with Demo checked', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && (await page.isChecked(T('source-demo'))));
   c('skip control visible', await page.isVisible(T('onboarding-skip')));
@@ -55,9 +75,27 @@ async function run(browser, label, viewport) {
   const guide = await txt(T('etherfi-guide'));
   c('ether.fi guide read-only Balances, not connected', /read-only Balances/.test(guide) && /Not connected/.test(guide) && !/Connected\b(?!:)/.test(guide.replace(/Not connected/g, '')));
 
+  // Robinhood guide: brokerage unsupported, Wallet addresses only, in-app handoff to the wallet choice.
+  c('Robinhood guide selectable', await pick('source-robinhood'));
+  const rh = await txt(T('robinhood-guide'));
+  c('Robinhood guide: brokerage/custodial unsupported', /brokerage and custodial accounts are not supported/.test(rh) && /cash, stocks or crypto/.test(rh));
+  c('Robinhood guide: Wallet public addresses incl. Robinhood Chain', /Robinhood Wallet is a separate self-custody wallet/.test(rh) && /including Robinhood Chain/.test(rh));
+  c('Robinhood guide: not connected, no Avalanche/TON claim', /Not connected/.test(await txt(T('robinhood-status'))) && !/Avalanche|TON|Solana/.test(rh));
+  c('Robinhood guide has no link', (await page.locator(`${T('robinhood-guide')} a, ${T('robinhood-guide')} [href]`).count()) === 0);
+  const pagesBefore = ctx.pages().length;
+  const urlBefore = page.url();
+  await press('robinhood-to-wallet');
+  c('Robinhood handoff switches to wallet choice in-app', (await page.isChecked(T('source-wallet'))) && (await page.isVisible(T('wallet-draft'))) && page.url() === urlBefore && ctx.pages().length === pagesBefore);
+  c('Robinhood handoff note focused', (await focused('wallet-handoff')) && /does not pick the network/.test(await txt(T('wallet-handoff'))));
+  c('Robinhood handoff picks no chain', (await page.locator(`${T('wallet-draft')} input[type=radio]:checked`).count()) === 0);
+  c('Robinhood handoff adds no requests', requests.length === mark, String(requests.length - mark));
+  await page.check(T('source-demo'));
   await page.check(T('source-wallet'));
+  c('handoff note cleared on manual pick', (await page.locator(T('wallet-handoff')).count()) === 0);
   c('no chain preselected', (await page.locator(`${T('wallet-draft')} input[type=radio]:checked`).count()) === 0);
   await page.click(T('onboarding-next'));
+  c('seven chain options in order', JSON.stringify(await page.locator(`${T('wallet-draft')} .ob-choice`).allTextContents()) === JSON.stringify(CHAIN_LABELS.map((x) => x[1])));
+  c('hint asks for a chain first', /Choose a chain to see/.test(await txt(T('address-hint'))));
   c('focus on first invalid control (chain)', await focused('chain-ethereum'));
   c('blocked without chain/address', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && /Choose a chain/.test(await txt(T('chain-error'))) && (await txt(T('address-error'))).length > 0);
   await page.fill(T('wallet-address'), '0x123');
@@ -66,6 +104,37 @@ async function run(browser, label, viewport) {
   c('invalid address blocked', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && /40 hexadecimal/.test(await txt(T('address-error'))));
   c('focus on address after address error', await focused('wallet-address'));
   c('error does not echo address', !(await txt(T('address-error'))).includes('0x123'));
+
+  // Wrong-chain inputs are blocked with network-specific guidance; valid non-EVM inputs pass.
+  const seenErrors = [];
+  const tryAddr = async (chain, value) => {
+    await pick(`chain-${chain}`);
+    await page.fill(T('wallet-address'), value);
+    await press('onboarding-next');
+    const st = await step();
+    if (st !== '1') return { step: st, err: '', hint: '', ph: null };
+    const err = await txt(T('address-error'));
+    seenErrors.push(err);
+    return { step: st, err, hint: await txt(T('address-hint')), ph: await page.getAttribute(T('wallet-address'), 'placeholder') };
+  };
+  let r = await tryAddr('avalanche', AVAX_X);
+  c('Avalanche rejects X-Chain with C-Chain guidance', r.step === '1' && /X-Chain and P-Chain addresses are not supported/.test(r.err) && /X-Chain and P-Chain/.test(r.hint) && r.ph === '0x…');
+  r = await tryAddr('solana', ADDR);
+  c('Solana rejects 0x address', r.step === '1' && /not a 0x EVM address/.test(r.err) && /Base58/.test(r.hint) && r.ph === 'Base58 public key');
+  r = await tryAddr('ton', SOL);
+  c('TON rejects Solana key', r.step === '1' && /48-character TON address/.test(r.err) && /Testnet/.test(r.hint) && r.ph === 'EQ… or UQ…');
+  r = await tryAddr('robinhood', TON);
+  c('Robinhood Chain rejects TON address', r.step === '1' && /40 hexadecimal/.test(r.err) && /not a Robinhood brokerage account/.test(r.hint));
+  await pick('chain-ton');
+  c('changing chain re-checks the shown error (TON input on TON clears it)', (await txt(T('address-error'))) === '' && (await page.getAttribute(T('wallet-address'), 'aria-invalid')) === null);
+  c('wrong-chain errors never echo input', seenErrors.length === 4 && !seenErrors.some((e) => SECRETS.some((x) => e.includes(x))));
+  r = await tryAddr('solana', SOL);
+  c('valid Solana key advances', r.step === '2');
+  await press('onboarding-back');
+  r = await tryAddr('ton', TON);
+  c('valid TON address advances', r.step === '2');
+  await press('onboarding-back');
+  c('back keeps TON chain', await page.isChecked(T('chain-ton')));
   await page.fill(T('wallet-address'), ADDR);
   await page.check(T('chain-ethereum'));
   await page.check(T('chain-arbitrum'));
@@ -80,6 +149,20 @@ async function run(browser, label, viewport) {
   c('monthly and discounted annual plans planned, unavailable', /\$2\/month or \$20\/year \(save \$4\)/.test(plan) && /Planned, unavailable/.test(plan));
   c('no link or payment control in onboarding', (await page.locator(`${T('onboarding')} a, ${T('onboarding')} [href]`).count()) === 0 && (await page.locator(`${T('plan-managed')} button, ${T('plan-managed')} input`).count()) === 0);
   c('Sign in with ChatGPT disabled and unavailable', (await page.isDisabled(T('ai-chatgpt'))) && /Unavailable/.test(await txt(T('ai-chatgpt-status'))));
+  const orStatus = await txt(T('ai-openrouter-status'));
+  c('OpenRouter credits option planned and disabled', (await page.isDisabled(T('ai-openrouter'))) && /^Planned, unavailable/.test(orStatus) && /no key entry and no billing/.test(orStatus) && /secure key storage/.test(orStatus));
+  c('OpenRouter has no key field or link', (await page.locator(`${T('ai-openrouter-panel')} input, ${T('ai-openrouter-panel')} textarea, ${T('ai-openrouter-panel')} a`).count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
+  const beforeOr = requests.length;
+  await page.locator(T('ai-openrouter')).click({ force: true, timeout: 2000 }).catch(() => {});
+  if (touch) await page.locator(T('ai-openrouter')).tap({ force: true, timeout: 2000 }).catch(() => {});
+  c('OpenRouter not interactive (stays on step 2, no requests, no new page)', (await step()) === '2' && requests.length === beforeOr && ctx.pages().length === 1);
+  await page.focus(T('onboarding-heading'));
+  const tabbed = [];
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press('Tab');
+    tabbed.push(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? ''));
+  }
+  c('keyboard Tab skips disabled AI buttons', !tabbed.includes('ai-openrouter') && !tabbed.includes('ai-chatgpt') && tabbed.includes('ai-none'), tabbed.join(','));
 
   await page.click(T('onboarding-back'));
   c('back to step 1 keeps chain', (await page.getAttribute(T('onboarding'), 'data-step')) === '1' && (await page.isChecked(T('chain-arbitrum'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
@@ -89,6 +172,7 @@ async function run(browser, label, viewport) {
   c('completes without AI', (await page.getAttribute(T('onboarding'), 'data-step')) === 'done' && /demo data/i.test(await txt(T('onboarding-summary'))));
   c('focus on summary after Continue without AI', await focused('onboarding-summary'));
   c('address not shown after completion', !(await page.content()).includes(ADDR) && (await page.locator(`${T('onboarding')} :text("${ADDR}")`).count()) === 0);
+  c('summary names the network only', /Wallet draft: Base, address held in memory only/.test(await txt(T('onboarding-draft'))));
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   c('no horizontal overflow (done)', overflow <= 0, String(overflow));
@@ -109,17 +193,17 @@ async function run(browser, label, viewport) {
 
   const mine = requests.slice(mark).filter((r) => !r.url.startsWith(origin + '/') && !r.url.startsWith('data:') && !r.url.startsWith('blob:'));
   c('no off-origin requests', mine.length === 0, JSON.stringify(mine.map((r) => r.url)));
-  c('address never in any URL or request body', !requests.some((r) => r.url.includes(ADDR) || r.body.includes(ADDR)));
+  c('no address in any URL or request body', !requests.some((q) => SECRETS.some((x) => q.url.includes(x) || q.body.includes(x))));
   const storage = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href]));
-  c('address not in storage, cookies or location', !storage.includes(ADDR) && !storage.includes('ab12ab12'));
+  c('no address in storage, cookies or location', !SECRETS.some((x) => storage.includes(x)));
   c('no console/page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 try {
-  await run(browser, 'desktop', { width: 1280, height: 900 });
-  await run(browser, 'mobile', { width: 360, height: 740 });
+  await run(browser, 'desktop', { width: 1280, height: 900 }, false);
+  await run(browser, 'mobile', { width: 360, height: 740 }, true);
 } finally {
   await browser.close();
 }

@@ -1,4 +1,4 @@
-import { CHAINS, COPY, OnboardingModel, type ChainId, type SourceChoice } from './model.ts';
+import { CHAINS, COPY, OnboardingModel, chainById, type SourceChoice } from './model.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string, testId?: string): HTMLElementTagNameMap[K] {
   const n = document.createElement(tag);
@@ -29,6 +29,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let errors: { chain?: string; address?: string } = {};
   let address = '';
   let focusAfter: string | null = null;
+  /** True after the in-app Robinhood guide handoff; only changes guidance text. */
+  let fromRobinhood = false;
 
   const render = (): void => {
     host.dataset.step = String(model.step);
@@ -40,8 +42,14 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       summary.tabIndex = -1;
       done.append(summary);
       if (!model.skipped && model.source !== 'demo') {
-        const chain = CHAINS.find((c) => c.id === model.chain);
-        done.append(el('p', 'meta', model.source === 'wallet' ? `Wallet draft: ${chain?.label ?? 'no chain'}, address held in memory only, not read.` : 'ether.fi guide viewed. Not connected.'));
+        const chain = chainById(model.chain);
+        const text =
+          model.source === 'wallet'
+            ? `Wallet draft: ${chain?.label ?? 'no chain'}, address held in memory only, not read.`
+            : model.source === 'robinhood'
+              ? 'Robinhood guide viewed. Not connected.'
+              : 'ether.fi guide viewed. Not connected.';
+        done.append(el('p', 'meta', text, 'onboarding-draft'));
       }
       const row = el('div', 'row');
       const edit = el('button', undefined, 'Edit setup', 'onboarding-edit');
@@ -66,6 +74,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
           model.skip();
           address = '';
           errors = {};
+          fromRobinhood = false;
           focusAfter = 'onboarding-summary';
           render();
         });
@@ -102,11 +111,13 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const pick = (s: SourceChoice) => (): void => {
       model.setSource(s);
       errors = {};
+      fromRobinhood = false;
       focusAfter = `source-${s}`;
       render();
     };
     fs.append(radio('source', 'demo', COPY.demoLabel, 'source-demo', model.source === 'demo', pick('demo')));
     fs.append(radio('source', 'etherfi', COPY.etherfiLabel, 'source-etherfi', model.source === 'etherfi', pick('etherfi')));
+    fs.append(radio('source', 'robinhood', COPY.robinhoodLabel, 'source-robinhood', model.source === 'robinhood', pick('robinhood')));
     fs.append(radio('source', 'wallet', COPY.walletLabel, 'source-wallet', model.source === 'wallet', pick('wallet')));
     f.append(fs);
 
@@ -118,16 +129,44 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       g.append(ol, el('p', 'notice', COPY.etherfiStatus, 'etherfi-status'));
       f.append(g);
     }
+    if (model.source === 'robinhood') {
+      const g = el('div', 'ob-panel', undefined, 'robinhood-guide');
+      const ol = el('ol');
+      for (const s of COPY.robinhoodGuide) ol.append(el('li', undefined, s));
+      const go = el('button', undefined, COPY.robinhoodToWallet, 'robinhood-to-wallet');
+      go.type = 'button';
+      go.addEventListener('click', () => {
+        // In-app switch only: no link, no app launch, no network. The network stays unselected.
+        model.setSource('wallet');
+        errors = {};
+        fromRobinhood = true;
+        focusAfter = 'wallet-handoff';
+        render();
+      });
+      g.append(ol, el('p', 'notice', COPY.robinhoodStatus, 'robinhood-status'), go);
+      f.append(g);
+    }
     if (model.source === 'wallet') {
       const w = el('div', 'ob-panel', undefined, 'wallet-draft');
+      if (fromRobinhood) {
+        const h = el('p', 'notice', COPY.robinhoodHandoff, 'wallet-handoff');
+        h.tabIndex = -1;
+        w.append(h);
+      }
       w.append(el('p', 'notice', COPY.walletIntro));
       const cf = el('fieldset');
       cf.append(el('legend', undefined, 'Chain (required)'));
       for (const c of CHAINS) {
         cf.append(
-          radio('chain', c.id, `${c.label} (ID ${c.chainId})`, `chain-${c.id}`, model.chain === c.id, () => {
-            model.setChain(c.id as ChainId);
+          radio('chain', c.id, `${c.label} (${c.detail})`, `chain-${c.id}`, model.chain === c.id, () => {
+            model.setChain(c.id);
             delete errors.chain;
+            // Re-check only if the user already saw an address error, so guidance matches the new network.
+            if (errors.address !== undefined) {
+              const next = model.validateSource().address;
+              if (next === undefined) delete errors.address;
+              else errors.address = next;
+            }
             focusAfter = `chain-${c.id}`;
             render();
           }),
@@ -148,17 +187,20 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       inp.autocomplete = 'off';
       inp.spellcheck = false;
       inp.setAttribute('autocapitalize', 'none');
-      inp.setAttribute('placeholder', '0x…');
-      inp.setAttribute('aria-describedby', 'ob-address-err');
+      const selected = chainById(model.chain);
+      inp.setAttribute('placeholder', selected?.placeholder ?? '');
+      inp.setAttribute('aria-describedby', 'ob-address-hint ob-address-err');
       if (errors.address) inp.setAttribute('aria-invalid', 'true');
       inp.addEventListener('input', () => {
         address = inp.value;
         model.setAddress(address);
       });
+      const hint = el('p', 'meta', selected?.hint ?? COPY.chainHintNone, 'address-hint');
+      hint.id = 'ob-address-hint';
       const err = el('p', 'ob-error', errors.address ?? '', 'address-error');
       err.id = 'ob-address-err';
       if (errors.address) err.setAttribute('role', 'alert');
-      w.append(lab, inp, err, el('p', 'notice', COPY.walletNotice, 'wallet-notice'));
+      w.append(lab, inp, hint, err, el('p', 'notice', COPY.walletNotice, 'wallet-notice'));
       f.append(w);
     }
     const row = el('div', 'row');
@@ -178,6 +220,12 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     gb.type = 'button';
     gb.disabled = true;
     gpt.append(gb, el('p', 'notice', COPY.chatgptStatus, 'ai-chatgpt-status'));
+    // Planned only: no sign-in, no key field, no billing. Disabled and inert like ChatGPT.
+    const or = el('div', 'ob-panel', undefined, 'ai-openrouter-panel');
+    const ob = el('button', undefined, COPY.openrouterButton, 'ai-openrouter');
+    ob.type = 'button';
+    ob.disabled = true;
+    or.append(ob, el('p', 'notice', COPY.openrouterStatus, 'ai-openrouter-status'));
     const none = el('div', 'ob-panel');
     const nb = el('button', 'primary', COPY.noAiButton, 'ai-none');
     nb.type = 'button';
@@ -196,7 +244,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       render();
     });
     row.append(back);
-    b.append(managed, gpt, none, row);
+    b.append(managed, gpt, or, none, row);
     return b;
   };
 

@@ -1,23 +1,79 @@
 /**
  * Two Cents onboarding model: pure, in-memory, no I/O. The wallet address is held only inside an
  * OnboardingModel instance; it is never serialised, logged, stored, put in a URL or sent anywhere.
+ * Address checks are local format checks only: nothing here queries a chain or proves ownership.
  */
 export type OnboardingStep = 1 | 2 | 'done';
-export type SourceChoice = 'demo' | 'etherfi' | 'wallet';
-export type ChainId = 'ethereum' | 'base' | 'arbitrum';
+export type SourceChoice = 'demo' | 'etherfi' | 'robinhood' | 'wallet';
+export type ChainId = 'ethereum' | 'base' | 'arbitrum' | 'avalanche' | 'robinhood' | 'solana' | 'ton';
+export type ChainFamily = 'evm' | 'solana' | 'ton';
 
 export interface ChainOption {
   readonly id: ChainId;
   readonly label: string;
-  readonly chainId: number;
+  readonly family: ChainFamily;
+  /** EVM chain ID; null for non-EVM networks. */
+  readonly chainId: number | null;
+  /** Radio label suffix, e.g. "ID 1". */
+  readonly detail: string;
+  readonly placeholder: string;
+  /** Format guidance shown under the address field for this network. Never contains user input. */
+  readonly hint: string;
 }
 
-/** Fixed, known chain IDs. No default: the user must pick one. */
-export const CHAINS: readonly ChainOption[] = Object.freeze([
-  Object.freeze({ id: 'ethereum', label: 'Ethereum', chainId: 1 }),
-  Object.freeze({ id: 'base', label: 'Base', chainId: 8453 }),
-  Object.freeze({ id: 'arbitrum', label: 'Arbitrum One', chainId: 42161 }),
-]) as readonly ChainOption[];
+const evmHint = (label: string, extra = ''): string =>
+  `${label} uses an EVM address: 0x followed by 40 hexadecimal characters. The same 0x address can exist on several EVM networks, so Two Cents never guesses the network.${extra}`;
+
+/** Fixed mainnet choices. No default and no inference: the user must pick one explicitly. */
+export const CHAINS: readonly ChainOption[] = Object.freeze(
+  (
+    [
+      { id: 'ethereum', label: 'Ethereum', family: 'evm', chainId: 1, detail: 'ID 1', placeholder: '0x…', hint: evmHint('Ethereum') },
+      { id: 'base', label: 'Base', family: 'evm', chainId: 8453, detail: 'ID 8453', placeholder: '0x…', hint: evmHint('Base') },
+      { id: 'arbitrum', label: 'Arbitrum One', family: 'evm', chainId: 42161, detail: 'ID 42161', placeholder: '0x…', hint: evmHint('Arbitrum One') },
+      {
+        id: 'avalanche',
+        label: 'Avalanche C-Chain',
+        family: 'evm',
+        chainId: 43114,
+        detail: 'ID 43114',
+        placeholder: '0x…',
+        hint: evmHint('Avalanche C-Chain', ' X-Chain and P-Chain addresses (X-avax1…, P-avax1…) are not supported.'),
+      },
+      {
+        id: 'robinhood',
+        label: 'Robinhood Chain',
+        family: 'evm',
+        chainId: 4663,
+        detail: 'ID 4663',
+        placeholder: '0x…',
+        hint: evmHint('Robinhood Chain', ' This is a public onchain address, not a Robinhood brokerage account.'),
+      },
+      {
+        id: 'solana',
+        label: 'Solana Mainnet',
+        family: 'solana',
+        chainId: null,
+        detail: 'Base58 address',
+        placeholder: 'Base58 public key',
+        hint: 'Solana Mainnet uses a Base58 public key, usually 32 to 44 characters. Letters are case-sensitive and 0, O, I and l never appear. 0x addresses are not accepted.',
+      },
+      {
+        id: 'ton',
+        label: 'TON Mainnet',
+        family: 'ton',
+        chainId: null,
+        detail: '48-character address',
+        placeholder: 'EQ… or UQ…',
+        hint: 'TON Mainnet uses a 48-character user-friendly address (Base64 or Base64URL, usually starting EQ or UQ) for a basechain wallet. Testnet and raw 0:… addresses are not accepted.',
+      },
+    ] as ChainOption[]
+  ).map((c) => Object.freeze(c)),
+) as readonly ChainOption[];
+
+export function chainById(id: ChainId | null): ChainOption | undefined {
+  return id === null ? undefined : CHAINS.find((c) => c.id === id);
+}
 
 export const COPY = Object.freeze({
   demoLabel: 'Use demo data (synthetic)',
@@ -30,12 +86,36 @@ export const COPY = Object.freeze({
   ],
   etherfiStatus:
     'Not connected: this build has no ether.fi integration. This is a guide, so the app keeps using demo data.',
+  robinhoodLabel: 'Robinhood (guide only)',
+  robinhoodGuide: [
+    'Robinhood brokerage and custodial accounts are not supported: Two Cents cannot see Robinhood cash, stocks or crypto held in the Robinhood app, and there is no Robinhood sign-in here.',
+    'Robinhood Wallet is a separate self-custody wallet. It shows public addresses on the networks it supports, including Robinhood Chain.',
+    'If that address is on a network listed in the wallet step, you can add it as a public wallet address and choose the matching network yourself.',
+  ],
+  robinhoodStatus: 'Not connected: this is a guide only, so the app keeps using demo data.',
+  robinhoodToWallet: 'Add a Robinhood Wallet address',
+  robinhoodHandoff:
+    'From the Robinhood guide: choose the network your Robinhood Wallet address belongs to, then paste that public address. Two Cents does not pick the network for you.',
   walletLabel: 'Add a public wallet address (draft)',
   walletIntro:
     'Paste a public address only: no wallet login, signing, seed phrase or private key. A public address can identify its owner.',
   chainRequired: 'Choose a chain first.',
+  chainHintNone: 'Choose a chain to see which address format it needs.',
   addressInvalid: 'Enter a 0x address with 40 hexadecimal characters.',
   addressRequired: 'Enter a public wallet address.',
+  avalancheXP:
+    'X-Chain and P-Chain addresses are not supported. Enter your Avalanche C-Chain address: 0x followed by 40 hexadecimal characters.',
+  solanaNotEvm: 'Solana Mainnet needs a Base58 public key, not a 0x EVM address.',
+  solanaInvalid:
+    'Enter a Solana public key: case-sensitive Base58 (no 0, O, I or l) that decodes to exactly 32 bytes.',
+  solanaZero: 'That is the all-zero system address, not a wallet. Enter your Solana wallet public key.',
+  tonNotEvm: 'TON Mainnet needs a 48-character TON address, not a 0x EVM address.',
+  tonRaw: 'Use the 48-character user-friendly TON address (usually starting EQ or UQ), not the raw 0:… form.',
+  tonInvalid: 'Enter a 48-character TON address in Base64 or Base64URL.',
+  tonChecksum: 'This TON address checksum does not match. Copy the address again from your wallet.',
+  tonTestnet: 'That is a TON testnet address. Enter a TON Mainnet address.',
+  tonWorkchain: 'Only basechain (workchain 0) TON wallet addresses are supported.',
+  tonZero: 'That is the all-zero TON address, not a wallet. Enter your TON wallet address.',
   walletNotice:
     'This build does not query or read on-chain balances and does not change the synthetic checkout. Your selection is kept in memory only, so the app keeps using demo data.',
   managedPlan: 'Two Cents managed plan: $2/month or $20/year (save $4)',
@@ -43,6 +123,9 @@ export const COPY = Object.freeze({
   chatgptButton: 'Sign in with ChatGPT',
   chatgptStatus:
     'Unavailable in this build: not signed in. It would use your own supported ChatGPT plan, not an API key.',
+  openrouterButton: 'Use my OpenRouter credits',
+  openrouterStatus:
+    'Planned, unavailable in this build: no OpenRouter sign-in, no key entry and no billing. It would use credits you fund on your own OpenRouter account. Live OpenRouter waits for secure key storage.',
   noAiButton: 'Continue without AI',
   noAiStatus:
     'Verified facts are explained on this device. No account, payment or network needed. The budget engine decides the verdict.',
@@ -52,13 +135,151 @@ export const COPY = Object.freeze({
 
 export type AddressCheck = { ok: true } | { ok: false; error: string };
 
+const MAX_INPUT = 128;
+const fail = (error: string): AddressCheck => ({ ok: false, error });
+
 /** Format check only (0x + 40 hex). Checksum casing is not verified; the zero address is rejected. */
 export function validateEvmAddress(raw: string): AddressCheck {
   const v = raw.trim();
-  if (v === '') return { ok: false, error: COPY.addressRequired };
-  if (!/^0x[0-9a-fA-F]{40}$/.test(v)) return { ok: false, error: COPY.addressInvalid };
-  if (/^0x0{40}$/.test(v)) return { ok: false, error: COPY.addressInvalid };
+  if (v === '') return fail(COPY.addressRequired);
+  if (!/^0x[0-9a-fA-F]{40}$/.test(v)) return fail(COPY.addressInvalid);
+  if (/^0x0{40}$/.test(v)) return fail(COPY.addressInvalid);
   return { ok: true };
+}
+
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/** Strict, case-sensitive Base58 (Bitcoin alphabet) decode. Returns null on any non-alphabet character. */
+export function decodeBase58(s: string): Uint8Array | null {
+  if (s === '' || s.length > MAX_INPUT) return null;
+  let zeros = 0;
+  while (zeros < s.length && s[zeros] === '1') zeros += 1;
+  const bytes: number[] = []; // little-endian magnitude
+  for (const ch of s) {
+    let carry = B58.indexOf(ch);
+    if (carry < 0) return null;
+    for (let i = 0; i < bytes.length; i += 1) {
+      carry += (bytes[i] ?? 0) * 58;
+      bytes[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  // Leading '1's contributed nothing to the magnitude; each one is a leading zero byte.
+  const out = new Uint8Array(zeros + bytes.length);
+  for (let i = 0; i < bytes.length; i += 1) out[zeros + i] = bytes[bytes.length - 1 - i] ?? 0;
+  return out;
+}
+
+/** Base58 encode (used by tests to prove decode is a canonical round trip). */
+export function encodeBase58(data: Uint8Array): string {
+  let zeros = 0;
+  while (zeros < data.length && data[zeros] === 0) zeros += 1;
+  const digits: number[] = [];
+  for (let k = zeros; k < data.length; k += 1) {
+    let carry = data[k] ?? 0;
+    for (let i = 0; i < digits.length; i += 1) {
+      carry += (digits[i] ?? 0) << 8;
+      digits[i] = carry % 58;
+      carry = Math.floor(carry / 58);
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = Math.floor(carry / 58);
+    }
+  }
+  return '1'.repeat(zeros) + digits.reverse().map((d) => B58[d]).join('');
+}
+
+/** Solana: case-sensitive Base58 that decodes to exactly 32 bytes; the all-zero key is rejected. */
+export function validateSolanaAddress(raw: string): AddressCheck {
+  const v = raw.trim();
+  if (v === '') return fail(COPY.addressRequired);
+  if (/^0x/i.test(v)) return fail(COPY.solanaNotEvm);
+  if (v.length < 32 || v.length > 44) return fail(COPY.solanaInvalid);
+  const bytes = decodeBase58(v);
+  if (bytes === null || bytes.length !== 32) return fail(COPY.solanaInvalid);
+  if (bytes.every((b) => b === 0)) return fail(COPY.solanaZero);
+  return { ok: true };
+}
+
+/** CRC16-CCITT (XMODEM variant: poly 0x1021, init 0x0000), as used by TON user-friendly addresses. */
+export function crc16Ccitt(data: Uint8Array): number {
+  let crc = 0;
+  for (const byte of data) {
+    crc ^= byte << 8;
+    for (let i = 0; i < 8; i += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc;
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+/** Strict unpadded decode of exactly 48 chars from one alphabet: standard (+/) or URL-safe (-_), never mixed. */
+function decodeTon48(s: string): Uint8Array | null {
+  if (s.length !== 48) return null;
+  const std = /^[A-Za-z0-9+/]{48}$/.test(s);
+  const url = /^[A-Za-z0-9_-]{48}$/.test(s);
+  if (!std && !url) return null;
+  const out = new Uint8Array(36);
+  let o = 0;
+  for (let i = 0; i < 48; i += 4) {
+    let n = 0;
+    for (let j = 0; j < 4; j += 1) {
+      const ch = s[i + j] ?? '';
+      const idx = ch === '+' || ch === '-' ? 62 : ch === '/' || ch === '_' ? 63 : B64.indexOf(ch);
+      n = (n << 6) | idx;
+    }
+    out[o++] = (n >> 16) & 0xff;
+    out[o++] = (n >> 8) & 0xff;
+    out[o++] = n & 0xff;
+  }
+  return out;
+}
+
+const TON_BOUNCEABLE = 0x11;
+const TON_NON_BOUNCEABLE = 0x51;
+const TON_TESTNET = 0x80;
+
+/**
+ * TON: 48-char Base64/Base64URL user-friendly form = 36 bytes: flag, workchain, 32-byte account,
+ * CRC16-CCITT (big-endian). Mainnet bounceable/non-bounceable basechain (workchain 0) only; the
+ * all-zero account is rejected.
+ */
+export function validateTonAddress(raw: string): AddressCheck {
+  const v = raw.trim();
+  if (v === '') return fail(COPY.addressRequired);
+  if (/^0x/i.test(v)) return fail(COPY.tonNotEvm);
+  if (/^-?\d+:/.test(v)) return fail(COPY.tonRaw);
+  const bytes = decodeTon48(v);
+  if (bytes === null) return fail(COPY.tonInvalid);
+  const crc = ((bytes[34] ?? 0) << 8) | (bytes[35] ?? 0);
+  if (crc16Ccitt(bytes.subarray(0, 34)) !== crc) return fail(COPY.tonChecksum);
+  const flag = bytes[0] ?? 0;
+  const base = flag & ~TON_TESTNET;
+  if (base !== TON_BOUNCEABLE && base !== TON_NON_BOUNCEABLE) return fail(COPY.tonInvalid);
+  if (flag & TON_TESTNET) return fail(COPY.tonTestnet);
+  if (bytes[1] !== 0x00) return fail(COPY.tonWorkchain);
+  if (bytes.subarray(2, 34).every((b) => b === 0)) return fail(COPY.tonZero);
+  return { ok: true };
+}
+
+/** Validates against the explicitly chosen network only. Errors are fixed strings and never echo input. */
+export function validateAddress(chain: ChainId, raw: string): AddressCheck {
+  const opt = chainById(chain);
+  if (!opt) return fail(COPY.chainRequired);
+  const v = raw.trim();
+  if (v === '') return fail(COPY.addressRequired);
+  if (v.length > MAX_INPUT) {
+    return fail(opt.family === 'solana' ? COPY.solanaInvalid : opt.family === 'ton' ? COPY.tonInvalid : COPY.addressInvalid);
+  }
+  if (opt.family === 'solana') return validateSolanaAddress(v);
+  if (opt.family === 'ton') return validateTonAddress(v);
+  if (chain === 'avalanche' && /^[XPC]-/i.test(v)) return fail(COPY.avalancheXP);
+  return validateEvmAddress(v);
 }
 
 export interface OnboardingSummary {
@@ -90,8 +311,12 @@ export class OnboardingModel {
   validateSource(): { chain?: string; address?: string } {
     if (this.source !== 'wallet') return {};
     const errors: { chain?: string; address?: string } = {};
-    if (this.chain === null) errors.chain = COPY.chainRequired;
-    const a = validateEvmAddress(this.#address);
+    if (this.chain === null) {
+      errors.chain = COPY.chainRequired;
+      if (this.#address.trim() === '') errors.address = COPY.addressRequired;
+      return errors;
+    }
+    const a = validateAddress(this.chain, this.#address);
     if (!a.ok) errors.address = a.error;
     return errors;
   }
