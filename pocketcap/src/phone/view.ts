@@ -26,7 +26,17 @@ import {
   type SummaryRow,
 } from './derive.ts';
 import { centsToInput, eur, isoToDateInput, monthLabel, shortDay } from './format.ts';
-import { EXPLANATION_OPTIONS, PHONE_LIMITATIONS, PLAN_DETAIL, PLAN_TITLE } from './messages.ts';
+import {
+  EXPLANATION_OPTIONS,
+  PHONE_LIMITATIONS,
+  PLAN_DETAIL,
+  PLAN_TITLE,
+  aboutLines,
+  aboutMetaText,
+  profileNoteText,
+  sourceChipText,
+  type DataSourceView,
+} from './messages.ts';
 import { DECISION_WORDS, displayedCashCents, nextSelection, postedCashView, wishlistRowView } from './viewModel.ts';
 import { PHONE_CSS, PHONE_STYLE_ID } from './styles.ts';
 import type { PhoneData } from './port.ts';
@@ -71,6 +81,8 @@ export interface PhoneMount {
   goTo(tab: PhoneTab): void;
   setDemoMode(on: boolean): void;
   setMoneySourceSummary(text: string): void;
+  /** Where the bank balance comes from: updates the Home chip, About this data and the profile. */
+  setDataSource(source: DataSourceView): void;
   destroy(): void;
 }
 
@@ -247,6 +259,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const sampleChip = button('', 'phone-banner', () => openAbout(), 'pc-chip');
   sampleChip.append(el('span', { text: 'Sample data' }));
   sampleChip.setAttribute('aria-label', 'Sample data: about this data');
+  const chipText = sampleChip.firstElementChild as HTMLElement;
+  let dataSource: DataSourceView = { kind: 'sample' };
   const appbar = el('header', { className: 'pc-appbar' }, brand, sampleChip);
 
   const screens = el('div', { className: 'pc-screens' });
@@ -689,11 +703,29 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'limitations',
       'pc-h-about',
       'About this data',
-      el('span', { className: 'pc-summary-meta', text: 'Sample month, nothing connected' }),
-      el('ul', { className: 'pc-about' }, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
+      el('span', { className: 'pc-summary-meta', testId: 'about-overview', text: 'Sample month, nothing connected' }),
+      el('ul', { className: 'pc-about', testId: 'about-lines' }, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
     ),
   );
   const aboutDetails = aboutSection.querySelector('details') as HTMLDetailsElement;
+  const aboutMeta = aboutSection.querySelector('[data-testid="about-overview"]') as HTMLElement;
+  const aboutList = aboutSection.querySelector('[data-testid="about-lines"]') as HTMLElement;
+
+  /** The real/sample split is stated in three places at once: the Home chip, About and the profile. */
+  const setDataSource = (source: DataSourceView): void => {
+    dataSource = source;
+    const chip = sourceChipText(source);
+    setText(chipText, chip);
+    sampleChip.setAttribute('aria-label', `${chip}: about this data`);
+    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.sample ? 'etherfi-sample' : 'etherfi';
+    setText(aboutMeta, aboutMetaText(source));
+    const lines = aboutLines(source);
+    if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
+      aboutList.replaceChildren(...lines.map((t) => el('li', { text: t })));
+    }
+    setText(profileMode, profileNoteText(source));
+    pBank.disabled = source.kind !== 'sample' || !(profileData && deriveProfile(profileData.snapshot).bank);
+  };
 
   const demoSwitch = el('button', {
     className: 'pc-switch',
@@ -833,7 +865,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const fillProfile = (data: PhoneData, force: boolean): void => {
     profileData = data;
     const p = deriveProfile(data.snapshot);
-    pBank.disabled = !p.bank;
+    // A connected balance is shown but never edited here.
+    pBank.disabled = !p.bank || dataSource.kind !== 'sample';
     goalFields.hidden = !p.goal;
     const values: Array<[HTMLInputElement, string]> = [
       [pBank, p.bank ? centsToInput(p.bank.balanceCents) : ''],
@@ -1286,6 +1319,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     goTo: (tab) => goTo(tab, true),
     setDemoMode,
     setMoneySourceSummary: (text) => setText(sourceMeta, text),
+    setDataSource,
     destroy: () => {
       unsubscribe();
       unsubscribeAnswer?.();

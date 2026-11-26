@@ -247,6 +247,11 @@ export interface CheckoutStateSource {
   describe(): StateDescription;
   /** Notifies about changes made elsewhere (e.g. the phone UI). Optional. */
   subscribe?(listener: () => void): () => void;
+  /**
+   * True while a balance from a connected money source is applied. Explanations then stay on
+   * this device: the facts (spendable before/after) are derived from that balance.
+   */
+  hasLiveBalance?(): boolean;
 }
 
 /** Standalone M3 state: own snapshot, own wishlist, +€200 cash / stale / reset controls. */
@@ -364,6 +369,9 @@ class SharedCheckoutState implements CheckoutStateSource {
   }
   subscribe(listener: () => void): () => void {
     return this.shared.subscribe(listener);
+  }
+  hasLiveBalance(): boolean {
+    return this.shared.hasLiveBalance();
   }
 }
 
@@ -622,6 +630,9 @@ export class PocketCapCheckoutSession {
       local = this.localExplanation(outcome, 'keyless_fixture', route === 'keyless' ? undefined : route);
     } else if (route === 'keyless' || this.explainClient === undefined) {
       local = this.localExplanation(outcome, 'not_applicable', route === 'keyless' ? undefined : route);
+    } else if (this.state.hasLiveBalance?.() === true) {
+      // A real balance never leaves the device for an explanation, not even as derived facts.
+      local = this.localExplanation(outcome, 'not_applicable', route);
     } else if (outcome.locale !== 'en') {
       local = this.localExplanation(outcome, 'not_applicable', route);
     }

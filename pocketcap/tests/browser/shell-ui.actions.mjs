@@ -129,7 +129,7 @@ async function walk({ page, viewport }) {
   await page.click(T('onboarding-start'));
   check('Get started: focus on the Money source heading', (await active()) === 'onboarding-heading');
   check('recommended option first and selected', (await page.isChecked(T('source-demo'))) && (await page.evaluate(() => document.querySelector('.ob-group .ob-option input')?.dataset.testid)) === 'source-demo');
-  check('unavailable sources are quiet "Soon" rows, guides behind How it works', !(await page.isVisible(T('etherfi-guide'))) && /Soon/.test(await text(T('source-etherfi'))));
+  check('Robinhood is a quiet "Soon" row; ether.fi needs the server here', !(await page.isVisible(T('robinhood-guide'))) && /Soon/.test(await text(T('source-robinhood'))) && (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await text(`label:has(${T('source-etherfi')})`)));
   await page.click(T('source-wallet'));
   await page.click(T('chain-base'));
   await page.fill(T('wallet-address'), ADDR);

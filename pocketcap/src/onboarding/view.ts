@@ -1,5 +1,6 @@
 import { cloneLockup } from '../app/brand.ts';
 import { CHAINS, COPY, OnboardingModel, chainById, type SourceChoice } from './model.ts';
+import type { LiveSourceStatus, LiveSourceUi } from '../sources/moneySource.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string, testId?: string): HTMLElementTagNameMap[K] {
   const n = document.createElement(tag);
@@ -44,6 +45,10 @@ export interface OnboardingOptions {
   readonly onRestart?: () => void;
   /** One-line overview for the Settings row, e.g. "Sample data". */
   readonly onSummary?: (text: string) => void;
+  /** The ether.fi connection (absent: ether.fi is shown as needing the server). */
+  readonly live?: LiveSourceUi;
+  /** Open on Money source (returning from ether.fi) instead of Welcome. */
+  readonly startAtSource?: boolean;
 }
 
 type Screen = 'welcome' | 'model' | 'tip';
@@ -57,12 +62,16 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   host.classList.add('onboarding');
   host.dataset.testid = 'onboarding';
   host.setAttribute('aria-label', 'Set up Two Cents');
-  let screen: Screen = 'welcome';
+  let screen: Screen = options.startAtSource ? 'model' : 'welcome';
+  const live = options.live;
+  const liveStatus = (): LiveSourceStatus | null => (live ? live.status() : null);
+  const isLive = (): boolean => liveStatus()?.phase === 'connected';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
   let focusAfter: string | null = null;
   /** True after the in-app Robinhood guide handoff; only changes guidance text. */
   let fromRobinhood = false;
+  let etherfiError = false;
 
   const finish = (): void => {
     screen = 'model';
@@ -72,7 +81,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
 
   const skip = (): void => {
     if (model.step === 2) model.continueWithoutAi();
-    else model.skip();
+    else {
+      model.skip();
+      // Skipping means sample data: a connection made on the way is dropped.
+      if (isLive()) live?.disconnect();
+    }
     address = '';
     errors = {};
     fromRobinhood = false;
@@ -89,12 +102,35 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const target = options.summaryHost;
     const chain = chainById(model.chain);
     const wallet = !model.skipped && model.source === 'wallet';
-    options.onSummary?.(wallet && chain ? `Sample data · wallet on ${chain.label}` : 'Sample data');
+    const st = liveStatus();
+    const connected = !model.skipped && model.source === 'etherfi' && st !== null && st.phase === 'connected' && st.updatedAtIso !== null;
+    const updated = connected && live && st?.updatedAtIso ? live.formatUpdated(st.updatedAtIso) : '';
+    options.onSummary?.(connected ? `${st?.sample ? 'Sample ether.fi' : 'ether.fi'} · Updated ${updated}` : wallet && chain ? `Sample data · wallet on ${chain.label}` : 'Sample data');
     if (!target) return;
     const done = el('div', 'ob-summary', undefined, 'onboarding-done');
-    const summary = el('p', 'ob-summary-text', model.skipped ? COPY.skipped : COPY.summaryDemo, 'onboarding-summary');
-    summary.tabIndex = -1;
-    done.append(summary);
+    if (connected && st && live) {
+      const sum = el('p', 'ob-summary-text', `${st.sample ? 'Sample ether.fi account' : 'ether.fi'} · Updated ${updated}`, 'onboarding-summary');
+      sum.tabIndex = -1;
+      done.append(
+        sum,
+        el('p', 'ob-summary-meta', st.sample ? COPY.etherfiSampleNote : 'Your bank balance is what you own on ether.fi: balance minus what you have borrowed. Bills and goals are still a sample.', 'etherfi-summary-note'),
+        el('p', 'ob-summary-meta', COPY.etherfiSignInAgain, 'etherfi-signin-note'),
+      );
+      if (st.message) {
+        const m = el('p', 'ob-error', st.message, 'etherfi-error');
+        m.setAttribute('role', 'alert');
+        done.append(m);
+      }
+      const row = el('div', 'ob-actions');
+      const refresh = btn(st.refreshing ? 'Refreshing…' : st.canRefresh ? 'Refresh' : 'Reconnect', 'etherfi-refresh', undefined, () => (st.canRefresh ? live.refresh() : live.connect()));
+      refresh.disabled = st.refreshing;
+      row.append(refresh, btn('Disconnect', 'etherfi-disconnect', undefined, () => live.disconnect()));
+      done.append(row);
+    } else {
+      const summary = el('p', 'ob-summary-text', model.skipped ? COPY.skipped : COPY.summaryDemo, 'onboarding-summary');
+      summary.tabIndex = -1;
+      done.append(summary);
+    }
     if (wallet) {
       done.append(el('p', 'ob-summary-meta', `Wallet on ${chain?.label ?? 'no network'} added for this session. Balances aren’t read yet, so answers use sample data.`, 'onboarding-draft'));
     }
@@ -181,8 +217,18 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       errors = model.validateSource();
-      if (model.next()) focusAfter = 'onboarding-heading';
-      else focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
+      etherfiError = false;
+      if (model.source === 'etherfi' && !isLive()) {
+        etherfiError = true;
+        focusAfter = 'etherfi-connect';
+        render();
+        return;
+      }
+      if (model.next()) {
+        focusAfter = 'onboarding-heading';
+        // Sample data or a wallet means sample balances: drop any ether.fi connection.
+        if (model.source !== 'etherfi' && isLive()) live?.disconnect();
+      } else focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
       render();
     });
     f.append(heading(COPY.sourceTitle));
@@ -191,20 +237,30 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const pick = (s: SourceChoice) => (): void => {
       model.setSource(s);
       errors = {};
+      etherfiError = false;
       fromRobinhood = false;
       focusAfter = `source-${s}`;
       render();
     };
     fs.append(option('source', 'demo', COPY.demoLabel, COPY.demoNote, 'source-demo', model.source === 'demo', pick('demo'), 'Recommended'));
+    const st = liveStatus();
+    const usable = st !== null && (st.phase === 'available' || st.phase === 'connecting' || st.phase === 'connected');
+    const etherDetail = !st || st.phase === 'unavailable' ? COPY.etherfiNeedsServer : st.phase === 'checking' ? COPY.etherfiChecking : COPY.etherfiDetail;
+    const etherOpt = option('source', 'etherfi', COPY.etherfiLabel, etherDetail, 'source-etherfi', model.source === 'etherfi' && usable, pick('etherfi'), st?.sample ? COPY.etherfiSampleTag : undefined);
+    if (!usable) {
+      (etherOpt.querySelector('input') as HTMLInputElement).disabled = true;
+      etherOpt.classList.add('ob-option-soon');
+    }
+    fs.append(etherOpt);
     fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet')));
     f.append(fs);
     if (model.source === 'demo') f.append(el('p', 'ob-note', 'You can change this later in Settings.', 'demo-note'));
     if (model.source === 'wallet') f.append(walletPanel());
+    if (model.source === 'etherfi' && usable && st) f.append(etherfiPanel(st));
 
     // Sources that are not built yet: quiet rows, their guides behind "How it works".
     const soon = el('div', 'ob-soon');
     soon.append(el('h2', 'ob-subtitle', COPY.moreSoon));
-    const etherfi = guide('source-etherfi', COPY.etherfiLabel, 'etherfi-guide', COPY.etherfiGuide, el('p', 'ob-note', COPY.etherfiStatus, 'etherfi-status'));
     const toWallet = btn(COPY.robinhoodToWallet, 'robinhood-to-wallet', undefined, () => {
       // In-app switch only: no link, no app launch, no network. The network stays unselected.
       model.setSource('wallet');
@@ -214,7 +270,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       render();
     });
     const robinhood = guide('source-robinhood', COPY.robinhoodLabel, 'robinhood-guide', COPY.robinhoodGuide, el('p', 'ob-note', COPY.robinhoodStatus, 'robinhood-status'), toWallet);
-    soon.append(etherfi, robinhood);
+    soon.append(robinhood);
     f.append(soon);
 
     const foot = el('div', 'ob-foot');
@@ -235,6 +291,39 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     g.append(ol, ...extra);
     d.append(s, g);
     return d;
+  };
+
+  const etherfiPanel = (st: LiveSourceStatus): HTMLElement => {
+    const w = el('div', 'ob-panel', undefined, 'etherfi-panel');
+    const g = el('div', 'ob-guide', undefined, 'etherfi-guide');
+    const ol = el('ol');
+    for (const t of COPY.etherfiGuide) ol.append(el('li', undefined, t));
+    g.append(ol);
+    w.append(g, el('p', 'ob-note', COPY.etherfiSignInAgain, 'etherfi-signin-note'));
+    if (st.sample) w.append(el('p', 'ob-note', COPY.etherfiSampleNote, 'etherfi-sample-note'));
+    const connected = st.phase === 'connected' && st.updatedAtIso !== null;
+    const statusText = connected
+      ? `Connected${st.sample ? ' to the sample account' : ''} · Updated ${live?.formatUpdated(st.updatedAtIso ?? '') ?? ''}. Continue to use it.`
+      : st.phase === 'connecting'
+        ? COPY.etherfiConnecting
+        : COPY.etherfiStatus;
+    const status = el('p', 'ob-note', statusText, 'etherfi-status');
+    status.setAttribute('aria-live', 'polite');
+    w.append(status);
+    const msg = st.message ?? (etherfiError ? COPY.etherfiConnectFirst : '');
+    const err = el('p', 'ob-error', msg, 'etherfi-error');
+    if (msg) err.setAttribute('role', 'alert');
+    w.append(err);
+    if (!connected) {
+      const c = btn(st.phase === 'connecting' ? COPY.etherfiConnecting : st.sample ? COPY.etherfiConnectSample : COPY.etherfiConnect, 'etherfi-connect', 'primary', () => {
+        etherfiError = false;
+        focusAfter = 'etherfi-connect';
+        live?.connect();
+      });
+      c.disabled = st.phase === 'connecting';
+      w.append(c);
+    }
+    return w;
   };
 
   const walletPanel = (): HTMLElement => {
@@ -362,4 +451,15 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
 
   render();
+  live?.onChange(() => {
+    if (model.step === 'done') {
+      renderSummary();
+      return;
+    }
+    if (model.step !== 1 || screen !== 'model') return;
+    // Keep the focused control focused across the redraw.
+    const active = document.activeElement;
+    if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
+    render();
+  });
 }

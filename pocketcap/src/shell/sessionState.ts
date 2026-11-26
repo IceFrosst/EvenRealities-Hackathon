@@ -12,7 +12,13 @@
  * monthly summary always agree. Checkout, Save for later and Recheck never write cash; only
  * `confirmCash` / `undoCash` do, and only through the ledger's idempotent API.
  *
- * Session only: nothing is persisted, nothing goes over the network, no account access.
+ * Optional live layer: `setLiveBank` replaces the first BANK_EUR balance with own money read from a
+ * connected money source (ether.fi, see src/sources/), stamped with its fetch time. Bills, payday,
+ * goals and limits stay the sample setup. While a live balance is applied the session clock also
+ * carries the real age of that read (frozen, updated by `checkLiveFreshness`), so the existing
+ * freshness rule (REFRESH_REQUIRED) applies to it; a successful refresh makes it fresh again.
+ *
+ * Session only: nothing is persisted, this class makes no network call itself, no account access.
  */
 import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
 import {
@@ -51,6 +57,18 @@ export interface SharedStateDescription {
 export interface SyntheticSessionStateOptions {
   readonly snapshot?: BudgetSnapshot;
   readonly clockIso?: string;
+  /** Real wall clock, used only to age a live balance (default Date.now). */
+  readonly realNow?: () => number;
+}
+
+/** A live bank balance applied over the sample setup (see `setLiveBank`). */
+export interface LiveBank {
+  /** Own money in integer cents (>= 0). */
+  readonly ownCents: number;
+  /** When the source read it (ISO). */
+  readonly fetchedAtIso: string;
+  /** The labelled sample account of preview builds, not a real one. */
+  readonly sample: boolean;
 }
 
 function clean(iso: string): string {
@@ -68,6 +86,10 @@ export class SyntheticSessionState {
   private stale = false;
   private clockMs: number;
   private revision = 0;
+  private live: LiveBank | null = null;
+  /** Real age of the live read, frozen once it passed the freshness limit (0 while fresh). */
+  private liveAgeMs = 0;
+  private readonly realNow: () => number;
   private cached: { readonly revision: number; readonly snapshot: BudgetSnapshot } | undefined;
 
   constructor(options: SyntheticSessionStateOptions = {}) {
@@ -76,13 +98,14 @@ export class SyntheticSessionState {
     this.baseClockMs = Date.parse(options.clockIso ?? SHARED_SYNTHETIC_CLOCK_ISO);
     if (Number.isNaN(this.baseClockMs)) throw new Error('SyntheticSessionState: invalid clockIso');
     this.clockMs = this.baseClockMs;
+    this.realNow = options.realNow ?? (() => Date.now());
     this.ledger = new CashLedger(this.base, { now: () => this.nowIso() });
   }
 
   // ------------------------------------------------------------------ reads
 
   nowIso(): string {
-    return clean(new Date(this.clockMs).toISOString());
+    return clean(new Date(this.clockMs + this.liveAgeMs).toISOString());
   }
 
   /**
@@ -132,7 +155,17 @@ export class SyntheticSessionState {
   }
 
   isStale(): boolean {
-    return this.stale;
+    return this.stale || this.liveAgeMs > 0;
+  }
+
+  /** The applied live balance, or null while the bank balance is the sample one. */
+  liveBank(): LiveBank | null {
+    return this.live;
+  }
+
+  /** True while a balance from a connected money source is applied (the labelled sample account included). */
+  hasLiveBalance(): boolean {
+    return this.live !== null;
   }
 
   describe(): SharedStateDescription {
@@ -143,8 +176,9 @@ export class SyntheticSessionState {
       `cash on hand ${formatEurCentsPlain(this.ledger.cashBalanceCents)}`,
     ];
     if (this.depositCents > 0) parts.push(`incl. +${formatEurCentsPlain(this.depositCents)} synthetic bank deposit`);
-    parts.push(this.stale ? 'data stale (+3 days)' : 'data fresh');
-    return { addedCashCents: 0, bankDepositCents: this.depositCents, stale: this.stale, description: parts.join(', ') };
+    if (this.live) parts.push(this.live.sample ? 'bank from the sample ether.fi account' : 'bank from ether.fi (live)');
+    parts.push(this.stale ? 'data stale (+3 days)' : this.liveAgeMs > 0 ? 'live balance out of date' : 'data fresh');
+    return { addedCashCents: 0, bankDepositCents: this.depositCents, stale: this.isStale(), description: parts.join(', ') };
   }
 
   subscribe(listener: () => void): () => void {
@@ -234,12 +268,59 @@ export class SyntheticSessionState {
     return { ok: true };
   }
 
+  // ------------------------------------------------------------------ live bank balance
+
+  /**
+   * Applies (or, with null, removes) a live bank balance. Validated: own money is a non-negative
+   * safe integer of cents and the fetch time is a real timestamp not in the future. Any labelled
+   * synthetic deposit is dropped so a real balance is never inflated.
+   */
+  setLiveBank(live: LiveBank | null): SetupResult {
+    if (live !== null) {
+      const fetched = Date.parse(live.fetchedAtIso);
+      if (!Number.isSafeInteger(live.ownCents) || live.ownCents < 0 || Number.isNaN(fetched) || typeof live.sample !== 'boolean') {
+        return { ok: false, code: 'INVALID_LIVE_BALANCE', message: 'That balance could not be used. Nothing changed.' };
+      }
+      if (this.depositAccountId() === undefined) {
+        return { ok: false, code: 'NO_BANK_ACCOUNT', message: 'This profile has no bank account to show the balance in. Nothing changed.' };
+      }
+      this.live = Object.freeze({ ownCents: live.ownCents, fetchedAtIso: clean(new Date(fetched).toISOString()), sample: live.sample });
+    } else {
+      this.live = null;
+    }
+    this.depositCents = 0;
+    this.liveAgeMs = 0;
+    this.ageLive();
+    this.changed();
+    return { ok: true };
+  }
+
+  /**
+   * Re-checks the age of the live balance against the snapshot's freshness limit. The clock only
+   * moves when the balance crosses the limit (never every second), so a shown answer stays current
+   * until the data really is out of date. Returns true when something changed.
+   */
+  checkLiveFreshness(): boolean {
+    if (!this.ageLive()) return false;
+    this.changed();
+    return true;
+  }
+
+  private ageLive(): boolean {
+    if (!this.live || this.liveAgeMs > 0) return false;
+    const age = this.realNow() - Date.parse(this.live.fetchedAtIso);
+    if (age <= this.setup.freshnessMaxAgeSeconds * 1000) return false;
+    this.liveAgeMs = age;
+    return true;
+  }
+
   // ------------------------------------------------------------------ labelled synthetic changes
 
   /** ADD_BANK_DEPOSIT: +€200 to the synthetic bank (labelled layer). GO_STALE: clock +3 days. RESET: undo both. */
   applySyntheticChange(change: SharedSyntheticChange): void {
     if (change === 'ADD_BANK_DEPOSIT') {
-      if (this.depositAccountId() === undefined) return;
+      // A live balance is never topped up with a made-up deposit.
+      if (this.depositAccountId() === undefined || this.live !== null) return;
       this.depositCents += SHARED_BANK_DEPOSIT_CENTS;
     } else if (change === 'GO_STALE') {
       this.stale = true;
@@ -255,8 +336,12 @@ export class SyntheticSessionState {
   // ------------------------------------------------------------------ internals
 
   private withDeposit(snap: BudgetSnapshot): BudgetSnapshot {
-    if (this.depositCents === 0) return snap;
     const id = snap.accounts.find((a) => a.type === 'BANK_EUR')?.id;
+    const live = this.live;
+    if (live) {
+      return { ...snap, accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: live.ownCents } : a)) };
+    }
+    if (this.depositCents === 0) return snap;
     return {
       ...snap,
       accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: a.balanceCents + this.depositCents } : a)),

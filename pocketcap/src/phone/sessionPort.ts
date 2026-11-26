@@ -115,10 +115,13 @@ export class SessionPhonePort implements PhonePort {
         return fail('INVALID_SETUP', 'Goal amounts are not valid. Nothing changed.');
       }
     }
+    // A live balance from a connected source is read-only here: the sample bank balance under it
+    // is kept as it was, so disconnecting brings back exactly the sample numbers.
+    const live = this.state.liveBank() !== null;
     const next = {
       ...structuredClone(s),
       nextPaydayIso: edit.nextPaydayIso,
-      accounts: s.accounts.map((a) => (a.id === edit.bankAccountId ? { ...a, balanceCents: edit.bankBalanceCents } : { ...a })),
+      accounts: s.accounts.map((a) => (a.id === edit.bankAccountId && !live ? { ...a, balanceCents: edit.bankBalanceCents } : { ...a })),
       protectedGoals: s.protectedGoals.map((g) =>
         goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : { ...g },
       ),

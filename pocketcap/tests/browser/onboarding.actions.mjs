@@ -77,11 +77,9 @@ async function flow(browser, label, viewport, touch) {
   c('skip control visible', await page.isVisible(T('onboarding-skip')));
   await press('onboarding-start');
   c('Money source: Sample data first and checked', (await step()) === '1' && (await page.isChecked(T('source-demo'))) && (await focused('onboarding-heading')));
-  c('unavailable sources are quiet Soon rows (guides closed)', !(await page.isVisible(T('etherfi-guide'))) && !(await page.isVisible(T('robinhood-guide'))));
-
-  await page.click(`${T('source-etherfi')} > summary`);
-  const guide = await txt(T('etherfi-guide'));
-  c('ether.fi guide read-only Balances, not connected', /read-only Balances/.test(guide) && /Not connected/.test(guide) && !/Connected\b(?!:)/.test(guide.replace(/Not connected/g, '')));
+  c('Robinhood is a quiet Soon row (guide closed); ether.fi is a real option', !(await page.isVisible(T('robinhood-guide'))) && !(await page.isVisible(T('etherfi-guide'))) && /Connect ether\.fi \(read-only\)/.test(await txt(`label:has(${T('source-etherfi')})`)));
+  // Without the Two Cents server (this static page has no /health) ether.fi is visible but disabled.
+  c('ether.fi disabled with "Needs the Two Cents server" when /health is unavailable', (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await txt(`label:has(${T('source-etherfi')})`)));
 
   // Robinhood guide: brokerage unsupported, Wallet addresses only, in-app handoff to the wallet choice.
   await page.click(`${T('source-robinhood')} > summary`);

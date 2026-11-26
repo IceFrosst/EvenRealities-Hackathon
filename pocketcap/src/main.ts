@@ -23,6 +23,15 @@ import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
 import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
 import { cloneLockup } from './app/brand.ts';
 import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
+import {
+  createEtherfiConnector,
+  createSampleEtherfiConnector,
+  readCallbackParams,
+  stripCallbackParams,
+  type CallbackParams,
+  type EtherfiConnector,
+} from './sources/etherfi.ts';
+import { EtherfiSource } from './sources/moneySource.ts';
 import { DEMO_SCENARIO_LABELS, fixtureChipLabel } from './app/demoCopy.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -362,6 +371,8 @@ function renderApp(
   session: PocketCapCheckoutSession,
   phone: PhoneController,
   speech: PocketCapSpeechCheckout | undefined,
+  etherfi: EtherfiSource,
+  returning: boolean,
 ): void {
   const adapter = controller.getAdapter();
   const browserHarness = adapter instanceof BrowserHarnessBridgeAdapter;
@@ -385,7 +396,18 @@ function renderApp(
       },
     },
   });
-  mountOnboarding(mount.firstRunHost, new OnboardingModel(), {
+  const onboardingModel = new OnboardingModel();
+  if (returning) onboardingModel.setSource('etherfi');
+  // The Home chip, About this data and the profile follow the real source.
+  const showSource = (): void => {
+    const st = etherfi.status();
+    mount.setDataSource(st.phase === 'connected' ? { kind: 'etherfi', sample: st.sample } : { kind: 'sample' });
+  };
+  etherfi.onChange(showSource);
+  showSource();
+  mountOnboarding(mount.firstRunHost, onboardingModel, {
+    live: etherfi,
+    startAtSource: returning,
     summaryHost: mount.moneySourceHost,
     onFinish: () => mount.showFirstRun(false),
     onRestart: () => mount.showFirstRun(true),
@@ -626,7 +648,33 @@ if (root) {
     ? new PocketCapSpeechCheckout(controller, session, { client: createSttClient(transport) })
     : undefined;
   if (new URLSearchParams(window.location.search).get('bench') === '1') attachBenchHook(controller, session, speech);
-  renderApp(root, controller, session, phone, speech);
+  // ether.fi, read only: the real connector needs the same-origin Two Cents server; the labelled
+  // sample connector exists only in dev builds or with ?etherfiMock=1 in Demo mode.
+  const params = new URLSearchParams(window.location.search);
+  const demoNow = resolveAppMode({ search: window.location.search, hash: window.location.hash, browserHarness: controller.getAdapter() instanceof BrowserHarnessBridgeAdapter }) === 'demo';
+  const useSample = import.meta.env.DEV ? params.get('etherfiMock') !== '0' : params.get('etherfiMock') === '1' && demoNow;
+  const connector: EtherfiConnector = useSample
+    ? createSampleEtherfiConnector()
+    : createEtherfiConnector({
+        fetch: (input, init) => window.fetch(input, init),
+        origin: window.location.origin,
+        storage: window.sessionStorage,
+        navigate: (url) => window.location.assign(url),
+      });
+  const etherfi = new EtherfiSource(connector, state);
+  const callback: CallbackParams | null = useSample ? null : readCallbackParams(window.location.search);
+  if (callback) {
+    // Take the one-time code out of the address bar before anything else runs.
+    const rest = stripCallbackParams(window.location.search);
+    window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
+  }
+  renderApp(root, controller, session, phone, speech, etherfi, callback !== null);
+  if (callback) void etherfi.handleCallback(callback);
+  else void etherfi.start();
+  // A live balance ages: once it passes the freshness limit answers ask for a refresh.
+  const checkFresh = (): void => void state.checkLiveFreshness();
+  window.setInterval(checkFresh, 30_000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkFresh());
   void phone.load();
   void startCheckoutShell(controller, session);
 }

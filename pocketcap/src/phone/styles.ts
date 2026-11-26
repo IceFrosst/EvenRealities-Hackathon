@@ -456,6 +456,10 @@ export const PHONE_CSS = `
 }
 .pc-phone .ob-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .pc-phone .ob-summary-meta { color: var(--pc-muted); font-size: 14px; }
+.pc-phone .ob-summary .ob-error { color: var(--pc-fail); font-size: 14px; font-weight: 500; }
+.pc-phone .ob-summary .ob-error:empty { display: none; }
+.pc-phone .ob-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-phone .onboarding .ob-panel > button.primary { align-self: stretch; }
 
 @media (max-width: 480px) {
   .pc-phone .pc-screens { padding-left: 16px; padding-right: 16px; }

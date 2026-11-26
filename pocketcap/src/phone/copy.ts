@@ -72,5 +72,6 @@ export const INTERNAL_WORDS: readonly RegExp[] = [
   /\bengine\b/i,
   /verified facts/i,
   // "read-only Balances" is the name of the ether.fi permission a user approves, not build jargon.
-  /read-only(?! Balances)/i,
+  // The ether.fi option is named "Connect ether.fi (read-only)" in the first run.
+  /(?<!Connect ether\.fi \()read-only(?! Balances)/i,
 ];
