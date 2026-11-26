@@ -240,8 +240,8 @@ describe('strict ECB tokenizer', () => {
   const NOW = new Date('2026-11-26T12:00:00Z');
   const base = xml();
   const withCube = (c: string) => base.replace("<Cube currency='JPY'", `${c}<Cube currency='JPY'`);
-  it('accepts mixed quotes, any attribute order, whitespace and comments', () => {
-    const b = base.replace("<Cube currency='USD' rate='1.1587'/>", `<!-- c --><Cube  rate="1.1587"   currency='USD' />`);
+  it('accepts mixed quotes, any attribute order and whitespace', () => {
+    const b = base.replace("<Cube currency='USD' rate='1.1587'/>", `<Cube  rate="1.1587"   currency='USD' />`);
     expect(parseEcbXml(b, NOW)).toEqual({ asOfDate: '2026-11-25', USD: '1.1587', GBP: '0.87725' });
   });
   it.each([
@@ -250,6 +250,17 @@ describe('strict ECB tokenizer', () => {
     ['duplicate GBP reordered', withCube("<Cube rate='0.9' currency='GBP'/>")],
     ['duplicate attribute', base.replace("currency='USD'", "currency='USD' currency='USD'")],
     ['extra attribute', base.replace("currency='JPY'", "currency='JPY' x='1'")],
+    ['any comment', withCube('<!-- c -->')],
+    ['comment splitting a rate', base.replace("rate='1.1587'", "rate='1.<!--x-->1587'")],
+    ['comment splitting a tag name', base.replace("<Cube currency='JPY' rate='181.2'/>", "<Cu<!--x-->be currency='JPY' rate='181.2'/>")],
+    ['comment with inner --', withCube('<!-- a -- b -->')],
+    ['comment inside a tag', base.replace("<Cube currency='JPY'", "<Cube <!--x--> currency='JPY'")],
+    ['no XML declaration', base.replace(/^<\?xml[^>]*\?>\n/, '')],
+    ['nonsense declaration', base.replace('<?xml version="1.0" encoding="UTF-8"?>', '<?xml nonsense?>')],
+    ['wrong encoding', base.replace('UTF-8', 'UTF-16')],
+    ['wrong version', base.replace('version="1.0"', 'version="1.1"')],
+    ['standalone in declaration', base.replace('?>', ' standalone="yes"?>')],
+    ['leading whitespace before declaration', ' ' + base],
     ['comment-only USD', base.replace(/<Cube currency='USD'[^>]*\/>/, "<!-- <Cube currency='USD' rate='1.1'/> -->")],
     ['unclosed comment', base.replace('<Cube currency=\'JPY\'', '<!-- <Cube currency=\'JPY\'')],
     ['second dated cube', base.replace('</Cube>\n</Cube>', "</Cube><Cube time='2026-11-24'><Cube currency='USD' rate='1.1'/></Cube>\n</Cube>")],
@@ -270,9 +281,20 @@ describe('strict ECB tokenizer', () => {
   ])('rejects %s', (_n, body) => {
     expect(() => parseEcbXml(body, NOW)).toThrow();
   });
-  it('commented duplicate is ignored as data', () => {
-    const b = withCube("<!-- <Cube rate='2' currency='USD'/> -->");
+  it('accepts the ECB declaration with single quotes', () => {
+    const b = base.replace('<?xml version="1.0" encoding="UTF-8"?>', "<?xml version='1.0' encoding='UTF-8'?>");
     expect(parseEcbXml(b, NOW).USD).toBe('1.1587');
+  });
+  it('cache validation is key-order-insensitive', async () => {
+    const reordered = {
+      base: 'EUR', asOfDate: '2026-11-25', publishedAtIso: '2026-11-25T15:00:00Z', fetchedAtIso: new Date().toISOString(),
+      rates: { GBP: '0.9', USD: '1.2', EUR: '1' },
+    };
+    const cache = { match: async () => Response.json(reordered), put: async () => {} } as unknown as Cache;
+    const f = vi.spyOn(globalThis, 'fetch');
+    const r = await getFxRates(async () => { throw new Error('counter consumed'); }, cache);
+    expect(r.ok && r.value.rates.GBP).toBe('0.9');
+    expect(f).not.toHaveBeenCalled();
   });
 });
 
@@ -352,6 +374,35 @@ describe('explainTextAllowed', () => {
     ['GBP', '$5'], ['GBP', '5 dollars'], ['GBP', '5 euro'], ['GBP', '5 EUR'], ['GBP', '€5'],
   ])('%s rejects %j', (home, text) => {
     expect(explainTextAllowed(text, home)).toBe(false);
+  });
+  it.each([
+    ['EUR', 'USD18.50'], ['EUR', '18GBP'], ['EUR', 'usd 18.50'], ['EUR', 'TWD 500'], ['EUR', '500 twd'], ['EUR', 'xyz5'],
+    ['EUR', 'Gbp18'], ['EUR', 'about 5 mph'],
+    ['USD', 'C $18.50'], ['USD', 'Jamaican dollars'], ['USD', 'about 5 Jamaican dollars'], ['USD', 'Canadian dollar'],
+    ['USD', 'Hong Kong dollars'], ['USD', 'Mexican $5'], ['USD', 'Jamaican-dollars'], ['USD', 'S $5'],
+    ['USD', 'US dollars and 5 GBP'], ['USD', 'us$5 and nz$5'],
+    ['GBP', 'Egyptian pounds'], ['GBP', 'about 5 Egyptian pound'], ['GBP', '5 cents'], ['EUR', '5 pennies'], ['USD', '5 pence'],
+    ['EUR', 'twd'], ['EUR', 'ZAR'], ['EUR', 'zar'], ['EUR', 'TRY'], ['EUR', 'Kč'], ['EUR', '5 reais'], ['EUR', 'a rand'],
+    ['EUR', '5 Renminbi'], ['EUR', 'kwacha'], ['EUR', 'dólares'], ['EUR', '5 美元'], ['EUR', '5 डॉलर'],
+    ['USD', '加拿大美元 5'.replace(' 5', '')], ['USD', '加元'], ['GBP', '5 sterling'.replace('5 ', 'euro ')],
+    ['EUR', '5\u00adEUR\u202e'.replace('EUR', 'EU\u200bR')], ['EUR', '5 euros\u2060'],
+    ['EUR', 'ＵＳＤ 5'], ['EUR', 'Ｇ\uFF22Ｐ 5'], ['EUR', 'ｕｓｄ５'],
+  ])('fail-closed: %s rejects %j', (home, text) => {
+    expect(explainTextAllowed(text, home)).toBe(false);
+  });
+  it.each([
+    ['EUR', 'You spent €18.50, about 18 euros, which is 5 euro cents over your EUR budget.'],
+    ['EUR', "You're 18.50 EUR over: 12 euros left."],
+    ['EUR', 'Mark the budget; Your purchase of 4,50 € is fine.'],
+    ['USD', 'You spent $18.50 or US$18.50, about 18 dollars, 50 cents.'],
+    ['USD', 'That is 18 US dollars, or 18 American dollars, or 18 U.S. dollars.'],
+    ['USD', 'The USD total of $18.50 is fine; spent $5 more.'],
+    ['USD', 'Fueron 18 dólares; 18 美元 y 18 डॉलर 18 ডলার 18 دولار'],
+    ['GBP', 'You spent £18.50, about 18 pounds sterling, 50 pence, or 5 quid.'],
+    ['GBP', 'That is 18 pounds, or 18 British pounds, or GBP 5.'],
+    ['GBP', 'About 5 GBP over; 3 pennies left, one penny short.'],
+  ])('accepts legitimate home-currency text: %s %j', (home, text) => {
+    expect(explainTextAllowed(text, home)).toBe(true);
   });
   it('rejects zero-width-obfuscated symbols', () => {
     expect(explainTextAllowed('€\u200b5 and G\u200bBP 5'.replace('€', '£'), 'EUR')).toBe(false);

@@ -43,10 +43,13 @@ interface XNode { name: string; attrs: Map<string, string>; children: XNode[]; t
 const TAG_RE = /<(\/?)([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<&]*"|'[^'<&]*'))*)\s*(\/?)>/y;
 const ATTR_RE = /([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
-/** Tokenise the (comment-free) document into a tree. Throws on anything but plain well-formed elements. */
+const XML_DECL_RE = /^<\?xml version=(?:"1\.0"|'1\.0') encoding=(?:"UTF-8"|'UTF-8')\?>/;
+
+/** Tokenise the document into a tree. Throws on anything but plain well-formed elements. */
 function buildTree(src: string): XNode {
   let i = 0;
-  const prolog = /^\s*(?:<\?xml\s[^>]*\?>)?/.exec(src)!;
+  const prolog = XML_DECL_RE.exec(src);
+  if (!prolog) throw new FxError(502);
   i = prolog[0].length;
   const root: XNode = { name: '#root', attrs: new Map(), children: [], text: '' };
   const stack: XNode[] = [root];
@@ -83,15 +86,15 @@ const onlyAttrs = (n: XNode, ...names: string[]): boolean =>
   n.attrs.size === names.length && names.every((k) => n.attrs.has(k));
 
 /**
- * Strict parse of eurofxref-daily.xml: comments ignored; CDATA, DOCTYPE, entities, unknown nesting,
- * unbalanced tags, duplicate currencies all rejected. Throws FxError(502).
+ * Strict parse of eurofxref-daily.xml: comments, CDATA, DOCTYPE, entities, unknown nesting, a non-ECB XML
+ * declaration, unbalanced tags and duplicate currencies are all rejected. Throws FxError(502).
  */
 export function parseEcbXml(xml: string, now: Date = new Date()): { asOfDate: string; USD: string; GBP: string } {
   const bad = (): never => { throw new FxError(502); };
   if (typeof xml !== 'string') bad();
-  const src = xml.replace(/<!--[\s\S]*?-->/g, '');
-  if (src.includes('<!') || src.includes('&') || src.includes('<![')) bad(); // CDATA, DOCTYPE, entities, open comments
-  if (/<\?/.test(src.replace(/^\s*<\?xml\s[^>]*\?>/, ''))) bad();
+  const src = xml;
+  if (src.includes('<!') || src.includes('&')) bad(); // comments, CDATA, DOCTYPE, entities
+  if (/<\?/.test(src.replace(XML_DECL_RE, ''))) bad();
   const env = buildTree(src);
   if (env.name !== 'gesmes:Envelope' || env.text.trim() !== '') bad();
   let outer: XNode | undefined;
@@ -160,7 +163,7 @@ function isFxRates(v: unknown, now: Date = new Date()): v is FxRates {
   const t = new Date(f);
   if (Number.isNaN(t.getTime()) || t.toISOString() !== f || t.getTime() > now.getTime() + 60_000) return false;
   const r = o.rates;
-  return typeof r === 'object' && r !== null && Object.keys(r).join() === 'EUR,USD,GBP'
+  return typeof r === 'object' && r !== null && Object.keys(r).sort().join() === 'EUR,GBP,USD'
     && r.EUR === '1' && rateOk('USD', r.USD) && rateOk('GBP', r.GBP);
 }
 
