@@ -107,7 +107,6 @@ export function profileNoteText(source: DataSourceView): string {
 /** Settings > Explanations. Only "On this phone" is available; the rest are labelled as coming. */
 export const EXPLANATION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly detail: string; readonly status: string }> = [
   { id: 'device', title: 'On this phone', detail: 'Fast, private and free.', status: 'In use' },
-  { id: 'chatgpt', title: 'ChatGPT', detail: 'Use your own ChatGPT plan.', status: 'Soon' },
   { id: 'openrouter', title: 'OpenRouter', detail: 'Use credits on your OpenRouter account.', status: 'Soon' },
 ];
 

@@ -147,14 +147,15 @@ async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): 
 
 /** Calls OpenAI once (no retry). Returns parsed output JSON or a Response describing the failure. */
 async function callOpenAI(
-  body: unknown, env: Env, cors: Record<string, string>,
+  body: unknown, env: Env, cors: Record<string, string>, userKey: string | null = null,
 ): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
-  if (!env.OPENAI_API_KEY) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
+  const bearer = userKey ?? env.OPENAI_API_KEY;
+  if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
   let upstream: Response;
   try {
     upstream = await fetch(OPENAI_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` },
       body: JSON.stringify(body),
       redirect: 'manual',
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -169,6 +170,8 @@ async function callOpenAI(
   if (!upstream.ok) {
     console.warn(JSON.stringify({ evt: 'upstream_status', status: upstream.status }));
     await discard(upstream);
+    if (userKey !== null && upstream.status === 401) return { ok: false, res: json(401, { error: 'key_rejected' }, cors) };
+    if (userKey !== null && upstream.status === 429) return { ok: false, res: json(429, { error: 'key_quota' }, cors) };
     return { ok: false, res: json(502, { error: 'upstream_error' }, cors) };
   }
   try {
@@ -184,19 +187,32 @@ async function callOpenAI(
   }
 }
 
+const USER_KEY_RE = /^sk-[A-Za-z0-9_-]{20,200}$/;
+
+/** Optional bring-your-own key header: null = absent, false = malformed (caller returns 400). */
+function readUserKey(request: Request): string | null | false {
+  const v = request.headers.get('x-user-openai-key');
+  if (v === null) return null;
+  return USER_KEY_RE.test(v) ? v : false;
+}
+
 async function handleInterpret(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
   if (limited) return limited;
+  const userKey = readUserKey(request);
+  if (userKey === false) return json(400, { error: 'invalid_request' }, cors);
   let input;
   try {
     input = validateInterpretRequest(await readBody(request, MAX_INTERPRET_BODY_BYTES));
   } catch (e) {
     return badRequest(e, cors);
   }
-  if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
-  const capped = await dailyCap(env, cors, 'openai');
-  if (capped) return capped;
-  const r = await callOpenAI(buildInterpretRequest(input), env, cors);
+  if (userKey === null) {
+    if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
+    const capped = await dailyCap(env, cors, 'openai');
+    if (capped) return capped;
+  }
+  const r = await callOpenAI(buildInterpretRequest(input), env, cors, userKey);
   if (!r.ok) return r.res;
   const n = normalizeInterpretation(r.data, input.transcript, input.allowedCategoryIds);
   if (!n.ok) return json(502, { error: 'upstream_error' }, cors);
@@ -206,6 +222,8 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
 async function handleExplain(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
   if (limited) return limited;
+  const userKey = readUserKey(request);
+  if (userKey === false) return json(400, { error: 'invalid_request' }, cors);
   let input;
   try {
     input = validateExplainRequest(await readBody(request, MAX_EXPLAIN_BODY_BYTES));
@@ -213,10 +231,12 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
     return badRequest(e, cors);
   }
   if (input.provider !== 'openai') return json(400, { error: 'invalid_request' }, cors);
-  if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
-  const capped = await dailyCap(env, cors, 'openai');
-  if (capped) return capped;
-  const r = await callOpenAI(buildExplainRequest(input.locale, input.facts), env, cors);
+  if (userKey === null) {
+    if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
+    const capped = await dailyCap(env, cors, 'openai');
+    if (capped) return capped;
+  }
+  const r = await callOpenAI(buildExplainRequest(input.locale, input.facts), env, cors, userKey);
   if (!r.ok) return r.res;
   const text = (r.data as { explanationText?: unknown } | null)?.explanationText;
   if (typeof text !== 'string' || text.trim() === '' || text.length > 600) {
@@ -347,7 +367,7 @@ export default {
         headers: {
           ...cors,
           'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type, authorization',
+          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key',
           'access-control-max-age': '600',
         },
       });

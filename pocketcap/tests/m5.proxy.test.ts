@@ -697,8 +697,10 @@ describe('M5 proxy hardening: oversized declared length, stalled body, silent BF
   });
 });
 
-describe('M5 built keyless client contains no BFF call (needs `npm run build` with the variable unset)', () => {
-  it('dist/ never mentions the /v1 BFF paths or the explain mode flag value', () => {
+describe('M5 built keyless client contains no speech call and no provider URL (needs `npm run build` with the variable unset)', () => {
+  // /v1/explain IS in the hosted bundle now (bring-your-own OpenAI key, same-origin only, route off until a key is saved);
+  // speech stays out, and no provider host may ever appear in client code.
+  it('dist/ never mentions the /v1/stt path, the speech consent header or a provider URL', () => {
     const distDir = path.resolve(ROOT, 'dist');
     expect(fs.existsSync(distDir)).toBe(true);
     const collect = (d: string): string[] =>
@@ -708,7 +710,7 @@ describe('M5 built keyless client contains no BFF call (needs `npm run build` wi
     const findings: string[] = [];
     for (const f of files) {
       const t = fs.readFileSync(f, 'utf8');
-      for (const needle of ['/v1/explain', '/v1/stt', 'x-pocketcap-stt-consent', 'credentials:"omit"', 'credentials: "omit"']) {
+      for (const needle of ['/v1/stt', 'x-pocketcap-stt-consent', 'api.openai.com', 'api.anthropic.com', 'openrouter.ai']) {
         if (t.includes(needle)) findings.push(`${path.relative(distDir, f)}: ${needle}`);
       }
     }

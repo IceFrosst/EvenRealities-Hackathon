@@ -41,7 +41,7 @@ export interface BffTransportResponse {
 export interface BffTransport {
   post(
     path: typeof BFF_EXPLAIN_PATH | typeof BFF_STT_PATH,
-    payload: { readonly json: unknown } | { readonly pcm: Uint8Array; readonly headers: Record<string, string> },
+    payload: { readonly json: unknown; readonly headers?: Record<string, string> } | { readonly pcm: Uint8Array; readonly headers: Record<string, string> },
     signal: AbortSignal,
   ): Promise<BffTransportResponse>;
 }
@@ -55,10 +55,19 @@ export class BffClientError extends Error {
   }
 }
 
-export function createExplainClient(transport: BffTransport): ExplainClient {
+/** Header carrying the tester's own OpenAI key to our same-origin /v1/explain (one request, never stored server-side). */
+export const BFF_USER_KEY_HEADER = 'x-user-openai-key' as const;
+
+/**
+ * `userKey` is read at call time. The header is added only for the `openai` provider and only
+ * while a key is set; with no key the request is byte-for-byte what it was before.
+ */
+export function createExplainClient(transport: BffTransport, userKey?: () => string | null): ExplainClient {
   return {
     async explain(request, options) {
-      const res = await transport.post(BFF_EXPLAIN_PATH, { json: request }, options.signal);
+      const key = request.provider === 'openai' ? (userKey?.() ?? null) : null;
+      const payload = key === null ? { json: request } : { json: request, headers: { [BFF_USER_KEY_HEADER]: key } };
+      const res = await transport.post(BFF_EXPLAIN_PATH, payload, options.signal);
       if (res.status !== 200) throw new BffClientError('explain failed', res.status);
       return res.body;
     },
@@ -100,7 +109,7 @@ export function createFetchTransport(baseUrl: string, fetchImpl: FetchLike): Bff
       const res = await fetchImpl(`${base}${path}`, {
         method: 'POST',
         headers: isJson
-          ? { 'content-type': 'application/json' }
+          ? { 'content-type': 'application/json', ...(payload.headers ?? {}) }
           : { 'content-type': 'application/octet-stream', ...payload.headers },
         body: isJson ? JSON.stringify(payload.json) : payload.pcm,
         signal,

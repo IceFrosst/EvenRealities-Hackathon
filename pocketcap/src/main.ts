@@ -20,6 +20,7 @@ import {
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
+import { maskKey, testOpenAiKey, type ByokHooks } from './app/byok.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
 import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
@@ -94,11 +95,14 @@ function explanationSource(v: CheckoutView): string {
   const x = v.explanation;
   if (!v.result) return '';
   if (!x) return 'From your numbers';
-  const name = x.provider ? PROVIDER_NAMES[x.provider] : '';
-  if (x.status === 'PENDING') return `Waiting for ${name} (mock route)…`;
-  if (x.source === 'provider') return `From ${name} (mock route)`;
+  // Hosted build: the only provider route is the tester's own OpenAI key, labelled neutrally.
+  const name = x.provider ? (MOCK_ROUTES ? PROVIDER_NAMES[x.provider] : 'AI (your OpenAI key)') : '';
+  const via = MOCK_ROUTES ? ' (mock route)' : '';
+  if (x.status === 'PENDING') return `Waiting for ${name}${via}…`;
+  if (x.source === 'provider') return `Explained with ${name}${via}`;
   if (x.providerCalled) {
     const why = FALLBACK_WORDS[x.fallbackReason ?? ''] ?? 'it returned an error';
+    if (!MOCK_ROUTES) return 'AI explanation unavailable right now. Showing the explanation from your numbers.';
     return `${name} did not give a usable answer (${why}). Showing the explanation from your numbers. No other provider was tried.`;
   }
   if (v.result.kind === 'CHECKOUT' && !x.provider) return 'From your numbers, explained on this device';
@@ -124,6 +128,8 @@ function toLastAnswer(v: CheckoutView): LastAnswer | null {
 interface AppMemory {
   /** The finished first run from an earlier launch, or null (show the first run). */
   readonly onboarding: SavedOnboarding | null;
+  /** Settings > Explanation style > your own OpenAI key (encrypted on this phone). */
+  readonly byok: ByokHooks;
   remember(onboarding: SavedOnboarding): void;
   reset(): void;
   /** Nothing can be saved on this phone this session (no encryption available, key missing, unreadable value). */
@@ -428,6 +434,7 @@ function renderApp(
     firstRun: !firstRunDone,
     lastAnswer,
     resetData: () => memory.reset(),
+    byok: memory.byok,
     ...(browserHarness
       ? {
           demoMode: {
@@ -715,16 +722,16 @@ async function boot(root: HTMLElement): Promise<void> {
   const controller = new PocketCapShellController();
   // Provider routes only in the MOCK build: same-origin /v1/explain, no credentials. Otherwise no
   // client is created at all and the app never requests /v1.
-  const transport = MOCK_ROUTES
-    ? createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }))
-    : undefined;
-  const explainClient = transport ? createExplainClient(transport) : undefined;
-  const session = explainClient
-    ? new PocketCapCheckoutSession(controller, {
-        sharedState: state,
-        explain: { client: explainClient, route: 'keyless' },
-      })
-    : new PocketCapCheckoutSession(controller, { sharedState: state });
+  // The hosted build also gets a client for the tester's OWN OpenAI key, but the route stays 'keyless'
+  // (zero requests to /v1) until a key is saved. The key lives only in memory here (decrypted from
+  // the encrypted document) and goes out only as the x-user-openai-key header on /v1/explain.
+  let byokKey: string | null = null;
+  const transport = createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }));
+  const explainClient = createExplainClient(transport, () => byokKey);
+  const session = new PocketCapCheckoutSession(controller, {
+    sharedState: state,
+    explain: { client: explainClient, route: 'keyless' },
+  });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -736,6 +743,8 @@ async function boot(root: HTMLElement): Promise<void> {
     () => collectSaved(state, rememberedOnboarding),
   );
   const loaded = await persistence.load();
+  byokKey = persistence.openAiKey();
+  if (byokKey !== null) session.setExplainRoute('openai');
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
@@ -749,13 +758,28 @@ async function boot(root: HTMLElement): Promise<void> {
     reset: () => {
       void persistence.clear().finally(() => window.location.reload());
     },
+    byok: {
+      masked: () => (byokKey === null ? null : maskKey(byokKey)),
+      save: async (key) => {
+        if (!(await persistence.setOpenAiKey(key))) return false;
+        byokKey = key;
+        session.setExplainRoute('openai');
+        return true;
+      },
+      test: () => (byokKey === null ? Promise.resolve('error' as const) : testOpenAiKey(explainClient)),
+      remove: async () => {
+        byokKey = null;
+        session.setExplainRoute('keyless');
+        await persistence.setOpenAiKey(null);
+      },
+    },
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
   };
   // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
   // Speech path (MOCK build only): same same-origin transport, opt-in per session, scripted text.
-  const speech = transport
+  const speech = MOCK_ROUTES
     ? new PocketCapSpeechCheckout(controller, session, { client: createSttClient(transport) })
     : undefined;
   if (new URLSearchParams(window.location.search).get('bench') === '1') attachBenchHook(controller, session, speech);

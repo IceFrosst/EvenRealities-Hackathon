@@ -151,11 +151,18 @@ export function parseConnection(v: unknown): SavedConnection | null {
 export interface SavedDocument {
   readonly app: SavedApp | null;
   readonly connection: SavedConnection | null;
+  /** The tester's own OpenAI API key (BYOK), encrypted with the rest. Never sent anywhere but our /v1/explain header. */
+  readonly openaiKey: string | null;
+}
+
+const OPENAI_KEY_RE = /^sk-[A-Za-z0-9_-]{20,200}$/;
+export function parseOpenAiKey(v: unknown): string | null {
+  return typeof v === 'string' && OPENAI_KEY_RE.test(v) ? v : null;
 }
 
 /** Parses a decrypted document, or a migrated plaintext v1 value (which is just the app part). */
 export function parseDocument(plaintext: string | null): SavedDocument {
-  const none: SavedDocument = { app: null, connection: null };
+  const none: SavedDocument = { app: null, connection: null, openaiKey: null };
   if (plaintext === null || plaintext.length === 0 || plaintext.length > 2_000_000) return none;
   let v: unknown;
   try {
@@ -164,9 +171,9 @@ export function parseDocument(plaintext: string | null): SavedDocument {
     return none;
   }
   if (!isObj(v)) return none;
-  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null };
+  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, openaiKey: null };
   if (v.v !== DOCUMENT_VERSION) return none;
-  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection) };
+  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), openaiKey: parseOpenAiKey(v.openaiKey) };
 }
 
 /** What would be written for this state right now (pure read; no live balance by construction). */
@@ -251,6 +258,7 @@ export class AppPersistence {
   private disabled = false;
   private memory: boolean;
   private conn: SavedConnection | null = null;
+  private apiKey: string | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(memoryOnly: boolean) => void>();
   private readonly delayMs: number;
@@ -282,7 +290,7 @@ export class AppPersistence {
 
   /** The saved document (decrypted; migrated once from v1), or empty. Never throws. */
   async load(): Promise<SavedDocument> {
-    if (!this.store) return { app: null, connection: null };
+    if (!this.store) return { app: null, connection: null, openaiKey: null };
     let opened;
     try {
       opened = await this.store.open();
@@ -292,6 +300,7 @@ export class AppPersistence {
     this.setMemory(opened.status !== 'ready');
     const doc = parseDocument(opened.plaintext);
     this.conn = this.memory ? null : doc.connection;
+    this.apiKey = this.memory ? null : doc.openaiKey;
     return doc;
   }
 
@@ -308,6 +317,26 @@ export class AppPersistence {
       this.timer = null;
     }
     return this.enqueue();
+  }
+
+  /** The saved OpenAI API key (null when none). */
+  openAiKey(): string | null {
+    return this.apiKey;
+  }
+
+  /**
+   * Keeps (or with null deletes) the OpenAI API key and writes at once. False, and nothing kept,
+   * when this phone cannot save encrypted data (the key is never held unencrypted).
+   */
+  async setOpenAiKey(key: string | null): Promise<boolean> {
+    if (key !== null && (this.memory || this.disabled || !this.store || parseOpenAiKey(key) === null)) return false;
+    this.apiKey = key;
+    if (this.timer !== null) {
+      this.clearTimer(this.timer);
+      this.timer = null;
+    }
+    await this.enqueue();
+    return true;
   }
 
   /** Schedules one write after the quiet period (repeated calls collapse into one). */
@@ -334,6 +363,7 @@ export class AppPersistence {
     this.timer = null;
     this.disabled = true;
     this.conn = null;
+    this.apiKey = null;
     await this.chain.catch(() => undefined);
     await this.store?.erase();
   }
@@ -343,7 +373,7 @@ export class AppPersistence {
     const run = async (): Promise<void> => {
       if (this.disabled || this.memory || !this.store) return;
       try {
-        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn };
+        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, openaiKey: this.apiKey };
         await this.store.write(JSON.stringify(doc));
       } catch {
         /* keep working without saving */
