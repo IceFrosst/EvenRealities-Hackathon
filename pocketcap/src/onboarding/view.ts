@@ -18,8 +18,8 @@ function btn(text: string, testId: string, className: string | undefined, onClic
   return b;
 }
 
-/** A selectable row: radio, title, one-line detail and an optional tag. */
-function option(group: string, value: string, title: string, detail: string, testId: string, checked: boolean, onPick: () => void, tag?: string): HTMLLabelElement {
+/** A selectable card: radio, title, an optional one-line detail and an optional tag. */
+function option(group: string, value: string, title: string, detail: string, testId: string, checked: boolean, onPick: () => void, tag?: string, tagTestId?: string): HTMLLabelElement {
   const l = el('label', 'ob-option');
   const i = el('input');
   i.type = 'radio';
@@ -31,8 +31,9 @@ function option(group: string, value: string, title: string, detail: string, tes
   const text = el('span', 'ob-option-text');
   const head = el('span', 'ob-option-head');
   head.append(el('span', 'ob-option-title', title));
-  if (tag) head.append(el('span', 'ob-tag', tag));
-  text.append(head, el('span', 'ob-option-detail', detail));
+  if (tag) head.append(el('span', 'ob-tag', tag, tagTestId));
+  text.append(head);
+  if (detail) text.append(el('span', 'ob-option-detail', detail));
   l.append(i, text);
   return l;
 }
@@ -48,7 +49,7 @@ export interface OnboardingOptions {
   readonly onSummary?: (text: string) => void;
   /** The ether.fi connection (absent: ether.fi is shown as needing the server). */
   readonly live?: LiveSourceUi;
-  /** Open on Money source (returning from ether.fi) instead of Welcome. */
+  /** Open on the Connect step (returning from ether.fi) instead of Welcome. */
   readonly startAtSource?: boolean;
   /** The finished setup changed (finished, skipped, or the source was disconnected): remember it. */
   readonly onSetupChange?: () => void;
@@ -56,32 +57,42 @@ export interface OnboardingOptions {
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
 }
 
-type Screen = 'welcome' | 'model' | 'tip';
+/** The first-run screens, in order. Connect appears only for ether.fi or a wallet. */
+type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'tip';
 
 /**
- * Mounts the skippable full-screen first run: Welcome -> Money source -> glasses tip (Skip on every
- * step). Explanations are made on this phone, so there is no step for them. Performs no network or
- * storage access itself; the host remembers the finished choice through `onSetupChange`. A model
- * that is already done (a remembered setup) shows no first run, only the Settings summary.
+ * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Money source ->
+ * Connect (ether.fi or wallet only) -> Home currency -> glasses tip, with Back and Skip on every
+ * step and one primary button pinned at the bottom. The model stays on step 1 through Money source,
+ * Connect and Home currency and moves to step 2 on the glasses tip. Explanations are made on this
+ * phone, so there is no step for them. Performs no network or storage access itself; the host
+ * remembers the finished choice through `onSetupChange`. A model that is already done (a remembered
+ * setup) shows no first run, only the Settings summary.
  */
 export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
   host.dataset.testid = 'onboarding';
   host.setAttribute('role', 'region');
   host.setAttribute('aria-label', 'Set up Two Cents');
-  let screen: Screen = options.startAtSource ? 'model' : 'welcome';
   const live = options.live;
   const liveStatus = (): LiveSourceStatus | null => (live ? live.status() : null);
   const isLive = (): boolean => liveStatus()?.phase === 'connected';
+  const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';
+  /** The steps after Welcome for the chosen source (the progress shows exactly these). */
+  const path = (): Screen[] => (needsConnect() ? ['source', 'connect', 'currency', 'tip'] : ['source', 'currency', 'tip']);
+  // Returning from ether.fi lands back on its Connect step.
+  let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
-  let focusAfter: string | null = null;
-  /** True after the in-app Robinhood guide handoff; only changes guidance text. */
+  let focusAfter: string | null = options.startAtSource ? 'onboarding-heading' : null;
+  /** The screen drawn last: a new screen gets the (motion-safe) step transition, a redraw does not. */
+  let drawn: Screen | null = null;
+  /** True after the Settings Robinhood guide handoff; only changes guidance text. */
   let fromRobinhood = false;
   let etherfiError = false;
 
   const finish = (): void => {
-    screen = 'model';
+    screen = 'source';
     render();
     options.onSetupChange?.();
     options.onFinish?.();
@@ -193,43 +204,74 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     done.append(
       btn(COPY.change, 'onboarding-edit', undefined, () => {
         model.reset();
-        screen = 'model';
+        screen = 'source';
         focusAfter = 'onboarding-heading';
         options.onRestart?.();
         render();
       }),
     );
+    // Sources that are not built yet live here, not in the first run: a quiet row, its guide behind "How it works".
+    const wasOpen = (target.querySelector('[data-testid="source-robinhood"]') as HTMLDetailsElement | null)?.open === true;
+    const soon = el('div', 'ob-soon', undefined, 'money-source-more');
+    soon.append(el('h3', 'ob-subtitle', COPY.moreSoon));
+    const toWallet = btn(COPY.robinhoodToWallet, 'robinhood-to-wallet', undefined, () => {
+      // In-app switch only: no link, no app launch, no network. Reopens the first run on the
+      // wallet step with the network still unselected.
+      model.reset();
+      model.setSource('wallet');
+      // A Robinhood Wallet address is a new one: the network and address start empty.
+      model.setChain(null);
+      model.setAddress('');
+      address = '';
+      errors = {};
+      etherfiError = false;
+      fromRobinhood = true;
+      screen = 'connect';
+      focusAfter = 'wallet-handoff';
+      options.onRestart?.();
+      render();
+    });
+    const robinhood = guide('source-robinhood', COPY.robinhoodLabel, 'robinhood-guide', COPY.robinhoodGuide, el('p', 'ob-note', COPY.robinhoodStatus, 'robinhood-status'), toWallet);
+    robinhood.open = wasOpen;
+    soon.append(robinhood);
+    done.append(soon);
     target.replaceChildren(done);
+  };
+
+
+  const back = (): void => {
+    errors = {};
+    etherfiError = false;
+    if (screen === 'tip') {
+      model.back();
+      go('currency');
+    } else if (screen === 'currency') go(needsConnect() ? 'connect' : 'source');
+    else if (screen === 'connect') go('source');
+    else go('welcome');
   };
 
   const render = (): void => {
     if (model.step === 'done') {
       host.dataset.step = 'done';
       host.replaceChildren();
+      drawn = null;
       renderSummary();
       return;
     }
-    const step = screen === 'model' ? String(model.step) : screen;
-    host.dataset.step = step;
+    host.dataset.step = screen;
 
     const top = el('div', 'ob-top');
     if (screen !== 'welcome') {
-      top.append(
-        btn('Back', 'onboarding-back', 'ob-quiet', () => {
-          errors = {};
-          if (screen === 'tip') {
-            screen = 'model';
-            model.back();
-          } else screen = 'welcome';
-          focusAfter = 'onboarding-heading';
-          render();
-        }),
-      );
-      // Visual progress only; the heading already says what this step is.
-      const dots = el('div', 'ob-dots');
+      top.append(btn('Back', 'onboarding-back', 'ob-quiet', back));
+      // Visual progress only; the heading already says what this step is. One dot per step of the
+      // chosen path (Sample data skips Connect).
+      const steps = path();
+      const at = steps.indexOf(screen) + 1;
+      const dots = el('div', 'ob-dots', undefined, 'onboarding-progress');
       dots.setAttribute('aria-hidden', 'true');
-      const at = screen === 'tip' ? 2 : 1;
-      for (const n of [1, 2]) {
+      dots.dataset.total = String(steps.length);
+      dots.dataset.at = String(at);
+      for (let n = 1; n <= steps.length; n += 1) {
         const d = el('span');
         d.dataset.on = String(n <= at);
         dots.append(d);
@@ -240,10 +282,17 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     }
     top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));
 
-    const body = screen === 'welcome' ? welcome() : screen === 'tip' ? tip() : source();
+    const body = screen === 'welcome' ? welcome() : screen === 'source' ? source() : screen === 'connect' ? connect() : screen === 'currency' ? currency() : tip();
+    if (drawn !== screen) body.classList.add('ob-enter');
+    drawn = screen;
     host.replaceChildren(top, body);
     if (focusAfter) {
-      (host.querySelector(`[data-testid="${focusAfter}"]`) as HTMLElement | null)?.focus();
+      const target =
+        (host.querySelector(`[data-testid="${focusAfter}"]`) as HTMLElement | null) ??
+        // The control that had focus is gone (Connect after connecting): the step's primary button.
+        (host.querySelector('[data-testid="onboarding-next"]') as HTMLElement | null) ??
+        (host.querySelector('[data-testid="onboarding-heading"]') as HTMLElement | null);
+      target?.focus();
       focusAfter = null;
     }
   };
@@ -254,6 +303,30 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return h;
   };
 
+  /** The one primary action of a step, pinned to the bottom of the screen. */
+  const foot = (...children: HTMLElement[]): HTMLDivElement => {
+    const f = el('div', 'ob-foot');
+    f.append(...children);
+    return f;
+  };
+
+  const nextButton = (): HTMLButtonElement => {
+    const next = el('button', 'primary', COPY.next, 'onboarding-next');
+    next.type = 'submit';
+    return next;
+  };
+
+  /** A step form: Enter submits it, like its pinned Continue button. */
+  const stepForm = (onSubmit: () => void): HTMLFormElement => {
+    const f = el('form', 'ob-body', undefined, 'onboarding-form');
+    f.noValidate = true;
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      onSubmit();
+    });
+    return f;
+  };
+
   const welcome = (): HTMLElement => {
     const b = el('div', 'ob-body ob-welcome');
     const lockup = cloneLockup('full', 'ob-lockup');
@@ -262,33 +335,18 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     mark.append(el('span', 'visually-hidden', 'Two Cents'));
     const sample = el('p', 'ob-sample', COPY.welcomeSample, 'welcome-sample-note');
     b.append(mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody), sample);
-    const foot = el('div', 'ob-foot');
-    foot.append(btn(COPY.start, 'onboarding-start', 'primary', () => go('model')));
-    b.append(foot);
+    b.append(foot(btn(COPY.start, 'onboarding-start', 'primary', () => go('source'))));
     return b;
   };
 
+  /** Step: where answers come from. Only the choice; connecting happens on the next step. */
   const source = (): HTMLElement => {
-    const f = el('form', 'ob-body', undefined, 'onboarding-form');
-    f.noValidate = true;
-    f.addEventListener('submit', (e) => {
-      e.preventDefault();
-      errors = model.validateSource();
+    const f = stepForm(() => {
+      errors = {};
       etherfiError = false;
-      if (model.source === 'etherfi' && !isLive()) {
-        etherfiError = true;
-        focusAfter = 'etherfi-connect';
-        render();
-        return;
-      }
-      if (model.next()) {
-        // Explanations are made on this phone (the only option today): straight to the glasses tip.
-        screen = 'tip';
-        focusAfter = 'onboarding-heading';
-        // Sample data or a wallet means sample balances: drop any ether.fi connection.
-        if (model.source !== 'etherfi' && isLive()) live?.disconnect();
-      } else focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
-      render();
+      // Sample data or a wallet means sample balances: drop any ether.fi connection.
+      if (model.source !== 'etherfi' && isLive()) live?.disconnect();
+      go(needsConnect() ? 'connect' : 'currency');
     });
     f.append(heading(COPY.sourceTitle));
     const fs = el('fieldset', 'ob-group');
@@ -313,58 +371,105 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     fs.append(etherOpt);
     fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet')));
     f.append(fs);
-    f.append(currencyPicker(st));
-    if (model.source === 'demo') f.append(el('p', 'ob-note', 'You can change the data source later in Settings.', 'demo-note'));
-    if (model.source === 'wallet') f.append(walletPanel());
-    if (model.source === 'etherfi' && usable && st) f.append(etherfiPanel(st));
-
-    // Sources that are not built yet: quiet rows, their guides behind "How it works".
-    const soon = el('div', 'ob-soon');
-    soon.append(el('h2', 'ob-subtitle', COPY.moreSoon));
-    const toWallet = btn(COPY.robinhoodToWallet, 'robinhood-to-wallet', undefined, () => {
-      // In-app switch only: no link, no app launch, no network. The network stays unselected.
-      model.setSource('wallet');
-      errors = {};
-      fromRobinhood = true;
-      focusAfter = 'wallet-handoff';
-      render();
-    });
-    const robinhood = guide('source-robinhood', COPY.robinhoodLabel, 'robinhood-guide', COPY.robinhoodGuide, el('p', 'ob-note', COPY.robinhoodStatus, 'robinhood-status'), toWallet);
-    soon.append(robinhood);
-    f.append(soon);
-
-    const foot = el('div', 'ob-foot');
-    const next = el('button', 'primary', COPY.next, 'onboarding-next');
-    next.type = 'submit';
-    foot.append(next);
-    f.append(foot);
+    f.append(el('p', 'ob-note', 'You can change this later in Settings.', 'demo-note'));
+    f.append(foot(nextButton()));
     return f;
   };
 
-  const currencyPicker = (st: LiveSourceStatus | null): HTMLElement => {
-    const cf = el('fieldset', 'ob-group ob-currency', undefined, 'currency-picker');
-    cf.append(el('legend', 'ob-legend', COPY.currencyTitle));
-    for (const c of HOME_CURRENCIES) {
-      const l = el('label', 'ob-choice');
-      const i = el('input');
-      i.type = 'radio';
-      i.name = 'home-currency';
-      i.value = c.id;
-      i.checked = model.homeCurrency === c.id;
-      i.disabled = model.homeCurrencyLocked;
-      i.dataset.testid = `currency-${c.id}`;
-      i.addEventListener('change', () => {
-        if (!model.setHomeCurrency(c.id)) return;
-        options.onHomeCurrencyChange?.(c.id);
-        focusAfter = `currency-${c.id}`;
-        render();
+  /** Step (ether.fi or wallet only): connect ether.fi, or add the wallet address. */
+  const connect = (): HTMLElement => {
+    if (model.source === 'wallet') {
+      const f = stepForm(() => {
+        errors = model.validateSource();
+        if (Object.keys(errors).length === 0) go('currency');
+        else {
+          focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
+          render();
+        }
       });
-      l.append(i, el('span', 'ob-chain-name', c.label));
-      cf.append(l);
+      f.append(heading(COPY.walletTitle), walletPanel(), foot(nextButton()));
+      return f;
     }
-    const fromSource = st?.phase === 'connected' && suggestedHomeCurrency(st.sourceCurrency) === model.homeCurrency;
-    cf.append(el('p', 'ob-note', model.homeCurrencyLocked ? COPY.currencyLocked : fromSource ? `${COPY.currencyFromSource} ${COPY.currencyNote}` : COPY.currencyNote, 'currency-note'));
-    return cf;
+    const st = liveStatus();
+    const connected = st !== null && st.phase === 'connected' && st.updatedAtIso !== null;
+    const f = stepForm(() => {
+      etherfiError = false;
+      if (!isLive()) {
+        etherfiError = true;
+        focusAfter = 'etherfi-connect';
+        render();
+        return;
+      }
+      go('currency');
+    });
+    f.append(heading(connected ? COPY.etherfiConnectedTitle : COPY.etherfiTitle));
+    if (st === null || st.phase === 'unavailable' || st.phase === 'checking') {
+      f.append(el('p', 'ob-note', st?.phase === 'checking' ? COPY.etherfiChecking : COPY.etherfiNeedsServer, 'etherfi-status'));
+      f.append(foot(nextButton()));
+      return f;
+    }
+    f.append(etherfiPanel(st, connected));
+    if (connected) f.append(foot(nextButton()));
+    else {
+      const connecting = st.phase === 'connecting';
+      const c = btn(connecting ? COPY.etherfiConnecting : st.sample ? COPY.etherfiConnectSample : COPY.etherfiConnect, 'etherfi-connect', 'primary', () => {
+        if (liveStatus()?.phase === 'connecting') return;
+        etherfiError = false;
+        focusAfter = 'etherfi-connect';
+        live?.connect();
+      });
+      // Waiting stays focusable (aria-disabled, not disabled) so focus is not lost while it connects;
+      // once connected, focus moves on to Continue.
+      if (connecting) c.setAttribute('aria-disabled', 'true');
+      f.append(foot(c));
+    }
+    return f;
+  };
+
+  /** Step: the home currency, suggested by a connected source. */
+  const currency = (): HTMLElement => {
+    const f = stepForm(() => {
+      if (model.next()) {
+        // Sample data or a wallet means sample balances: drop any ether.fi connection.
+        if (model.source !== 'etherfi' && isLive()) live?.disconnect();
+        go('tip');
+      } else {
+        // The wallet draft no longer validates: back to where it is fixed.
+        errors = model.validateSource();
+        screen = 'connect';
+        focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
+        render();
+      }
+    });
+    const st = liveStatus();
+    const suggested = st?.phase === 'connected' && model.source === 'etherfi' ? suggestedHomeCurrency(st.sourceCurrency) : null;
+    const fromSource = suggested !== null && suggested === model.homeCurrency;
+    f.append(heading(COPY.currencyTitle), el('p', 'ob-lede', fromSource ? `${COPY.currencyFromSource} ${COPY.currencyBody}` : COPY.currencyBody, 'currency-lede'));
+    const cf = el('fieldset', 'ob-group ob-currency', undefined, 'currency-picker');
+    cf.append(el('legend', 'visually-hidden', COPY.currencyTitle));
+    for (const c of HOME_CURRENCIES) {
+      const card = option(
+        'home-currency',
+        c.id,
+        c.label,
+        '',
+        `currency-${c.id}`,
+        model.homeCurrency === c.id,
+        () => {
+          if (!model.setHomeCurrency(c.id)) return;
+          options.onHomeCurrencyChange?.(c.id);
+          focusAfter = `currency-${c.id}`;
+          render();
+        },
+        suggested === c.id ? COPY.currencyFromSourceTag : undefined,
+        suggested === c.id ? 'currency-from-source' : undefined,
+      );
+      card.classList.add('ob-option-compact');
+      (card.querySelector('input') as HTMLInputElement).disabled = model.homeCurrencyLocked;
+      cf.append(card);
+    }
+    f.append(cf, el('p', 'ob-note', model.homeCurrencyLocked ? COPY.currencyLocked : COPY.currencyNote, 'currency-note'), foot(nextButton()));
+    return f;
   };
 
   const guide = (testId: string, title: string, guideId: string, steps: readonly string[], ...extra: HTMLElement[]): HTMLDetailsElement => {
@@ -379,36 +484,32 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return d;
   };
 
-  const etherfiPanel = (st: LiveSourceStatus): HTMLElement => {
+  const etherfiPanel = (st: LiveSourceStatus, connected: boolean): HTMLElement => {
     const w = el('div', 'ob-panel', undefined, 'etherfi-panel');
-    const g = el('div', 'ob-guide', undefined, 'etherfi-guide');
-    const ol = el('ol');
-    for (const t of COPY.etherfiGuide) ol.append(el('li', undefined, t));
-    g.append(ol);
-    w.append(g, el('p', 'ob-note', COPY.etherfiStaysConnected, 'etherfi-signin-note'));
-    if (st.sample) w.append(el('p', 'ob-note', COPY.etherfiSampleNote, 'etherfi-sample-note'));
-    const connected = st.phase === 'connected' && st.updatedAtIso !== null;
+    if (!connected) {
+      const g = el('div', 'ob-guide', undefined, 'etherfi-guide');
+      const ol = el('ol', 'ob-steps');
+      for (const t of COPY.etherfiGuide) ol.append(el('li', undefined, t));
+      g.append(el('p', 'ob-lede', COPY.etherfiReads, 'etherfi-reads'), ol);
+      w.append(g);
+    }
     const statusText = connected
       ? `Connected${st.sample ? ' to the sample account' : ''} · Updated ${live?.formatUpdated(st.updatedAtIso ?? '') ?? ''}. Continue to use it.`
       : st.phase === 'connecting'
         ? COPY.etherfiConnecting
         : COPY.etherfiStatus;
-    const status = el('p', 'ob-note', statusText, 'etherfi-status');
+    const status = el('p', connected ? 'ob-status' : 'ob-note', statusText, 'etherfi-status');
+    status.dataset.state = connected ? 'connected' : st.phase;
     status.setAttribute('aria-live', 'polite');
-    w.append(status);
+    // Connected: the status leads. Before that, it sits just above the Connect button.
+    const notes = [el('p', 'ob-note', COPY.etherfiStaysConnected, 'etherfi-signin-note')];
+    if (st.sample) notes.push(el('p', 'ob-note', COPY.etherfiSampleNote, 'etherfi-sample-note'));
+    if (connected) w.append(status, ...notes);
+    else w.append(...notes, status);
     const msg = st.message ?? (etherfiError ? COPY.etherfiConnectFirst : '');
     const err = el('p', 'ob-error', msg, 'etherfi-error');
     if (msg) err.setAttribute('role', 'alert');
     w.append(err);
-    if (!connected) {
-      const c = btn(st.phase === 'connecting' ? COPY.etherfiConnecting : st.sample ? COPY.etherfiConnectSample : COPY.etherfiConnect, 'etherfi-connect', 'primary', () => {
-        etherfiError = false;
-        focusAfter = 'etherfi-connect';
-        live?.connect();
-      });
-      c.disabled = st.phase === 'connecting';
-      w.append(c);
-    }
     return w;
   };
 
@@ -481,14 +582,14 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const b = el('div', 'ob-body ob-tip');
     const quote = el('p', 'ob-quote', COPY.tipExample);
     b.append(heading(COPY.tipTitle), el('p', 'ob-lede', COPY.tipBody), quote, el('p', 'ob-note', COPY.tipAfter));
-    const foot = el('div', 'ob-foot');
-    foot.append(
-      btn(COPY.finish, 'onboarding-finish', 'primary', () => {
-        model.continueWithoutAi();
-        finish();
-      }),
+    b.append(
+      foot(
+        btn(COPY.finish, 'onboarding-finish', 'primary', () => {
+          model.continueWithoutAi();
+          finish();
+        }),
+      ),
     );
-    b.append(foot);
     return b;
   };
 
@@ -503,7 +604,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       renderSummary();
       return;
     }
-    if (model.step !== 1 || screen !== 'model') return;
+    if (model.step !== 1 || screen === 'welcome' || screen === 'tip') return;
     // Keep the focused control focused across the redraw.
     const active = document.activeElement;
     if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;

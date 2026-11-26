@@ -473,6 +473,11 @@ export const PHONE_CSS = `
 .pc-phone .onboarding .ob-sample { color: var(--pc-muted); font-size: 15px; }
 .pc-phone .onboarding .ob-note { color: var(--pc-muted); font-size: 14px; overflow-wrap: anywhere; }
 .pc-phone .onboarding .ob-foot { margin-top: auto; padding-top: 20px; display: flex; flex-direction: column; }
+/* The step's one primary button stays pinned to the bottom when a step (the wallet networks) is taller than the screen. */
+.pc-phone .onboarding .ob-body > .ob-foot {
+  position: sticky; bottom: 0; z-index: 1; padding-top: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  margin-bottom: calc(-12px - env(safe-area-inset-bottom, 0px)); background: var(--pc-ground);
+}
 .pc-phone .onboarding .ob-foot button.primary { width: 100%; min-height: 52px; font-size: 16px; }
 .pc-phone .onboarding .ob-group { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .pc-phone .onboarding .ob-option {
@@ -481,24 +486,26 @@ export const PHONE_CSS = `
 }
 .pc-phone .onboarding .ob-option:has(input:checked) { border-color: var(--pc-accent); box-shadow: inset 0 0 0 1px var(--pc-accent); }
 .pc-phone .onboarding .ob-option-soon { background: transparent; cursor: default; }
+.pc-phone .onboarding .ob-option-compact { min-height: 56px; }
+.pc-phone .onboarding .ob-option:has(input:disabled) { cursor: default; }
 .pc-phone .onboarding .ob-option-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
 .pc-phone .onboarding .ob-option-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .pc-phone .onboarding .ob-option-title { font-weight: 600; font-size: 16px; }
 .pc-phone .onboarding .ob-option-detail { color: var(--pc-muted); font-size: 14px; overflow-wrap: anywhere; }
 .pc-phone .onboarding .ob-option-soon .ob-option-title { color: var(--pc-muted); }
-.pc-phone .onboarding .ob-tag {
+.pc-phone :is(.onboarding, .ob-summary) .ob-tag {
   flex: 0 0 auto; font-size: 12px; font-weight: 600; color: var(--pc-muted); background: var(--pc-track); border-radius: 999px; padding: 3px 9px;
 }
-.pc-phone .onboarding .ob-subtitle { font-size: 15px; font-weight: 600; color: var(--pc-muted); margin-top: 8px; }
-.pc-phone .onboarding .ob-soon { display: flex; flex-direction: column; gap: 4px; }
-.pc-phone .onboarding .ob-soon-row { border-bottom: 1px solid var(--pc-rule); }
-.pc-phone .onboarding .ob-soon-row > summary { padding: 8px 6px 8px 0; min-height: 52px; }
-.pc-phone .onboarding .ob-soon-row > summary::after { margin-left: 0; }
-.pc-phone .onboarding .ob-soon-row > summary .ob-option-title { color: var(--pc-muted); font-weight: 550; }
-.pc-phone .onboarding .ob-how { margin-left: auto; color: var(--pc-accent); font-size: 14px; font-weight: 550; }
-.pc-phone .onboarding .ob-guide { display: flex; flex-direction: column; gap: 10px; padding: 0 0 14px; }
-.pc-phone .onboarding .ob-guide ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
-.pc-phone .onboarding .ob-guide > button { align-self: flex-start; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-subtitle { font-size: 15px; font-weight: 600; color: var(--pc-muted); margin-top: 8px; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-soon { display: flex; flex-direction: column; gap: 4px; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-soon-row { border-bottom: 1px solid var(--pc-rule); }
+.pc-phone :is(.onboarding, .ob-summary) .ob-soon-row > summary { padding: 8px 6px 8px 0; min-height: 52px; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-soon-row > summary::after { margin-left: 0; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-soon-row > summary .ob-option-title { color: var(--pc-muted); font-weight: 550; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-how { margin-left: auto; color: var(--pc-accent); font-size: 14px; font-weight: 550; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-guide { display: flex; flex-direction: column; gap: 10px; padding: 0 0 14px; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-guide ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.pc-phone :is(.onboarding, .ob-summary) .ob-guide > button { align-self: flex-start; }
 .pc-phone .onboarding .ob-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 4px 2px 8px; }
 .pc-phone .onboarding .ob-handoff { color: var(--pc-ink); }
 .pc-phone .onboarding .ob-legend { padding: 0; font-size: 14px; font-weight: 600; color: var(--pc-muted); margin-bottom: 2px; }
@@ -510,6 +517,19 @@ export const PHONE_CSS = `
 .pc-phone .onboarding .ob-chain-detail { color: var(--pc-muted); font-size: 14px; }
 .pc-phone .onboarding .ob-error { color: var(--pc-fail); font-size: 14px; font-weight: 500; }
 .pc-phone .onboarding .ob-error:empty { display: none; }
+.pc-phone .onboarding .ob-status {
+  display: flex; align-items: center; gap: 10px; padding: 12px 16px; font-size: 15px; font-weight: 550; overflow-wrap: anywhere;
+  background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 14px;
+}
+.pc-phone .onboarding .ob-status::before {
+  content: ''; flex: 0 0 auto; width: 6px; height: 12px; margin: 0 4px 4px 2px;
+  border-right: 2.5px solid var(--pc-ok); border-bottom: 2.5px solid var(--pc-ok); transform: rotate(45deg);
+}
+/* A new step slides in once, only when it answers Continue/Back and motion is welcome. */
+@media (prefers-reduced-motion: no-preference) {
+  .pc-phone .onboarding .ob-body.ob-enter { animation: ob-step-in 180ms ease-out; }
+}
+@keyframes ob-step-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
 .pc-phone .onboarding .ob-quote {
   font-size: 24px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.25; padding: 18px 16px;
   background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 16px;
@@ -519,6 +539,13 @@ export const PHONE_CSS = `
 .pc-phone .ob-summary .ob-error { color: var(--pc-fail); font-size: 14px; font-weight: 500; }
 .pc-phone .ob-summary .ob-error:empty { display: none; }
 .pc-phone .ob-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-phone .ob-summary .ob-soon { align-self: stretch; margin-top: 8px; }
+.pc-phone .ob-summary .ob-option-title { font-weight: 600; font-size: 16px; }
+.pc-phone .ob-summary .ob-soon-row > summary { padding-left: 0; gap: 8px; }
+/* Narrow Settings row: the chevron already says it opens, so "How it works" is not repeated. */
+.pc-phone .ob-summary .ob-how { display: none; }
+.pc-phone .ob-summary .ob-soon-row > summary::after { margin-left: auto; }
+.pc-phone .ob-summary .ob-subtitle { margin-top: 0; }
 .pc-phone .onboarding .ob-panel > button.primary { align-self: stretch; }
 
 @media (max-width: 480px) {
