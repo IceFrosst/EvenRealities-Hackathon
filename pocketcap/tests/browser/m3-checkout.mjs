@@ -99,6 +99,13 @@ async function run(profile, contextOptions) {
   check(p('lens headline NO €150.00'), /NO.*€150\.00/.test((await page.textContent(T('lens-headline'))) ?? ''));
   check(p('lens hint names the next action only'), ((await page.textContent(T('lens-hint'))) ?? '').trim() === 'Tap: Save for later');
   check(p('lens banner unchanged'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
+  const lensFonts = await page.evaluate(() =>
+    [...document.querySelectorAll('.g2-lens, .g2-lens *')].map((n) => {
+      const c = getComputedStyle(n);
+      return `${c.fontSize}|${c.fontWeight}|${c.fontStyle}|${/mono/i.test(c.fontFamily)}`;
+    }),
+  );
+  check(p('lens uses one size, no bold/italic, no monospace'), lensFonts.length > 0 && new Set(lensFonts).size === 1 && /^[\d.]+px\|400\|normal\|false$/.test(lensFonts[0]), [...new Set(lensFonts)].join(' ; '));
   check(p('read-only notice'), /nothing was spent/i.test((await page.textContent(T('notice'))) ?? ''));
   check(p('save enabled on NO'), !(await page.isDisabled(T('save-button'))));
   check(p('nothing saved by checkout alone'), (await page.getAttribute(T('checkout-panel'), 'data-saved-count')) === '0');

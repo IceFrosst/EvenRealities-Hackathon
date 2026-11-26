@@ -178,6 +178,11 @@ class HoldAdapter extends BrowserHarnessBridgeAdapter {
     if (this.holdAt !== 0 && this.calls === this.holdAt) await new Promise<void>((r) => this.held.push(r));
     return super.rebuildPageContainer(container);
   }
+  override async textContainerUpgrade(upgrade: Parameters<BrowserHarnessBridgeAdapter['textContainerUpgrade']>[0]): Promise<boolean> {
+    this.calls += 1;
+    if (this.holdAt !== 0 && this.calls === this.holdAt) await new Promise<void>((r) => this.held.push(r));
+    return super.textContainerUpgrade(upgrade);
+  }
   override async audioControl(isOpen: boolean, source?: Parameters<BrowserHarnessBridgeAdapter['audioControl']>[1]): Promise<boolean> {
     if (isOpen && this.failAudioOpen) return false;
     return super.audioControl(isOpen, source);

@@ -21,7 +21,7 @@
  *  - Recheck is read-only: it re-evaluates a saved item against the current synthetic
  *    state and never removes the item or buys anything.
  */
-import { OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
+import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import {
   formatEurCentsPlain,
   isSupportedLocale,
@@ -45,6 +45,7 @@ import {
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
 import { clarifyLine, categoryLabel as localizedCategoryLabel, verdictShortLine } from '../i18n/checkout/index.ts';
+import { isGlassesClick } from './glassesEvents.ts';
 import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
 import type { SyntheticSessionState } from './sessionState.ts';
 import type { PocketCapShellController, ShellSnapshot } from './shellController.ts';
@@ -452,8 +453,7 @@ export class PocketCapCheckoutSession {
     this.unsubShell?.();
     this.unsubState?.();
     this.unsubHub = this.controller.getAdapter().onEvenHubEvent((event: EvenHubEvent) => {
-      const type = event.sysEvent?.eventType ?? event.textEvent?.eventType;
-      if (type === OsEventTypeList.CLICK_EVENT) {
+      if (isGlassesClick(event)) {
         // Lens taps only save the active, unsaved NO card; anything else is ignored silently.
         if (this.canSave() && this.saveStatus !== 'SAVED' && this.saveStatus !== 'DUPLICATE') {
           void this.save();

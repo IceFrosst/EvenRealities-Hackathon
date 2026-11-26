@@ -208,15 +208,15 @@ describe('M1 Zero-Network Cold-Launch Shell & Mic Capture', () => {
     await controller.dispose();
   });
 
-  it('keeps state at CAPTURED and mic closed if PTT is released while rebuildPageContainer is mid-await', async () => {
+  it('keeps state at CAPTURED and mic closed if PTT is released while the card text update is mid-await', async () => {
     const adapter = new BrowserHarnessBridgeAdapter();
     const controller = new PocketCapShellController({ adapter });
     await controller.boot();
 
     const rebuildDeferred = createDeferred<boolean>();
-    const origRebuild = adapter.rebuildPageContainer.bind(adapter);
+    const origRebuild = adapter.textContainerUpgrade.bind(adapter);
     let interceptedFirstRebuild = false;
-    vi.spyOn(adapter, 'rebuildPageContainer').mockImplementation(async (container) => {
+    vi.spyOn(adapter, 'textContainerUpgrade').mockImplementation(async (container) => {
       if (!interceptedFirstRebuild) {
         interceptedFirstRebuild = true;
         await rebuildDeferred.promise;
@@ -230,13 +230,16 @@ describe('M1 Zero-Network Cold-Launch Shell & Mic Capture', () => {
       expect(interceptedFirstRebuild).toBe(true);
     });
 
+    // Bridge calls are serialized: the stop card queues behind the held start card.
     const stopPromise = controller.stopPttListening();
-    await stopPromise;
-    expect(controller.getSnapshot().state).toBe('CAPTURED');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(adapter.isMicOpen).toBe(false);
 
-    // Now startPttListening's rebuildPageContainer resolves
+    // Now startPttListening's card update resolves
     rebuildDeferred.resolve(true);
     const started = await startPromise;
+    await stopPromise;
+    expect(controller.getSnapshot().state).toBe('CAPTURED');
 
     expect(started).toBe(false);
     expect(controller.getSnapshot().state).toBe('CAPTURED');
