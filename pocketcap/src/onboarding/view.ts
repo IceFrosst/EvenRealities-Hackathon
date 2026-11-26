@@ -479,7 +479,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
 
   const tip = (): HTMLElement => {
     const b = el('div', 'ob-body ob-tip');
-    const quote = el('p', 'ob-quote', COPY.tipExample);
+    const quote = el('p', 'ob-quote', model.homeCurrency === 'USD' ? COPY.tipExampleUsd : model.homeCurrency === 'GBP' ? COPY.tipExampleGbp : COPY.tipExample);
     b.append(heading(COPY.tipTitle), el('p', 'ob-lede', COPY.tipBody), quote, el('p', 'ob-note', COPY.tipAfter));
     const foot = el('div', 'ob-foot');
     foot.append(

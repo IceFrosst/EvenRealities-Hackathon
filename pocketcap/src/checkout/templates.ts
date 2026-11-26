@@ -38,6 +38,13 @@ export const CLARIFY_PROMPTS: Readonly<Record<string, string>> = {
   MISSING_AMOUNT: 'I did not hear an amount. Say it in euros, for example "eighteen euros fifty".',
   AMBIGUOUS_AMOUNT: 'I am not sure of the exact amount. Please say it again in euros.',
   NON_EUR_CURRENCY: 'Only euro amounts are supported. Please say it in euros.',
-  NON_HOME_CURRENCY: 'Voice prices in your home currency are not available yet. Please try again later.',
+  NON_HOME_CURRENCY: 'Please say the price in your home currency, or leave the currency out.',
   MISSING_CATEGORY: 'What is it for? For example groceries, coffee or headphones.',
 };
+
+const HOME_WORDS = { EUR: 'euros', USD: 'dollars', GBP: 'pounds' } as const;
+/** The clarify prompt with the currency word of the user's home currency ("in euros" -> "in dollars"). */
+export function clarifyPromptFor(reason: string, home: keyof typeof HOME_WORDS): string {
+  const t = CLARIFY_PROMPTS[reason] ?? CLARIFY_PROMPTS.MISSING_AMOUNT!;
+  return home === 'EUR' ? t : t.replace(/eighteen euros fifty/g, `eighteen ${HOME_WORDS[home]} fifty`).replace(/euros/g, HOME_WORDS[home]);
+}

@@ -11,7 +11,20 @@
  */
 import type { SupportedLocale } from '../../contracts/index.ts';
 import { KNOWN_CATEGORY_IDS, type KnownCategoryId } from '../../checkout/categories.ts';
-import { FOREIGN_CURRENCY_WORDS, MAGNITUDE_SUFFIXES, MAGNITUDE_WORDS, SELF_CORRECTION_CUES } from './cues.ts';
+import { MAGNITUDE_SUFFIXES, MAGNITUDE_WORDS, SELF_CORRECTION_CUES } from './cues.ts';
+import {
+  DEFAULT_HOME_CURRENCY,
+  FOREIGN_QUALIFIERS,
+  HOME_CURRENCIES,
+  LEGACY_FOREIGN_BY_LOCALE,
+  LEGACY_FOREIGN_UNIVERSAL,
+  LOCALE_MARKERS,
+  UNIVERSAL_MARKERS,
+  WEIGHT_GUARD_PHRASES,
+  hasForeignDollarPrefix,
+  isSymbolWord,
+  type HomeCurrency,
+} from './currencies.ts';
 
 export type NonEnglishLocale = Exclude<SupportedLocale, 'en'>;
 
@@ -36,9 +49,11 @@ const norm = (locale: SupportedLocale, words: readonly string[]): readonly strin
   words.map((w) => normalizeText(w, locale));
 
 export interface AmountVocabulary {
+  /** HOME-currency major markers (symbol, code, words). Named `euro` from the EUR-only era; it follows `homeCurrency`. */
   readonly euro: readonly string[];
+  /** HOME-currency minor markers (cent words). */
   readonly cent: readonly string[];
-  /** Currencies other than EUR (words/codes); symbols other than € are caught separately. */
+  /** Markers of every OTHER currency (words/codes); other symbols are caught separately. */
   readonly foreign: readonly string[];
   /** Words that change magnitude, sign, approximation or count: never guessed. */
   readonly unmodelled: readonly string[];
@@ -46,18 +61,13 @@ export interface AmountVocabulary {
   readonly connectors: readonly string[];
 }
 
-const UNIVERSAL_EURO = ['€', 'eur', 'euro', 'euros'];
-const UNIVERSAL_CENT = ['cent', 'cents'];
-const UNIVERSAL_FOREIGN = FOREIGN_CURRENCY_WORDS; // shared with parse.ts / guards.ts (cues.ts)
 const UNIVERSAL_UNMODELLED = [
   ...MAGNITUDE_SUFFIXES, 'thousand', 'million', 'billion', 'percent', 'discount', 'tax', 'vat', 'tip', 'free', 'half', 'dozen',
   'minus', 'negative', 'about', 'around', 'approx', 'each', 'per',
 ];
 
-const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
+const RAW: Readonly<Record<NonEnglishLocale, Pick<AmountVocabulary, 'unmodelled' | 'connectors'>>> = {
   es: {
-    euro: [], cent: ['centavo', 'centavos', 'céntimo', 'céntimos'],
-    foreign: ['dólar', 'dólares', 'dolar', 'dolares', 'libra', 'libras', 'rupia', 'rupias', 'franco', 'francos'],
     unmodelled: [
       'mil', 'millón', 'millones', 'medio', 'media', 'docena', 'descuento', 'rebaja', 'oferta', 'propina', 'iva',
       'impuesto', 'porciento', 'cada', 'menos', 'gratis', 'gratuito', 'aproximadamente', 'aprox', 'unos', 'unas',
@@ -67,8 +77,6 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     connectors: ['y', 'con', 'e'],
   },
   fr: {
-    euro: [], cent: ['centime', 'centimes'],
-    foreign: ['dollar', 'dollars', 'livre', 'livres', 'roupie', 'roupies', 'franc', 'francs'],
     unmodelled: [
       'mille', 'million', 'millions', 'demi', 'demie', 'douzaine', 'réduction', 'remise', 'rabais', 'promo',
       'pourboire', 'tva', 'taxe', 'pourcent', 'chacun', 'chacune', 'moins', 'gratuit', 'gratuite', 'offert',
@@ -77,15 +85,11 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     connectors: ['et', 'avec'],
   },
   zh: {
-    euro: ['欧元', '歐元', '欧', '歐'], cent: ['欧分', '歐分', '分'],
-    foreign: ['美元', '美金', '美刀', '英镑', '英鎊', '日元', '日圆', '日圓', '人民币', '人民幣', '港币', '港幣', '台币', '台幣', '新台币', '新台幣', '盧比', '港元', '卢比', '韩元', '加元', '澳元', '元', '块', '塊'],
     unmodelled: ['千', '万', '萬', '百', '半', '折', '优惠', '減', '减', '税', '小费', '免费', '每', '负', '百分', '大约', '大概', '左右', '约', '以上', '以下', '至少', '至多',
       '零', '〇', '亿', '億', '優惠', '稅', '小費', '免費', '負', '大約', '約', '各', '每個'],
     connectors: ['和', '与', '及', '又'],
   },
   hi: {
-    euro: ['यूरो'], cent: ['सेंट'],
-    foreign: ['डॉलर', 'डालर', 'पाउंड', 'रुपये', 'रुपया', 'रुपए', 'रूपये', 'येन', 'युआन', 'दिरहम', 'रियाल', 'दीनार', 'पेसो'],
     unmodelled: [
       'हजार', 'हज़ार', 'लाख', 'करोड़', 'आधा', 'आधे', 'दर्जन', 'छूट', 'डिस्काउंट', 'टैक्स', 'जीएसटी', 'टिप', 'प्रतिशत',
       'फ्री', 'मुफ़्त', 'मुफ्त', 'हर', 'प्रति', 'प्रत्येक', 'हरेक', 'प्रतिनग', 'माइनस', 'डेढ़', 'ढाई', 'साढ़े', 'सवा', 'पौने', 'लगभग', 'करीब', 'तकरीबन',
@@ -93,8 +97,6 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     connectors: ['और'],
   },
   bn: {
-    euro: ['ইউরো'], cent: ['সেন্ট'],
-    foreign: ['টাকা', 'ডলার', 'পাউন্ড', 'রুপি', 'রুপী', 'ইয়েন', 'ইউয়ান', 'রিয়াল', 'দিরহাম', 'দিনার'],
     unmodelled: [
       'হাজার', 'লাখ', 'কোটি', 'অর্ধেক', 'আধা', 'ডজন', 'ছাড়', 'ডিসকাউন্ট', 'ট্যাক্স', 'টিপ', 'শতাংশ', 'ফ্রি',
       'বিনামূল্যে', 'প্রতি', 'প্রতিটা', 'প্রতিটি', 'প্রতিটার', 'প্রত্যেক', 'প্রত্যেকটা', 'প্রত্যেকটি', 'প্রতিজন', 'মাইনাস', 'দেড়', 'আড়াই', 'সাড়ে', 'সোয়া', 'পৌনে', 'প্রায়', 'আনুমানিক', 'মোটামুটি',
@@ -102,8 +104,6 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
     connectors: ['এবং'],
   },
   ar: {
-    euro: ['يورو'], cent: ['سنت', 'سنتات', 'سنتا'],
-    foreign: ['دولار', 'دولارات', 'جنيه', 'جنيهات', 'ريال', 'ريالات', 'درهم', 'دراهم', 'دينار', 'دنانير', 'ليرة', 'ليرات', 'ين', 'يوان', 'روبية', 'باوند', 'استرليني'],
     unmodelled: [
       'الف', 'ألف', 'آلاف', 'الاف', 'مليون', 'نصف', 'دزينة', 'خصم', 'تخفيض', 'ضريبة', 'بقشيش', 'بالمئة', 'مجانا', 'مجاني',
       'ناقص', 'ربع', 'لكل', 'للواحد', 'للقطعة', 'للكوب', 'حوالي', 'تقريبا', 'نحو', 'بين',
@@ -112,22 +112,161 @@ const RAW: Readonly<Record<NonEnglishLocale, AmountVocabulary>> = {
   },
 };
 
-const cache = new Map<SupportedLocale, AmountVocabulary>();
+const cache = new Map<string, AmountVocabulary>();
 
-export function amountVocabulary(locale: NonEnglishLocale): AmountVocabulary {
-  let v = cache.get(locale);
+const isPlainWord = (w: string): boolean => !isSymbolWord(w) && !/\s/u.test(w);
+
+/** Home-currency major/minor lists for a locale (universal markers + that locale's words). */
+function homeLists(locale: SupportedLocale, home: HomeCurrency): { major: readonly string[]; minor: readonly string[] } {
+  const u = UNIVERSAL_MARKERS[home];
+  const l = LOCALE_MARKERS[home][locale];
+  return { major: [...u.major, ...l.major], minor: [...u.minor, ...l.minor] };
+}
+
+/**
+ * Foreign words for (locale, home): the pre-registry foreign lists UNION every other currency's markers of that locale,
+ * minus the home currency's own words (so USD home drops "dollar(s)", GBP home drops "pound(s)"/"sterling", and
+ * "cent(s)" is foreign only where it is not a home minor word).
+ */
+function foreignList(locale: SupportedLocale, home: HomeCurrency): readonly string[] {
+  const homeWords = new Set(norm(locale, [...homeLists(locale, home).major, ...homeLists(locale, home).minor]));
+  const others: string[] = [];
+  for (const c of HOME_CURRENCIES) {
+    if (c === home) continue;
+    const l = homeLists(locale, c);
+    for (const w of [...l.major, ...l.minor]) if (isPlainWord(w)) others.push(w);
+  }
+  const legacy = [...LEGACY_FOREIGN_UNIVERSAL, ...(locale === 'en' ? [] : LEGACY_FOREIGN_BY_LOCALE[locale as NonEnglishLocale])];
+  // A word that is a HOME marker in ANY locale is never foreign here ("dólares" under the ar/hi/bn scans of a USD home).
+  const homeAnyLocale = new Set<string>();
+  for (const L of ALL_LOCALES) {
+    for (const w of [...homeLists(L, home).major, ...homeLists(L, home).minor]) if (isPlainWord(w)) homeAnyLocale.add(normalizeText(w, locale));
+  }
+  return Array.from(new Set(norm(locale, [...legacy, ...others]).filter((w) => !homeWords.has(w) && !homeAnyLocale.has(w))));
+}
+
+/**
+ * Amount vocabulary of a non-English locale for a HOME currency (default EUR = the pre-multi-currency vocabulary).
+ * `euro`/`cent` are the home major/minor markers; `foreign` is everything else (see `foreignList`).
+ */
+export function amountVocabulary(locale: NonEnglishLocale, home: HomeCurrency = DEFAULT_HOME_CURRENCY): AmountVocabulary {
+  const key = `${locale}|${home}`;
+  let v = cache.get(key);
   if (v === undefined) {
     const r = RAW[locale];
+    const h = homeLists(locale, home);
     v = {
-      euro: norm(locale, [...UNIVERSAL_EURO, ...r.euro]),
-      cent: norm(locale, [...UNIVERSAL_CENT, ...r.cent]),
-      foreign: norm(locale, [...UNIVERSAL_FOREIGN, ...r.foreign]),
+      euro: norm(locale, h.major),
+      cent: norm(locale, h.minor),
+      foreign: foreignList(locale, home),
       unmodelled: norm(locale, [...UNIVERSAL_UNMODELLED, ...MAGNITUDE_WORDS[locale], ...r.unmodelled]),
       connectors: norm(locale, r.connectors),
     };
-    cache.set(locale, v);
+    cache.set(key, v);
   }
   return v;
+}
+
+/** English vocabulary for a home currency (en has only the universal markers). */
+export function englishVocabulary(home: HomeCurrency = DEFAULT_HOME_CURRENCY): Pick<AmountVocabulary, 'euro' | 'cent' | 'foreign'> {
+  const key = `en|${home}`;
+  let v = cache.get(key);
+  if (v === undefined) {
+    const h = homeLists('en', home);
+    v = {
+      euro: norm('en', h.major),
+      cent: norm('en', h.minor),
+      foreign: foreignList('en', home),
+      unmodelled: [],
+      connectors: ['and'],
+    };
+    cache.set(key, v);
+  }
+  return v;
+}
+
+const LB_ = '(?<![\\p{L}\\p{M}])';
+const RB_ = '(?![\\p{L}\\p{M}])';
+const reEsc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ALL_LOCALES: readonly SupportedLocale[] = ['en', 'es', 'fr', 'zh', 'hi', 'bn', 'ar'];
+
+const compoundCache = new Map<string, ReadonlyArray<{ readonly re: RegExp; readonly to: string }>>();
+/**
+ * Collapses COMPOUND home markers ("pounds sterling", "libras esterlinas", "livres sterling", "جنيه استرليني") to their
+ * last word (itself a home major word), so token-based arms see ONE marker. `fold` is the same folding the text got.
+ */
+export function collapseCompoundMarkers(text: string, home: HomeCurrency, foldKey: string, fold: (s: string) => string): string {
+  const key = `${home}|${foldKey}`;
+  let list = compoundCache.get(key);
+  if (list === undefined) {
+    const out: Array<{ re: RegExp; to: string }> = [];
+    const seen = new Set<string>();
+    for (const L of ALL_LOCALES) {
+      for (const w of homeLists(L, home).major) {
+        if (!/\s/u.test(w)) continue;
+        const parts = fold(w).split(/\s+/u).filter((x) => x !== '');
+        const f = parts.join(' ');
+        if (seen.has(f) || parts.length < 2) continue;
+        seen.add(f);
+        out.push({ re: new RegExp(`${LB_}${parts.map(reEsc).join('\\s+')}${RB_}`, 'gu'), to: parts[parts.length - 1]! });
+      }
+    }
+    list = out;
+    compoundCache.set(key, list);
+  }
+  let t = text;
+  for (const c of list) t = t.replace(c.re, c.to);
+  return t;
+}
+
+const AR_PRO_ = '(?:وال|فال|بال|كال|لل|ال|[وفبكل])?';
+const phraseRegex = (L: SupportedLocale, phrase: string): string => {
+  const parts = normalizeText(phrase, L).split(/\s+/u).filter((x) => x !== '').map(reEsc);
+  const body = parts.join('\\s+');
+  return `${LB_}${L === 'ar' ? AR_PRO_ : ''}${body}${RB_}`;
+};
+interface PhraseRes {
+  readonly L: SupportedLocale;
+  readonly weight: RegExp | null;
+  readonly qualified: RegExp | null;
+}
+let phraseRes: readonly PhraseRes[] | undefined;
+function foreignPhraseRes(): readonly PhraseRes[] {
+  if (phraseRes !== undefined) return phraseRes;
+  phraseRes = ALL_LOCALES.map((L) => {
+    const wg = WEIGHT_GUARD_PHRASES[L];
+    const adj = FOREIGN_QUALIFIERS[L];
+    // Every dollar/pound word (USD + GBP markers, single words) of this locale: a qualifier next to one makes it foreign.
+    const money = new Set<string>();
+    for (const c of ['USD', 'GBP'] as const) {
+      for (const w of homeLists(L, c).major) if (isPlainWord(w)) money.add(normalizeText(w, L));
+    }
+    // Compound heads ("libra esterlina", "pound sterling") are ordinary money words too.
+    const moneyAlt = Array.from(money).sort((a, b) => b.length - a.length).map((w) => `${LB_}${L === 'ar' ? AR_PRO_ : ''}${reEsc(w)}${RB_}`).join('|');
+    const adjAlt = adj.map((w) => phraseRegex(L, w)).join('|');
+    return {
+      L,
+      weight: wg.length > 0 ? new RegExp(wg.map((p) => phraseRegex(L, p)).join('|'), 'u') : null,
+      qualified: adj.length > 0 && moneyAlt !== '' ? new RegExp(`(?:${adjAlt})\\s+(?:${moneyAlt})|(?:${moneyAlt})\\s+(?:${adjAlt})`, 'u') : null,
+    };
+  });
+  return phraseRes;
+}
+
+/**
+ * Phrase-level FOREIGN markers, independent of the home currency: a `$` glued to letters other than "us" ("C$50",
+ * "KYD$50"), a country-qualified dollar/pound ("Canadian dollars", "Egyptian pound", "dólar canadiense", "دولار كندي")
+ * and weight phrases ("2 pounds of coffee", "2 libras de carne"). Checked over EVERY locale (code-switching safe).
+ */
+export function hasForeignPhrase(text: string): boolean {
+  const nfkc = text.normalize('NFKC');
+  if (hasForeignDollarPrefix(nfkc)) return true;
+  for (const p of foreignPhraseRes()) {
+    const t = normalizeText(nfkc, p.L);
+    if (p.weight !== null && p.weight.test(t)) return true;
+    if (p.qualified !== null && p.qualified.test(t)) return true;
+  }
+  return false;
 }
 
 /** Category aliases per locale (ID set stays fixed; order of KNOWN_CATEGORY_IDS decides candidates). */

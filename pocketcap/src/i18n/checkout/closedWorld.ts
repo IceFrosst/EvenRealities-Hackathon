@@ -9,20 +9,39 @@
  *   joined ONLY by intra-number glue (whitespace, hyphen, "and/y/et/و" between two number words).
  * Round 6: ANY self-correction cue (all locales) fails the gate (no clause splitting); a lone one/一 and any un/una/एक not meeting the narrow ARTICLE rule (dropArticles) is a numeric atom; \p{Cf},
  * \p{No}/\p{Nl}, unmodelled operators/dashes and mixed-script tokens are rejected before NFKC; "€" pairs only tight (18€50).
- * It ACCEPTS only when the utterance has this shape and nothing else:
+ * It ACCEPTS only when the utterance has this shape and nothing else (the "euro" words below are the HOME currency's
+ * major words: euro / dollar / pound markers, symbol and code; "cent" the home minor words; round 10 parameterised it):
  *   <no expression> | <one expression> | €/EUR <n> | <n> euro-word | <n> cent-word | zh opening 欧元 <n>
  *   | <n> euro-word [connector] <m> [cent-word]  ("18 euros 50", "18 euros and 50 cents", "18€50")
+ * Any marker of ANOTHER currency (symbol, word, code, minor unit, non-US "$" prefix) is a foreign marker: not ok.
  * and the expression parses COMPLETELY by the locale grammar (digits: a valid number token; words: the same
  * closed grammar the locale parsers use; hi/bn/ar/zh included). Anything else (two expressions, an unparsed
  * number-like token, unmodelled glue, punctuation inside the span, count + price combos, mixed digit/word pairs)
  * is a violation. Pure and synchronous.
  */
 import type { SupportedLocale } from '../../contracts/index.ts';
-import { amountVocabulary, normalizeText, spelledLexicon, type NonEnglishLocale } from './lexicons.ts';
+import {
+  amountVocabulary,
+  collapseCompoundMarkers,
+  englishVocabulary,
+  hasForeignPhrase,
+  normalizeText,
+  spelledLexicon,
+  type NonEnglishLocale,
+} from './lexicons.ts';
+import {
+  DEFAULT_HOME_CURRENCY,
+  HOME_CODE,
+  HOME_CURRENCIES,
+  HOME_SYMBOL,
+  HOME_WORD,
+  LOCALE_MARKERS,
+  UNIVERSAL_MARKERS,
+  isSymbolWord,
+  type HomeCurrency,
+} from './currencies.ts';
 import {
   ALL_SELF_CORRECTION_CUES,
-  EN_CENT_WORDS,
-  EN_EURO_WORDS,
   MAGNITUDE_SUFFIXES,
   MULTIPLIER_RE,
   MAGNITUDE_WORDS,
@@ -98,14 +117,24 @@ interface Tables {
   /** Markers of the utterance's OWN locale (the vocabulary its downstream parser recognises); any other marker is foreign. */
   readonly ownEuro: ReadonlySet<string>;
   readonly ownCent: ReadonlySet<string>;
+  /** Markers of the OTHER supported currencies (all locales, folded): always foreign. */
+  readonly foreignEuro: ReadonlySet<string>;
+  readonly foreignCent: ReadonlySet<string>;
+  /** Han markers (multi-char, plus bare 欧/歐/分 handled structurally) of every currency; `foreign` unless own-locale home. */
+  readonly han: ReadonlyArray<{ readonly w: string; readonly kind: 'E' | 'C'; readonly foreign: boolean }>;
+  readonly home: HomeCurrency;
+  /** Regex source: the home symbol/major English words that make a preceding "a" the number one ("a euro fifty"). */
+  readonly aMarkRe: RegExp;
   readonly likeRes: readonly RegExp[];
   readonly connectors: readonly string[];
   readonly cueRe: RegExp;
 }
 const tableCache = new Map<string, Tables>();
+/** A marker WORD (not a symbol, not a multi-word compound: compounds are collapsed to their last word before tokenizing). */
+const isMarkerWord = (w: string): boolean => !isSymbolWord(w) && !/\s/u.test(w);
 
-export function tablesFor(view: SupportedLocale, own: SupportedLocale): Tables {
-  const key = `${view}|${own}`;
+export function tablesFor(view: SupportedLocale, own: SupportedLocale, home: HomeCurrency = DEFAULT_HOME_CURRENCY): Tables {
+  const key = `${view}|${own}|${home}`;
   let t = tableCache.get(key);
   if (t !== undefined) return t;
   const atoms = new Map<string, AtomKind>();
@@ -136,17 +165,48 @@ export function tablesFor(view: SupportedLocale, own: SupportedLocale): Tables {
     for (const w of Object.keys(lex.fracSuffix)) add(S, w, 'fsuf');
     for (const w of lex.articles) add(S, w, 'art');
     if (S === 'fr') for (const w of FR_NUMBER_WORDS) add(S, w, w === 'un' || w === 'une' ? 'art' : 'atom');
-    const v = amountVocabulary(S);
-    for (const w of v.euro) if (w !== '€') euro.add(fold(w));
-    for (const w of v.cent) cent.add(fold(w));
+    const v = amountVocabulary(S, home);
+    for (const w of v.euro) if (isMarkerWord(w)) euro.add(fold(w));
+    for (const w of v.cent) if (isMarkerWord(w)) cent.add(fold(w));
     for (const w of v.connectors) connectors.add(fold(w));
   }
-  for (const w of ['euro', 'euros', 'eur']) euro.add(w);
-  for (const w of ['cent', 'cents']) cent.add(w);
+  for (const w of englishVocabulary(home).euro) if (isMarkerWord(w)) euro.add(fold(w));
+  for (const w of englishVocabulary(home).cent) if (isMarkerWord(w)) cent.add(fold(w));
   for (const e of Array.from(euro)) if (/\p{Script=Han}/u.test(e)) euro.delete(e);
   for (const e of Array.from(cent)) if (/\p{Script=Han}/u.test(e)) cent.delete(e);
+  // Markers of the OTHER currencies (any locale) are foreign wherever they appear; the home words win a clash ("cents" in EUR/USD).
+  const foreignEuro = new Set<string>();
+  const foreignCent = new Set<string>();
+  const han: Array<{ w: string; kind: 'E' | 'C'; foreign: boolean }> = [];
+  for (const c of HOME_CURRENCIES) {
+    for (const L of ALL) {
+      const lists = [
+        ['E', [...UNIVERSAL_MARKERS[c].major, ...LOCALE_MARKERS[c][L].major]],
+        ['C', [...UNIVERSAL_MARKERS[c].minor, ...LOCALE_MARKERS[c][L].minor]],
+      ] as const;
+      for (const [kind, words] of lists) {
+        for (const w of words) {
+          if (!isMarkerWord(w)) continue;
+          if (/\p{Script=Han}/u.test(w)) {
+            const isForeign = !(c === home && own === 'zh' && L === 'zh');
+            const i = han.findIndex((x) => x.w === w && x.kind === kind);
+            if (i < 0) han.push({ w, kind, foreign: isForeign });
+            else if (!isForeign) han[i] = { w, kind, foreign: false };
+            continue;
+          }
+          const f = fold(normalizeText(w, L)); // the same per-locale normalisation as `amountVocabulary` (es/fr accents are dropped)
+          if (c !== home) (kind === 'E' ? foreignEuro : foreignCent).add(f);
+        }
+      }
+    }
+  }
+  for (const w of euro) foreignEuro.delete(w);
+  for (const w of cent) foreignCent.delete(w);
+  for (const w of cent) foreignEuro.delete(w);
+  for (const w of euro) foreignCent.delete(w);
+  han.sort((a, b) => b.w.length - a.w.length);
   // Markers win over number words (fr "cent(s)" is a marker word here; "deux cents euros" fails on shape).
-  for (const m of [...euro, ...cent]) atoms.delete(m);
+  for (const m of [...euro, ...cent, ...foreignEuro, ...foreignCent]) atoms.delete(m);
   // Pattern-based "number-like" families (hundreds, millions...) of the own locale and of every non-Latin script.
   const likeRes: RegExp[] = [];
   for (const S of ['es', 'fr', 'hi', 'bn', 'ar'] as const) {
@@ -155,14 +215,17 @@ export function tablesFor(view: SupportedLocale, own: SupportedLocale): Tables {
   const ownEuro = new Set<string>();
   const ownCent = new Set<string>();
   if (own === 'en') {
-    for (const w of EN_EURO_WORDS) ownEuro.add(fold(w));
-    for (const w of EN_CENT_WORDS) ownCent.add(fold(w));
+    for (const w of englishVocabulary(home).euro) ownEuro.add(fold(w));
+    for (const w of englishVocabulary(home).cent) ownCent.add(fold(w));
   } else {
-    const ov = amountVocabulary(own as NonEnglishLocale);
+    const ov = amountVocabulary(own as NonEnglishLocale, home);
     for (const w of ov.euro) ownEuro.add(fold(w));
     for (const w of ov.cent) ownCent.add(fold(w));
   }
-  t = { atoms, euro, cent, ownEuro, ownCent, likeRes, connectors: Array.from(connectors), cueRe: cueRegex(view) };
+  const aWords = englishVocabulary(home).euro.filter((w) => /^[a-z]+$/u.test(w)).sort((a, b) => b.length - a.length);
+  const symEsc = HOME_SYMBOL[home] === '$' ? '\\$' : HOME_SYMBOL[home];
+  const aMarkRe = new RegExp(`^\\s*(?:${symEsc}|(?:${aWords.join('|')})(?![\\p{L}\\p{M}]))`, 'u');
+  t = { atoms, euro, cent, ownEuro, ownCent, foreignEuro, foreignCent, han, home, aMarkRe, likeRes, connectors: Array.from(connectors), cueRe: cueRegex(view) };
   tableCache.set(key, t);
   return t;
 }
@@ -184,7 +247,7 @@ interface Sig {
 }
 
 const TOKEN_RE = new RegExp(
-  `(?<dig>\\d+(?:[.,${DEC}${GRP}]\\d+)*)|(?<han>\\p{Script=Han})|(?<sym>€)|(?<word>(?:(?!\\p{Script=Han})[\\p{L}\\p{M}])+(?:'(?:(?!\\p{Script=Han})[\\p{L}\\p{M}])+)?)`,
+  `(?<dig>\\d+(?:[.,${DEC}${GRP}]\\d+)*)|(?<han>\\p{Script=Han})|(?<sym>[€$£])|(?<word>(?:(?!\\p{Script=Han})[\\p{L}\\p{M}])+(?:'(?:(?!\\p{Script=Han})[\\p{L}\\p{M}])+)?)`,
   'gu',
 );
 const SUFFIX_RE = new RegExp(`^\\s*(?:${MAGNITUDE_SUFFIXES.join('|')})(?![\\p{L}\\p{M}])`, 'u');
@@ -216,17 +279,19 @@ function splitScripts(w: string): string[] {
 
 export function tokenize(text: string, tb: Tables): Sig[] {
   const sigs: Sig[] = [];
-  const known = (w: string): boolean => tb.atoms.has(w) || tb.euro.has(w) || tb.cent.has(w) || tb.likeRes.some((r) => r.test(w));
+  const known = (w: string): boolean => tb.atoms.has(w) || tb.euro.has(w) || tb.cent.has(w) || tb.foreignEuro.has(w) || tb.foreignCent.has(w) || tb.likeRes.some((r) => r.test(w));
   const classify = (w: string, s: number, e: number): void => {
     const kind = tb.atoms.get(w);
     if (tb.euro.has(w)) sigs.push({ k: 'E', s, e, w, dig: false, han: false, suffix: false, foreign: !tb.ownEuro.has(w) });
-    else if (tb.cent.has(w) || (/^سنت/u.test(w) && w.length <= 6)) sigs.push({ k: 'C', s, e, w, dig: false, han: false, suffix: false, foreign: !tb.ownCent.has(w) });
+    else if (tb.cent.has(w) || (/^سنت/u.test(w) && w.length <= 6 && !tb.foreignCent.has(w))) sigs.push({ k: 'C', s, e, w, dig: false, han: false, suffix: false, foreign: !tb.ownCent.has(w) });
+    else if (tb.foreignEuro.has(w)) sigs.push({ k: 'E', s, e, w, dig: false, han: false, suffix: false, foreign: true });
+    else if (tb.foreignCent.has(w)) sigs.push({ k: 'C', s, e, w, dig: false, han: false, suffix: false, foreign: true });
     else if (kind !== undefined) sigs.push({ k: kind, s, e, w, dig: false, han: false, suffix: false });
     else if (tb.likeRes.some((r) => r.test(w))) sigs.push({ k: 'atom', s, e, w, dig: false, han: false, suffix: false });
   };
   const word = (w0: string, s: number, e: number, src: string): void => {
     const w = noNukta(w0);
-    if (w === 'a' && /^\s*(?:€|euros?(?![\p{L}\p{M}])|eur(?![\p{L}\p{M}]))/u.test(src.slice(e))) {
+    if (w === 'a' && tb.aMarkRe.test(src.slice(e))) {
       sigs.push({ k: 'art', s, e, w, dig: false, han: false, suffix: false }); // "a euro fifty"
       return;
     }
@@ -284,19 +349,22 @@ export function tokenize(text: string, tb: Tables): Sig[] {
     if (g['dig'] !== undefined) {
       sigs.push({ k: 'atom', s, e, w: m[0], dig: true, han: false, suffix: SUFFIX_RE.test(text.slice(e)) });
     } else if (g['sym'] !== undefined) {
-      sigs.push({ k: 'E', s, e, w: '€', dig: false, han: false, suffix: false });
+      // The home symbol is an own marker; another currency's symbol, or a "$" glued to letters other than "us" ("C$50"), is foreign.
+      const sym = m[0];
+      const run = sym === '$' ? (/([\p{L}\p{M}]*)$/u.exec(text.slice(0, s))?.[1] ?? '') : '';
+      const foreign = sym !== HOME_SYMBOL[tb.home] || (run !== '' && run !== 'us');
+      sigs.push({ k: 'E', s, e, w: sym, dig: false, han: false, suffix: false, ...(foreign ? { foreign: true } : {}) });
     } else if (g['han'] !== undefined) {
-      const two = text.slice(s, s + 2);
-      if (two === '欧元' || two === '歐元') {
-        sigs.push({ k: 'E', s, e: s + 2, w: two, dig: false, han: true, suffix: false, foreign: !tb.ownEuro.has(two) });
-        TOKEN_RE.lastIndex = s + 2;
-      } else if (two === '欧分' || two === '歐分') {
-        sigs.push({ k: 'C', s, e: s + 2, w: two, dig: false, han: true, suffix: false, foreign: !tb.ownCent.has(two) });
-        TOKEN_RE.lastIndex = s + 2;
+      const hm = tb.han.find((x) => x.w.length >= 2 && text.startsWith(x.w, s));
+      if (hm !== undefined) {
+        sigs.push({ k: hm.kind, s, e: s + hm.w.length, w: hm.w, dig: false, han: true, suffix: false, foreign: hm.foreign });
+        TOKEN_RE.lastIndex = s + hm.w.length;
       } else if ((m[0] === '欧' || m[0] === '歐') && !/\p{Script=Han}/u.test(Array.from(text.slice(0, s)).pop() ?? '') && !/^\p{Script=Han}/u.test(text.slice(e))) {
-        sigs.push({ k: 'E', s, e, w: m[0], dig: false, han: true, suffix: false, foreign: !tb.ownEuro.has(m[0]) });
+        const b = tb.han.find((x) => x.w === m[0] && x.kind === 'E');
+        sigs.push({ k: 'E', s, e, w: m[0], dig: false, han: true, suffix: false, foreign: b === undefined ? true : b.foreign });
       } else if (m[0] === '分' && !/^\p{Script=Han}/u.test(text.slice(e))) {
-        sigs.push({ k: 'C', s, e, w: m[0], dig: false, han: true, suffix: false, foreign: !tb.ownCent.has(m[0]) });
+        const b = tb.han.find((x) => x.w === m[0] && x.kind === 'C');
+        sigs.push({ k: 'C', s, e, w: m[0], dig: false, han: true, suffix: false, foreign: b === undefined ? true : b.foreign });
       } else if (ZH_ATOMS.includes(m[0])) {
         sigs.push({ k: m[0] === '一' ? 'art' : 'atom', s, e, w: m[0], dig: false, han: true, suffix: false });
       } else if (m[0] === '点' || m[0] === '點') {
@@ -361,23 +429,24 @@ function enComplete(words: readonly string[]): boolean {
   return i === t.length;
 }
 
-const specCache = new Map<NonEnglishLocale, SpelledSpec>();
-function specFor(loc: NonEnglishLocale): SpelledSpec {
-  let s = specCache.get(loc);
+const specCache = new Map<string, SpelledSpec>();
+function specFor(loc: NonEnglishLocale, home: HomeCurrency): SpelledSpec {
+  const key = `${loc}|${home}`;
+  let s = specCache.get(key);
   if (s === undefined) {
-    const v = amountVocabulary(loc);
+    const v = amountVocabulary(loc, home);
     s = { locale: loc, euro: v.euro, cent: v.cent, connectors: v.connectors, lex: spelledLexicon(loc) };
-    specCache.set(loc, s);
+    specCache.set(key, s);
   }
   return s;
 }
-const REWRITTEN_RE = /^\d+(?:\uE000\d\d)? euro$/u;
+const rewrittenRe = (home: HomeCurrency): RegExp => new RegExp(`^\\d+(?:\\uE000\\d\\d)? ${HOME_WORD[home]}$`, 'u');
 
 /**
  * True when `frag` (spelled number words only) is ONE complete number of the utterance's OWN locale grammar. Foreign-locale
  * number words stay atoms (tablesFor) but are never complete here, so "vingt euros fifty" (en) fails closed.
  */
-function spelledComplete(frag: string, own: SupportedLocale): boolean {
+function spelledComplete(frag: string, own: SupportedLocale, home: HomeCurrency): boolean {
   const f = frag.trim();
   if (f === '') return false;
   if (own === 'zh') return /^\p{Script=Han}+$/u.test(f) && zhValue(f) !== null;
@@ -388,8 +457,8 @@ function spelledComplete(frag: string, own: SupportedLocale): boolean {
     return words.every((w) => EN_WORDS.includes(w) || w === 'and') && enComplete(words);
   }
   const S = own as NonEnglishLocale;
-  const r = rewriteSpelledAmount(`${normalizeText(f, S)} euro`, specFor(S));
-  return r !== null && REWRITTEN_RE.test(r);
+  const r = rewriteSpelledAmount(`${normalizeText(f, S)} ${HOME_WORD[home]}`, specFor(S, home));
+  return r !== null && rewrittenRe(home).test(r);
 }
 
 function digitComplete(tok: string, own: SupportedLocale): boolean {
@@ -539,7 +608,7 @@ function evalClause(text: string, own: SupportedLocale, tb: Tables, connectorRe:
     }
     if (run.atoms.some((a) => a.k === 'dec')) return bad('decimal-word');
     const frag = text.slice(first.s, last.e);
-    if (!spelledComplete(frag, own)) return bad('unparsed-number-words');
+    if (!spelledComplete(frag, own, tb.home)) return bad('unparsed-number-words');
     items.push({ t: 'R', s: first.s, e: last.e, w: frag, kind: 'spell' });
   }
   // ---- Arabic suffix fractions "<n> euro و(نصف|ربع)" / "<n> و(نصف|ربع) euro" belong to the number
@@ -577,7 +646,8 @@ function evalClause(text: string, own: SupportedLocale, tb: Tables, connectorRe:
       return SPACE_ONLY.test(gap(seq[0]!, seq[1]!)) ? ok : bad('marker-placement', nR);
     case 'ER': {
       const [e, r] = seq as [Item, Item];
-      const prefixWord = e.w === '€' || e.w === 'eur' || ((e.w === '欧元' || e.w === '歐元' || e.w === '欧' || e.w === '歐') && text.slice(0, e.s).trim() === '');
+      // PREFIX markers: the home symbol, the home ISO code, or (zh) a home Han marker that OPENS the utterance.
+      const prefixWord = isSymbolWord(e.w) || e.w === HOME_CODE[tb.home] || (/^\p{Script=Han}+$/u.test(e.w) && text.slice(0, e.s).trim() === '');
       return prefixWord && SPACE_ONLY.test(gap(e, r)) ? ok : bad('postfix-marker-before-number', nR);
     }
     case 'RER':
@@ -585,8 +655,8 @@ function evalClause(text: string, own: SupportedLocale, tb: Tables, connectorRe:
       const [r1, e, r2, c] = seq as [Item, Item, Item, Item | undefined];
       if (r1.kind !== r2.kind) return bad('mixed-digit-word-pair', nR);
       // "eur" is never a pair-middle; "€" only TIGHT on both sides ("18€50"), never "2 €50" / "2€ 50" / "2 € 50".
-      if (e.w === 'eur') return bad('eur-pair-middle', nR);
-      if (e.w === '€' && (gap(r1, e) !== '' || gap(e, r2) !== '')) return bad('euro-sign-pair-spacing', nR);
+      if (e.w === HOME_CODE[tb.home]) return bad('eur-pair-middle', nR);
+      if (isSymbolWord(e.w) && (gap(r1, e) !== '' || gap(e, r2) !== '')) return bad('euro-sign-pair-spacing', nR);
       if (!SPACE_ONLY.test(gap(r1, e))) return bad('marker-placement', nR);
       const g = gap(e, r2);
       // A comma before an EXPLICIT cent word ("5 euros, 20 cents") is still one marked pair; never before a bare number.
@@ -724,7 +794,7 @@ function cueRegex(view: SupportedLocale): RegExp {
 
 /** Euro<->cents connectors of the utterance's OWN locale only ("and" in English, "et/avec" in French, "و" in Arabic...). */
 function connectorRegex(own: SupportedLocale, view: SupportedLocale): RegExp {
-  const words = own === 'en' ? ['and'] : amountVocabulary(own as NonEnglishLocale).connectors.map((w) => foldView(w, view));
+  const words = own === 'en' ? ['and'] : amountVocabulary(own as NonEnglishLocale, DEFAULT_HOME_CURRENCY).connectors.map((w) => foldView(w, view));
   return new RegExp(`^\\s*(?:${words.map(escapeRe).join('|')})\\s*$`, 'u');
 }
 
@@ -732,14 +802,17 @@ function connectorRegex(own: SupportedLocale, view: SupportedLocale): RegExp {
  * The gate. `ok:false` means "not provably ONE plain amount": callers must answer AMBIGUOUS_AMOUNT / CLARIFY.
  * Zero numeric expressions and a single unmarked expression pass (the locale parsers report MISSING_AMOUNT).
  */
-export function closedWorldAmountGate(raw: string, locale: SupportedLocale): GateResult {
+export function closedWorldAmountGate(raw: string, locale: SupportedLocale, homeCurrency: HomeCurrency = DEFAULT_HOME_CURRENCY): GateResult {
   const base = prepare(raw);
   if (base === null) return { ok: false, why: 'numerals', expressions: 0 };
+  // Phrase-level foreign markers (non-US "$" prefix, country-qualified dollars/pounds, weight phrases): never the home currency.
+  if (hasForeignPhrase(base)) return { ok: false, why: 'foreign-marker', expressions: 0 };
   let widest = 0;
   const views = Array.from(new Set<SupportedLocale>([locale, 'ar', 'es']));
   for (const view of views) {
-    const text0 = foldView(base, view).replace(ZH_NON_NUMERIC_RE, (m) => '\uFFFF'.repeat(m.length));
-    const tb = tablesFor(view, locale);
+    const fold = (t: string): string => foldView(t, view);
+    const text0 = collapseCompoundMarkers(fold(base), homeCurrency, `gate-${view}`, fold).replace(ZH_NON_NUMERIC_RE, (m) => '\uFFFF'.repeat(m.length));
+    const tb = tablesFor(view, locale, homeCurrency);
     const connectorRe = connectorRegex(locale, view);
     // ANY self-correction cue (own locale or cross-locale list) => never provably ONE amount: no clause splitting.
     if (cueRegex(view).test(text0)) return { ok: false, why: 'self-correction', expressions: widest };
@@ -751,8 +824,8 @@ export function closedWorldAmountGate(raw: string, locale: SupportedLocale): Gat
 }
 
 /** Numeric expressions in the widest clause (digit runs and spelled runs, markers excluded). */
-export function countNumericExpressions(raw: string, locale: SupportedLocale): number {
-  return closedWorldAmountGate(raw, locale).expressions;
+export function countNumericExpressions(raw: string, locale: SupportedLocale, homeCurrency: HomeCurrency = DEFAULT_HOME_CURRENCY): number {
+  return closedWorldAmountGate(raw, locale, homeCurrency).expressions;
 }
 
 export const ALL_GATE_LOCALES = ALL;

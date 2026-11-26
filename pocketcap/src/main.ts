@@ -6,6 +6,7 @@ import { createExplainClient, createFetchTransport, createSttClient } from './bf
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
+  fixturePhrasesFor,
   PocketCapCheckoutSession,
   EXPLAIN_ROUTES,
   PocketCapShellController,
@@ -150,6 +151,7 @@ function renderCheckoutPanel(
   controller: PocketCapShellController,
   speech: PocketCapSpeechCheckout | undefined,
   hooks: DemoHooks,
+  homeCurrency: () => 'EUR' | 'USD' | 'GBP' = () => 'EUR',
 ): { panel: HTMLElement; advanced: HTMLDetailsElement; controls: HTMLElement; metaEl: HTMLElement } {
   const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Ask the glasses' } });
   panel.id = 'checkout';
@@ -185,14 +187,16 @@ function renderCheckoutPanel(
   });
 
   const fixtures = el('div', { className: 'chips', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Try a situation' } });
-  let fixturesLocale: string | null = null;
+  let fixturesKey: string | null = null;
   /** Situation chips follow the shell locale; rebuilt only when it changes (keeps focus stable). */
   const renderFixtures = (locale: keyof typeof CHECKOUT_FIXTURE_PHRASES_BY_LOCALE): void => {
-    if (locale === fixturesLocale) return;
-    fixturesLocale = locale;
+    const home = homeCurrency();
+    input.placeholder = `headphones for 150 ${home === 'USD' ? 'dollars' : home === 'GBP' ? 'pounds' : 'euros'}`;
+    if (`${locale}|${home}` === fixturesKey) return;
+    fixturesKey = `${locale}|${home}`;
     panel.dataset.locale = locale;
     fixtures.replaceChildren(
-      ...CHECKOUT_FIXTURE_PHRASES_BY_LOCALE[locale].map((phrase) => {
+      ...fixturePhrasesFor(locale, home).map((phrase) => {
         const b = el('button', { text: fixtureChipLabel(locale, phrase.id, phrase.label), testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
@@ -521,7 +525,7 @@ function renderApp(
       frame.scrollIntoView({ block: 'nearest', behavior: motion() });
     },
   };
-  const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks);
+  const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks, () => state.homeCurrency());
 
   // Native SDK capture is exclusively controlled by native events: no harness button or blur
   // listener is installed there. Lens language preview stays available.

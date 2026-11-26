@@ -16,9 +16,10 @@
  * English is delegated unchanged to the M3 parser (`parseAmountEur`).
  */
 import type { SupportedLocale } from '../../contracts/index.ts';
-import { MAX_AMOUNT_CENTS, parseAmountEur, type ClarifyReason } from '../../checkout/parse.ts';
+import { MAX_AMOUNT_CENTS, nonHomeReason, parseAmountEur, type ParserReason as ClarifyReason } from '../../checkout/parse.ts';
 import { DEC, GRP, normalizeDigits, parseNumberToken, rewriteSpelledAmount, type NumeralSystem } from './numerals.ts';
-import { amountVocabulary, normalizeText, spelledLexicon, type AmountVocabulary, type NonEnglishLocale } from './lexicons.ts';
+import { amountVocabulary, collapseCompoundMarkers, hasForeignPhrase, normalizeText, spelledLexicon, type AmountVocabulary, type NonEnglishLocale } from './lexicons.ts';
+import { DEFAULT_HOME_CURRENCY, HOME_CODE, HOME_WORD, LOCALE_MARKERS, isSymbolWord, normalizeUsPrefix, type HomeCurrency } from './currencies.ts';
 import { closedWorldAmountGate } from './closedWorld.ts';
 
 export type LocaleAmountParse =
@@ -36,7 +37,7 @@ interface Matchers {
   readonly regex: RegExp;
   readonly vocab: AmountVocabulary;
 }
-const matcherCache = new Map<NonEnglishLocale, Matchers>();
+const matcherCache = new Map<string, Matchers>();
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -70,10 +71,11 @@ function alternation(locale: NonEnglishLocale, words: readonly string[], proclit
     .join('|');
 }
 
-function matchersFor(locale: NonEnglishLocale): Matchers {
-  let m = matcherCache.get(locale);
+function matchersFor(locale: NonEnglishLocale, home: HomeCurrency): Matchers {
+  const key = `${locale}|${home}`;
+  let m = matcherCache.get(key);
   if (m === undefined) {
-    const vocab = amountVocabulary(locale);
+    const vocab = amountVocabulary(locale, home);
     const src = [
       `(?<num>\\d+(?:[.,${DEC}${GRP}]\\d+)*)`,
       `(?<cent>${alternation(locale, vocab.cent)})`,
@@ -83,7 +85,7 @@ function matchersFor(locale: NonEnglishLocale): Matchers {
       '(?<sym>\\p{Sc})',
     ].join('|');
     m = { regex: new RegExp(src, 'gu'), vocab };
-    matcherCache.set(locale, m);
+    matcherCache.set(key, m);
   }
   return m;
 }
@@ -103,16 +105,16 @@ const DASH_NEAR_AMOUNT_RE = new RegExp(`[${DASH}]\\s*[\\d€]|[\\d€]\\s*[${DAS
 const DASH_BEFORE_RE = new RegExp(`[${DASH}]\\s*$`, 'u');
 const LEADING_SEPARATOR_RE = new RegExp(`(^|[^\\d])[.,${DEC}]\\d`, 'u');
 
-export function parseLocaleAmountEur(transcript: string, locale: SupportedLocale): LocaleAmountParse {
+export function parseLocaleAmountEur(transcript: string, locale: SupportedLocale, homeCurrency: HomeCurrency = DEFAULT_HOME_CURRENCY): LocaleAmountParse {
   if (locale === 'en') {
-    const r = parseAmountEur(transcript);
+    const r = parseAmountEur(transcript, homeCurrency);
     return r.ok ? { ok: true, amountCents: r.amountCents, numeralSystem: null } : { ok: false, reason: r.reason };
   }
-  const r = parseCore(transcript, locale);
-  const out = r.ok || r.reason !== 'AMBIGUOUS_AMOUNT' ? r : (resolveSpelledCorrection(transcript, locale) ?? r);
+  const r = parseCore(transcript, locale, homeCurrency);
+  const out = r.ok || r.reason !== 'AMBIGUOUS_AMOUNT' ? r : (resolveSpelledCorrection(transcript, locale, homeCurrency) ?? r);
   // Closed-world gate (shared with the English parser and the validator): never OK unless the WHOLE utterance is one
   // modelled amount expression.
-  if (out.ok && !closedWorldAmountGate(transcript, locale).ok) return fail('AMBIGUOUS_AMOUNT');
+  if (out.ok && !closedWorldAmountGate(transcript, locale, homeCurrency).ok) return fail('AMBIGUOUS_AMOUNT');
   return out;
 }
 
@@ -123,7 +125,7 @@ const escapeCue = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
  * marked (euro word) amount wins. The text after the cue must be one clean marked amount and the text before
  * it a clean amount (or a bare spelled number); otherwise the original clarification stands. No cue, no commit.
  */
-function resolveSpelledCorrection(transcript: string, loc: NonEnglishLocale): LocaleAmountParse | null {
+function resolveSpelledCorrection(transcript: string, loc: NonEnglishLocale, home: HomeCurrency): LocaleAmountParse | null {
   const t = transcript.normalize('NFKC');
   if (/\p{Nd}/u.test(t)) return null;
   const text = normalizeText(t, loc);
@@ -142,48 +144,53 @@ function resolveSpelledCorrection(transcript: string, loc: NonEnglishLocale): Lo
   if (at < 0) return null;
   const left = text.slice(0, at);
   const right = text.slice(at + len);
-  const { euro } = amountVocabulary(loc);
+  const { euro } = amountVocabulary(loc, home);
   // Boundary-aware EUR marker (never "eur" inside coiffeur/ordinateur, never bare 欧 inside 北欧/欧洲).
   const euroRe = new RegExp(alternation(loc, euro), 'u');
   const marked = (x: string): boolean => euroRe.test(x);
-  const word = loc === 'zh' ? '欧元' : ' euro';
+  const zhWord = LOCALE_MARKERS[home].zh.major[0]!;
+  const word = loc === 'zh' ? zhWord : ` ${HOME_WORD[home]}`;
   let r: LocaleAmountParse;
   if (marked(right)) {
-    r = parseLocaleAmountEur(right, loc);
+    r = parseLocaleAmountEur(right, loc, home);
   } else {
     // "<amount> euros non pardon soixante-dix": a bare spelled number alone after the cue replaces a marked amount.
     if (!marked(left)) return null;
-    const probe = rewriteSpelledAmount(`${right}${word}`, spelledSpec(loc));
-    if (probe === null || probe.replace(/[\d\uE000\uE001\s\p{P}]|euro|欧元/gu, '') !== '') return null;
-    r = parseLocaleAmountEur(`${right}${word}`, loc);
+    const probe = rewriteSpelledAmount(`${right}${word}`, spelledSpec(loc, home));
+    if (probe === null || probe.replace(/[\d\uE000\uE001\s\p{P}]/gu, '').replace(new RegExp(`${HOME_WORD[home]}|${zhWord}`, 'gu'), '') !== '') return null;
+    r = parseLocaleAmountEur(`${right}${word}`, loc, home);
   }
   if (!r.ok) return null;
-  const l = parseLocaleAmountEur(left, loc);
+  const l = parseLocaleAmountEur(left, loc, home);
   if (!l.ok && l.reason !== 'MISSING_AMOUNT') return null;
-  if (!l.ok && !hasSpelledNumber(left, loc)) return null;
+  if (!l.ok && !hasSpelledNumber(left, loc, home)) return null;
   return r;
 }
 
 /** True when `rewriteSpelledAmount` finds at least one number in digitless text. */
-function hasSpelledNumber(text: string, loc: NonEnglishLocale): boolean {
-  const r = rewriteSpelledAmount(text, spelledSpec(loc));
+function hasSpelledNumber(text: string, loc: NonEnglishLocale, home: HomeCurrency): boolean {
+  const r = rewriteSpelledAmount(text, spelledSpec(loc, home));
   return r !== null && /\d/.test(r);
 }
 
-function spelledSpec(loc: NonEnglishLocale): Parameters<typeof rewriteSpelledAmount>[1] {
-  const vocab = amountVocabulary(loc);
+function spelledSpec(loc: NonEnglishLocale, home: HomeCurrency): Parameters<typeof rewriteSpelledAmount>[1] {
+  const vocab = amountVocabulary(loc, home);
   return { locale: loc, euro: vocab.euro, cent: vocab.cent, connectors: vocab.connectors, lex: spelledLexicon(loc) };
 }
 
-function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): LocaleAmountParse {
+function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>, home: HomeCurrency): LocaleAmountParse {
   const loc: NonEnglishLocale = locale;
+  const nonHome = nonHomeReason(home);
 
   if (/[\uE000\uE001]/u.test(transcript)) return fail('AMBIGUOUS_AMOUNT'); // private-use delimiters are ours
 
   // NBSP/NNBSP between a digit and exactly three digits is a thousands mark; NFKC would hide it.
-  const pre = transcript
+  const pre0 = transcript
     .replace(/(?<=\p{Nd})[\u00a0\u202f](?=\p{Nd}{3}(?!\p{Nd}))/gu, GRP)
     .normalize('NFKC');
+  // Phrase-level foreign markers (non-US "$" prefix, country-qualified dollars/pounds, weight phrases): never the home currency.
+  const phraseForeign = hasForeignPhrase(pre0);
+  const pre = normalizeUsPrefix(pre0);
   if (pre.replace(/[\p{Cf}\s]/gu, '') === '') return fail('EMPTY_INPUT');
 
   // Hidden format/bidi characters inside a number must not be silently glued or dropped.
@@ -191,9 +198,10 @@ function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): 
   const digits = normalizeDigits(pre.replace(/\p{Cf}/gu, ''));
   if (digits.unsupported || digits.systems.length > 1) return fail('AMBIGUOUS_AMOUNT');
 
-  const vocab0 = amountVocabulary(loc);
-  const folded = normalizeText(digits.text, loc).replace(/\u066b/g, DEC).replace(/\u066c/g, GRP);
-  const rewritten = rewriteSpelledAmount(folded, spelledSpec(loc));
+  const vocab0 = amountVocabulary(loc, home);
+  const folded0 = normalizeText(digits.text, loc).replace(/\u066b/g, DEC).replace(/\u066c/g, GRP);
+  const folded = collapseCompoundMarkers(folded0, home, `amt-${loc}`, (t) => normalizeText(t, loc));
+  const rewritten = rewriteSpelledAmount(folded, spelledSpec(loc, home));
   // Closed-world violation (unmodelled number-like token next to the amount): scan the ORIGINAL text so a
   // non-EUR currency still reports NON_EUR_CURRENCY, otherwise the utterance is AMBIGUOUS_AMOUNT.
   const closedWorldViolation = rewritten === null;
@@ -207,7 +215,7 @@ function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): 
     return fail('AMBIGUOUS_AMOUNT');
   }
 
-  const { regex, vocab } = matchersFor(loc);
+  const { regex, vocab } = matchersFor(loc, home);
   const events: Ev[] = [];
   let foreign = false;
   let unmodelled = false;
@@ -226,10 +234,10 @@ function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): 
     else if (g['unmod'] !== undefined) unmodelled = true;
     else foreign = true; // any other currency symbol
   }
-  if (foreign) return fail('NON_EUR_CURRENCY');
+  if (foreign || phraseForeign) return fail(nonHome);
   // zh colloquial units 块/塊/毛/角 (RMB yuan/jiao) are not EUR unless an explicit EUR marker is present.
   if (loc === 'zh' && ZH_COLLOQUIAL_UNIT_RE.test(text) && !events.some((e) => e.kind === 'euro')) {
-    return fail('NON_EUR_CURRENCY');
+    return fail(nonHome);
   }
   if (unmodelled || closedWorldViolation) return fail('AMBIGUOUS_AMOUNT');
   const gap = (a: Ev, b: Ev): string => text.slice(a.end, b.start);
@@ -261,7 +269,7 @@ function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): 
       if (!spaceOnly(gap(e0!, e1!))) return fail('AMBIGUOUS_AMOUNT');
       // A PREFIX marker only: the symbol/code ("€18,50", "EUR 18.50") or, in zh, a marker opening the utterance
       // ("欧元20"). "<word> euros <n>" is a postfix marker whose number belongs to something else (a count, cents).
-      const prefixMarker = e0!.text === '€' || e0!.text === 'eur' || (loc === 'zh' && text.slice(0, e0!.start).trim() === '');
+      const prefixMarker = isSymbolWord(e0!.text) || e0!.text === HOME_CODE[home] || (loc === 'zh' && text.slice(0, e0!.start).trim() === '');
       if (!prefixMarker) return fail('AMBIGUOUS_AMOUNT');
       const c = centsOf(num(e1!));
       return c === null ? fail('AMBIGUOUS_AMOUNT') : finish(c);
@@ -293,7 +301,7 @@ function parseCore(transcript: string, locale: Exclude<SupportedLocale, 'en'>): 
       // Glued French form "18€50": symbol, no spaces, exactly two cent digits. "18 euros 50" clarifies.
       const whole = num(e0!);
       if (
-        whole !== null && whole.fraction === '' && e1!.text === '€' && gap(e0!, e1!) === '' &&
+        whole !== null && whole.fraction === '' && isSymbolWord(e1!.text) && gap(e0!, e1!) === '' &&
         gap(e1!, e2!) === '' && /^\d{2}$/.test(e2!.text) && Number(e2!.text) >= 1
       ) {
         return finish(whole.whole * 100 + Number(e2!.text));

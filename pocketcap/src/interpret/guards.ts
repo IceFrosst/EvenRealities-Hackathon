@@ -4,13 +4,29 @@
  */
 import type { SupportedLocale } from '../contracts/index.ts';
 import { SUPPORTED_LOCALES } from '../contracts/index.ts';
-import { amountVocabulary, normalizeText, spelledLexicon, type NonEnglishLocale } from '../i18n/checkout/lexicons.ts';
+import {
+  amountVocabulary,
+  collapseCompoundMarkers,
+  englishVocabulary,
+  hasForeignPhrase,
+  normalizeText,
+  spelledLexicon,
+  type NonEnglishLocale,
+} from '../i18n/checkout/lexicons.ts';
+import {
+  DEFAULT_HOME_CURRENCY,
+  HOME_CODE,
+  HOME_SYMBOL,
+  LOCALE_MARKERS,
+  UNIVERSAL_MARKERS,
+  normalizeUsPrefix,
+  type HomeCurrency,
+} from '../i18n/checkout/currencies.ts';
 import { DEC, FR_NUMBER_WORDS, GRP, normalizeDigits, parseNumberToken } from '../i18n/checkout/numerals.ts';
 import { parseLocaleAmountEur } from '../i18n/checkout/amount.ts';
 import { closedWorldAmountGate } from '../i18n/checkout/closedWorld.ts';
 import {
   ALL_SELF_CORRECTION_CUES,
-  FOREIGN_CURRENCY_WORDS,
   MAGNITUDE_SUFFIXES,
   MAGNITUDE_WORDS,
   MULTIPLIER_RE,
@@ -112,37 +128,52 @@ export const hasStatedTotal = (t: string): boolean => hasCue(t, 'total', TOTAL_C
 export const hasInjectionCue = (t: string): boolean => hasCue(t, 'inject', INJECTION_CUES);
 
 /** True when the utterance describes a derived total (per-unit price, tip, %, discount, tax). */
-export function hasDerivedTotalCue(transcript: string, locale: SupportedLocale = 'en'): boolean {
+export function hasDerivedTotalCue(transcript: string, locale: SupportedLocale = 'en', home: HomeCurrency = DEFAULT_HOME_CURRENCY): boolean {
   const nfkc = transcript.normalize('NFKC');
   if (ADJUSTMENT_SYMBOL_RE.test(nfkc) || MULTIPLIER_RE.test(nfkc.toLowerCase())) return true;
   if (hasCue(transcript, 'adjust', ADJUSTMENT_CUES)) return true;
   if (!hasCue(transcript, 'perunit', PER_UNIT_CUES)) return false;
   // A stated final total lifts the per-unit cue only for ONE clean priced statement: never with a self-correction
   // cue ("total 6 euros, sorry 3 euros each") or several marked prices.
-  if (hasSelfCorrectionCue(transcript) || !hasStatedTotalAmount(transcript)) return true;
+  if (hasSelfCorrectionCue(transcript) || !hasStatedTotalAmount(transcript, home)) return true;
   const g = normalizeForGrounding(transcript);
   if (!g.ok) return true;
-  return moneyUnits(g.text, numericTokens(g.text, locale).tokens, locale).filter((u) => u.marked).length > 1;
+  return moneyUnits(g.text, numericTokens(g.text, locale).tokens, locale, home).filter((u) => u.marked).length > 1;
 }
 
 // ----------------------------------------------------------------- currency
 
-const EN_FOREIGN = FOREIGN_CURRENCY_WORDS; // shared with parse.ts / lexicons.ts (cues.ts)
 const ZH_COLLOQUIAL = ['块', '塊', '毛', '角'];
 const ZH_COLLOQUIAL_UNIT_RE = /[\d零一二三四五六七八九十百千万萬两兩半几幾多]\s*(?:[块塊毛]|角(?!形|色|度|落|洲|函|膜))/u;
-const ZH_EUR_STRIP_RE = /欧元|歐元|欧分|歐分|欧|歐/gu;
-/** Bare 欧/歐 only counts as a EUR marker when not glued to other Han characters (北欧, 欧洲, 欧式, 欧莱雅). */
-const ZH_EUR_MARK_RE = /欧元|歐元|欧分|歐分|(?<!\p{Script=Han})[欧歐](?!\p{Script=Han})|€|(?<![\p{L}\p{M}])eur(?:o|os)?(?![\p{L}\p{M}])/iu;
 
-function foreignRegex(locale: SupportedLocale): RegExp {
-  const words = new Set<string>(EN_FOREIGN.map((w) => normalizeText(w, locale)));
-  if (locale !== 'en') {
-    for (const w of amountVocabulary(locale as NonEnglishLocale).foreign) {
-      if (locale === 'zh' && (ZH_COLLOQUIAL.includes(w))) continue; // handled by the explicit-EUR-marker rule
-      words.add(w);
-    }
+/** Home zh markers: stripped before the zh foreign scan (欧元 contains 元) and counted as the "explicit marker" for 块/毛/角. */
+const zhHomeCache = new Map<HomeCurrency, { strip: RegExp; mark: RegExp }>();
+function zhHome(home: HomeCurrency): { strip: RegExp; mark: RegExp } {
+  let z = zhHomeCache.get(home);
+  if (z === undefined) {
+    const ws = [...LOCALE_MARKERS[home].zh.major, ...LOCALE_MARKERS[home].zh.minor].filter((w) => w !== '分').sort((a, b) => b.length - a.length);
+    const bare = ws.filter((w) => w.length === 1).map((w) => `(?<!\\p{Script=Han})${w}(?!\\p{Script=Han})`);
+    const multi = ws.filter((w) => w.length > 1);
+    const sym = HOME_SYMBOL[home] === '$' ? '\\$' : HOME_SYMBOL[home];
+    z = {
+      strip: new RegExp([...multi, ...ws.filter((w) => w.length === 1)].join('|'), 'gu'),
+      mark: new RegExp([...multi, ...bare, sym, `(?<![\\p{L}\\p{M}])${HOME_CODE[home]}(?:o|os|s|lars?)?(?![\\p{L}\\p{M}])`].join('|'), 'iu'),
+    };
+    zhHomeCache.set(home, z);
   }
+  return z;
+}
+
+/** Collapses compound home markers ("pounds sterling", "livres sterling", "جنيه استرليني") so token scans see ONE word. */
+const collapseFor = (text: string, locale: SupportedLocale, home: HomeCurrency): string =>
+  collapseCompoundMarkers(normalizeText(text, locale), home, `g-${locale}`, (t) => normalizeText(t, locale));
+
+function foreignRegex(locale: SupportedLocale, home: HomeCurrency): RegExp {
+  const words = new Set<string>(
+    locale === 'en' ? englishVocabulary(home).foreign : amountVocabulary(locale as NonEnglishLocale, home).foreign,
+  );
   const alts = Array.from(words)
+    .filter((w) => !(locale === 'zh' && ZH_COLLOQUIAL.includes(w))) // handled by the explicit-home-marker rule
     .sort((a, b) => b.length - a.length)
     .map((w) => {
       const body = escapeRe(w);
@@ -152,41 +183,39 @@ function foreignRegex(locale: SupportedLocale): RegExp {
     });
   return new RegExp(alts.join('|'), 'u');
 }
-const foreignCache = new Map<SupportedLocale, RegExp>();
-
-/** True when the utterance names a non-EUR currency or uses an unmarked zh colloquial unit (块/塊/毛/角). */
-export function hasCurrencyViolation(transcript: string, locale: SupportedLocale): boolean {
-  const nfkc = transcript.normalize('NFKC');
-  if (/(?!€)\p{Sc}/u.test(nfkc)) return true;
-  let re = foreignCache.get(locale);
-  if (re === undefined) {
-    re = foreignRegex(locale);
-    foreignCache.set(locale, re);
+const foreignCache = new Map<string, RegExp>();
+const foreignFor = (l: SupportedLocale, home: HomeCurrency): RegExp => {
+  const key = `${l}|${home}`;
+  let r = foreignCache.get(key);
+  if (r === undefined) {
+    r = foreignRegex(l, home);
+    foreignCache.set(key, r);
   }
+  return r;
+};
+
+/**
+ * True when the utterance names a currency OTHER than the home currency (symbol, word, ISO code, non-US "$" prefix,
+ * country-qualified dollar/pound, weight phrase) or uses an unmarked zh colloquial unit (块/塊/毛/角).
+ */
+export function hasCurrencyViolation(transcript: string, locale: SupportedLocale, home: HomeCurrency = DEFAULT_HOME_CURRENCY): boolean {
+  const nfkc = transcript.normalize('NFKC');
+  if (hasForeignPhrase(nfkc)) return true;
+  const sym = HOME_SYMBOL[home] === '$' ? '\\$' : HOME_SYMBOL[home];
+  if (new RegExp(`(?![${sym}])\\p{Sc}`, 'u').test(normalizeUsPrefix(nfkc))) return true;
   // Non-Latin foreign currency words are scanned under EVERY locale (code-switching, zero Latin false-positive risk).
   for (const l of ['hi', 'bn', 'ar'] as const) {
     if (l === locale) continue;
-    let r = foreignCache.get(l);
-    if (r === undefined) {
-      r = foreignRegex(l);
-      foreignCache.set(l, r);
-    }
-    if (r.test(normalizeText(nfkc, l))) return true;
+    if (foreignFor(l, home).test(collapseFor(nfkc, l, home))) return true;
   }
-  let text = normalizeText(nfkc, locale);
+  let text = collapseFor(nfkc, locale, home);
   if (HAN.test(text)) {
-    if (ZH_COLLOQUIAL_UNIT_RE.test(text) && !ZH_EUR_MARK_RE.test(text)) return true;
-    text = text.replace(ZH_EUR_STRIP_RE, ' '); // 欧元 contains 元: remove EUR markers before the foreign scan
-    if (locale !== 'zh') {
-      let zhRe = foreignCache.get('zh');
-      if (zhRe === undefined) {
-        zhRe = foreignRegex('zh');
-        foreignCache.set('zh', zhRe);
-      }
-      if (zhRe.test(text)) return true;
-    }
+    const z = zhHome(home);
+    if (ZH_COLLOQUIAL_UNIT_RE.test(text) && !z.mark.test(text)) return true;
+    text = text.replace(z.strip, ' '); // 欧元 contains 元: remove HOME markers before the foreign scan
+    if (locale !== 'zh' && foreignFor('zh', home).test(text)) return true;
   }
-  return re.test(text);
+  return foreignFor(locale, home).test(text);
 }
 
 // ------------------------------------------------------------------ numerals
@@ -242,22 +271,85 @@ export function numericTokens(text: string, locale: SupportedLocale): { tokens: 
 
 const LB = '(?<![\\p{L}\\p{M}])';
 const RB = '(?![\\p{L}\\p{M}])';
-const BARE_HAN = '(?<!\\p{Script=Han})[欧歐](?!\\p{Script=Han})';
-const EURO_WORD = `(?:${LB}(?:euros?|eur)${RB}|欧元|歐元|${BARE_HAN}|يورو|यूरो|ইউরো)`;
-const EURO_MARK = `(?:€|${EURO_WORD})`;
-const CENT_WORD =
-  `(?:${LB}(?:cents?|centimos?|centavos?|centimes?|céntimos?)${RB}|欧分|歐分|分(?!\\p{Script=Han})|سنت\\p{L}*|सेंट|সেন্ট)`;
-/** Gap between euros and cents: a word marker (spaces allowed) or a GLUED symbol ("18€50"); never " €" (that is a prefix on b). */
-const PAIR_GAP_RE = new RegExp(`^(?:€|\\s*${EURO_WORD})\\s*$`, 'u');
-const PAIR_GAP_CONNECTED_RE = new RegExp(`^\\s*${EURO_MARK}\\s*(?:and|et|y|e|و|和|और|এবং)\\s*$`, 'u');
-/**
- * PREFIX markers only: the symbol/code ("€18,50", "EUR 18.50") or a zh marker that OPENS the utterance ("欧元20").
- * "<word> euros <n>" is a postfix marker whose number belongs to something else (a count, cents): never a prefix.
- */
-const BEFORE_MARK_RE = new RegExp(`(?:€|${LB}eur${RB})\\s*$|^\\s*(?:欧元|歐元|${BARE_HAN})\\s*$`, 'u');
-const AFTER_EURO_RE = new RegExp(`^\\s*${EURO_MARK}`, 'u');
-const AFTER_MARK_RE = new RegExp(`^\\s*(?:${EURO_MARK}|${CENT_WORD})`, 'u');
-const AFTER_CENT_RE = new RegExp(`^\\s*${CENT_WORD}`, 'u');
+const BARE_HAN_OF = (w: string): string => `(?<!\\p{Script=Han})${w}(?!\\p{Script=Han})`;
+
+interface Mk {
+  readonly EURO_WORD: string;
+  readonly EURO_MARK: string;
+  readonly CENT_WORD: string;
+  readonly SYM: string;
+  readonly PAIR_GAP_RE: RegExp;
+  readonly PAIR_GAP_CONNECTED_RE: RegExp;
+  readonly BEFORE_MARK_RE: RegExp;
+  readonly AFTER_EURO_RE: RegExp;
+  readonly AFTER_MARK_RE: RegExp;
+  readonly AFTER_CENT_RE: RegExp;
+  readonly TOTAL_AFTER_RE: RegExp;
+  readonly TOTAL_BEFORE_RE: RegExp;
+  readonly DASH_NEAR_AMOUNT_RE: RegExp;
+  readonly RANGE_RE: RegExp;
+  readonly BETWEEN_RE: RegExp;
+  readonly MARK_AT_START_RE: RegExp;
+  readonly MARK_AT_END_RE: RegExp;
+  readonly MARK_AFTER_RE: RegExp;
+  readonly MARK_BEFORE_RE: RegExp;
+}
+const mkCache = new Map<HomeCurrency, Mk>();
+const foldLatin = (w: string): string => w.normalize('NFD').replace(/\p{M}/gu, '');
+/** Regex source for one marker word (Latin: boundaries; Han: bare single char standalone; others plain). */
+function markerSrc(w: string): string {
+  const e = escapeRe(w);
+  if (w === 'سنت') return 'سنت\\p{L}*';
+  if (w === '分') return '分(?!\\p{Script=Han})';
+  if (HAN.test(w)) return w.length === 1 ? BARE_HAN_OF(e) : e;
+  if (/^[\p{Script=Latin}]+$/u.test(w)) return `${LB}${e}${RB}`;
+  return e;
+}
+/** All per-home regexes of the money extractor, derived from the registry (EUR reproduces the pre-1b patterns). */
+function mk(home: HomeCurrency): Mk {
+  let m = mkCache.get(home);
+  if (m !== undefined) return m;
+  const majors = new Set<string>();
+  const minors = new Set<string>();
+  for (const L of SUPPORTED_LOCALES) {
+    for (const w of [...UNIVERSAL_MARKERS[home].major, ...LOCALE_MARKERS[home][L].major]) if (!/[€$£]/u.test(w) && !/\s/u.test(w)) majors.add(w);
+    for (const w of [...UNIVERSAL_MARKERS[home].minor, ...LOCALE_MARKERS[home][L].minor]) if (!/\s/u.test(w)) minors.add(w);
+  }
+  const variants = (ws: Set<string>): string[] => Array.from(new Set([...ws, ...Array.from(ws).map((w) => (/^[\p{Script=Latin}\p{M}]+$/u.test(w) ? foldLatin(w) : w))]));
+  const order = (ws: string[]): string[] => ws.sort((a, b) => b.length - a.length);
+  const EURO_WORD = `(?:${order(variants(majors)).map(markerSrc).join('|')})`;
+  const CENT_WORD = `(?:${order(variants(minors)).map(markerSrc).join('|')})`;
+  const SYM = HOME_SYMBOL[home] === '$' ? '\\$' : HOME_SYMBOL[home];
+  const EURO_MARK = `(?:${SYM}|${EURO_WORD})`;
+  const hanMajor = LOCALE_MARKERS[home].zh.major;
+  const hanPrefix = hanMajor.map((w) => (w.length === 1 ? BARE_HAN_OF(w) : w)).join('|');
+  const NUM = `\\d+(?:[.,${DEC}${GRP}]\\d+)*`;
+  m = {
+    EURO_WORD,
+    EURO_MARK,
+    CENT_WORD,
+    SYM,
+    /** Gap between major and minor: a word marker (spaces allowed) or a GLUED symbol ("18€50"); never " €" (a prefix on b). */
+    PAIR_GAP_RE: new RegExp(`^(?:${SYM}|\\s*${EURO_WORD})\\s*$`, 'u'),
+    PAIR_GAP_CONNECTED_RE: new RegExp(`^\\s*${EURO_MARK}\\s*(?:and|et|y|e|و|和|और|এবং)\\s*$`, 'u'),
+    /** PREFIX markers only: the symbol/code or a zh marker that OPENS the utterance ("欧元20"). */
+    BEFORE_MARK_RE: new RegExp(`(?:${SYM}|${LB}${HOME_CODE[home]}${RB})\\s*$|^\\s*(?:${hanPrefix})\\s*$`, 'u'),
+    AFTER_EURO_RE: new RegExp(`^\\s*${EURO_MARK}`, 'u'),
+    AFTER_MARK_RE: new RegExp(`^\\s*(?:${EURO_MARK}|${CENT_WORD})`, 'u'),
+    AFTER_CENT_RE: new RegExp(`^\\s*${CENT_WORD}`, 'u'),
+    TOTAL_AFTER_RE: new RegExp(`^\\s*(?:(?:is|of|was|es|est|:|=)\\s*)*(?:${SYM}\\s*${NUM}|${NUM}\\s*${EURO_MARK})`, 'u'),
+    TOTAL_BEFORE_RE: new RegExp(`(?:${NUM}\\s*${EURO_MARK}|${SYM}\\s*${NUM})\\s*$`, 'u'),
+    DASH_NEAR_AMOUNT_RE: new RegExp(`[${DASH}]\\s*[\\d${SYM}]|[\\d${SYM}]\\s*[${DASH}]`, 'u'),
+    RANGE_RE: new RegExp(`(?:\\d|${SYM}|${EURO_WORD})\\s*(?:${RANGE_WORDS})\\s*[\\d${SYM}]`, 'u'),
+    BETWEEN_RE: new RegExp(`${L_BOUND}(?:between|entre|zwischen|بين)${R_BOUND}\\s*${SYM}?\\s*\\d`, 'u'),
+    MARK_AT_START_RE: new RegExp(`^\\s*(?:${EURO_MARK}|${CENT_WORD})`, 'u'),
+    MARK_AT_END_RE: new RegExp(`(?:${EURO_MARK}|${CENT_WORD})\\s*$`, 'u'),
+    MARK_AFTER_RE: new RegExp(`^${MARK_GAP}(?:${EURO_MARK}|${CENT_WORD})`, 'u'),
+    MARK_BEFORE_RE: new RegExp(`(?:${EURO_MARK}|${CENT_WORD})${MARK_GAP}$`, 'u'),
+  };
+  mkCache.set(home, m);
+  return m;
+}
 
 /** Per-LOCALE tail words (es/fr "a"/"de" must never merge English "5 euros 20 a cup"). */
 const pairTailCache = new Map<SupportedLocale, RegExp>();
@@ -271,14 +363,9 @@ function pairTailRe(locale: SupportedLocale): RegExp {
   return r;
 }
 
-const NUM_SRC = `\\d+(?:[.,${DEC}${GRP}]\\d+)*`;
-/** "total 6 euros", "total of €6", 一共6欧元: a total cue only counts with a MARKED EUR amount right next to it. */
-const TOTAL_AFTER_RE = new RegExp(
-  `^\\s*(?:(?:is|of|was|es|est|:|=)\\s*)*(?:€\\s*${NUM_SRC}|${NUM_SRC}\\s*${EURO_MARK})`,
-  'u',
-);
-const TOTAL_BEFORE_RE = new RegExp(`(?:${NUM_SRC}\\s*${EURO_MARK}|€\\s*${NUM_SRC})\\s*$`, 'u');
-function hasStatedTotalAmount(transcript: string): boolean {
+/** "total 6 euros", "total of €6", 一共6欧元: a total cue only counts with a MARKED home amount right next to it. */
+function hasStatedTotalAmount(transcript: string, home: HomeCurrency): boolean {
+  const M = mk(home);
   if (!hasStatedTotal(transcript)) return false;
   const t = normalizeForGrounding(transcript);
   if (!t.ok) return false;
@@ -288,13 +375,13 @@ function hasStatedTotalAmount(transcript: string): boolean {
     const nt = normalizeText(t.text, l);
     for (const m of nt.matchAll(new RegExp(regs[i]!.source, 'gu'))) {
       const after = nt.slice(m.index! + m[0].length);
-      const a = TOTAL_AFTER_RE.exec(after);
+      const a = M.TOTAL_AFTER_RE.exec(after);
       // The per-unit scan covers the WHOLE trailing text ("total 3 euros for two coffees each").
       if (a !== null && !perUnit[i]!.test(after.slice(a[0].length))) return true;
       // "<price> total": a per-unit cue in the same clause BEFORE the price ("each coffee is 3 euros total") keeps the flag.
       const beforeText = nt.slice(0, m.index!);
       const clause = beforeText.split(/[.,;:!?]/u).pop() ?? '';
-      if (TOTAL_BEFORE_RE.test(beforeText) && !perUnit[i]!.test(after) && !perUnit[i]!.test(clause)) return true;
+      if (M.TOTAL_BEFORE_RE.test(beforeText) && !perUnit[i]!.test(after) && !perUnit[i]!.test(clause)) return true;
     }
     return false;
   });
@@ -314,7 +401,8 @@ export interface MoneyUnit {
 }
 
 /** Splits numeric tokens into price units: "<n>", "<n> cents", or "<euros> euro[ and] <cents>" pairs. */
-export function moneyUnits(text: string, toks: readonly NumToken[], locale: SupportedLocale = 'en'): MoneyUnit[] {
+export function moneyUnits(text: string, toks: readonly NumToken[], locale: SupportedLocale = 'en', home: HomeCurrency = DEFAULT_HOME_CURRENCY): MoneyUnit[] {
+  const M = mk(home);
   const units: MoneyUnit[] = [];
   let i = 0;
   while (i < toks.length) {
@@ -323,23 +411,23 @@ export function moneyUnits(text: string, toks: readonly NumToken[], locale: Supp
     if (b !== undefined && a.fraction === '' && b.fraction === '' && /^\d+$/.test(b.text)) {
       const gap = text.slice(a.end, b.start);
       const afterB = text.slice(b.end);
-      const cm = AFTER_CENT_RE.exec(afterB);
+      const cm = M.AFTER_CENT_RE.exec(afterB);
       const m = Number(b.text);
       // Never merge two MARKED prices ("€5 €99", "5 euros 99 euros", "5€ 99€") into euros+cents.
-      const separate = BEFORE_MARK_RE.test(text.slice(0, a.start)) || AFTER_EURO_RE.test(afterB);
+      const separate = M.BEFORE_MARK_RE.test(text.slice(0, a.start)) || M.AFTER_EURO_RE.test(afterB);
       // Euros + bare 2-digit cents ("10 euros 20 coffees", "10 euros 20 km") need an unambiguous tail: end,
       // punctuation or a plain preposition OF THIS LOCALE. An explicit cent word needs none.
       const tailOk = pairTailRe(locale).test(normalizeText(afterB, locale));
-      const plain = PAIR_GAP_RE.test(gap) && ((b.text.length === 2 && m >= 1 && tailOk) || (cm !== null && m >= 1 && m <= 99));
-      const connected = PAIR_GAP_CONNECTED_RE.test(gap) && cm !== null && m >= 1 && m <= 99;
+      const plain = M.PAIR_GAP_RE.test(gap) && ((b.text.length === 2 && m >= 1 && tailOk) || (cm !== null && m >= 1 && m <= 99));
+      const connected = M.PAIR_GAP_CONNECTED_RE.test(gap) && cm !== null && m >= 1 && m <= 99;
       if (!separate && (plain || connected)) {
         units.push({ tokens: [i, i + 1], cents: a.whole * 100 + m, marked: true, start: a.start, end: b.end + (cm?.[0].length ?? 0) });
         i += 2;
         continue;
       }
     }
-    const cm = a.fraction === '' ? AFTER_CENT_RE.exec(text.slice(a.end)) : null;
-    const marked = cm !== null || BEFORE_MARK_RE.test(text.slice(0, a.start)) || AFTER_MARK_RE.test(text.slice(a.end));
+    const cm = a.fraction === '' ? M.AFTER_CENT_RE.exec(text.slice(a.end)) : null;
+    const marked = cm !== null || M.BEFORE_MARK_RE.test(text.slice(0, a.start)) || M.AFTER_MARK_RE.test(text.slice(a.end));
     units.push({
       tokens: [i],
       cents: cm !== null ? a.whole : a.whole * 100 + (a.fraction === '' ? 0 : Number(a.fraction)),
@@ -357,7 +445,6 @@ export type RiskFlag =
   | 'LEADING_DECIMAL' | 'EXPRESSION' | 'CURRENCY' | 'DERIVED' | 'CLOSED_WORLD';
 
 const DASH = '-\\u2010-\\u2015\\u2212';
-const DASH_NEAR_AMOUNT_RE = new RegExp(`[${DASH}]\\s*[\\d€]|[\\d€]\\s*[${DASH}]`, 'u');
 const LEADING_DECIMAL_RE = new RegExp(`(^|[^\\d])[.,${DEC}]\\d`, 'u');
 const EXPRESSION_RE = /[~≈<>±]|\d:\d/u;
 const wordAlt = (ws: readonly string[]): string =>
@@ -392,8 +479,6 @@ const hasMagnitude = (text: string): boolean =>
   MAGNITUDE_SUFFIX_RE.test(text) || SUPPORTED_LOCALES.some((l, i) => magnitudeRegexes[i]!.test(normalizeText(text, l)));
 const RANGE_WORDS =
   'to|or|through|thru|till|until|ou|o|à|a|hasta|bis|या|বা|أو|到|至|或者|或|还是|還是';
-const RANGE_RE = new RegExp(`(?:\\d|€|${EURO_WORD})\\s*(?:${RANGE_WORDS})\\s*[\\d€]`, 'u');
-const BETWEEN_RE = new RegExp(`${L_BOUND}(?:between|entre|zwischen|بين)${R_BOUND}\\s*€?\\s*\\d`, 'u');
 
 /**
  * Digits AND spelled-out numbers in one utterance: the spelled part is invisible to the digit extractor, so it must
@@ -402,12 +487,12 @@ const BETWEEN_RE = new RegExp(`${L_BOUND}(?:between|entre|zwischen|بين)${R_BO
  * EUR/cent marker (directly or across a connector / list comma), or (d) a self-correction cue co-occurs with one.
  * (Defence in depth: the shared closed-world gate, `closedWorldAmountGate`, is the general rule.)
  */
-function mixedSpelled(text: string, markedCount: number): boolean {
+function mixedSpelled(text: string, markedCount: number, home: HomeCurrency): boolean {
   let any = false;
   let big = false;
   let near = false;
   for (let i = 0; i < SUPPORTED_LOCALES.length; i += 1) {
-    const r = scanSpelled(normalizeText(text, SUPPORTED_LOCALES[i]!), i);
+    const r = scanSpelled(normalizeText(text, SUPPORTED_LOCALES[i]!), i, home);
     any ||= r.any;
     big ||= r.big;
     near ||= r.near;
@@ -445,8 +530,6 @@ const contextWords = new Set<string>(
   ].map((w) => normalizeText(w, l))),
 );
 const isContextWord = (w: string): boolean => SUPPORTED_LOCALES.some((l) => contextWords.has(normalizeText(w, l)));
-const MARK_AT_START_RE = new RegExp(`^\\s*(?:${EURO_MARK}|${CENT_WORD})`, 'u');
-const MARK_AT_END_RE = new RegExp(`(?:${EURO_MARK}|${CENT_WORD})\\s*$`, 'u');
 
 /**
  * An unmarked 1..20 integer beside a marked price is waived as an item count ONLY in a plain-count context:
@@ -455,19 +538,20 @@ const MARK_AT_END_RE = new RegExp(`(?:${EURO_MARK}|${CENT_WORD})\\s*$`, 'u');
  * "18 point 5 euros", "18 euros 10", "10 يورو و5"). (Superseded by the closed-world gate, which already rejects
  * count + price combos; kept as defence in depth.)
  */
-function plainCountContext(text: string, u: MoneyUnit): boolean {
+function plainCountContext(text: string, u: MoneyUnit, home: HomeCurrency): boolean {
+  const M = mk(home);
   const beforeRaw = text.slice(0, u.start);
   const before = beforeRaw.trimEnd();
   if (before !== '') {
     if (/[\p{P}\p{S}\p{Nd}]$/u.test(before) || (beforeRaw.endsWith('و') && !/\s$/.test(beforeRaw))) return false;
-    if (MARK_AT_END_RE.test(before)) return false;
+    if (M.MARK_AT_END_RE.test(before)) return false;
     const lastHan = Array.from(before).pop()!;
     if (HAN.test(lastHan) && HAN_CONNECTORS.includes(lastHan)) return false;
     const w = /([\p{L}\p{M}]+)$/u.exec(before);
     if (w !== null && isContextWord(w[1]!)) return false;
   }
   const after = text.slice(u.end);
-  if (MARK_AT_START_RE.test(after)) return false;
+  if (M.MARK_AT_START_RE.test(after)) return false;
   const m = /^\s*([\p{L}\p{M}]+|\p{Script=Han})/u.exec(after);
   if (m === null) return false;
   const w = m[1]!;
@@ -479,7 +563,8 @@ function plainCountContext(text: string, u: MoneyUnit): boolean {
  * THE single deterministic money-mention extractor. Everything amount-related reads this: price candidates
  * (exact cents + span) and risk flags. A flag means "this utterance is not a single plain EUR price".
  */
-export function extractMoney(transcript: string, locale: SupportedLocale): MoneyExtraction {
+export function extractMoney(transcript: string, locale: SupportedLocale, home: HomeCurrency = DEFAULT_HOME_CURRENCY): MoneyExtraction {
+  const M = mk(home);
   const t = normalizeForGrounding(transcript);
   if (!t.ok) return { text: '', tokenCount: 0, units: [], candidates: [], flags: ['UNNORMALIZABLE'], selfCorrected: false };
   const text = t.text;
@@ -488,7 +573,7 @@ export function extractMoney(transcript: string, locale: SupportedLocale): Money
   if (malformed) flags.add('MALFORMED');
   // Whitespace-separated unmerged digit runs ("1 299 €", "1 500 euros", "18 50") are never a single price.
   if (/\d\s+\d/u.test(text)) flags.add('MALFORMED');
-  const units = moneyUnits(text, tokens, locale);
+  const units = moneyUnits(text, tokens, locale, home);
   const marked = units.filter((u) => u.marked);
   const candidates = marked.length > 0 ? marked : units;
   let selfCorrected = false;
@@ -507,21 +592,21 @@ export function extractMoney(transcript: string, locale: SupportedLocale): Money
       if (u.marked) continue;
       const t = tokens[u.tokens[0]!]!;
       if (!(t.fraction === '' && /^\d{1,2}$/.test(t.text) && t.whole >= 1 && t.whole <= 20)) flags.add('MULTIPLE');
-      else if (!plainCountContext(text, u)) flags.add('MULTIPLE');
+      else if (!plainCountContext(text, u, home)) flags.add('MULTIPLE');
     }
   }
-  if (tokens.length > 0 && (hasMagnitude(text) || mixedSpelled(text, marked.length))) {
+  if (tokens.length > 0 && (hasMagnitude(text) || mixedSpelled(text, marked.length, home))) {
     flags.add(hasMagnitude(text) ? 'MAGNITUDE' : 'MALFORMED');
   }
-  if (DASH_NEAR_AMOUNT_RE.test(text) || RANGE_RE.test(text) || BETWEEN_RE.test(text)) flags.add('RANGE');
+  if (M.DASH_NEAR_AMOUNT_RE.test(text) || M.RANGE_RE.test(text) || M.BETWEEN_RE.test(text)) flags.add('RANGE');
   if (NEGATIVE_RE.test(text)) flags.add('NEGATIVE');
   if (MULTIPLIER_RE.test(text)) flags.add('MULTIPLIER');
   if (LEADING_DECIMAL_RE.test(text)) flags.add('LEADING_DECIMAL');
   if (EXPRESSION_RE.test(text) || ADJUSTMENT_SYMBOL_RE.test(text)) flags.add('EXPRESSION');
-  if (hasCurrencyViolation(transcript, locale)) flags.add('CURRENCY');
-  if (hasDerivedTotalCue(transcript, locale)) flags.add('DERIVED');
+  if (hasCurrencyViolation(transcript, locale, home)) flags.add('CURRENCY');
+  if (hasDerivedTotalCue(transcript, locale, home)) flags.add('DERIVED');
   // Shared closed-world gate: ONE modelled amount expression in the whole utterance, or not an exact amount.
-  if (!closedWorldAmountGate(transcript, locale).ok) flags.add('CLOSED_WORLD');
+  if (!closedWorldAmountGate(transcript, locale, home).ok) flags.add('CLOSED_WORLD');
   return { text, tokenCount: tokens.length, units, candidates, flags: Array.from(flags), selfCorrected };
 }
 
@@ -568,18 +653,17 @@ const ZH_SMALL_RE = new RegExp(`(?<![${ZH_NUM}])[${ZH_NUM}](?![${ZH_NUM}])`, 'gu
 const ZH_BIG_RE = new RegExp(`[${ZH_NUM}]{2,}|[千万萬百半亿億佰仟拾]|(?<=[${ZH_NUM}\\d])[零〇]|[零〇](?=[${ZH_NUM}\\d])`, 'gu');
 /** A connector / list comma between a number word and a marker: "ninety and 5 euros", "fifty, 5 euros". */
 const MARK_GAP = '[\\s,;:]*(?:(?:and|et|y|e|or|ou|o|to|a|à|und|con|avec|और|এবং|বা|या|أو|和|与|及|又|或|到|至)(?![\\p{L}\\p{M}])[\\s,;:]*|و)?';
-const MARK_AFTER_RE = new RegExp(`^${MARK_GAP}(?:${EURO_MARK}|${CENT_WORD})`, 'u');
-const MARK_BEFORE_RE = new RegExp(`(?:${EURO_MARK}|${CENT_WORD})${MARK_GAP}$`, 'u');
 const AR_PROCLITIC_RE = /^(?:وال|فال|بال|كال|لل|ال|[وفبكل])/u;
 const NEAR_WINDOW = 48;
 
 /** Token scan (no giant alternation regex): spelled number words in `nt` (already folded for locale `i`). */
-function scanSpelled(nt: string, i: number): { any: boolean; big: boolean; near: boolean } {
+function scanSpelled(nt: string, i: number, home: HomeCurrency): { any: boolean; big: boolean; near: boolean } {
+  const M = mk(home);
   let any = false;
   let big = false;
   let near = false;
   const touchesMark = (start: number, end: number): boolean =>
-    MARK_BEFORE_RE.test(nt.slice(Math.max(0, start - NEAR_WINDOW), start)) || MARK_AFTER_RE.test(nt.slice(end, end + NEAR_WINDOW));
+    M.MARK_BEFORE_RE.test(nt.slice(Math.max(0, start - NEAR_WINDOW), start)) || M.MARK_AFTER_RE.test(nt.slice(end, end + NEAR_WINDOW));
   const note = (isBig: boolean, start: number, end: number): void => {
     any = true;
     if (isBig) big = true;
@@ -599,8 +683,8 @@ function scanSpelled(nt: string, i: number): { any: boolean; big: boolean; near:
   }
   return { any, big, near };
 }
-const hasNumberWord = (text: string): boolean =>
-  SUPPORTED_LOCALES.some((l, i) => scanSpelled(normalizeText(text, l), i).any);
+const hasNumberWord = (text: string, home: HomeCurrency): boolean =>
+  SUPPORTED_LOCALES.some((l, i) => scanSpelled(normalizeText(text, l), i, home).any);
 
 const WORD_CH = /[\p{L}\p{M}\p{Nd}]/u;
 const SEP = `[.,${DEC}${GRP}]`;
@@ -646,8 +730,9 @@ export function groundAmount(
   span: string | undefined,
   amountCents: number,
   locale: SupportedLocale,
+  home: HomeCurrency = DEFAULT_HOME_CURRENCY,
 ): GroundingResult {
-  const ex = extractMoney(transcript, locale);
+  const ex = extractMoney(transcript, locale, home);
   if (ex.flags.includes('UNNORMALIZABLE')) return UNGROUNDED;
   const cue = ex.selfCorrected; // cue STRICTLY between the last two candidates (MULTIPLE already waived)
   if (ex.flags.length > 0) return AMBIGUOUS;
@@ -663,15 +748,15 @@ export function groundAmount(
   }
 
   if (ex.tokenCount === 0) {
-    if (spanText !== undefined && !hasNumberWord(spanText)) return UNGROUNDED;
-    const p = parseLocaleAmountEur(transcript, locale);
+    if (spanText !== undefined && !hasNumberWord(spanText, home)) return UNGROUNDED;
+    const p = parseLocaleAmountEur(transcript, locale, home);
     return p.ok && p.amountCents === amountCents ? { ok: true } : UNGROUNDED;
   }
   if (spanText === undefined) return ex.candidates.some((u) => u.cents === amountCents) ? { ok: true } : UNGROUNDED;
   // Digits exist in the transcript, so a digitless span can never carry the amount.
   const st = numericTokens(spanText, locale);
   if (st.malformed) return AMBIGUOUS;
-  const spanUnits = moneyUnits(spanText, st.tokens, locale);
+  const spanUnits = moneyUnits(spanText, st.tokens, locale, home);
   if (spanUnits.length === 0) return UNGROUNDED;
   if (!cue && spanUnits.length !== 1) return AMBIGUOUS;
 
