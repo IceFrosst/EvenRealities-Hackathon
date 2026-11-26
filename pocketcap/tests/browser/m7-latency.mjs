@@ -126,12 +126,14 @@ async function main() {
   // Without ?bench=1 nothing is exposed.
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
+  { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   check('without ?bench=1 nothing is exposed on window', (await page.evaluate(() => typeof window.__pocketcapBench)) === 'undefined');
 
   const benchUrl = new URL(baseUrl);
   benchUrl.searchParams.set('bench', '1');
   await page.goto(benchUrl.href, { waitUntil: 'networkidle' });
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
+  { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   check('with ?bench=1 the read-only hook is exposed', (await page.evaluate(() => typeof window.__pocketcapBench?.trials)) === 'function');
   const cold = await page.evaluate(() => window.__pocketcapBench.coldStart());
   check('cold-start number is present', cold !== null && typeof cold.menuToReadyMs === 'number');

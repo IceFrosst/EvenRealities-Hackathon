@@ -92,7 +92,10 @@ async function noClipping(page, label) {
     }
     const panel = document.querySelector('[data-testid="checkout-panel"]').getBoundingClientRect();
     for (const id of ['explain-route', 'explain-disclosure', 'explain-mode', 'explanation', 'explanation-source']) {
-      const b = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+      const node = document.querySelector(`[data-testid="${id}"]`);
+      const b = node.getBoundingClientRect();
+      // Only the source line may be hidden, and only while it is empty; anything else must be laid out.
+      if (b.width === 0 && b.height === 0 && id === 'explanation-source' && (node.textContent ?? '').trim() === '') continue;
       if (b.left < panel.left - 0.5 || b.right > panel.right + 0.5) bad.push(`${id} outside the checkout panel`);
     }
     return { bad, overflowX: document.documentElement.scrollWidth - vw };
@@ -145,6 +148,7 @@ async function run(browser, profile, contextOptions) {
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
+  { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   await waitAttr(page, 'locale', 'en');
 
   // ---- common: selector, label, badge, disclosure ----

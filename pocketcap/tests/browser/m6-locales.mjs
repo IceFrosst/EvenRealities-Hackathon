@@ -114,6 +114,7 @@ async function run(browser, profile, contextOptions) {
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
+  { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   await waitAttr(page, 'locale', 'en');
   check(`${profile}: simulated-transcript label present`, /no live speech recognition/.test(await text(page, T('sim-label'))));
 

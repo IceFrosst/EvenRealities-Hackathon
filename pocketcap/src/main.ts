@@ -94,8 +94,8 @@ function renderCheckoutPanel(
   controller: PocketCapShellController,
   speech: PocketCapSpeechCheckout | undefined,
 ): HTMLElement {
-  const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
-  panel.append(el('h2', { text: 'Checkout · read-only' }));
+  const panel = el('section', { className: 'checkout card', testId: 'checkout-panel', attrs: { 'aria-label': 'Checkout (simulated)' } });
+  panel.append(el('h3', { text: 'Check a purchase (read-only)' }));
   panel.append(
     el('p', {
       className: 'sim-label',
@@ -104,7 +104,7 @@ function renderCheckoutPanel(
     }),
   );
 
-  const fixtures = el('div', { className: 'row', testId: 'fixtures' });
+  const fixtures = el('div', { className: 'row', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Example phrases' } });
   let fixturesLocale: string | null = null;
   /** Fixture phrases follow the shell locale; rebuilt only when it changes (keeps focus stable). */
   const renderFixtures = (locale: keyof typeof CHECKOUT_FIXTURE_PHRASES_BY_LOCALE): void => {
@@ -246,10 +246,11 @@ function renderCheckoutPanel(
 
   const guidance = el('div', { className: 'notice', testId: 'decision-guidance' });
   result.append(explanationEl, guidance, noticeEl);
-  const savedLink = el('a', { text: 'View saved items in Phone companion', attrs: { href: '#phone-companion' } });
+  const savedLink = el('a', { className: 'jump', text: 'View saved items in Phone companion', attrs: { href: '#phone-companion' } });
   const harness = el('section', { className: 'harness', attrs: { 'aria-label': 'Demo state and settings' } });
-  harness.append(el('h3', { text: 'Demo state & settings' }), synth, stateEl, routeRow, disclosureEl, speechBox);
-  panel.append(fixtures, form, result, actions, savedEl, savedLink, harness);
+  harness.append(el('h4', { text: 'Demo state & settings' }), synth, stateEl, routeRow, disclosureEl, speechBox);
+  const examplesLabel = el('p', { className: 'meta', text: 'Or try an example phrase:' });
+  panel.append(form, examplesLabel, fixtures, result, actions, savedEl, savedLink, harness);
 
   let lastSpokenShown: string | null = null;
   session.subscribe((v: CheckoutView) => {
@@ -388,24 +389,49 @@ function renderApp(
   phonePanel.setAttribute('aria-label', 'Phone setup and review');
   mountPhoneSetup(phonePanel, phone);
 
+  // Product header: the owner brand lockup (inlined SVG <template> in index.html; no asset request).
   const header = el('header', { className: 'product-head' });
-  header.append(el('h1', { text: 'Two Cents' }), el('p', { text: 'Check a purchase against your plan. Review the same session on your phone.' }), el('p', { className: 'meta', text: `SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified` }));
+  const title = el('h1');
+  const lockup = document.getElementById('tc-lockup');
+  if (lockup instanceof HTMLTemplateElement) title.append(lockup.content.cloneNode(true));
+  title.append(el('span', { className: 'visually-hidden', text: 'Two Cents' }));
   const nav = el('nav', { attrs: { 'aria-label': 'Quick jumps' } });
   nav.append(el('a', { text: 'Checkout', attrs: { href: '#checkout' } }), el('a', { text: 'Phone companion', attrs: { href: '#phone-companion' } }));
-  header.append(nav);
-  const instrument = el('div', { className: 'instrument' });
-  const lensFrame = el('section', { className: 'lens-frame', attrs: { 'aria-label': 'Simulated lens preview' } });
-  lensFrame.append(el('h2', { text: 'Even G2 lens preview · simulated 576×288' }), lens);
+  const headCopy = el('div', { className: 'head-copy' });
+  headCopy.append(
+    el('p', { className: 'lede', text: 'Check a purchase against your plan. Review the same session on your phone.' }),
+    el('p', { className: 'status-pill', testId: 'shell-status', text: `SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified` }),
+  );
+  header.append(title, nav, headCopy);
+
+  // Glasses: the simulated G2 lens in a graphite bezel, then the checkout that drives it.
+  const glasses = el('section', { className: 'stage glasses', testId: 'glasses-stage', attrs: { 'aria-labelledby': 'glasses-title' } });
+  glasses.id = 'checkout';
+  const glassesHead = el('div', { className: 'stage-head' });
+  glassesHead.append(
+    el('h2', { text: 'Glasses checkout', attrs: { id: 'glasses-title' } }),
+    el('p', { text: 'Type or pick a purchase. The answer appears on the lens, the way Even G2 would show it.' }),
+  );
+  const lensFrame = el('figure', { className: 'lens-bezel lens-frame', testId: 'lens-bezel' });
+  lensFrame.append(lens, el('figcaption', { className: 'lens-caption', text: 'Even G2 lens preview, simulated 576×288 monochrome display' }));
   const checkout = renderCheckoutPanel(session, controller, speech);
-  checkout.id = 'checkout';
+  glasses.append(glassesHead, lensFrame, checkout);
+
+  // Phone companion: its own neutral UI, shown inside a quiet device frame.
   phonePanel.id = 'phone-companion';
-  const diagnostics = el('details');
-  diagnostics.append(el('summary', { text: 'Harness diagnostics' }), metaEl);
+  const companion = el('div', { className: 'companion', testId: 'companion-frame' });
+  companion.append(phonePanel);
+
+  // Developer tools: harness PTT, lens locale preview and diagnostics, collapsed by default.
+  const devtools = el('details', { className: 'devtools', testId: 'dev-tools' });
+  const devBody = el('div', { className: 'devtools-body' });
   controls.setAttribute('aria-label', 'Harness: PTT and locale preview');
-  instrument.append(lensFrame, checkout, el('h2', { text: 'Harness: PTT & locale preview' }), controls, diagnostics);
-  const onboarding = el('section');
+  devBody.append(el('h2', { text: 'Harness: PTT & lens language preview' }), controls, el('h2', { text: 'Diagnostics' }), metaEl);
+  devtools.append(el('summary', { text: 'Developer tools' }), devBody);
+
+  const onboarding = el('section', { className: 'card' });
   mountOnboarding(onboarding);
-  root.replaceChildren(header, onboarding, instrument, phonePanel);
+  root.replaceChildren(header, onboarding, glasses, companion, devtools);
 
   const update = (snap: ShellSnapshot): void => {
     for (const locale of SUPPORTED_LOCALES) controls.querySelector(`[data-testid="locale-${locale}"]`)?.setAttribute('aria-pressed', String(snap.locale === locale));

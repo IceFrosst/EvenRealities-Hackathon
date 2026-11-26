@@ -64,9 +64,19 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       kids.push(done);
     } else {
       const head = el('div', 'ob-head');
+      const title = el('div', 'ob-title');
       const h = el('h2', undefined, model.step === 1 ? 'Step 1 of 2 · Money source' : 'Step 2 of 2 · AI', 'onboarding-heading');
       h.tabIndex = -1;
-      head.append(h);
+      // Visual progress only; the heading already says which step this is.
+      const steps = el('div', 'ob-steps');
+      steps.setAttribute('aria-hidden', 'true');
+      for (const n of [1, 2]) {
+        const s = el('span');
+        s.dataset.on = String(n <= (model.step === 1 ? 1 : 2));
+        steps.append(s);
+      }
+      title.append(h, el('p', 'ob-lede', 'Optional setup. Your choices stay in memory for this session only.'), steps);
+      head.append(title);
       if (model.step === 1) {
         const skip = el('button', undefined, COPY.skip, 'onboarding-skip');
         skip.type = 'button';
