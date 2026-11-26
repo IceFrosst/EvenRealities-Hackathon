@@ -152,7 +152,7 @@ export class Responses {
           model = found.model;
         }
         const r = await this.fetcher(RESOURCE + '/responses', { method: 'POST', redirect: 'error', signal,
-          headers: { Authorization: `Bearer ${lease.access}`, 'Content-Type': 'application/json' }, body: JSON.stringify(build(model)) });
+          headers: { Authorization: `Bearer ${lease.access}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(build(model)) });
         if (!valid()) return { status: 'disconnected' } as Result;
         if (!r.ok) {
           Object.assign(d, await errorDiagnostic(r));
@@ -162,7 +162,12 @@ export class Responses {
         d.httpStatus = r.status;
         const rid = requestIdOf(r); if (rid) d.requestId = rid;
         const bad = (status: FailureStatus, reason: string) => { d.reason = reason; this.log(`/v1/responses ${status}: reason=${reason}.`); return { status } as Result; };
-        if (r.redirected || !r.headers.get('content-type')?.includes('text/event-stream') || !r.body) return bad('failed', 'not-event-stream');
+        const ct = (r.headers.get('content-type') ?? '').toLowerCase();
+        if (r.redirected || !ct.includes('text/event-stream') || !r.body) {
+          // Record only the media type (sanitised), never the body: it tells us what the route actually returned.
+          const mt = ct.split(';')[0]!.trim();
+          return bad('failed', /^[a-z0-9.+\/-]{1,40}$/.test(mt) ? `not-event-stream:${mt}` : 'not-event-stream');
+        }
         const reader = r.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
         const abort = () => { void reader.cancel().catch(() => {}); };
         signal.addEventListener('abort', abort, { once: true });

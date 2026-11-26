@@ -1,0 +1,43 @@
+{
+  "model": "gpt-6.2-sol",
+  "requested": 1,
+  "attempted": 1,
+  "valid": 0,
+  "invalidOutput": 0,
+  "failures": {
+    "failed": 1
+  },
+  "stoppedBy": null,
+  "concurrency": 1,
+  "latencyMs": {
+    "p50": 1480,
+    "p95": 1480,
+    "max": 1480
+  },
+  "wallSeconds": 1.5,
+  "cases": [
+    {
+      "id": "tc-007c075f7cc5",
+      "status": "failed",
+      "latencyMs": 1480
+    }
+  ],
+  "stage": "done",
+  "error": {
+    "status": "failed",
+    "httpStatus": 200,
+    "reason": "not-event-stream"
+  },
+  "catalogModels": [
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.1-terra",
+    "gpt-6.1-sol",
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna"
+  ]
+}

@@ -3,4 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/pocketcap"
 mkdir -p out
-exec npm run eval:chatgpt -- --holdout ../tools/matcher-ab-phase2/model-input.json --out out/siwc-predictions.json --limit "${1:-1}"
+exec npm run eval:chatgpt -- --holdout ../tools/matcher-ab-phase2/model-input.json --out out/siwc-predictions.json --limit "${1:-1}" ${2:+--model "$2"}

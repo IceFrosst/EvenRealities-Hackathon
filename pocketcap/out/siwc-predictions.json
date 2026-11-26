@@ -1,0 +1,12 @@
+{
+  "label": "gpt-6.2-sol-siwc-plan",
+  "predictions": [
+    {
+      "id": "tc-007c075f7cc5",
+      "action": "CLARIFY",
+      "amountCents": null,
+      "amountSpan": null,
+      "error": "failed"
+    }
+  ]
+}
