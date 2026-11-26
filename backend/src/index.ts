@@ -220,7 +220,7 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   }
   // Closed-world guard: only the home currency (symbol, code, words) may appear.
   const home = String(input.facts.currency);
-  if (!explainTextAllowed(text, home)) return json(502, { error: 'upstream_error' }, cors);
+  if (!explainTextAllowed(text, home, input.locale)) return json(502, { error: 'upstream_error' }, cors);
   return json(200, {
     schemaVersion: '1', provider: 'openai', locale: input.locale, explanationText: text.trim(), source: 'provider',
   }, cors);

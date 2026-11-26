@@ -358,7 +358,7 @@ describe('explainTextAllowed', () => {
     ['EUR', 'That is €18.50 over.'], ['EUR', 'About 18.50 EUR, or 18 euros.'],
     ['USD', 'That is $18.50 or US$18.50 or 18 dollars.'], ['USD', 'Bus$ is not here, but US$5 is fine.'.replace('Bus$ is not here, but ', '')],
     ['GBP', 'That is £18.50, 18 pounds sterling, 5 GBP.'],
-    ['EUR', 'Your budget is on track; try the euro-zone ring tone.'],
+    ['EUR', 'Your budget is on track; try the eurozone ring tone.'],
     ['EUR', 'Currency words inside others: eurozone, dollarize, yenta? Nope.'.replace(/ Nope\./, '').replace('dollarize', 'Dollarama').replace('yenta?', 'Yentl')],
   ])('%s accepts %j', (home, text) => {
     expect(explainTextAllowed(text, home)).toBe(true);
@@ -403,6 +403,51 @@ describe('explainTextAllowed', () => {
     ['GBP', 'About 5 GBP over; 3 pennies left, one penny short.'],
   ])('accepts legitimate home-currency text: %s %j', (home, text) => {
     expect(explainTextAllowed(text, home)).toBe(true);
+  });
+  const ALL = ['EUR', 'USD', 'GBP'];
+  const bypass: Array<[string, string[]]> = [
+    ['18dollars', ['EUR', 'GBP']], ['18euros', ['USD', 'GBP']], ['18pounds', ['EUR', 'USD']],
+    ['BOB', ALL], ['twenty BOB', ALL], ['twenty try', ALL], ['Canadian 20 dollars', ['USD']],
+    ['20 dollars canadiens', ['USD']], ['20 pounds Egyptian', ['GBP']], ['vingt roupies', ALL], ['20 جنيه', ALL],
+    ['बीस पाउण्ड', ['EUR', 'USD']], ['UЅD', ALL], ['ＵЅＤ', ALL], ['twenty ＢＯＢ', ALL],
+    // generalisations of the same classes
+    ['18dollar', ['EUR', 'GBP']], ['18euro', ['USD', 'GBP']], ['18 dólares', ['EUR', 'GBP']], ['vingt euros', ['USD', 'GBP']],
+    ['veinte libras', ['EUR', 'USD']], ['twenty NOK', ALL], ['twenty Try', ALL], ['20 try', ALL], ['try 20', ALL],
+    ['dollars 20 Canadian', ['USD']], ['20 libras egipcias', ['GBP']], ['20 euros suisses', ['EUR']],
+    ['20 dollars australiens', ['USD']], ['20 pounds Egyptian', ['GBP']], ['20 جنيهات', ALL], ['बीस पौंड', ['EUR', 'USD']],
+    ['vingt roupie', ALL], ['veinte rupias', ALL], ['20 pesos', ALL], ['20 couronnes', ALL], ['20 dirhams', ALL],
+    ['Аpple', ALL], ['Ѕ', ALL], ['Ελλάδα 5', ALL], ['EUR\u0405', ALL], ['5 евро', ALL],
+  ];
+  it.each(bypass.flatMap(([txt, homes]) => homes.map((h) => [h, txt] as const)))(
+    'review bypass: %s rejects %j', (home, text) => {
+      expect(explainTextAllowed(text, home)).toBe(false);
+    });
+  it.each(['BOB', 'twenty try', 'UЅD', 'Привет', 'Ελλάδα'].flatMap((x) => ['en', 'fr', 'es', 'hi', 'bn', 'ar', 'zh'].map((l) => [l, x] as const)))(
+    'locale %s rejects Cyrillic/Greek/code text %j', (locale, text) => {
+      expect(explainTextAllowed(text, 'EUR', locale)).toBe(false);
+    });
+  it('every standalone uppercase ISO code rejects; lowercase ordinary-word codes only near numbers', () => {
+    for (const c of ['AED', 'BOB', 'TRY', 'ZWL', 'XOF', 'PLN', 'KZT', 'MAD', 'ALL']) {
+      expect(explainTextAllowed(c, 'EUR')).toBe(false);
+      expect(explainTextAllowed(`over ${c} here`, 'USD')).toBe(false);
+    }
+    expect(explainTextAllowed('Please try again, you are on track.', 'EUR')).toBe(true);
+    expect(explainTextAllowed('Ils sont dans le budget.', 'EUR')).toBe(true);
+    expect(explainTextAllowed('twenty try', 'EUR')).toBe(false);
+    expect(explainTextAllowed('try twenty', 'EUR')).toBe(false);
+  });
+  it.each([
+    ['EUR', 'Vous avez dépensé 18,50 €, soit 18 euros et 50 centimes de plus que prévu.'],
+    ['EUR', 'Gastaste 18,50 €, unos 18 euros y 50 céntimos, dentro de tu presupuesto.'],
+    ['EUR', 'You are €18.50 over, about 18 euros and 50 cents; that is 18.50 EUR.'],
+    ['USD', 'Vous avez dépensé 18,50 $, soit 18 dollars américains et 50 cents.'],
+    ['USD', 'Gastaste $18.50, unos 18 dólares estadounidenses y 50 centavos.'],
+    ['USD', 'You spent 18 US dollars and 50 cents, about 18.50 USD.'],
+    ['GBP', 'Vous avez dépensé 18,50 £, soit 18 livres sterling et 50 pence.'],
+    ['GBP', 'Gastaste £18.50, unos 18 libras esterlinas y 50 peniques.'],
+    ['GBP', 'You spent £18.50, about 18 pounds sterling and 50 pence, or 18.50 GBP.'],
+  ])('legitimate multilingual home-currency text: %s %j', (home, text) => {
+    expect(explainTextAllowed(text, home, text.startsWith('Vous') ? 'fr' : text.startsWith('Gastaste') ? 'es' : 'en')).toBe(true);
   });
   it('rejects zero-width-obfuscated symbols', () => {
     expect(explainTextAllowed('€\u200b5 and G\u200bBP 5'.replace('€', '£'), 'EUR')).toBe(false);
