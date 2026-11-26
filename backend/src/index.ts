@@ -24,6 +24,10 @@ export interface Env {
   CONNECT_DAILY_CAP?: string;
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   DAILY_CAP?: DurableObjectNamespace;
+  /** ether.fi egress relay (https only). Set both to route all ether.fi calls via the relay; unset = direct. */
+  ETHERFI_RELAY_URL?: string;
+  /** Wrangler secret shared with the relay's RELAY_SECRET. */
+  ETHERFI_RELAY_SECRET?: string;
 }
 
 const MAX_ETHERFI_BODY_BYTES = 8192;
@@ -283,11 +287,11 @@ async function handleEtherfi(
     return exchangeToken({
       clientId: input.clientId as string, code: input.code as string,
       codeVerifier: input.codeVerifier as string, redirectUri: input.redirectUri as string,
-    }, cors);
+    }, env, cors);
   }
-  if (route === 'refresh') return refreshToken(input.clientId as string, input.refreshToken as string, cors);
-  if (route === 'transactions') return fetchTransactions(token, txQuery, cors);
-  return fetchBalance(token, cors);
+  if (route === 'refresh') return refreshToken(input.clientId as string, input.refreshToken as string, env, cors);
+  if (route === 'transactions') return fetchTransactions(token, txQuery, env, cors);
+  return fetchBalance(token, env, cors);
 }
 
 async function handleConnect(

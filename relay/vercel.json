@@ -1,0 +1,3 @@
+{
+  "functions": { "api/etherfi.js": { "maxDuration": 10 } }
+}
