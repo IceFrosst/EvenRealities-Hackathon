@@ -1,0 +1,8 @@
+{
+  "name": "two-cents-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiny egress relay: lets the Two Cents Worker reach mcp.ether.fi (blocked for Cloudflare Workers)",
+  "engines": { "node": ">=20" }
+}

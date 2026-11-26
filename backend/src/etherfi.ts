@@ -61,11 +61,47 @@ export function isAllowedRedirectUri(raw: unknown, env: Env, selfOrigin: string)
   return false;
 }
 
-async function timedFetch(url: string, init: RequestInit, overall: AbortSignal): Promise<Response> {
+const RELAY_TIMEOUT_MS = 5500; // relay's own 4 s upstream timeout + hop
+const MAX_RELAY_ENVELOPE_BYTES = 1_600_000; // 256 KB upstream body, worst-case JSON escaping
+type Target = 'register' | 'token' | 'mcp';
+const NULL_BODY = new Set([101, 204, 205, 304]);
+
+/** Sends one ether.fi request through the relay and rebuilds a Response so callers are unchanged. */
+async function relayFetch(env: Env, target: Target, init: RequestInit, signal: AbortSignal): Promise<Response> {
+  const url = env.ETHERFI_RELAY_URL ?? '';
+  let u: URL;
+  try { u = new URL(url); } catch { throw new Upstream(); }
+  if (u.protocol !== 'https:' || !env.ETHERFI_RELAY_SECRET) throw new Upstream();
+  const res = await fetch(u.href, {
+    method: 'POST', redirect: 'manual', signal,
+    headers: { 'content-type': 'application/json', 'x-relay-secret': env.ETHERFI_RELAY_SECRET },
+    body: JSON.stringify({ target, headers: init.headers ?? {}, body: typeof init.body === 'string' ? init.body : '' }),
+  });
+  if (res.status === 504) { await discard(res); throw new Timeout(); }
+  if (res.status !== 200) { await discard(res); throw new Upstream(); }
+  let env2: unknown;
+  try { env2 = JSON.parse(await readText(res, MAX_RELAY_ENVELOPE_BYTES)); } catch (e) {
+    if (e instanceof Timeout) throw e;
+    throw new Upstream();
+  }
+  if (!isObj(env2) || typeof env2.status !== 'number' || !Number.isInteger(env2.status) || env2.status < 200 || env2.status > 599
+    || typeof env2.body !== 'string' || !isObj(env2.headers)) throw new Upstream();
+  const headers = new Headers();
+  for (const k of ['content-type', 'mcp-session-id']) {
+    const v = env2.headers[k];
+    if (typeof v === 'string') { try { headers.set(k, v); } catch { throw new Upstream(); } }
+  }
+  return new Response(NULL_BODY.has(env2.status) ? null : env2.body, { status: env2.status, headers });
+}
+
+async function timedFetch(env: Env, target: Target, url: string, init: RequestInit, overall: AbortSignal): Promise<Response> {
+  const relay = env.ETHERFI_RELAY_URL !== undefined || env.ETHERFI_RELAY_SECRET !== undefined;
   try {
-    return await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout(ETHERFI_TIMEOUT_MS), overall]) });
+    const signal = AbortSignal.any([AbortSignal.timeout(relay ? RELAY_TIMEOUT_MS : ETHERFI_TIMEOUT_MS), overall]);
+    if (relay) return await relayFetch(env, target, init, signal);
+    return await fetch(url, { ...init, redirect: 'manual', signal });
   } catch (e) {
-    if (isTimeout(e)) throw new Timeout();
+    if (e instanceof Timeout || isTimeout(e)) throw new Timeout();
     throw new Upstream();
   }
 }
@@ -123,7 +159,7 @@ export async function registerClient(
     const blocked = await charge();
     if (blocked) return blocked;
     const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
-    const res = await timedFetch(REGISTER_URL, {
+    const res = await timedFetch(env, 'register', REGISTER_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
@@ -155,10 +191,10 @@ export const REFRESH_RE = /^[\x21-\x7e]{8,4096}$/;
  * Token endpoint call shared by code exchange and refresh. The refresh token (if any) is passed through
  * to the app unchanged and is never logged or stored here.
  */
-async function tokenRequest(params: Record<string, string>, rejectedStatus: number, cors: Record<string, string>): Promise<Response> {
+async function tokenRequest(env: Env, params: Record<string, string>, rejectedStatus: number, cors: Record<string, string>): Promise<Response> {
   try {
     const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
-    const res = await timedFetch(TOKEN_URL, {
+    const res = await timedFetch(env, 'token', TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
       body: new URLSearchParams(params).toString(),
@@ -183,16 +219,16 @@ async function tokenRequest(params: Record<string, string>, rejectedStatus: numb
   }
 }
 
-export function exchangeToken(input: TokenInput, cors: Record<string, string>): Promise<Response> {
-  return tokenRequest({
+export function exchangeToken(input: TokenInput, env: Env, cors: Record<string, string>): Promise<Response> {
+  return tokenRequest(env, {
     grant_type: 'authorization_code', client_id: input.clientId, code: input.code,
     code_verifier: input.codeVerifier, redirect_uri: input.redirectUri, resource: RESOURCE,
   }, 400, cors);
 }
 
 /** Refresh grant: an upstream rejection means the connection expired/was revoked, so the app must reconnect (401). */
-export function refreshToken(clientId: string, refresh: string, cors: Record<string, string>): Promise<Response> {
-  return tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId, resource: RESOURCE }, 401, cors);
+export function refreshToken(clientId: string, refresh: string, env: Env, cors: Record<string, string>): Promise<Response> {
+  return tokenRequest(env, { grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId, resource: RESOURCE }, 401, cors);
 }
 
 export const TOKEN_RE = /^[A-Za-z0-9\-._~+/]{8,4096}={0,2}$/;
@@ -220,8 +256,8 @@ export function sanitizeAccount(v: unknown): Record<string, unknown> | null {
   return { hasVault, currency, totalBalance, availableBalance, creditLimit, borrowed, tradingPositionsIncluded };
 }
 
-export function fetchBalance(token: string, cors: Record<string, string>): Promise<Response> {
-  return callTool(token, TOOL, {}, MAX_UPSTREAM_BYTES, (data) => {
+export function fetchBalance(token: string, env: Env, cors: Record<string, string>): Promise<Response> {
+  return callTool(env, token, TOOL, {}, MAX_UPSTREAM_BYTES, (data) => {
     const safe = sanitizeAccount(data);
     return safe ? { ...safe, fetchedAt: new Date().toISOString() } : null;
   }, cors);
@@ -229,7 +265,7 @@ export function fetchBalance(token: string, cors: Record<string, string>): Promi
 
 /** One read-only MCP tool call: initialize, initialized, tools/list (annotation check), tools/call. */
 async function callTool(
-  token: string, toolName: string, args: Record<string, unknown>, maxCallBytes: number,
+  env: Env, token: string, toolName: string, args: Record<string, unknown>, maxCallBytes: number,
   shape: (data: unknown) => unknown, cors: Record<string, string>,
 ): Promise<Response> {
   const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
@@ -244,7 +280,7 @@ async function callTool(
     };
     if (session) headers['mcp-session-id'] = session;
     if (version) headers['mcp-protocol-version'] = version;
-    const res = await timedFetch(MCP_URL, {
+    const res = await timedFetch(env, 'mcp', MCP_URL, {
       method: 'POST', headers,
       body: JSON.stringify({ jsonrpc: '2.0', ...(id !== undefined ? { id } : {}), method, ...(params !== undefined ? { params } : {}) }),
     }, overall);
@@ -386,7 +422,7 @@ export function sanitizeTransactions(data: unknown, page = 1): Record<string, un
   return out;
 }
 
-export function fetchTransactions(token: string, q: TxQuery, cors: Record<string, string>): Promise<Response> {
+export function fetchTransactions(token: string, q: TxQuery, env: Env, cors: Record<string, string>): Promise<Response> {
   const args: Record<string, unknown> = { limit: MAX_TX, ...q };
-  return callTool(token, TX_TOOL, args, MAX_TX_UPSTREAM_BYTES, (d) => sanitizeTransactions(d, q.page ?? 1), cors);
+  return callTool(env, token, TX_TOOL, args, MAX_TX_UPSTREAM_BYTES, (d) => sanitizeTransactions(d, q.page ?? 1), cors);
 }
