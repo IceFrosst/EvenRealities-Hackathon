@@ -5,20 +5,23 @@
  * https://developers.openai.com/siwc/token-sharing-open-source#a-client-vs-an-agent-host
  */
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { validClientId } from './boundary.ts';
 import { HOST_ID } from './session.ts';
 
-const CLIENT_ID = /^oaiapp_[A-Za-z0-9_-]{1,200}$/;
+const CLIENT_ID = { test: (v: string) => validClientId(v) };
 export type SiwcConfig = { hostId: string; clientId?: string };
 
 export class ConfigStore {
   readonly file: string;
+  readonly linkFile: string;
   private readonly dir: string;
   constructor(dir = process.env.TWO_CENTS_CONFIG_DIR ?? join(homedir(), '.config', 'two-cents')) {
     this.dir = dir;
     this.file = join(dir, 'siwc.json');
+    this.linkFile = join(dir, 'siwc-link.txt');
   }
   /** Loads (and on first use creates) the config. Unknown or malformed fields are discarded. */
   ensure(): SiwcConfig {
@@ -42,6 +45,13 @@ export class ConfigStore {
     this.write(config);
     return config;
   }
+  /** The sign-in link holds this attempt's state/nonce: it lives only in this 0600 file, never in logs. */
+  writeLink(url: string): void {
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    writeFileSync(this.linkFile, url + '\n', { mode: 0o600 });
+    chmodSync(this.linkFile, 0o600);
+  }
+  removeLink(): void { rmSync(this.linkFile, { force: true }); }
   private write(config: SiwcConfig): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.${process.pid}.tmp`;

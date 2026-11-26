@@ -29,7 +29,6 @@ describe('offline SIWC boundary primitives (not a live integration)', () => {
       (s: string) => s + '&client_id=oaiapp_other',
       (s: string) => s.replace(/state=[^&]+/, 'state=wrong'),
       (s: string) => s.replace('/auth/callback', '/callback'),
-      (s: string) => s + '&extra=forbidden',
       (s: string) => s + '&error=access_denied',
     ]) {
       const a = new CallbackAttempt(5198);

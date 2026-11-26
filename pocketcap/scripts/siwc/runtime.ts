@@ -14,8 +14,8 @@ export function parsePort(raw: string | undefined, fallback: number, name: strin
 }
 export function createRuntime(o: { callbackPort: number; log: (line: string) => void; fetcher?: typeof fetch; config?: ConfigStore; responseDeadlineMs?: number }) {
   const fetcher = o.fetcher ?? fetch;
-  const sessions = new SessionManager(fetcher);
-  const responses = new Responses(fetcher, sessions, o.responseDeadlineMs);
+  const sessions = new SessionManager(fetcher, Date.now, o.log);
+  const responses = new Responses(fetcher, sessions, o.responseDeadlineMs, o.log);
   const config = o.config ?? new ConfigStore();
   const signIn = new SignIn({ sessions, config, port: o.callbackPort, log: o.log });
   return { sessions, responses, config, signIn };

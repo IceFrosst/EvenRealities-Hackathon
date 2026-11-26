@@ -1,8 +1,14 @@
 /** Terminal-driven sign-in: listener first, then the link is PRINTED for the owner (never sent to the webview). */
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { CallbackAttempt } from './boundary.ts';
 import type { ConfigStore } from './config.ts';
 import { startCallbackListener, type CallbackListener } from './listener.ts';
 import { authorizationUrl, type Capability, type SessionManager } from './session.ts';
+
+const hasClip = () => (process.env.PATH ?? '').split(delimiter).some(d => d && existsSync(join(d, 'clip.exe')));
+const tilde = (p: string) => (p.startsWith(homedir() + '/') ? '~' + p.slice(homedir().length) : p);
 
 export type SignInOutcome = Capability['status'] | 'expired';
 const MESSAGES: Record<string, string> = {
@@ -17,7 +23,7 @@ const MESSAGES: Record<string, string> = {
 export class SignIn {
   private listener: CallbackListener | undefined;
   private attempt: CallbackAttempt | undefined;
-  constructor(private readonly deps: { sessions: SessionManager; config: ConfigStore; port: number; log: (line: string) => void; ttlMs?: number }) {}
+  constructor(private readonly deps: { sessions: SessionManager; config: ConfigStore; port: number; log: (line: string) => void; ttlMs?: number; heartbeatMs?: number }) {}
   get pending(): boolean { return this.listener !== undefined; }
   cancel(): void { this.attempt?.cancel(); this.listener?.close(); }
   /** Starts the listener, prints the link, resolves `done` with the outcome. Rejects (before any link) if the port cannot be bound. */
@@ -25,29 +31,51 @@ export class SignIn {
     if (this.listener) throw new Error('A sign-in attempt is already waiting.');
     const { sessions, config, port, log } = this.deps;
     const cfg = config.ensure();
-    const attempt = new CallbackAttempt(port, cfg.clientId);
+    const ttlMs = this.deps.ttlMs ?? 300_000;
+    const attempt = new CallbackAttempt(port, cfg.clientId, Date.now, ttlMs);
     const url = authorizationUrl(attempt, cfg.hostId);
     let settle!: (o: SignInOutcome) => void;
     const done = new Promise<SignInOutcome>(r => { settle = r; });
     let outcome: SignInOutcome | undefined;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    const startedAt = Date.now();
     const listener = await startCallbackListener(port, async (method, host, target) => {
-      const cap = await sessions.connect(attempt, method, host, target);
-      if (!attempt.spent) return false; // wrong state/shape: not consumed, keep waiting until expiry
-      outcome = cap.status;
-      const id = sessions.registeredClientId();
-      if (cap.status === 'ready' && id && id !== cfg.clientId) config.saveClientId(id);
-      return true;
-    }, this.deps.ttlMs, () => {
+      try {
+        const cap = await sessions.connect(attempt, method, host, target);
+        if (!attempt.spent) { log(`Callback ignored (${sessions.lastRejection ?? 'not usable'}); still waiting until the link expires.`); return false; }
+        outcome = cap.status;
+        const id = sessions.registeredClientId();
+        if (cap.status === 'ready' && id && id !== cfg.clientId) {
+          try { config.saveClientId(id); log('Saved issued client ID to config.'); } catch { log('Could not save the issued client ID to config (sign-in itself succeeded).'); }
+        }
+        return true;
+      } catch (e) { outcome ??= 'invalid'; log('Internal error while handling the callback.'); throw e; }
+    }, ttlMs, () => {
+      clearInterval(heartbeat);
       this.listener = undefined; this.attempt = undefined;
+      try { config.removeLink(); } catch { /* best effort */ }
       if (outcome === undefined) { attempt.cancel(); outcome = 'expired'; }
       log(MESSAGES[outcome] ?? 'Sign-in finished.');
       settle(outcome);
-    });
+    }, log);
     this.listener = listener; this.attempt = attempt;
-    log(`Listening on http://127.0.0.1:${port}/auth/callback (single use, expires in ${Math.round((this.deps.ttlMs ?? 300_000) / 1000)} s).`);
+    heartbeat = setInterval(() => {
+      const left = Math.max(0, Math.round((ttlMs - (Date.now() - startedAt)) / 1000));
+      log(`Still waiting for the browser sign-in (${left}s left). Click Continue on the OpenAI page.`);
+    }, this.deps.heartbeatMs ?? 30_000);
+    heartbeat.unref?.();
+    log(`Listening on http://127.0.0.1:${port}/auth/callback (single use, expires in ${Math.round(ttlMs / 1000)} s).`);
     log(cfg.clientId ? 'Returning sign-in with your saved client ID.' : 'First sign-in: you will name and authorize "Two Cents" in the browser.');
-    log('Open this link in your system browser (do not share it):');
-    log(url);
+    try {
+      config.writeLink(url);
+      const f = tilde(config.linkFile);
+      log('The sign-in link is in a private one-line file (do not share it). Open it in your system browser:');
+      log(hasClip() ? `  cat ${f} | clip.exe     (copies it, then paste into the browser address bar)` : `  cat ${f}`);
+    } catch {
+      log('Could not write the link file; printing the link instead (do not share it):');
+      log(url);
+    }
+    log('Then click Continue on the OpenAI approval page. Close any older OpenAI tab from earlier runs.');
     return { url, done };
   }
 }

@@ -51,9 +51,11 @@ async function main() {
   if (outcome !== 'ready') { console.error(`Sign-in did not complete (${outcome}). Nothing was sent.`); process.exit(1); }
   let code = 0;
   try {
+    log('Discovering model… (up to 10 s)');
     const found = await rt.responses.discoverModel();
     if (found.status !== 'ok') { console.error(`Model discovery failed (${found.status}). Nothing else was sent.`); code = 1; return; }
     log(`Model from your account's catalog: ${found.model}`);
+    log(`Sending request 1/${reqs.length}…`);
     const { predictions, metrics } = await runEval({ reqs, responses: rt.responses, model: found.model, concurrency, timeoutMs,
       onCase: (n, total, rec) => { if (n % 10 === 0 || n === total || rec.status !== 'completed') log(`${n}/${total} ${rec.id} ${rec.status} ${rec.latencyMs} ms`); } });
     const file = resolve(out);

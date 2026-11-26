@@ -36,9 +36,12 @@ Predictions use the same `{label, predictions:[...]}` shape as `backend/scripts/
 
 ## What you do in the browser
 
-1. The terminal prints a `https://auth.openai.com/api/accounts/authorize?...` link after the
-   listener on `http://127.0.0.1:<port>/auth/callback` is ready. Open it in your **system browser**.
-   The link is shown only in the terminal, never in the app.
+1. After the listener on `http://127.0.0.1:<port>/auth/callback` is ready, the terminal writes the
+   sign-in link to the private one-line file `~/.config/two-cents/siwc-link.txt` (0600, deleted when the
+   attempt finishes) and prints how to open it: `cat ~/.config/two-cents/siwc-link.txt | clip.exe`
+   (WSL with `clip.exe` on PATH; paste into the Windows browser) or just `cat ~/.config/two-cents/siwc-link.txt`.
+   The link is never printed in the logs (it holds this attempt's state/nonce) and never shown in the app.
+   While waiting, the terminal prints `Still waiting for the browser sign-in (Ns left). Click Continue on the OpenAI page.` every 30 s.
 2. First time: sign in, name the agent ("Two Cents" is suggested), approve ChatGPT plan usage.
    The callback returns the issued `oaiapp_...` client ID, which is saved and reused.
 3. Open `http://127.0.0.1:5173/` (not `localhost`). In **Settings > Explanations** the card
@@ -48,6 +51,25 @@ Predictions use the same `{label, predictions:[...]}` shape as `backend/scripts/
 4. **Manage usage** opens https://chatgpt.com/settings/usage. Requests can consume plan allowance or
    credits; there is no claim of free usage or hard cost caps. **Disconnect** drops tokens and tries
    revocation; if unconfirmed it tells you to disconnect the app in ChatGPT Settings.
+
+## Troubleshooting (real failure modes)
+
+Every stage logs a line (`Callback request received`, `Callback validated`, `Exchanging authorization code`,
+`Token exchange ok`, `ID token verified`, `Granted scopes ok`, then model discovery and `Sending request 1/N…`).
+Logs contain only stage names, query parameter names, error codes, HTTP status and request ids, never codes,
+state, tokens or the link. The last line you see tells you where it stopped.
+
+- **Nothing after "Listening…" / only heartbeats**: no callback reached the listener. On the OpenAI
+  "Connect Two Cents to ChatGPT" page you must click **Continue**; signing in alone is not enough.
+- **Browser says "Return to the local terminal" but the terminal shows `Callback rejected -> 400` / `state_mismatch`**:
+  that is a stale tab from an earlier run (its `state` belongs to a listener that is gone). Close all older
+  OpenAI tabs and re-open the link from the current run. The listener keeps waiting for the right one.
+- **`Sign-in did not complete` / `EADDRINUSE` on port 1455**: an earlier run still holds the port (or Windows
+  does). Run `--preflight`, stop the old process (`ss -ltnp | grep 1455`), or use `--callback-port N`.
+- **Wrapped link / "invalid state" after pasting**: terminal line wrapping broke the long URL. Do not copy it from
+  the screen; use `cat ~/.config/two-cents/siwc-link.txt | clip.exe` (or `cat` the file) which is a single line.
+- **`Sign-in failed at stage "..."`**: the reason after it (HTTP status, `error=` code, `request-id=`, timeout ms or a jose
+  `ERR_...` code) is the only detail kept; quote it when reporting.
 
 ## Persistence and security
 

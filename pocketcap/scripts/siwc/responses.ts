@@ -12,7 +12,7 @@ import { acceptExplanationText } from '../../src/checkout/guard.ts';
 import { buildExplainRequest } from '../../../backend/src/shared/openai.mjs';
 import { GenerationFence } from './boundary.ts';
 import { RESOURCE, type SessionManager } from './session.ts';
-import { bounded, json, DeadlineError, type Transport } from './transport.ts';
+import { bounded, json, DeadlineError, requestIdOf, type Transport } from './transport.ts';
 
 export type FailureStatus = 'invalid' | 'unavailable' | 'reauth' | 'quota' | 'failed' | 'truncated' | 'oversize'
   | 'timeout' | 'disconnected' | 'refused' | 'forbidden' | 'unsupported';
@@ -52,7 +52,7 @@ const httpStatus = (code: number): FailureStatus | undefined =>
 
 export class Responses {
   private fence = new GenerationFence();
-  constructor(private readonly fetcher: Transport, private readonly sessions: SessionManager, private readonly deadlineMs = 10_000) {}
+  constructor(private readonly fetcher: Transport, private readonly sessions: SessionManager, private readonly deadlineMs = 10_000, private readonly log: (line: string) => void = () => {}) {}
   invalidate() { this.fence.invalidate(); }
 
   /** One /v1/models request, first model the account lists for display (visibility "list"). */
@@ -67,6 +67,7 @@ export class Responses {
     const r = await this.fetcher(RESOURCE + '/models', { headers: { Authorization: `Bearer ${access}` }, redirect: 'error', signal });
     if (!valid()) return { status: 'disconnected' };
     const mapped = httpStatus(r.status);
+    if (!r.ok) this.log(`/v1/models failed: HTTP ${r.status}${requestIdOf(r) ? ` request-id=${requestIdOf(r)}` : ''}.`);
     if (mapped) return { status: mapped };
     const list = await json(r) as { models?: { visibility?: string; slug?: unknown }[] };
     if (!valid()) return { status: 'disconnected' };
@@ -95,6 +96,7 @@ export class Responses {
           headers: { Authorization: `Bearer ${lease.access}`, 'Content-Type': 'application/json' }, body: JSON.stringify(build(model)) });
         if (!valid()) return { status: 'disconnected' } as Result;
         const mapped = httpStatus(r.status);
+        if (!r.ok) this.log(`/v1/responses failed: HTTP ${r.status}${requestIdOf(r) ? ` request-id=${requestIdOf(r)}` : ''}.`);
         if (mapped) return { status: mapped } as Result;
         if (!r.ok || r.redirected || !r.headers.get('content-type')?.includes('text/event-stream') || !r.body) return { status: 'failed' } as Result;
         const reader = r.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
@@ -119,14 +121,17 @@ export class Responses {
             if (event.type === 'response.refusal.delta' || event.type === 'response.refusal.done') return { status: 'refused' } as Result;
             if (event.type === 'response.failed' || event.type === 'error') {
               const code = event.response?.error?.code ?? event.error?.code ?? event.code;
+              const param = event.response?.error?.param ?? event.error?.param;
+              const ok = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v);
+              this.log(`/v1/responses stream error: code=${ok(code) ? code : '(none)'}${ok(param) ? ` param=${param}` : ''}.`);
               return { status: (typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code) ? ERROR_STATUS[code] : 'failed') as FailureStatus };
             }
             if (event.type === 'response.incomplete') return { status: 'failed' } as Result;
             if (event.type !== 'response.completed') continue;
             const response = event.response;
-            if (response?.status !== 'completed' || !Array.isArray(response.output) || response.output.length !== 1) return { status: 'failed' } as Result;
-            const message = response.output[0];
-            if (message.type !== 'message' || message.role !== 'assistant' || message.status !== 'completed' || !Array.isArray(message.content) || message.content.length !== 1) return { status: 'failed' } as Result;
+            if (response?.status !== 'completed' || !Array.isArray(response.output)) return { status: 'failed' } as Result;
+            const message = response.output.find((i: { type?: unknown; role?: unknown }) => i?.type === 'message' && i?.role === 'assistant');
+            if (!message || message.status !== 'completed' || !Array.isArray(message.content) || message.content.length !== 1) return { status: 'failed' } as Result;
             const content = message.content[0];
             if (content.type === 'refusal') return { status: 'refused' } as Result;
             if (content.type !== 'output_text' || typeof content.text !== 'string') return { status: 'failed' } as Result;
