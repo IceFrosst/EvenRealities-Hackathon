@@ -179,15 +179,28 @@ export function filterSignedHeaders(provider, raw) {
   return out;
 }
 
+/**
+ * Strict decode of one JWT JSON segment. Fatal UTF-8, no backslashes (no escapes), plain object only, and no duplicate
+ * keys: every allowed key/value is colon-free, so the number of ':' must equal the number of parsed keys.
+ */
 function b64urlJson(seg) {
   try {
+    if (!/^[A-Za-z0-9_-]+$/.test(seg)) return null;
     const pad = seg.replace(/-/g, '+').replace(/_/g, '/');
     const bin = atob(pad + '='.repeat((4 - (pad.length % 4)) % 4));
-    const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    if (text.includes('\\')) return null;
     const v = JSON.parse(text);
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null;
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+    if ((text.match(/:/g) ?? []).length !== Object.keys(v).length) return null;
+    return v;
   } catch { return null; }
 }
+
+const sameKeys = (o, allowed, required) => {
+  const k = Object.keys(o);
+  return k.every((x) => allowed.includes(x)) && required.every((x) => k.includes(x));
+};
 
 /**
  * Validates the claims of a Coinbase CDP JWT for the exact request `req` (no signature check: Coinbase does that).
@@ -201,12 +214,16 @@ export function coinbaseJwtKeyId(authorization, req, nowMs = Date.now()) {
   const h = b64urlJson(parts[0]);
   const p = b64urlJson(parts[1]);
   if (!h || !p) return null;
+  if (!sameKeys(h, ['alg', 'kid', 'nonce', 'typ'], ['alg', 'kid', 'nonce']) || (h.typ !== undefined && h.typ !== 'JWT')) return null;
+  if (!sameKeys(p, ['iss', 'sub', 'nbf', 'exp', 'uri'], ['iss', 'sub', 'nbf', 'exp', 'uri']) || Object.keys(p).length !== 5) return null;
+  if (typeof h.kid !== 'string' || !/^[A-Za-z0-9/_-]{1,256}$/.test(h.kid)) return null;
+  if (typeof h.nonce !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(h.nonce)) return null;
   if (h.alg !== 'ES256' || typeof h.nonce !== 'string' || h.nonce.length < 8 || h.nonce.length > 128) return null;
   if (typeof h.kid !== 'string' || h.kid.length === 0 || h.kid.length > 256 || p.sub !== h.kid || p.iss !== 'cdp') return null;
   if (p.uri !== coinbaseJwtUri(req)) return null;
   const now = Math.floor(nowMs / 1000);
   if (!Number.isInteger(p.nbf) || !Number.isInteger(p.exp)) return null;
-  if (p.exp - p.nbf > CB_JWT_MAX_LIFETIME_S || p.nbf > now + CB_JWT_MAX_FUTURE_S || p.exp <= now || p.exp > now + CB_JWT_MAX_LIFETIME_S + 10) return null;
+  if (p.exp <= p.nbf || p.exp - p.nbf > CB_JWT_MAX_LIFETIME_S || p.nbf > now + CB_JWT_MAX_FUTURE_S || p.exp <= now || p.exp > now + CB_JWT_MAX_LIFETIME_S + 10) return null;
   return h.kid;
 }
 

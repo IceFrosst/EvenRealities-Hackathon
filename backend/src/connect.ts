@@ -255,7 +255,10 @@ function bybitResult(body: unknown): Record<string, unknown> {
 /** `expectedApiKey` binds the permissions answer to the key that signed the request (query-api echoes `apiKey`). */
 export function bybitVerify(body: unknown, expectedApiKey?: string): { scopes: string[]; expiresAt: string | null } {
   const r = bybitResult(body);
-  if (expectedApiKey !== undefined && r.apiKey !== expectedApiKey) throw new Forbidden();
+  if (expectedApiKey !== undefined) {
+    if (typeof r.apiKey !== 'string') throw new Upstream();
+    if (r.apiKey !== expectedApiKey) throw new Forbidden();
+  }
   if (typeof r.readOnly !== 'number' || !isObj(r.permissions)) throw new Upstream();
   if (r.readOnly !== 1) throw new Forbidden();
   const scopes: string[] = [];

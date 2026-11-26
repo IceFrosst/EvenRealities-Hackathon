@@ -484,8 +484,9 @@ describe('fix 5: prototype-property lookups', () => {
     const bp = (await (await call('bitpanda', 'transactions', { signedHeaders: bpH }, env)).json()) as any;
     expect(bp.transactions.map((t: any) => t.status)).toEqual(['other', 'other']);
     mockCb(() => Response.json({ data: [{ id: 'c1', type: 'card_spend', status: '__proto__', created_at: '2026-10-01T10:00:00Z', amount: { amount: '-1', currency: 'EUR' } }] }));
-    const cb = (await (await call('coinbase', 'balances', { signedHeaders: cbH('transactions', { accountId: UUID }), verifyHeaders: cbH(), query: { accountId: UUID } }, env)).json());
-    expect(cb).toBeTruthy();
+    const cbr = await call('coinbase', 'transactions', { signedHeaders: cbH('transactions', { accountId: UUID }), verifyHeaders: cbH(), query: { accountId: UUID } }, env);
+    expect(cbr.status).toBe(200);
+    expect(((await cbr.json()) as any).transactions[0].status).toBe('other');
     mockCb(() => Response.json({ data: [{ id: 'c1', type: 'card_spend', status: 'hasOwnProperty', created_at: '2026-10-01T10:00:00Z', amount: { amount: '-1', currency: 'EUR' } }] }));
     const cbt = (await (await call('coinbase', 'transactions', { signedHeaders: cbH('transactions', { accountId: UUID }), verifyHeaders: cbH(), query: { accountId: UUID } }, env)).json()) as any;
     expect(cbt.transactions[0].status).toBe('other');
@@ -601,7 +602,8 @@ describe('fix 2: read-only check before every data call', () => {
       [() => byInfo(1, { Wallet: ['AccountTransfer', 'SubMemberTransfer'] }), 403],
       [() => byInfo(1, {}), 403], // zero permissions
       [() => byInfo(1, { BitCard: ['BitCard'] }, 'SOMEOTHERKEY1'), 403], // query-api answered for a different key
-      [() => byInfo(1, { BitCard: ['BitCard'] }, null), 403],
+      [() => byInfo(1, { BitCard: ['BitCard'] }, 'SOMEOTHERKEY1'), 403],
+      [() => byInfo(1, { BitCard: ['BitCard'] }, null), 502], // malformed upstream field, not a scope violation
     ];
     for (const [perm, status] of cases) {
       const f = mockBy(() => Response.json({ retCode: 0, result: { balance: [] } }), perm);
@@ -647,6 +649,37 @@ describe('fix 3: signed-request claims and freshness', () => {
     for (const [name, claims, head] of bad) expect(parse('coinbase', 'verify', cbBody(claims, head)), name).toThrow();
     expect(parse('coinbase', 'verify', { signedHeaders: { Authorization: 'Bearer aaa.bbb.ccc' } })).toThrow(); // undecodable
     expect(parse('coinbase', 'verify', { signedHeaders: { Authorization: `Bearer ${b64u('x')}.${b64u([1])}.${JWT_SIG}` } })).toThrow();
+  });
+  it('rejects parser-differential tricks in Coinbase JWT header/payload', () => {
+    const raw = (t: string) => Buffer.from(t).toString('base64url');
+    const req = canonicalRequest('coinbase', 'verify');
+    const uri = coinbaseJwtUri(req);
+    const hj = `{"alg":"ES256","kid":"${KID}","nonce":"abcdef0123456789"}`;
+    const pj = `{"iss":"cdp","sub":"${KID}","nbf":${now},"exp":${now + 120},"uri":"${uri}"}`;
+    const tok = (h: string | Buffer, p: string | Buffer) =>
+      `Bearer ${typeof h === 'string' ? raw(h) : h.toString('base64url')}.${typeof p === 'string' ? raw(p) : p.toString('base64url')}.${JWT_SIG}`;
+    const chk = (a: string) => checkSignedHeaders('coinbase', { Authorization: a }, req, T0);
+    expect(chk(tok(hj, pj))?.keyId).toBe(KID); // baseline: hand-built JSON is accepted
+    const bad: [string, string | Buffer, string | Buffer][] = [
+      ['dup kid', hj.replace('"alg"', '"kid":"organizations/o1/apiKeys/RW","alg"'), pj],
+      ['dup sub', hj, pj.replace('"iss"', '"sub":"organizations/o1/apiKeys/RW","iss"')],
+      ['KID variant', hj.replace('}', ',"KID":"organizations/o1/apiKeys/RW"}'), pj],
+      ['SUB variant', hj, pj.replace('}', ',"SUB":"organizations/o1/apiKeys/RW"}')],
+      ['extra uris', hj, pj.replace('}', ',"uris":["POST api.coinbase.com/api/v3/brokerage/orders"]}')],
+      ['extra jwk', hj.replace('}', ',"jwk":{}}'), pj],
+      ['extra crit', hj.replace('}', ',"crit":["x"]}'), pj],
+      ['bad typ', hj.replace('}', ',"typ":"JWS"}'), pj],
+      ['unicode escape key', hj.replace('"kid"', '"\\u006bid"'), pj],
+      ['escape in value', hj, pj.replace('"cdp"', '"c\\u0064p"')],
+      ['invalid utf-8', Buffer.concat([Buffer.from(hj.slice(0, -1)), Buffer.from([0xff]), Buffer.from(',"x":1}')]), pj],
+      ['invalid utf-8 payload', hj, Buffer.concat([Buffer.from('{"iss":"cdp","z":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')])],
+      ['kid charset', hj.replace(KID, 'organizations/o1/apiKeys/k 1'), pj.split(KID).join('organizations/o1/apiKeys/k 1')],
+      ['nonce charset', hj.replace('abcdef0123456789', 'abcdef01 23456789'), pj],
+      ['exp <= nbf', hj, pj.replace(`"nbf":${now}`, `"nbf":${now + 20}`).replace(`"exp":${now + 120}`, `"exp":${now + 10}`)],
+      ['exp == nbf', hj, pj.replace(`"nbf":${now}`, `"nbf":${now + 10}`).replace(`"exp":${now + 120}`, `"exp":${now + 10}`)],
+      ['missing iss', hj, pj.replace('"iss":"cdp",', '')],
+    ];
+    for (const [name, h, p] of bad) expect(chk(tok(h, p)), name).toBeNull();
   });
   it('rejects Coinbase JWT expired relative to the clock and via the Worker route', async () => {
     expect(parse('coinbase', 'verify', cbBody(), T0 + 200_000)).toThrow();
