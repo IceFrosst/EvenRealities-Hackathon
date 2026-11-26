@@ -39,6 +39,12 @@ class DeferredRebuildAdapter extends BrowserHarnessBridgeAdapter {
     await new Promise<void>((resolve) => this.pending.push(resolve));
     return ok;
   }
+  override async textContainerUpgrade(upgrade: Parameters<BrowserHarnessBridgeAdapter['textContainerUpgrade']>[0]): Promise<boolean> {
+    const ok = await super.textContainerUpgrade(upgrade);
+    if (!this.hold) return ok;
+    await new Promise<void>((resolve) => this.pending.push(resolve));
+    return ok;
+  }
   releaseAll(): void {
     for (const r of this.pending.splice(0)) r();
   }
@@ -97,7 +103,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
         .map((f) => fs.readFileSync(path.join(dist, 'assets', f), 'utf8'))
         .join('\n');
       expect(/fixture: injected|wl-fixture-headphones/.test(js)).toBe(false);
-      expect(js.includes('Preview entry')).toBe(true); // the phone UI is in the shipped bundle
+      expect(js.includes('Cash you logged')).toBe(true); // the phone UI is in the shipped bundle
       expect(js.includes('Synthetic: +€200 cash')).toBe(false); // M3-only control is not offered
     }
   });
@@ -243,7 +249,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     expect(phone.op(`recheck:${itemId}`).kind).toBe('IDLE');
     const item = s.data!.wishlist.find((i) => i.itemId === itemId)!;
     expect(item).toMatchObject({ recheckCount: 1, lastRecheckVerdict: 'YES' });
-    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: YES.', decision: 'YES', recheckCount: 1 });
+    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: Yes.', decision: 'YES', recheckCount: 1 });
     expect(session.getView().savedItem).toMatchObject({ recheckCount: 1, lastRecheckVerdict: 'YES' });
   });
 
@@ -269,7 +275,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     const item = s.data!.wishlist.find((i) => i.itemId === itemId)!;
     expect(item).toMatchObject({ recheckCount: 2, lastRecheckVerdict: 'REFRESH_REQUIRED' });
     const row = wishlistRowView(s, item);
-    expect(row).toEqual({ resultText: 'Last answer: REFRESH_REQUIRED.', decision: 'REFRESH_REQUIRED', recheckCount: 2 });
+    expect(row).toEqual({ resultText: 'Last answer: Needs fresh data.', decision: 'REFRESH_REQUIRED', recheckCount: 2 });
     expect(row.resultText).not.toMatch(/YES/);
     // Read-only throughout: nothing bought or logged, item kept.
     expect(state.cashEntries()).toEqual([]);
@@ -301,7 +307,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     expect(s.rechecks[itemId]).toBeUndefined();
     expect(phone.op(`recheck:${itemId}`).kind).toBe('IDLE'); // no stale "No change since the last check."
     const item = s.data!.wishlist[0]!;
-    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: YES.', decision: 'YES', recheckCount: 1 });
+    expect(wishlistRowView(s, item)).toEqual({ resultText: 'Last answer: Yes.', decision: 'YES', recheckCount: 1 });
   });
 
   it('a NO card stops being saveable when cash is logged on the phone, and is saveable again after undo', async () => {
@@ -609,14 +615,14 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
       const headlines: string[] = [];
       const unsubView = ctx.session.subscribe((view) => notices.push(view.notice));
       const unsubLens = ctx.shell.subscribe((snap) => headlines.push(snap.card?.headlineLine ?? ''));
-      const rebuildsBefore = ctx.adapter.callLog.filter((c) => c.method === 'rebuildPageContainer').length;
+      const rebuildsBefore = ctx.adapter.callLog.filter((c) => c.method === 'textContainerUpgrade').length;
       const again = await ctx.session.recheck();
       await settle();
       unsubView();
       unsubLens();
       expect(notices.some((n) => /on the phone/.test(n))).toBe(false);
       expect(headlines).not.toContain('Saved item updated');
-      expect(ctx.adapter.callLog.filter((c) => c.method === 'rebuildPageContainer').length).toBe(rebuildsBefore + 1);
+      expect(ctx.adapter.callLog.filter((c) => c.method === 'textContainerUpgrade').length).toBe(rebuildsBefore + 1);
       expect(again).toMatchObject({ recheckStatus: 'RECHECKED', result: { kind: 'RECHECK', decision: 'REFRESH_REQUIRED' } });
       expect(again.savedItem?.recheckCount).toBe(2);
       expect(again.notice).toMatch(/^Recheck: now REFRESH_REQUIRED/);

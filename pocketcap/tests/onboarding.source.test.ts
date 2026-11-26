@@ -18,10 +18,8 @@ describe('onboarding has no egress, storage or payment surface', () => {
     const all = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
     expect(all).not.toMatch(/type\s*=\s*'password'|apiKey|api_key|Authorization|Bearer|window\.open|openrouter\.ai|robinhood\.com|sk-or-/i);
     const view = fs.readFileSync(path.join(dir, 'view.ts'), 'utf8');
-    // Both external AI buttons are rendered disabled and have no click handler.
-    for (const v of ['gb', 'ob']) {
-      expect(view).toMatch(new RegExp(`${v}\\.disabled = true;`));
-      expect(view).not.toMatch(new RegExp(`${v}\\.addEventListener`));
-    }
+    // Providers that are not built (ChatGPT, OpenRouter) are not offered in the first run at all.
+    expect(all).not.toMatch(/ChatGPT|OpenRouter|ai-chatgpt|ai-openrouter/);
+    expect(view).not.toMatch(/'ai-(none|device)'/);
   });
 });

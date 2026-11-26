@@ -48,6 +48,10 @@ export interface PhoneData {
   readonly cashEntries: readonly CashEntry[];
   /** Saved-for-later items, in save order. */
   readonly wishlist: readonly WishlistItem[];
+  /** This month's real card spending per category (cents) while a money source provides it; otherwise absent. */
+  readonly liveSpending?: Readonly<Record<string, number>>;
+  /** Present when the shown balance was converted from another currency (ECB rate date). */
+  readonly converted?: { readonly from: string; readonly asOfDate: string };
 }
 
 /** Mirrors the cash core's preview result (minus `ok`). */

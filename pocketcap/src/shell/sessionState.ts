@@ -12,19 +12,34 @@
  * monthly summary always agree. Checkout, Save for later and Recheck never write cash; only
  * `confirmCash` / `undoCash` do, and only through the ledger's idempotent API.
  *
- * Session only: nothing is persisted, nothing goes over the network, no account access.
+ * Optional live layer: `setLiveBank` replaces the first BANK_EUR balance with own money read from a
+ * connected money source (ether.fi, see src/sources/), stamped with its fetch time. Bills, payday,
+ * goals and limits stay the sample setup, except that `setLiveSpending` replaces each limit's
+ * month-to-date spend with real card spending totals (never merchants). While a live balance is applied the session clock also
+ * carries the real age of that read (frozen, updated by `checkLiveFreshness`), so the existing
+ * freshness rule (REFRESH_REQUIRED) applies to it; a successful refresh makes it fresh again.
+ *
+ * This class persists nothing and makes no network call itself, no account access. The app may
+ * remember the setup, the cash entries and the saved items across launches (src/app/persistence.ts)
+ * by reading them here and replaying them through the same validated APIs (`replaceSetup`, the
+ * ledger's stage/confirm/undo, `restoreWishlist`); the live balance and the labelled synthetic
+ * changes are never part of that.
  */
 import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
 import {
   ContractValidationError,
-  formatEurCentsPlain,
+  formatMoneyPlain,
+  snapshotCurrency,
   validateBudgetSnapshot,
   type BudgetSnapshot,
   type CashEntry,
+  type SupportedCurrency,
   type WishlistItem,
 } from '../contracts/index.ts';
+import { isFxStale } from '../fx/convert.ts';
 import {
   WishlistStore,
+  type WishlistRecord,
   type CheckoutOutcome,
   type WishlistRecheckResult,
   type WishlistSaveResult,
@@ -51,6 +66,28 @@ export interface SharedStateDescription {
 export interface SyntheticSessionStateOptions {
   readonly snapshot?: BudgetSnapshot;
   readonly clockIso?: string;
+  /** Real wall clock, used only to age a live balance (default Date.now). */
+  readonly realNow?: () => number;
+}
+
+/** A live bank balance applied over the sample setup (see `setLiveBank`). */
+export interface LiveBank {
+  /** Own money in integer cents (>= 0). */
+  readonly ownCents: number;
+  /** When the source read it (ISO). */
+  readonly fetchedAtIso: string;
+  /** The labelled sample account of preview builds, not a real one. */
+  readonly sample: boolean;
+  /** Currency of `ownCents`; when given it must be the profile's home currency. */
+  readonly currency?: SupportedCurrency;
+  /** Source label the balance was converted from (e.g. 'USD', 'USDC'); null/absent when not converted. */
+  readonly convertedFrom?: string | null;
+  /** ECB rate publication time used for the conversion (ISO); null/absent when nothing was converted. */
+  readonly fxPublishedAtIso?: string | null;
+  /** ECB reference date of that rate (YYYY-MM-DD), shown to the person. */
+  readonly fxAsOfDate?: string | null;
+  /** True when a conversion was needed but no rate could be fetched: the balance is unusable (answers ask to refresh). */
+  readonly fxMissing?: boolean;
 }
 
 function clean(iso: string): string {
@@ -58,9 +95,9 @@ function clean(iso: string): string {
 }
 
 export class SyntheticSessionState {
-  private readonly base: BudgetSnapshot;
+  private base: BudgetSnapshot;
   private readonly baseClockMs: number;
-  private readonly ledger: CashLedger;
+  private ledger: CashLedger;
   private readonly wishlist = new WishlistStore();
   private readonly listeners = new Set<() => void>();
   private setup: BudgetSnapshot;
@@ -68,6 +105,12 @@ export class SyntheticSessionState {
   private stale = false;
   private clockMs: number;
   private revision = 0;
+  private live: LiveBank | null = null;
+  /** Real age of the live read, frozen once it passed the freshness limit (0 while fresh). */
+  private liveAgeMs = 0;
+  /** This month's card spending per category (cents) from a connected money source; null while the sample numbers are used. */
+  private liveSpend: Readonly<Record<string, number>> | null = null;
+  private readonly realNow: () => number;
   private cached: { readonly revision: number; readonly snapshot: BudgetSnapshot } | undefined;
 
   constructor(options: SyntheticSessionStateOptions = {}) {
@@ -76,13 +119,14 @@ export class SyntheticSessionState {
     this.baseClockMs = Date.parse(options.clockIso ?? SHARED_SYNTHETIC_CLOCK_ISO);
     if (Number.isNaN(this.baseClockMs)) throw new Error('SyntheticSessionState: invalid clockIso');
     this.clockMs = this.baseClockMs;
+    this.realNow = options.realNow ?? (() => Date.now());
     this.ledger = new CashLedger(this.base, { now: () => this.nowIso() });
   }
 
   // ------------------------------------------------------------------ reads
 
   nowIso(): string {
-    return clean(new Date(this.clockMs).toISOString());
+    return clean(new Date(this.clockMs + this.liveAgeMs).toISOString());
   }
 
   /**
@@ -115,6 +159,39 @@ export class SyntheticSessionState {
     return this.setup.accounts.find((a) => a.type === 'BANK_EUR')?.id;
   }
 
+  /** The profile's home currency (every figure in this session is in it). */
+  homeCurrency(): SupportedCurrency {
+    return snapshotCurrency(this.setup);
+  }
+
+  /** True while the home currency can still be changed: nothing logged or saved yet. */
+  canChangeHomeCurrency(): boolean {
+    return this.ledger.listEntries().length === 0 && this.wishlist.list().length === 0;
+  }
+
+  /**
+   * Re-tags the (sample or empty) profile with another home currency. Only before any cash is
+   * logged or item saved: money already recorded in a currency is never relabelled. Drops a live
+   * balance and spending (they were converted to the old currency); the money source re-applies.
+   */
+  setHomeCurrency(currency: SupportedCurrency): SetupResult {
+    if (currency === this.homeCurrency()) return { ok: true };
+    if (!this.canChangeHomeCurrency()) {
+      return { ok: false, code: 'CURRENCY_LOCKED', message: 'Home currency can only change after Reset app data. Nothing changed.' };
+    }
+    const retag = (snap: BudgetSnapshot): BudgetSnapshot =>
+      validateBudgetSnapshot({ ...structuredClone(snap), currency, accounts: snap.accounts.map((a) => ({ ...a, currency })) });
+    this.base = deepFreeze(structuredClone(retag(this.base)));
+    this.setup = deepFreeze(structuredClone(retag(this.setup)));
+    this.ledger = new CashLedger(this.base, { now: () => this.nowIso() });
+    this.live = null;
+    this.liveSpend = null;
+    this.liveAgeMs = 0;
+    this.depositCents = 0;
+    this.changed();
+    return { ok: true };
+  }
+
   cashBalanceCents(): number {
     return this.ledger.cashBalanceCents;
   }
@@ -131,20 +208,42 @@ export class SyntheticSessionState {
     return this.wishlist.list();
   }
 
+  /** Saved items with the keys they were saved under (for remembering them across launches). */
+  wishlistRecords(): readonly WishlistRecord[] {
+    return this.wishlist.records();
+  }
+
   isStale(): boolean {
-    return this.stale;
+    return this.stale || this.liveAgeMs > 0;
+  }
+
+  /** The applied live balance, or null while the bank balance is the sample one. */
+  liveBank(): LiveBank | null {
+    return this.live;
+  }
+
+  /** This month's live card spending per category, or null while the sample month spending is used. */
+  liveSpending(): Readonly<Record<string, number>> | null {
+    return this.liveSpend;
+  }
+
+  /** True while a balance from a connected money source is applied (the labelled sample account included). */
+  hasLiveBalance(): boolean {
+    return this.live !== null;
   }
 
   describe(): SharedStateDescription {
     const snap = this.snapshot();
     const bank = snap.accounts.filter((a) => a.type === 'BANK_EUR').reduce((s, a) => s + a.balanceCents, 0);
+    const cur = snapshotCurrency(snap);
     const parts = [
-      `shared session: bank ${formatEurCentsPlain(bank)}`,
-      `cash on hand ${formatEurCentsPlain(this.ledger.cashBalanceCents)}`,
+      `shared session: bank ${formatMoneyPlain(bank, cur)}`,
+      `cash on hand ${formatMoneyPlain(this.ledger.cashBalanceCents, cur)}`,
     ];
-    if (this.depositCents > 0) parts.push(`incl. +${formatEurCentsPlain(this.depositCents)} synthetic bank deposit`);
-    parts.push(this.stale ? 'data stale (+3 days)' : 'data fresh');
-    return { addedCashCents: 0, bankDepositCents: this.depositCents, stale: this.stale, description: parts.join(', ') };
+    if (this.depositCents > 0) parts.push(`incl. +${formatMoneyPlain(this.depositCents, cur)} synthetic bank deposit`);
+    if (this.live) parts.push(this.live.sample ? 'bank from the sample ether.fi account' : 'bank from ether.fi (live)');
+    parts.push(this.stale ? 'data stale (+3 days)' : this.liveAgeMs > 0 ? 'live balance out of date' : 'data fresh');
+    return { addedCashCents: 0, bankDepositCents: this.depositCents, stale: this.isStale(), description: parts.join(', ') };
   }
 
   subscribe(listener: () => void): () => void {
@@ -185,6 +284,13 @@ export class SyntheticSessionState {
     return r;
   }
 
+  /** Restores items saved in an earlier launch (all-or-nothing; only into an empty wishlist). */
+  restoreWishlist(records: readonly WishlistRecord[]): boolean {
+    const ok = this.wishlist.restore(records);
+    if (ok && records.length > 0) this.notify();
+    return ok;
+  }
+
   /** Read-only re-evaluation against the CURRENT shared snapshot and clock. */
   recheckWishlist(itemId: string): WishlistRecheckResult {
     const r = this.wishlist.recheck(itemId, this.snapshot(), { nowIso: this.nowIso() });
@@ -215,6 +321,9 @@ export class SyntheticSessionState {
     if (snap.snapshotId !== cur.snapshotId || snap.asOfIso !== cur.asOfIso || snap.dataMode !== cur.dataMode) {
       return { ok: false, code: 'INVALID_SETUP', message: 'The synthetic profile identity cannot change. Nothing changed.' };
     }
+    if (snapshotCurrency(snap) !== snapshotCurrency(cur)) {
+      return { ok: false, code: 'CURRENCY_MISMATCH', message: 'The home currency cannot change here. Nothing changed.' };
+    }
     const sameAccounts =
       snap.accounts.length === cur.accounts.length &&
       snap.accounts.every((a, i) => {
@@ -234,12 +343,101 @@ export class SyntheticSessionState {
     return { ok: true };
   }
 
+  // ------------------------------------------------------------------ live bank balance
+
+  /**
+   * Applies (or, with null, removes) a live bank balance. Validated: own money is a non-negative
+   * safe integer of cents and the fetch time is a real timestamp not in the future. Any labelled
+   * synthetic deposit is dropped so a real balance is never inflated.
+   */
+  setLiveBank(live: LiveBank | null): SetupResult {
+    if (live !== null) {
+      const fetched = Date.parse(live.fetchedAtIso);
+      if (!Number.isSafeInteger(live.ownCents) || live.ownCents < 0 || Number.isNaN(fetched) || typeof live.sample !== 'boolean') {
+        return { ok: false, code: 'INVALID_LIVE_BALANCE', message: 'That balance could not be used. Nothing changed.' };
+      }
+      if (this.depositAccountId() === undefined) {
+        return { ok: false, code: 'NO_BANK_ACCOUNT', message: 'This profile has no bank account to show the balance in. Nothing changed.' };
+      }
+      if (live.currency !== undefined && live.currency !== this.homeCurrency()) {
+        return { ok: false, code: 'CURRENCY_MISMATCH', message: 'That balance is in another currency than this profile. Nothing changed.' };
+      }
+      this.live = Object.freeze({
+        ownCents: live.ownCents,
+        fetchedAtIso: clean(new Date(fetched).toISOString()),
+        sample: live.sample,
+        currency: this.homeCurrency(),
+        convertedFrom: live.convertedFrom ?? null,
+        fxPublishedAtIso: live.fxPublishedAtIso ?? null,
+        fxAsOfDate: live.fxAsOfDate ?? null,
+        fxMissing: live.fxMissing === true,
+      });
+    } else {
+      this.live = null;
+      this.liveSpend = null;
+    }
+    this.depositCents = 0;
+    this.liveAgeMs = 0;
+    this.ageLive();
+    this.changed();
+    return { ok: true };
+  }
+
+  /**
+   * Applies (or, with null, removes) this month's card spending per category from a connected
+   * money source. While applied, each category limit's month-to-date spend is this total (not the
+   * sample number), so "can I afford this" respects the limits against real spending; cash logged
+   * in the app is still added on top by the ledger. Totals only: no merchant or transaction ever
+   * enters this state. Needs a live balance.
+   */
+  setLiveSpending(byCategory: Readonly<Record<string, number>> | null): SetupResult {
+    if (byCategory !== null) {
+      if (this.live === null) return { ok: false, code: 'NO_LIVE_SOURCE', message: 'Card spending needs a connected money source. Nothing changed.' };
+      const clean: Record<string, number> = {};
+      for (const [id, cents] of Object.entries(byCategory)) {
+        if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || !Number.isSafeInteger(cents) || cents < 0) {
+          return { ok: false, code: 'INVALID_LIVE_SPENDING', message: 'That spending could not be used. Nothing changed.' };
+        }
+        clean[id] = cents;
+      }
+      this.liveSpend = Object.freeze(clean);
+    } else {
+      this.liveSpend = null;
+    }
+    this.changed();
+    return { ok: true };
+  }
+
+  /**
+   * Re-checks the age of the live balance against the snapshot's freshness limit. The clock only
+   * moves when the balance crosses the limit (never every second), so a shown answer stays current
+   * until the data really is out of date. Returns true when something changed.
+   */
+  checkLiveFreshness(): boolean {
+    if (!this.ageLive()) return false;
+    this.changed();
+    return true;
+  }
+
+  private ageLive(): boolean {
+    if (!this.live || this.liveAgeMs > 0) return false;
+    const limitMs = this.setup.freshnessMaxAgeSeconds * 1000;
+    const age = this.realNow() - Date.parse(this.live.fetchedAtIso);
+    // A converted figure is also only as good as its ECB rate (96 h from publication); missing rates are never fresh.
+    const fxStale =
+      this.live.fxMissing === true || (this.live.fxPublishedAtIso != null && isFxStale(this.live.fxPublishedAtIso, this.realNow()));
+    if (age <= limitMs && !fxStale) return false;
+    this.liveAgeMs = fxStale ? Math.max(age, limitMs + 1000) : age;
+    return true;
+  }
+
   // ------------------------------------------------------------------ labelled synthetic changes
 
-  /** ADD_BANK_DEPOSIT: +€200 to the synthetic bank (labelled layer). GO_STALE: clock +3 days. RESET: undo both. */
+  /** ADD_BANK_DEPOSIT: +200 to the synthetic bank (labelled layer). GO_STALE: clock +3 days. RESET: undo both. */
   applySyntheticChange(change: SharedSyntheticChange): void {
     if (change === 'ADD_BANK_DEPOSIT') {
-      if (this.depositAccountId() === undefined) return;
+      // A live balance is never topped up with a made-up deposit.
+      if (this.depositAccountId() === undefined || this.live !== null) return;
       this.depositCents += SHARED_BANK_DEPOSIT_CENTS;
     } else if (change === 'GO_STALE') {
       this.stale = true;
@@ -255,8 +453,17 @@ export class SyntheticSessionState {
   // ------------------------------------------------------------------ internals
 
   private withDeposit(snap: BudgetSnapshot): BudgetSnapshot {
-    if (this.depositCents === 0) return snap;
     const id = snap.accounts.find((a) => a.type === 'BANK_EUR')?.id;
+    const live = this.live;
+    if (live) {
+      const spend = this.liveSpend;
+      return {
+        ...snap,
+        accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: live.ownCents } : a)),
+        ...(spend ? { categoryCaps: snap.categoryCaps.map((c) => ({ ...c, spentCents: spend[c.categoryId] ?? 0 })) } : {}),
+      };
+    }
+    if (this.depositCents === 0) return snap;
     return {
       ...snap,
       accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: a.balanceCents + this.depositCents } : a)),

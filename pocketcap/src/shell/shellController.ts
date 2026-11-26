@@ -10,11 +10,13 @@ import { LOCALE_METADATA, getM1SpikeFixture } from '../i18n/index.ts';
 import { createAutoShellAdapter, type EvenHubShellAdapter } from './bridgeAdapter.ts';
 import { ColdStartTracker, type ColdStartMetrics } from './coldStartMetrics.ts';
 import {
+  buildG2BannerTextUpgrade,
+  buildG2BodyTextUpgrade,
   buildG2CardViewModel,
-  buildG2RebuildPageContainer,
   buildG2StartupPageContainer,
   type G2CardViewModel,
 } from './layout576x288.ts';
+import { resolveGlassesEventType } from './glassesEvents.ts';
 import { MicCaptureController, type MicCaptureResult } from './micCapture.ts';
 
 export type ShellState =
@@ -66,6 +68,8 @@ export class PocketCapShellController {
   /** Latest card-writing request; an async write commits only while it is still the newest. */
   private cardEpoch = 0;
   private presentChain: Promise<unknown> = Promise.resolve();
+  /** The card whose text is currently on the glasses (the layout never changes after startup). */
+  private renderedCard: G2CardViewModel | null = null;
 
   constructor(options: ShellControllerOptions = {}) {
     this.adapter = options.adapter ?? createAutoShellAdapter();
@@ -152,7 +156,6 @@ export class PocketCapShellController {
       dataMode: this.dataMode,
       categoryLabel: 'Two Cents Ready',
       reasonLine: meta.pttPrompt,
-      actionHint: 'Hold to speak',
     });
 
     const startupContainer = buildG2StartupPageContainer(readyCard);
@@ -167,6 +170,7 @@ export class PocketCapShellController {
     this.micCapture.markStartupPageReady();
     this.coldStartTracker.markStartupPageCreated();
     this.currentCard = readyCard;
+    this.renderedCard = readyCard;
     this.state = 'PTT_READY';
     this.coldStartMetrics = this.coldStartTracker.markPttReady();
     this.emit();
@@ -203,7 +207,7 @@ export class PocketCapShellController {
       reasonLine: meta.listeningPrompt,
       actionHint: 'Release to check',
     });
-    await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(listeningCard));
+    await this.writeCard(listeningCard);
     if (seq !== this.captureSeq || !this.micCapture.isListening || epoch !== this.cardEpoch) {
       return false;
     }
@@ -230,7 +234,7 @@ export class PocketCapShellController {
       reasonLine: `${result.durationMs}ms PCM (${result.totalBytes} B)`,
       actionHint: 'Audio captured · no STT',
     });
-    await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(capturedCard));
+    await this.writeCard(capturedCard);
     if (seq !== this.captureSeq || epoch !== this.cardEpoch || this.state === 'ERROR') {
       this.emit();
       return result;
@@ -242,7 +246,34 @@ export class PocketCapShellController {
   }
 
   /**
-   * Renders an arbitrary card through the same SDK bridge (rebuildPageContainer) and
+   * The page layout (banner + body text containers) is fixed after startup, so every card is an
+   * in-place text update (no flicker). Banner is only re-sent when its text changed. Callers must
+   * serialize via `writeCard` / the present chain; a structural change would use
+   * `buildG2RebuildPageContainer` + `rebuildPageContainer` instead.
+   */
+  private async renderCardNow(card: G2CardViewModel): Promise<boolean> {
+    if (this.renderedCard && this.renderedCard.bannerLine !== card.bannerLine) {
+      if (!(await this.adapter.textContainerUpgrade(buildG2BannerTextUpgrade(card)))) {
+        return false;
+      }
+    }
+    const ok = await this.adapter.textContainerUpgrade(buildG2BodyTextUpgrade(card));
+    if (ok) {
+      this.renderedCard = card;
+    }
+    return ok;
+  }
+
+  /** Serializes a card write behind any in-flight bridge render (one bridge call at a time). */
+  private writeCard(card: G2CardViewModel): Promise<boolean> {
+    const run = (): Promise<boolean> => this.renderCardNow(card);
+    const result = this.presentChain.then(run, run);
+    this.presentChain = result.catch(() => false);
+    return result;
+  }
+
+  /**
+   * Renders an arbitrary card through the same SDK bridge (in-place textContainerUpgrade) and
    * publishes it to subscribers. Serialized so the last requested card always wins.
    * Never opens the mic and never touches PCM state; no-op (false) before the startup
    * page exists, while listening, or after a shell error.
@@ -267,7 +298,7 @@ export class PocketCapShellController {
       if (blocked()) {
         return false;
       }
-      const ok = await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(card));
+      const ok = await this.renderCardNow(card);
       // A newer capture/card/error/dispose may have happened while the bridge call was pending.
       if (!ok || blocked()) {
         return false;
@@ -297,7 +328,7 @@ export class PocketCapShellController {
     });
 
     if (this.micCapture.isStartupPageReady) {
-      await this.adapter.rebuildPageContainer(buildG2RebuildPageContainer(card));
+      await this.writeCard(card);
     }
     if (epoch !== this.cardEpoch) {
       return card;
@@ -314,11 +345,14 @@ export class PocketCapShellController {
       return;
     }
 
-    const sysType = event.sysEvent?.eventType;
-    const textType = event.textEvent?.eventType;
-    const eventType = sysType ?? textType;
+    const eventType = resolveGlassesEventType(event);
 
-    if (eventType === OsEventTypeList.LONG_PRESS_EVENT) {
+    if (eventType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+      // Store QA: double-tap on the root (ready) screen shows the host's exit confirmation.
+      if (this.state === 'PTT_READY' && !this.micCapture.isListening) {
+        await this.adapter.shutDownPageContainer(1);
+      }
+    } else if (eventType === OsEventTypeList.LONG_PRESS_EVENT) {
       await this.startPttListening();
     } else if (eventType === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
       await this.stopPttListening();

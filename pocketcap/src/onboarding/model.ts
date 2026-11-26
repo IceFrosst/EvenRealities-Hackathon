@@ -3,6 +3,9 @@
  * OnboardingModel instance; it is never serialised, logged, stored, put in a URL or sent anywhere.
  * Address checks are local format checks only: nothing here queries a chain or proves ownership.
  */
+import { isSupportedCurrency, type SupportedCurrency } from '../contracts/money.ts';
+import { fxCurrencyOf, isConvertibleSourceCurrency } from '../fx/convert.ts';
+
 export type OnboardingStep = 1 | 2 | 'done';
 export type SourceChoice = 'demo' | 'etherfi' | 'robinhood' | 'wallet';
 export type ChainId = 'ethereum' | 'base' | 'arbitrum' | 'avalanche' | 'robinhood' | 'solana' | 'ton';
@@ -76,29 +79,48 @@ export function chainById(id: ChainId | null): ChainOption | undefined {
 }
 
 export const COPY = Object.freeze({
-  demoLabel: 'Use demo data (synthetic)',
-  demoNote: 'Synthetic profile. Nothing is connected and nothing leaves this device.',
-  etherfiLabel: 'Connect ether.fi (guide only)',
+  welcomeTitle: 'Check purchases against your own budget.',
+  welcomeBody: 'Ask your glasses “Can I afford this?” and get a yes or no from your own numbers in a moment.',
+  welcomeSample: 'This preview uses sample money data. Nothing is connected.',
+  sourceTitle: 'Where should answers come from?',
+  demoLabel: 'Sample data',
+  demoNote: 'A made-up month of balances, bills and a savings goal.',
+  walletLabel: 'Public wallet address',
+  walletDetail: 'Add one address on one of seven networks.',
+  moreSoon: 'More sources soon',
+  currencyTitle: 'Home currency',
+  currencyNote: 'Every amount in Two Cents uses this currency. You can’t change it later without Reset app data in Settings.',
+  currencyLocked: 'Set for this profile. To change it, use Reset app data in Settings.',
+  currencyFromSource: 'Picked from your ether.fi account.',
+  etherfiLabel: 'Connect ether.fi (read-only)',
+  etherfiDetail: 'Reads your ether.fi balance, what you have borrowed and this month’s card spending, nothing else.',
+  etherfiNeedsServer: 'Needs the Two Cents server',
+  etherfiChecking: 'Checking the Two Cents server…',
+  etherfiSampleTag: 'Sample account',
   etherfiGuide: [
-    'Open ether.fi and review the Two Cents connection in your system browser.',
-    'Approve with your passkey. The first request is read-only Balances only.',
-    'Two Cents cannot move funds.',
+    'You will open ether.fi in your browser and approve with your passkey.',
+    'Two Cents asks for read-only Balances and card transactions, and cannot move funds.',
+    'Your bank balance is what you own: your balance minus what you have borrowed. Card purchases fill Spending. Bills and goals stay a sample.',
   ],
-  etherfiStatus:
-    'Not connected: this build has no ether.fi integration. This is a guide, so the app keeps using demo data.',
-  robinhoodLabel: 'Robinhood (guide only)',
+  etherfiStaysConnected: 'Stays connected on this phone for up to 90 days. Disconnect any time here or in ether.fi > Settings > AI connections.',
+  etherfiStatus: 'Not connected yet: answers keep using sample data until you connect.',
+  etherfiConnect: 'Connect ether.fi',
+  etherfiConnectSample: 'Use the sample ether.fi account',
+  etherfiConnecting: 'Connecting to ether.fi…',
+  etherfiConnectFirst: 'Connect ether.fi first, or choose Sample data.',
+  etherfiSampleNote: 'This preview connects a made-up ether.fi account with a fixed balance. It is not your money.',
+  robinhoodLabel: 'Robinhood Wallet',
   robinhoodGuide: [
-    'Robinhood brokerage and custodial accounts are not supported: Two Cents cannot see Robinhood cash, stocks or crypto held in the Robinhood app, and there is no Robinhood sign-in here.',
-    'Robinhood Wallet is a separate self-custody wallet. It shows public addresses on the networks it supports, including Robinhood Chain.',
-    'If that address is on a network listed in the wallet step, you can add it as a public wallet address and choose the matching network yourself.',
+    'Robinhood brokerage and custodial accounts are not supported: Two Cents cannot see cash, stocks or crypto held in the Robinhood app.',
+    'Robinhood Wallet is a separate self-custody wallet with public addresses, including Robinhood Chain.',
+    'Add that address as a public wallet address and pick its network yourself.',
   ],
-  robinhoodStatus: 'Not connected: this is a guide only, so the app keeps using demo data.',
+  robinhoodStatus: 'Not connected: there is no Robinhood sign-in here.',
   robinhoodToWallet: 'Add a Robinhood Wallet address',
-  robinhoodHandoff:
-    'From the Robinhood guide: choose the network your Robinhood Wallet address belongs to, then paste that public address. Two Cents does not pick the network for you.',
-  walletLabel: 'Add a public wallet address (draft)',
-  walletIntro:
-    'Paste a public address only: no wallet login, signing, seed phrase or private key. A public address can identify its owner.',
+  robinhoodHandoff: 'Choose the network your Robinhood Wallet address is on; Two Cents does not pick the network for you.',
+  howItWorks: 'How it works',
+  soon: 'Soon',
+  walletIntro: 'Paste a public address only. Never share a seed phrase or private key.',
   chainRequired: 'Choose a chain first.',
   chainHintNone: 'Choose a chain to see which address format it needs.',
   addressInvalid: 'Enter a 0x address with 40 hexadecimal characters.',
@@ -117,20 +139,20 @@ export const COPY = Object.freeze({
   tonWorkchain: 'Only basechain (workchain 0) TON wallet addresses are supported.',
   tonZero: 'That is the all-zero TON address, not a wallet. Enter your TON wallet address.',
   walletNotice:
-    'This build does not query or read on-chain balances and does not change the synthetic checkout. Your selection is kept in memory only, so the app keeps using demo data.',
-  managedPlan: 'Two Cents managed plan: $2/month or $20/year (save $4)',
-  managedStatus: 'Planned, unavailable. No payment or purchase is offered here.',
-  chatgptButton: 'Sign in with ChatGPT',
-  chatgptStatus:
-    'Unavailable in this build: not signed in. It would use your own supported ChatGPT plan, not an API key.',
-  openrouterButton: 'Use my OpenRouter credits',
-  openrouterStatus:
-    'Planned, unavailable in this build: no OpenRouter sign-in, no key entry and no billing. It would use credits you fund on your own OpenRouter account. Live OpenRouter waits for secure key storage.',
-  noAiButton: 'Continue without AI',
-  noAiStatus:
-    'Verified facts are explained on this device. No account, payment or network needed. The budget engine decides the verdict.',
-  skip: 'Skip setup',
-  skipped: 'Setup skipped. Using demo data and on-device explanations.',
+    'Two Cents does not query or read on-chain balances yet, so answers keep using sample data. The address stays in memory for this session.',
+  tipTitle: 'Ask from your glasses',
+  tipBody: 'Hold the temple or ring, then say what it is and the price.',
+  tipExample: '“Headphones, 150 euros”',
+  tipAfter: 'When the answer is no, save it and recheck after payday.',
+  start: 'Get started',
+  next: 'Continue',
+  finish: 'Start using Two Cents',
+  skip: 'Skip',
+  skipped: 'Sample data, explained on this phone.',
+  summaryDemo: 'Sample data, explained on this phone.',
+  etherfiReconnectSummary: 'Sample data for now: ether.fi isn’t connected. Reconnect to use your balance again.',
+  etherfiReconnect: 'Reconnect ether.fi',
+  change: 'Change',
 });
 
 export type AddressCheck = { ok: true } | { ok: false; error: string };
@@ -288,6 +310,23 @@ export interface OnboardingSummary {
   readonly chain: ChainId | null;
   readonly hasAddress: boolean;
   readonly skipped: boolean;
+  readonly homeCurrency: SupportedCurrency;
+}
+
+export const HOME_CURRENCIES: readonly { readonly id: SupportedCurrency; readonly label: string }[] = Object.freeze([
+  { id: 'EUR', label: 'Euro (€)' },
+  { id: 'USD', label: 'US dollar ($)' },
+  { id: 'GBP', label: 'Pound sterling (£)' },
+]);
+
+/**
+ * Home currency a connected source suggests: its own currency when it is EUR/USD/GBP, USD for
+ * USDC/USDT, otherwise null (nothing suggested; the person picks).
+ */
+export function suggestedHomeCurrency(sourceCurrency: string | null): SupportedCurrency | null {
+  if (sourceCurrency === null) return null;
+  const c = sourceCurrency.toUpperCase();
+  return isConvertibleSourceCurrency(c) ? fxCurrencyOf(c) : null;
 }
 
 export class OnboardingModel {
@@ -295,7 +334,27 @@ export class OnboardingModel {
   source: SourceChoice = 'demo';
   chain: ChainId | null = null;
   skipped = false;
+  /** The profile's home currency. Defaults to EUR, or to what a connected source suggests until the person picks. */
+  homeCurrency: SupportedCurrency = 'EUR';
+  /** True once the first run is finished (or a finished one was remembered): changing it needs Reset app data. */
+  homeCurrencyLocked = false;
+  #currencyChosen = false;
   #address = '';
+
+  /** The person picked a currency. Refused once locked or for an unknown code. */
+  setHomeCurrency(c: SupportedCurrency): boolean {
+    if (this.homeCurrencyLocked || !isSupportedCurrency(c)) return false;
+    this.homeCurrency = c;
+    this.#currencyChosen = true;
+    return true;
+  }
+
+  /** A connected source suggests a currency: used only while the person has not picked one. */
+  suggestHomeCurrency(c: SupportedCurrency | null): boolean {
+    if (c === null || this.homeCurrencyLocked || this.#currencyChosen || c === this.homeCurrency) return false;
+    this.homeCurrency = c;
+    return true;
+  }
 
   setSource(s: SourceChoice): void {
     this.source = s;
@@ -336,7 +395,10 @@ export class OnboardingModel {
   }
   /** Only the keyless choice is available; completes onboarding. */
   continueWithoutAi(): void {
-    if (this.step === 2) this.step = 'done';
+    if (this.step === 2) {
+      this.step = 'done';
+      this.homeCurrencyLocked = true;
+    }
   }
   skip(): void {
     this.source = 'demo';
@@ -344,17 +406,31 @@ export class OnboardingModel {
     this.#address = '';
     this.skipped = true;
     this.step = 'done';
+    this.homeCurrencyLocked = true;
   }
   reset(): void {
     this.step = 1;
     this.skipped = false;
+  }
+  /**
+   * A finished first run remembered from an earlier launch: the choice, never an address (the
+   * address is not kept, so a remembered wallet choice has no address).
+   */
+  restore(saved: { readonly source: SourceChoice; readonly chain: ChainId | null; readonly skipped: boolean; readonly homeCurrency?: SupportedCurrency }): void {
+    if (saved.homeCurrency !== undefined && isSupportedCurrency(saved.homeCurrency)) this.homeCurrency = saved.homeCurrency;
+    this.homeCurrencyLocked = true;
+    this.source = saved.skipped ? 'demo' : saved.source;
+    this.setChain(saved.skipped ? null : saved.chain);
+    this.#address = '';
+    this.skipped = saved.skipped;
+    this.step = 'done';
   }
   /** Data actually used downstream is always the synthetic demo profile in this build. */
   effectiveData(): 'demo' {
     return 'demo';
   }
   summary(): OnboardingSummary {
-    return { step: this.step, source: this.source, chain: this.chain, hasAddress: this.#address.trim() !== '', skipped: this.skipped };
+    return { step: this.step, source: this.source, chain: this.chain, hasAddress: this.#address.trim() !== '', skipped: this.skipped, homeCurrency: this.homeCurrency };
   }
   toJSON(): OnboardingSummary {
     return this.summary();

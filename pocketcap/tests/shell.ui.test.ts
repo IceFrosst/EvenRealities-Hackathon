@@ -1,6 +1,6 @@
 /**
- * Static checks for the Two Cents app shell (index.html, the presentation in main.ts and the
- * onboarding view). The live, rendered checks are in tests/browser/shell-ui.actions.mjs.
+ * Static checks for the Two Cents page host (index.html), the Demo mode presentation in main.ts and
+ * the first-run view. The live, rendered checks are in tests/browser/shell-ui.actions.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf
 const html = read('index.html');
 const main = read('src/main.ts');
 const view = read('src/onboarding/view.ts');
+const brand = read('src/app/brand.ts');
 const css = (html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
 const template = html.match(/<template id="tc-lockup">([\s\S]*?)<\/template>/)?.[1] ?? '';
 
@@ -126,7 +127,7 @@ describe('shell palette is the phone companion palette', () => {
       ['focus ring/surface', t('accent'), t('surface'), 3],
       ['control border/surface', t('control-border'), t('surface'), 3],
       ['control border/raised', t('control-border'), t('raised'), 3],
-      ['sim label', t('pending'), t('pending-bg'), 4.5],
+      ['demo label (amber)', t('pending'), t('pending-bg'), 4.5],
       ['NO verdict/raised', t('fail'), t('raised'), 4.5],
       ['YES verdict/raised', t('ok'), t('raised'), 4.5],
       ['CLARIFY verdict/raised', t('pending'), t('raised'), 4.5],
@@ -199,77 +200,101 @@ describe('no external fonts or assets; brand lockup is inline', () => {
     expect(template).not.toMatch(/<metadata|c2pa|<script|<image|<foreignObject|href=/i);
   });
 
-  it('main.ts clones the template into an h1 that names the product', () => {
-    expect(main).toMatch(/document\.getElementById\('tc-lockup'\)/);
-    expect(main).toMatch(/lockup\.content\.cloneNode\(true\)/);
-    expect(main).toMatch(/el\('span', \{ className: 'visually-hidden', text: 'Two Cents' \}\)/);
+  it('the lockup is cloned (with unique ids) for Welcome and the compact headers, never fetched', () => {
+    expect(brand).toMatch(/document\.getElementById\('tc-lockup'\)/);
+    expect(brand).toMatch(/cloneNode\(true\)/);
+    expect(brand).toContain('node.id = `${node.id}${suffix}`');
+    expect(view).toContain("cloneLockup('full', 'ob-lockup')");
+    expect(view).toContain("el('span', 'visually-hidden', 'Two Cents')");
+    expect(main).toContain("cloneLockup('icon', 'demo-icon')");
   });
 });
 
-describe('hierarchy, truthfulness and developer tools', () => {
-  it('renders header, onboarding, glasses (lens then checkout), phone, then developer tools', () => {
-    expect(main).toContain('root.replaceChildren(header, onboarding, glasses, companion, devtools);');
-    expect(main).toContain('glasses.append(glassesHead, lensFrame, checkout);');
+describe('two surfaces: the phone app, and Demo mode around it', () => {
+  it('app mode renders only the phone app; Demo mode renders bar, walkthrough, then panel and phone frame', () => {
+    expect(main).toContain('root.replaceChildren(phonePanel);');
+    expect(main).toContain('root.replaceChildren(demoBar, walk, stage);');
+    expect(main).toContain('stage.append(glasses, phoneColumn);');
+    expect(main).toContain('glasses.append(glassesHead, lensFrame, checkout, advanced, toPhone);');
     expect(main).toContain('lensFrame.append(lens, ');
+    expect(main).toContain('frameScreen.append(phonePanel);');
+    expect(main).toContain('resolveAppMode({ search: window.location.search, hash: window.location.hash, browserHarness })');
+    expect(main).toContain("window.addEventListener('hashchange', () => applyMode(currentMode()));");
   });
 
-  it('keeps the synthetic / session-only / keyless disclaimers', () => {
-    expect(main).toContain("`SYNTHETIC · SESSION ONLY · ${MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'} · Physical hardware unverified`");
-    expect(main).toContain("'Simulated input: no live speech recognition. Nothing is spent.'");
+  it('build words (KEYLESS, MOCK, route, BFF, PTT) stay inside Demo mode > Advanced', () => {
+    expect(main).toContain("const advanced = el('details', { className: 'advanced', testId: 'dev-tools' });");
+    expect(main).toContain("advanced.append(el('summary', { text: 'Advanced' }), advBody);");
+    expect(main).toMatch(/advBody\.append\([^;]*routeRow[^;]*disclosureEl[^;]*speechBox[^;]*controls[^;]*stateEl[^;]*metaEl,?\s*\)/);
     expect(main).toContain("text: MOCK_ROUTES ? 'MOCK ROUTES' : 'KEYLESS ONLY'");
+    expect(main).not.toMatch(/advanced\.open|setAttribute\('open'/);
+    // No disclaimer pill, no parenthetical button labels, no verdicts on the situation chips.
+    expect(main).not.toMatch(/SYNTHETIC · SESSION ONLY · /);
+    expect(main).not.toMatch(/\(read-only\)|\(Harness\)|\(tap again is safe\)|\(on-device\)/);
+    expect(main).toContain("text: 'Hold to talk', testId: 'ptt-button'");
+    expect(main).toContain('fixtureChipLabel(locale, phrase.id, phrase.label)');
+  });
+
+  it('keeps the honest lens and demo disclosures', () => {
     expect(main).toContain("bannerEl.textContent = 'SYNTHETIC · SESSION ONLY';");
-    expect(main).toMatch(/Check a purchase \(read-only\)/);
-    expect(main).toMatch(/Recheck \(read-only\)/);
-    expect(main).toMatch(/simulated 576×288 monochrome display/);
+    expect(main).toContain("testId: 'shell-status', text: 'Sample data. Nothing is connected.'");
+    expect(main).toMatch(/this demo doesn’t listen, and nothing is spent/);
+    expect(main).toMatch(/Simulated Even G2 lens, 576 × 288/);
+    expect(main).toContain("el('span', { className: 'demo-label', text: 'Demo mode' })");
   });
 
-  it('demotes harness PTT, locale preview and diagnostics into a collapsed Developer tools disclosure', () => {
-    expect(main).toContain("const devtools = el('details', { className: 'devtools', testId: 'dev-tools' });");
-    expect(main).toContain("devtools.append(el('summary', { text: 'Developer tools' }), devBody);");
-    expect(main).toMatch(/devBody\.append\([^;]*controls[^;]*metaEl\)/);
-    expect(main).not.toMatch(/devtools\.open|setAttribute\('open'/);
+  it('verdict card: headline, one reason, next step and actions; the rest behind "Why?"', () => {
+    expect(main).toContain('result.append(verdictEl, reasonEl, guidance, actions, why);');
+    expect(main).toContain('whyBody.append(detailEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);');
+    expect(main).toContain("why.append(el('summary', { text: 'Why?' }), whyBody);");
+    expect(main).toContain('reasonEl.textContent = r ? firstSentence(r.detailText)');
   });
 
-  it('keeps every checkout, lens and harness test hook', () => {
+  it('keeps every checkout, lens and harness test hook and adds the Demo mode hooks', () => {
     const hooks = [
       'checkout-panel', 'sim-label', 'fixtures', 'checkout-form', 'transcript-input', 'check-button', 'speech-box',
       'speech-consent', 'speech-disclosure', 'speech-status', 'result', 'verdict', 'input-source', 'detail',
       'detail-language', 'explain-route', 'explain-mode', 'explain-disclosure', 'explanation', 'explanation-text',
       'explanation-source', 'save-button', 'recheck-button', 'synthetic-controls', 'change-add-bank', 'change-stale',
       'change-reset', 'synthetic-state', 'saved', 'notice', 'decision-guidance', 'lens', 'banner', 'lens-headline',
-      'lens-reason', 'lens-hint', 'meta', 'phone-panel',
+      'lens-reason', 'lens-hint', 'meta', 'phone-panel', 'shell-status', 'glasses-stage', 'lens-bezel', 'companion-frame',
+      'dev-tools', 'demo-bar', 'demo-exit', 'walkthrough', 'why', 'verdict-reason', 'open-saved', 'ptt-button', 'phone-frame',
+      'demo-to-phone',
     ];
     for (const h of hooks) expect(main, h).toMatch(new RegExp(`'${h}'`));
     expect(main).toContain('testId: `fixture-${phrase.id}`');
     expect(main).toContain('btn.dataset.testid = `locale-${locale}`;');
-    expect(main).toContain("pttButton.textContent = 'Hold PTT (Harness)';");
+    expect(main).toContain('testId: `walkthrough-${i + 1}`');
   });
 
-  it('onboarding view keeps its hooks and step headings; progress bar is decorative only', () => {
+  it('first-run view keeps its hooks; progress dots are decorative only', () => {
     for (const h of [
       'onboarding-done', 'onboarding-summary', 'onboarding-draft', 'onboarding-edit', 'onboarding-heading', 'onboarding-skip',
       'onboarding-form', 'demo-note', 'etherfi-guide', 'etherfi-status', 'robinhood-guide', 'robinhood-to-wallet',
       'robinhood-status', 'wallet-draft', 'wallet-handoff', 'chain-error', 'wallet-address', 'address-hint', 'address-error',
-      'wallet-notice', 'onboarding-next', 'plan-managed', 'plan-managed-status', 'ai-chatgpt-panel', 'ai-chatgpt',
-      'ai-chatgpt-status', 'ai-openrouter-panel', 'ai-openrouter', 'ai-openrouter-status', 'ai-none', 'onboarding-back',
+      'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-etherfi',
+      'source-robinhood', 'welcome-sample-note', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
     ]) {
       expect(view, h).toContain(`'${h}'`);
     }
-    expect(view).toContain("'Step 1 of 2 · Money source' : 'Step 2 of 2 · AI'");
-    expect(view).toContain("steps.setAttribute('aria-hidden', 'true');");
+    expect(view).toContain("dots.setAttribute('aria-hidden', 'true');");
+    // The plan and its price moved out of the first run (Settings > Explanations).
+    expect(view).not.toMatch(/plan-managed|\$2|\$20/);
   });
 });
 
 describe('targets, focus and motion', () => {
   const body = (selector: string): string => rules().find(([s]) => s === selector)?.[1] ?? '';
 
-  it('host controls are at least 44px and inputs/summaries 48px', () => {
-    expect(body(':is(.checkout, .onboarding, .devtools) button')).toMatch(/min-height: 44px; min-width: 44px;/);
-    expect(body(':is(.checkout, .onboarding) :is(input[type=\'text\'], select)')).toMatch(/min-height: 48px;/);
-    expect(body('.devtools > summary')).toMatch(/min-height: 48px;/);
-    expect(body('.product-head nav a, .jump')).toMatch(/min-height: 44px;/);
-    expect(body('.onboarding .ob-choice')).toMatch(/min-height: 48px;/);
-    expect(body('.checkout .speech-consent')).toMatch(/min-height: 44px;/);
+  it('Demo mode controls are at least 44px and inputs 48px', () => {
+    expect(body(':is(.demo-panel, .demo-bar) button')).toMatch(/min-height: 44px; min-width: 44px;/);
+    expect(body(".demo-panel :is(input[type='text'], select)")).toMatch(/min-height: 48px;/);
+    expect(body('.why > summary, .advanced > summary')).toMatch(/min-height: 44px;/);
+    expect(body('.speech-consent')).toMatch(/min-height: 44px;/);
+  });
+
+  it('no dashed outlines for disabled or empty states', () => {
+    expect(css).not.toMatch(/dashed/);
   });
 
   it.each(['light', 'dark'] as const)(
@@ -293,12 +318,11 @@ describe('targets, focus and motion', () => {
         return resolve(prop(hits.at(-1)!.decls, name)!);
       };
       const generic = (part: string): boolean =>
-        part === ':is(.checkout, .onboarding, .devtools) button' || part === ':is(.checkout, .onboarding, .devtools) button:active';
+        part === ':is(.demo-panel, .demo-bar) button' || part === ':is(.demo-panel, .demo-bar) button:active';
       const primaries: Record<string, (part: string) => boolean> = {
         'check-button': (p) => /^\.checkout button\[data-testid='check-button'\](:is\(:hover, :active\))?$/.test(p),
         'save-button on NO': (p) =>
           /^\.checkout\[data-decision='NO'\] button\[data-testid='save-button'\]:not\(:disabled\)(:is\(:hover, :active\))?$/.test(p),
-        'onboarding primary': (p) => /^\.onboarding button\.primary(:is\(:hover, :active\))?$/.test(p),
       };
       const hover = token(scope, 'primary-hover');
       const onPrimary = token(scope, 'on-primary');
@@ -322,7 +346,7 @@ describe('targets, focus and motion', () => {
     expect(html).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ transition-duration: 0\.01ms !important; animation: none !important;/);
   });
 
-  it('does not style the phone companion from the host (no bare element selectors)', () => {
+  it('does not style the phone app from the host (no bare element selectors, no .pc- rules)', () => {
     for (const [selector] of rules()) {
       for (const part of topLevelParts(selector)) {
         expect(part, selector).not.toMatch(/^(button|input|select|h[1-6]|p|li|a|summary|details)\b/);

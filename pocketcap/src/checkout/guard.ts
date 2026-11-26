@@ -8,7 +8,7 @@
  *     over-long text is rejected, never truncated;
  *  2. no URL/markup;
  *  3. MONEY POLICY (strict, no phrase heuristics): the only numeric claims accepted are
- *     canonical unsigned EUR tokens "€" + digits [+ thousands commas] [+ ".dd"] that sit on
+ *     canonical unsigned home-currency tokens ("€"/"$"/"£" per facts.currency) + digits [+ thousands commas] [+ ".dd"] that sit on
  *     clean boundaries (no sign, letter, "/", "%", range or digit glue before/after) and
  *     equal a verified fact amount of THAT reason. Every other digit anywhere (bare
  *     numbers, "150 euros", "€150k", "-€40", ranges, other currencies, %, cents,
@@ -20,7 +20,7 @@
  *     model text is rejected rather than trusted.
  * Anything else -> caller falls back to the deterministic template.
  */
-import type { SupportedLocale, VerifiedFactsPayload } from '../contracts/index.ts';
+import { CURRENCY_SYMBOLS, type SupportedLocale, type VerifiedFactsPayload } from '../contracts/index.ts';
 
 export const MAX_EXPLANATION_CHARS = 160;
 
@@ -45,17 +45,29 @@ function numberToCents(raw: string): number | null {
 
 const NUMBER_WORDS =
   /\b(zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|grand|half|quarter|third|dozen|double|triple)\b/i;
-/** Foreign money, percentages and cent units: figures must be plain EUR amounts. */
-const UNVERIFIABLE_UNITS =
-  /(?!€)\p{Sc}|%|\b(?:percent|per cent|cents?|usd|gbp|dollars?|pounds?|sterling|yen|jpy|rupees?|zlotys?|pln|sek|chf|francs?|quid|bucks)\b/iu;
+/** Currency words, percentages and cent units: figures must be plain home-currency amounts. */
+const UNVERIFIABLE_WORDS =
+  /%|\b(?:percent|per cent|cents?|usd|gbp|dollars?|pounds?|sterling|yen|jpy|rupees?|zlotys?|pln|sek|chf|francs?|quid|bucks)\b/iu;
+/** Any currency symbol other than the home one. */
+function foreignSymbol(symbol: string): RegExp {
+  return new RegExp(`(?!${escapeRe(symbol)})\\p{Sc}`, 'u');
+}
+function escapeRe(s: string): string {
+  return s.replace(/[$^\\.*+?()[\]{}|\/-]/g, '\\$&');
+}
 const YES_CONFLICT =
   /\b(no|not|never|don't|dont|do not|cannot|can't|cant|shouldn't|won't|wont|doesn't|doesnt|avoid|skip|wait|unsafe|decline|reject|hold off|at risk|risks?|risky|shortfall|short|exceeds?|exceeded|over (?:your )?(?:budget|limit|cap)|save for later|delay|postpone|too much|overspend\w*|doesn't fit|won't fit|don't buy)\b/i;
 const NO_CONFLICT =
   /\b(yes|go ahead|go for it|buy it|approved?|affordable|safe to (?:buy|spend)|safe purchase|can safely|fine to|ok to|okay to|is fine|is safe|have enough|no problem|no impact|unaffected|you can (?:afford|buy|spend)|green light|fits (?:your )?(?:budget|safe|limit|spend\w*)|within (?:your )?(?:safe|budget|limit))\b/i;
 
-/** "€150", "€1,234.50", "€10.00": unsigned, clean left/right boundaries (no glued letters, digits, "/", "%"). */
-const CANONICAL_EUR =
-  /(?<![\w€.,\-\u2212+*\/\u00d7$])€(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+(?:\.\d{2})?)(?=$|[\s)"';:!?]|[.,](?:$|\s))/g;
+/** "€150", "$1,234.50", "£10.00": unsigned, clean left/right boundaries (no glued letters, digits, "/", "%"). */
+function canonicalAmount(symbol: string): RegExp {
+  const sym = escapeRe(symbol);
+  return new RegExp(
+    `(?<![\\w€$£.,\\-\\u2212+*\\/\\u00d7])${sym}(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{2})?|\\d+(?:\\.\\d{2})?)(?=$|[\\s)"';:!?]|[.,](?:$|\\s))`,
+    'g',
+  );
+}
 
 export function acceptExplanationText(
   raw: unknown,
@@ -73,7 +85,8 @@ export function acceptExplanationText(
 
   if (/\p{Nd}/u.test(text.replace(/[0-9]/g, ''))) return { ok: false, reason: 'contradiction' };
   if (NUMBER_WORDS.test(text)) return { ok: false, reason: 'contradiction' };
-  if (UNVERIFIABLE_UNITS.test(text)) return { ok: false, reason: 'contradiction' };
+  const symbol = CURRENCY_SYMBOLS[facts.currency];
+  if (UNVERIFIABLE_WORDS.test(text) || foreignSymbol(symbol).test(text)) return { ok: false, reason: 'contradiction' };
 
   // Only the figures the reason's own template talks about; a zero is accepted only when
   // one of those facts really is zero.
@@ -85,15 +98,16 @@ export function acceptExplanationText(
   }
   const allowedAbs = new Set(Array.from(allowed, (c) => Math.abs(c)));
 
-  // Only canonical "€<digits>[.dd]" tokens on clean boundaries, equal to an allowed fact.
-  // A minus (even spaced) before a euro token is a sign claim: reject.
-  if (/[-\u2212]\s?€/.test(text)) return { ok: false, reason: 'contradiction' };
+  // Only canonical "<symbol><digits>[.dd]" tokens on clean boundaries, equal to an allowed fact.
+  // A minus (even spaced) before a currency token is a sign claim: reject.
+  const canonical = canonicalAmount(symbol);
+  if (new RegExp(`[-\\u2212]\\s?${escapeRe(symbol)}`).test(text)) return { ok: false, reason: 'contradiction' };
   let residue = text;
-  for (const m of text.matchAll(CANONICAL_EUR)) {
+  for (const m of text.matchAll(canonical)) {
     const cents = numberToCents(m[1]!);
     if (cents === null || !allowedAbs.has(cents)) return { ok: false, reason: 'contradiction' };
   }
-  residue = residue.replace(CANONICAL_EUR, ' ');
+  residue = residue.replace(canonical, ' ');
   if (/\d/.test(residue)) return { ok: false, reason: 'contradiction' }; // any other numeric claim
 
   if (facts.verdict === 'YES' && YES_CONFLICT.test(text)) return { ok: false, reason: 'contradiction' };

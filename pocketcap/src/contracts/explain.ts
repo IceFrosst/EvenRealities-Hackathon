@@ -1,10 +1,10 @@
 import { assertSupportedLocale, type SupportedLocale } from './locale.ts';
 import {
-  assertEurCurrency,
+  assertSupportedCurrency,
   assertNonNegativeEurCents,
   assertPositiveEurCents,
   assertSafeIntegerCents,
-  type EurCurrency,
+  type SupportedCurrency,
 } from './money.ts';
 import { DATA_MODES, type DataMode } from './snapshot.ts';
 import {
@@ -45,7 +45,7 @@ export interface VerifiedFactsPayload {
   readonly verdict: VerdictDecision;
   readonly reasonCode: VerdictReasonCode;
   readonly amountCents: number;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly categoryId: string;
   readonly safeBeforeCents: number;
   readonly safeAfterCents: number;
@@ -99,7 +99,7 @@ export function validateVerifiedFactsPayload(input: unknown): VerifiedFactsPaylo
     verdict,
     reasonCode,
     amountCents: assertPositiveEurCents(obj.amountCents, 'facts.amountCents'),
-    currency: assertEurCurrency(obj.currency, 'facts.currency'),
+    currency: assertSupportedCurrency(obj.currency, 'facts.currency'),
     categoryId: assertNonEmptyString(obj.categoryId, 'facts.categoryId'),
     safeBeforeCents: assertSafeIntegerCents(obj.safeBeforeCents, 'facts.safeBeforeCents'),
     safeAfterCents: assertSafeIntegerCents(obj.safeAfterCents, 'facts.safeAfterCents'),

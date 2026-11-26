@@ -1,9 +1,9 @@
 import {
-  assertEurCurrency,
+  assertSupportedCurrency,
   assertNonNegativeEurCents,
   assertPositiveEurCents,
   assertSafeIntegerCents,
-  type EurCurrency,
+  type SupportedCurrency,
 } from './money.ts';
 import {
   ContractValidationError,
@@ -32,7 +32,7 @@ export interface SnapshotAccount {
   readonly id: string;
   readonly name: string;
   readonly type: AccountType;
-  readonly currency: EurCurrency;
+  readonly currency: SupportedCurrency;
   readonly balanceCents: number;
   readonly includedInSpendable: boolean;
 }
@@ -104,6 +104,8 @@ export interface BudgetSnapshot {
   readonly asOfIso: string;
   readonly nextPaydayIso: string;
   readonly freshnessMaxAgeSeconds: number;
+  /** Home currency of every figure in this snapshot; defaults to accounts[0].currency. */
+  readonly currency?: SupportedCurrency;
   readonly accounts: readonly SnapshotAccount[];
   readonly activeHolds: readonly PendingHold[];
   readonly postedDebits: readonly PostedDebit[];
@@ -112,6 +114,11 @@ export interface BudgetSnapshot {
   readonly protectedGoals: readonly ProtectedGoal[];
   readonly categoryCaps: readonly CategoryCap[];
   readonly userCategoryCorrections: readonly UserCategoryCorrection[];
+}
+
+/** The snapshot's home currency (explicit tag, else its first account's). */
+export function snapshotCurrency(snapshot: BudgetSnapshot): SupportedCurrency {
+  return snapshot.currency ?? snapshot.accounts[0]!.currency;
 }
 
 function assertArray(value: unknown, field: string): unknown[] {
@@ -132,6 +139,7 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
       'asOfIso',
       'nextPaydayIso',
       'freshnessMaxAgeSeconds',
+      'currency',
       'accounts',
       'activeHolds',
       'postedDebits',
@@ -169,10 +177,22 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
       id: assertNonEmptyString(a.id, `${f}.id`),
       name: assertNonEmptyString(a.name, `${f}.name`),
       type: assertEnumValue(a.type, ACCOUNT_TYPES, `${f}.type`),
-      currency: assertEurCurrency(a.currency, `${f}.currency`),
+      currency: assertSupportedCurrency(a.currency, `${f}.currency`),
       balanceCents: assertSafeIntegerCents(a.balanceCents, `${f}.balanceCents`),
       includedInSpendable: assertBoolean(a.includedInSpendable, `${f}.includedInSpendable`),
     };
+  });
+
+  const currency =
+    obj.currency !== undefined ? assertSupportedCurrency(obj.currency, 'snapshot.currency') : accounts[0]!.currency;
+  accounts.forEach((a, idx) => {
+    if (a.currency !== currency) {
+      throw new ContractValidationError(
+        `snapshot.accounts[${idx}].currency`,
+        `must equal snapshot currency ${currency}`,
+        'CURRENCY_MISMATCH',
+      );
+    }
   });
 
   const activeHolds: PendingHold[] = assertArray(obj.activeHolds, 'snapshot.activeHolds').map((raw, idx) => {
@@ -309,6 +329,7 @@ export function validateBudgetSnapshot(input: unknown): BudgetSnapshot {
     asOfIso,
     nextPaydayIso,
     freshnessMaxAgeSeconds,
+    currency,
     accounts,
     activeHolds,
     postedDebits,

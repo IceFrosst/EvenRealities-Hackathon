@@ -11,7 +11,7 @@
  *  - Setup edits are validated against the frozen snapshot contract before they apply.
  * No network, no account access, no personal data. Domain refusals are `{ ok: false }`.
  */
-import type { BudgetSnapshot, CashConfirmRequest, CashDraft, CashUndoRequest } from '../contracts/index.ts';
+import { snapshotCurrency, type BudgetSnapshot, type CashConfirmRequest, type CashDraft, type CashUndoRequest } from '../contracts/index.ts';
 import { rememberCategoryCorrection } from '../checkout/index.ts';
 import type { SyntheticSessionState } from '../shell/sessionState.ts';
 import { eur, utcMonthKey } from './format.ts';
@@ -52,10 +52,14 @@ export class SessionPhonePort implements PhonePort {
   constructor(private readonly state: SyntheticSessionState) {}
 
   async readData(): Promise<PortResult<{ readonly data: PhoneData }>> {
+    const liveSpending = this.state.liveSpending();
+    const live = this.state.liveBank();
     const data: PhoneData = {
       snapshot: this.state.snapshot(),
+      ...(live?.convertedFrom && live.fxAsOfDate ? { converted: { from: live.convertedFrom, asOfDate: live.fxAsOfDate } } : {}),
       cashEntries: this.state.cashEntries(),
       wishlist: this.state.listWishlist(),
+      ...(liveSpending ? { liveSpending } : {}),
     };
     return ok({ data });
   }
@@ -115,10 +119,13 @@ export class SessionPhonePort implements PhonePort {
         return fail('INVALID_SETUP', 'Goal amounts are not valid. Nothing changed.');
       }
     }
+    // A live balance from a connected source is read-only here: the sample bank balance under it
+    // is kept as it was, so disconnecting brings back exactly the sample numbers.
+    const live = this.state.liveBank() !== null;
     const next = {
       ...structuredClone(s),
       nextPaydayIso: edit.nextPaydayIso,
-      accounts: s.accounts.map((a) => (a.id === edit.bankAccountId ? { ...a, balanceCents: edit.bankBalanceCents } : { ...a })),
+      accounts: s.accounts.map((a) => (a.id === edit.bankAccountId && !live ? { ...a, balanceCents: edit.bankBalanceCents } : { ...a })),
       protectedGoals: s.protectedGoals.map((g) =>
         goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : { ...g },
       ),
@@ -133,7 +140,7 @@ export class SessionPhonePort implements PhonePort {
     const label = typeof edit.label === 'string' ? edit.label.trim() : '';
     if (label.length === 0 || label.length > 30) return fail('INVALID_SETUP', 'Category name: use 1 to 30 characters.');
     if (!Number.isSafeInteger(edit.monthlyLimitCents) || edit.monthlyLimitCents <= 0) {
-      return fail('INVALID_SETUP', 'Monthly limit must be more than €0.00.');
+      return fail('INVALID_SETUP', `Monthly limit must be more than ${eur(0, snapshotCurrency(s))}.`);
     }
     const exists = s.categoryCaps.some((c) => c.categoryId === edit.categoryId);
     if (!exists && !CATEGORY_ID_PATTERN.test(edit.categoryId)) return fail('INVALID_SETUP', 'Category name is not usable.');
@@ -163,10 +170,11 @@ export class SessionPhonePort implements PhonePort {
     // Starter fixture limits carry month-to-date spending that is not itemized as debits.
     // Removing such a limit would silently drop that spending from the monthly summary.
     const untracked = cap.spentCents - postedMonthSpend(s, categoryId);
-    if (untracked > 0) {
+    // With real card spending the sample month numbers are not in use, so nothing is dropped.
+    if (untracked > 0 && this.state.liveSpending() === null) {
       return fail(
         'CAP_HAS_UNITEMIZED_SPEND',
-        `Removing this limit would drop ${eur(untracked)} of this month's spending from the summary. Change the limit instead. Nothing changed.`,
+        `Removing this limit would drop ${eur(untracked, snapshotCurrency(s))} of this month's spending from the summary. Change the limit instead. Nothing changed.`,
       );
     }
     return this.state.replaceSetup({

@@ -1,31 +1,38 @@
 /**
- * Live walkthrough of the Two Cents APP SHELL (header, onboarding, glasses checkout with the G2
- * lens preview, phone companion frame, developer tools) as an `--actions` module for the strict
- * verify-local helper (skills/anthropic/webapp-testing/scripts/verify-local.mjs):
+ * Live walkthrough of the Two Cents page in its two surfaces, as an `--actions` module for the
+ * strict verify-local helper (skills/anthropic/webapp-testing/scripts/verify-local.mjs):
  *
  *   npm --prefix pocketcap run build
- *   TC_SHELL_SHOTS=/tmp/tc-shell-ui node <skill>/scripts/verify-local.mjs \
- *     --url http://127.0.0.1:4194/ --out /tmp/tc-shell-ui --ready-selector '[data-testid="onboarding"]' \
+ *   TC_SHELL_SHOTS=/tmp/tc-product-ui node <skill>/scripts/verify-local.mjs \
+ *     --url http://127.0.0.1:4230/ --out /tmp/tc-product-ui --ready-selector '[data-testid="phone-root"]' \
  *     --playwright /abs/path/to/playwright-core/index.mjs --actions pocketcap/tests/browser/shell-ui.actions.mjs \
- *     -- npm --prefix pocketcap run preview -- --host 127.0.0.1 --port 4194 --strictPort
+ *     -- npm --prefix pocketcap run preview -- --host 127.0.0.1 --port 4230 --strictPort
  *
- * Per viewport (desktop, mobile) and per colour scheme (light, dark) it checks: palette separation
- * (monochrome green lens on near-black vs a neutral shell), WCAG contrast of real computed pairs,
- * no horizontal overflow / clipped or off-screen controls, >= 44px targets, the visual order
- * header > onboarding > lens > checkout > phone > developer tools, the brand lockup, the collapsed
- * Developer tools disclosure (keyboard open/close), an onboarding walk (wallet draft -> no AI ->
- * done, with focus), checkout NO -> Save for later -> the phone shows the saved item, keyboard
- * focus ring and reduced motion. Element/full-page PNGs go to $TC_SHELL_SHOTS (default
- * /tmp/tc-shell-ui) as <viewport>-<step>.png; the helper adds desktop.png/mobile.png.
- * Prints PASS/FAIL check names only (no page payloads); throws if any check failed.
+ * Per viewport (desktop, mobile) and colour scheme (light, dark):
+ *  - Demo mode (the browser default): amber DEMO MODE bar on mobile, three-step walkthrough, the
+ *    monochrome green 576x288 lens, Advanced closed (keyboard open/close), a 390x844 phone frame that
+ *    renders the production app, the first run inside it, NO -> Save for later -> the phone shows it.
+ *  - The production app (?demo=0, what the Even app WebView loads): nothing but the phone app;
+ *    Welcome with the full lockup and one sample-data sentence, Home (safe to spend, goal, last
+ *    answer + "Try a sample check", next bill with Review on the suggested bill, Log cash), the tab
+ *    bar (filled active icon, review badge on Spending), Saved, Spending (Month | Bills), Settings in
+ *    four groups, the "Your data" sheet from the "Sample data" chip (-> Money source, About this
+ *    data), the Log cash sheet (live impact, one Log button, <= 60% tall, Escape, focus return) and
+ *    the Settings > Demo mode switch. A finished first run is remembered, so the app pass clears
+ *    storage before each fresh launch.
+ * Every state checks: no horizontal overflow, nothing clipped, >= 44px targets, WCAG contrast of every
+ * visible text, no build words (SYNTHETIC, KEYLESS, MOCK, route, BFF, harness, PTT, fixture, engine,
+ * verified facts, read-only) in the phone app, and a single sample-data disclosure per surface.
+ * PNGs go to $TC_SHELL_SHOTS (default /tmp/tc-product-ui) as <viewport>-<surface>-<scheme>-<screen>.png;
+ * the helper adds desktop.png/mobile.png. Prints PASS/FAIL check names only; throws if any failed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SHOTS = process.env.TC_SHELL_SHOTS ?? '/tmp/tc-shell-ui';
+const SHOTS = process.env.TC_SHELL_SHOTS ?? '/tmp/tc-product-ui';
 const T = (id) => `[data-testid="${id}"]`;
 const ADDR = '0x' + '5e1f'.repeat(10);
-const STATUS = 'SYNTHETIC · SESSION ONLY · KEYLESS ONLY · Physical hardware unverified';
+const INTERNAL = /\bSYNTHETIC\b|\bsynthetic\b|\bKEYLESS\b|\bMOCK\b|\broute\b|\bBFF\b|\bharness\b|\bPTT\b|\bfixture\b|\bengine\b|verified facts|read-only(?! Balances)/i;
 
 let stage = 'start';
 
@@ -47,176 +54,294 @@ async function walk({ page, viewport }) {
     if (!ok) failures.push(label);
     console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${ok || !detail ? '' : ` (${detail})`}`);
   };
-  const shot = (name, sel) =>
-    (sel ? page.locator(sel) : page).screenshot({ path: path.join(SHOTS, `${viewport}-${name}.png`), timeout: 10000, ...(sel ? {} : { fullPage: true }) });
+  const shot = async (name, opts = {}) => {
+    await settle(page);
+    await page.screenshot({ path: path.join(SHOTS, `${viewport}-${name}.png`), timeout: 10000, ...opts });
+  };
   const text = async (sel) => ((await page.textContent(sel)) ?? '').trim();
-  const active = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName ?? '');
+  const active = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.id ?? document.activeElement?.tagName ?? '');
+  const base = page.url().split('#')[0].split('?')[0];
 
-  // Every action/wait fails fast (as a thrown step) instead of hanging the helper.
   page.setDefaultTimeout(5000);
   await media(page, { colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
   await page.waitForSelector('[data-testid="meta"]:has-text("PTT_READY")', { state: 'attached', timeout: 15000 });
 
-  // ------------------------------------------------------------ header, hierarchy, dev tools closed
-  stage = 'header, hierarchy, dev tools closed';
-  const brand = await page.evaluate(() => {
-    const h1 = document.querySelector('.product-head h1');
-    const svg = h1?.querySelector('svg.lockup');
-    const b = svg?.getBoundingClientRect();
-    return { name: (h1?.textContent ?? '').trim(), w: b?.width ?? 0, h: b?.height ?? 0, hidden: svg?.getAttribute('aria-hidden') };
+  // ================================================================== Demo mode (browser default)
+  stage = 'demo mode: structure';
+  check('Demo mode is the default in the browser harness', await page.evaluate(() => document.body.dataset.mode === 'demo'));
+  check('demo DOM: bar, walkthrough, stage', await page.evaluate(() =>
+    [...document.querySelector('#app').children].map((n) => n.dataset.testid || n.className).join(',') === 'demo-bar,walkthrough,demo-stage'));
+  check('three-step walkthrough, step 1 current', (await page.locator(`${T('walkthrough')} > li`).count()) === 3 && (await page.getAttribute(T('walkthrough-1'), 'aria-current')) === 'step');
+  const bar = await page.evaluate(() => {
+    const b = document.querySelector('[data-testid="demo-bar"]');
+    const s = getComputedStyle(b);
+    const label = getComputedStyle(b.querySelector('.demo-label'));
+    return { position: s.position, bg: s.backgroundColor, labelColor: label.color, labelBg: label.backgroundColor, text: b.textContent };
   });
-  check('brand lockup rendered in the header h1', brand.w >= 80 && brand.h >= 44 && brand.hidden === 'true', `${brand.w}x${brand.h}`);
-  check('h1 names the product', brand.name === 'Two Cents', brand.name);
-  check('status pill keeps the disclaimers', (await text(T('shell-status'))) === STATUS);
-  check('lens banner says SYNTHETIC · SESSION ONLY', (await text(T('banner'))).includes('SYNTHETIC'));
-  check('checkout keeps the simulated-input label', /no live speech recognition/.test(await text(T('sim-label'))));
-  check('explain mode badge says KEYLESS ONLY', (await text(T('explain-mode'))) === 'KEYLESS ONLY');
-  check('hierarchy (DOM): header, onboarding, glasses, phone, developer tools', await page.evaluate(() =>
-    [...document.querySelector('#app').children].map((n) => n.dataset.testid || n.tagName).join(',') === 'HEADER,onboarding,glasses-stage,companion-frame,dev-tools'));
-  const order = await page.evaluate(() => {
-    const r = (s) => {
-      const b = document.querySelector(s).getBoundingClientRect();
-      return { top: b.top + scrollY, bottom: b.bottom + scrollY, left: b.left };
-    };
-    return {
-      header: r('.product-head'), onboarding: r('[data-testid="onboarding"]'), lens: r('[data-testid="lens"]'),
-      checkout: r('[data-testid="checkout-panel"]'), phone: r('[data-testid="phone-root"]'), dev: r('[data-testid="dev-tools"]'),
-    };
+  if (viewport === 'mobile') {
+    const amber = await tokenRgb(page, 'pending-bg');
+    check('mobile: amber DEMO MODE bar pinned to the top', bar.position === 'sticky' && bar.bg === amber && /Demo mode/i.test(bar.text), `${bar.position} ${bar.bg}`);
+  } else {
+    check('desktop: Demo mode label in the header', /Demo mode/.test(bar.text) && /Sample data\. Nothing is connected\./.test(bar.text));
+  }
+  const frame = await page.evaluate(() => {
+    const v = document.querySelector('.phone-viewport').getBoundingClientRect();
+    return { w: v.width, h: v.height };
   });
-  const seq = order.header.bottom <= order.onboarding.top && order.onboarding.bottom <= order.lens.top && order.lens.bottom <= order.checkout.top;
-  const phoneAfter = viewport === 'mobile' ? order.checkout.bottom <= order.phone.top : order.onboarding.bottom <= order.phone.top;
-  const devLast = order.dev.top >= Math.max(order.checkout.bottom, order.phone.bottom);
-  check('hierarchy (visual): header > onboarding > lens > checkout > phone > developer tools', seq && phoneAfter && devLast, JSON.stringify(order));
+  if (viewport === 'desktop') check('phone frame screen is 390x844', Math.abs(frame.w - 390) < 1 && Math.abs(frame.h - 844) < 1, `${frame.w}x${frame.h}`);
+  else check('phone frame fits the mobile width', frame.w > 300 && frame.w <= 390, `${frame.w}x${frame.h}`);
   const lensBox = await page.locator(T('lens')).boundingBox();
   check('lens keeps the 2:1 (576x288) display shape', Math.abs(lensBox.width / lensBox.height - 2) < 0.08, `${lensBox.width}x${lensBox.height}`);
-  check('developer tools start collapsed', (await page.getAttribute(T('dev-tools'), 'open')) === null && !(await page.isVisible(T('locale-en'))) && !(await page.isVisible('button:has-text("Hold PTT")')));
+  check('Advanced starts closed', (await page.getAttribute(T('dev-tools'), 'open')) === null && !(await page.isVisible(T('locale-en'))) && !(await page.isVisible(T('ptt-button'))));
+  check('phone frame renders the first run (Welcome)', await page.isVisible(`${T('phone-frame')} ${T('onboarding')}[data-step="welcome"]`));
+  check('lens hint has no duplicate prompt or "simulated input"', !/simulated input/i.test(await text(T('lens'))) && (await text(T('lens-hint'))) === '');
+  check('situation chips name situations, not verdicts', !/\((YES|NO|CLARIFY)\)/.test(await text(T('fixtures'))));
 
-  // ------------------------------------------------------------ palette and contrast, both schemes
-  stage = 'palette and contrast, both schemes';
+  stage = 'demo mode: palette, contrast, layout';
   let lensLight = '';
   for (const scheme of ['light', 'dark']) {
     await media(page, { colorScheme: scheme });
-    const r = await page.evaluate(paletteProbe);
-    check(`${scheme}: shell declares color-scheme ${scheme}`, r.colorScheme === scheme, r.colorScheme);
-    check(`${scheme}: lens text is monochrome green`, r.lensGreen.every((x) => x.ok), r.lensGreen.filter((x) => !x.ok).map((x) => x.name).join(','));
-    check(`${scheme}: lens display is near-black`, r.lensBgLum < 0.005, String(r.lensBgLum));
-    if (scheme === 'light') lensLight = r.lensSig;
-    else check('lens preview identical in light and dark (it simulates the display)', r.lensSig === lensLight, `${lensLight} vs ${r.lensSig}`);
-    check(`${scheme}: shell surfaces and text are neutral (no green outside the lens)`, r.green.length === 0, r.green.slice(0, 6).join(','));
-    for (const c of r.contrast) check(`${scheme}: contrast ${c.name} ${c.ratio.toFixed(2)} >= ${c.min}`, c.ratio >= c.min);
-    await layout(page, check, `${scheme} boot`);
+    const r = await page.evaluate(lensProbe);
+    check(`${scheme}: lens text is monochrome green on near-black`, r.green && r.bgLum < 0.005);
+    if (scheme === 'light') lensLight = r.sig;
+    else check('lens preview identical in light and dark (it simulates the display)', r.sig === lensLight);
+    const g = await page.evaluate(neutralProbe);
+    check(`${scheme}: no green outside the lens (YES colour excepted)`, g.length === 0, g.slice(0, 6).join(','));
+    await contrast(page, check, `${scheme} demo boot`);
+    await layout(page, check, `${scheme} demo boot`);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await shot(`1-shell-${scheme}`);
+    await shot(`demo-${scheme}-boot`, { fullPage: true });
   }
   await media(page, { colorScheme: 'light' });
 
-  // ------------------------------------------------------------ developer tools (keyboard)
-  stage = 'developer tools (keyboard)';
+  stage = 'demo mode: Advanced (keyboard)';
   await page.focus(`${T('dev-tools')} > summary`);
   await page.keyboard.press('Enter');
-  check('Enter opens Developer tools', (await page.getAttribute(T('dev-tools'), 'open')) !== null);
-  check('locale preview and PTT harness inside Developer tools', (await page.isVisible(T('locale-en'))) && (await page.isVisible('button:has-text("Hold PTT (Harness)")')));
-  check('diagnostics shown inside Developer tools', /^State: /.test(await text(T('meta'))) && (await page.isVisible(T('meta'))));
-  await layout(page, check, 'developer tools open');
-  for (const scheme of ['light', 'dark']) {
-    await media(page, { colorScheme: scheme });
-    const r = await page.evaluate(paletteProbe);
-    check(`${scheme}: developer tools neutral`, r.green.length === 0, r.green.slice(0, 6).join(','));
-    for (const c of r.contrast.filter((x) => /devtools|locale/.test(x.name))) check(`${scheme}: contrast ${c.name} ${c.ratio.toFixed(2)} >= ${c.min}`, c.ratio >= c.min);
-    await page.locator(T('dev-tools')).scrollIntoViewIfNeeded();
-    await shot(`2-devtools-${scheme}`, T('dev-tools'));
-  }
-  await media(page, { colorScheme: 'light' });
+  check('Enter opens Advanced', (await page.getAttribute(T('dev-tools'), 'open')) !== null);
+  check('Advanced: route, speech, hold to talk, lens language, diagnostics', (await page.isVisible(T('explain-route'))) && (await page.isVisible(T('speech-consent'))) && (await page.isVisible(T('ptt-button'))) && (await page.isVisible(T('locale-en'))) && /^State: /.test(await text(T('meta'))));
+  check('build words appear in Advanced only', (await text(T('explain-mode'))) === 'KEYLESS ONLY');
+  await layout(page, check, 'Advanced open');
   await page.focus(`${T('dev-tools')} > summary`);
   await page.keyboard.press('Enter');
-  check('Enter closes Developer tools again', (await page.getAttribute(T('dev-tools'), 'open')) === null);
+  check('Enter closes Advanced again', (await page.getAttribute(T('dev-tools'), 'open')) === null);
 
-  // ------------------------------------------------------------ onboarding walk
-  stage = 'onboarding walk';
-  await page.locator(T('onboarding')).scrollIntoViewIfNeeded();
-  check('onboarding starts at step 1', (await page.getAttribute(T('onboarding'), 'data-step')) === '1');
+  stage = 'demo mode: first run in the phone frame';
+  check('Welcome: one sample-data sentence', (await visibleSampleMentions(page, T('phone-root'))) === 1 && /sample money data/.test(await text(T('welcome-sample-note'))));
+  check('Welcome: no build words', !INTERNAL.test(await page.innerText(T('phone-root'))));
+  await page.click(T('onboarding-start'));
+  check('Get started: focus on the Money source heading', (await active()) === 'onboarding-heading');
+  check('recommended option first and selected', (await page.isChecked(T('source-demo'))) && (await page.evaluate(() => document.querySelector('.ob-group .ob-option input')?.dataset.testid)) === 'source-demo');
+  check('Robinhood is a quiet "Soon" row; ether.fi needs the server here', !(await page.isVisible(T('robinhood-guide'))) && /Soon/.test(await text(T('source-robinhood'))) && (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await text(`label:has(${T('source-etherfi')})`)));
   await page.click(T('source-wallet'));
   await page.click(T('chain-base'));
   await page.fill(T('wallet-address'), ADDR);
-  await layout(page, check, 'onboarding wallet');
-  await primaryActive(page, check, 'onboarding-next');
-  await shot('3-onboarding-wallet', T('onboarding'));
+  await layout(page, check, 'first run wallet');
   await page.focus(T('wallet-address'));
   await page.keyboard.press('Enter');
-  await page.waitForSelector(`${T('onboarding')}[data-step="2"]`, { timeout: 5000 });
-  check('Enter advances to step 2; focus on its heading', (await active()) === 'onboarding-heading');
-  check('external AI options stay disabled', (await page.isDisabled(T('ai-chatgpt'))) && (await page.isDisabled(T('ai-openrouter'))));
-  for (const scheme of ['light', 'dark']) {
-    await media(page, { colorScheme: scheme });
-    const r = await page.evaluate(paletteProbe);
-    for (const c of r.contrast.filter((x) => /disabled/.test(x.name))) check(`${scheme}: contrast ${c.name} ${c.ratio.toFixed(2)} >= ${c.min}`, c.ratio >= c.min);
-    await shot(`4-onboarding-ai-${scheme}`, T('onboarding'));
-  }
-  await media(page, { colorScheme: 'light' });
-  await primaryActive(page, check, 'ai-none');
-  await layout(page, check, 'onboarding step 2');
-  await page.click(T('ai-none'));
-  await page.waitForSelector(`${T('onboarding')}[data-step="done"]`, { timeout: 5000 });
-  check('done: focus on the summary', (await active()) === 'onboarding-summary');
-  check('done: names the network only', /Wallet draft: Base, address held in memory only/.test(await text(T('onboarding-draft'))) && !(await page.content()).includes(ADDR));
-  await layout(page, check, 'onboarding done');
-  await shot('5-onboarding-done', T('onboarding'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="tip"]`);
+  check('Enter goes straight to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
+  check('no ChatGPT/OpenRouter options and no plan price in the first run', !/ChatGPT|OpenRouter|\$\d/.test(await page.innerText(T('onboarding'))) && (await page.isVisible(T('onboarding-skip'))));
+  await page.click(T('onboarding-finish'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
+  check('finish lands on Home; focus on its heading', (await active()) === 'home-heading' && (await page.isVisible(T('home-safe'))));
+  check('address never shown after the first run', !(await page.content()).includes(ADDR));
+  check('Money source summary names the network only', /Wallet on Base added for this session/.test(await text(T('onboarding-draft'))));
 
-  // ------------------------------------------------------------ checkout NO -> Save for later -> phone
-  stage = 'checkout NO -> Save for later -> phone';
-  await page.locator(T('transcript-input')).scrollIntoViewIfNeeded();
-  await page.focus(T('transcript-input'));
-  await page.keyboard.press('Tab');
-  check('Tab from the transcript reaches Check', (await active()) === 'check-button');
-  check('keyboard focus ring visible (>= 2px, accent)', await page.evaluate(() => {
-    const s = getComputedStyle(document.activeElement);
-    return parseFloat(s.outlineWidth) >= 2 && s.outlineStyle !== 'none';
-  }));
+  stage = 'demo mode: NO -> Save for later -> phone';
   await page.click(T('fixture-no'));
-  await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`, { timeout: 5000 });
-  check('NO verdict shown', /^NO · €150\.00/.test(await text(T('verdict'))), await text(T('verdict')));
-  check('lens shows the answer', (await text(T('lens-headline'))).length > 0);
-  for (const scheme of ['light', 'dark']) {
-    await media(page, { colorScheme: scheme });
-    const r = await page.evaluate(paletteProbe);
-    for (const c of r.contrast.filter((x) => /verdict|save/.test(x.name))) check(`${scheme}: contrast ${c.name} ${c.ratio.toFixed(2)} >= ${c.min}`, c.ratio >= c.min);
-    check(`${scheme}: verdict uses the fail meaning colour`, r.verdictIsFail);
-    check(`${scheme}: lens stays green after a NO`, r.lensGreen.every((x) => x.ok));
-    await shot(`6-glasses-no-${scheme}`, T('glasses-stage'));
-  }
-  await media(page, { colorScheme: 'light' });
-  await primaryActive(page, check, 'check-button');
+  await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
+  check('verdict card: headline + one reason', /^NO · €150\.00/.test(await text(T('verdict'))) && /would leave a protected goal €100\.00 short\.$/.test(await text(T('verdict-reason'))));
+  check('Why? holds the details, closed', (await page.getAttribute(T('why'), 'open')) === null && !(await page.isVisible(T('detail'))));
+  check('lens shows the answer and the next action', /^NO/.test(await text(T('lens-headline'))) && (await text(T('lens-hint'))) === 'Tap: Save for later');
+  check('phone Home shows the last glasses answer', /^No · €150\.00 · Electronics$/.test(await text(T('home-answer-verdict'))));
+  check('verdict uses the fail meaning colour', await page.evaluate(() => {
+    const p = document.createElement('span');
+    p.style.color = 'var(--tc-fail)';
+    document.body.append(p);
+    const ok = getComputedStyle(p).color === getComputedStyle(document.querySelector('[data-testid="verdict"]')).color;
+    p.remove();
+    return ok;
+  }));
   await primaryActive(page, check, 'save-button');
   await page.click(T('save-button'));
-  await page.waitForSelector(`${T('checkout-panel')}[data-save-status="SAVED"]`, { timeout: 5000 });
-  check('Save for later confirms', /Saved/.test(await text(T('save-button'))) && /Saved items: 1/.test(await text(T('saved'))));
+  await page.waitForSelector(`${T('checkout-panel')}[data-save-status="SAVED"]`);
+  check('Save for later confirms with a state change', (await text(T('save-button'))) === 'Saved ✓' && (await page.isVisible(T('home-answer-saved'))));
+  check('walkthrough moves to step 3', (await page.getAttribute(T('walkthrough-3'), 'aria-current')) === 'step');
+  await page.click(T('open-saved'));
+  await page.waitForSelector(`${T('screen-saved')}:not([hidden])`);
   const wish = page.locator(`${T('wishlist')} > li`).first();
-  await wish.waitFor({ timeout: 5000 });
-  check('phone shows the saved item', /€150\.00/.test((await wish.textContent()) ?? ''));
-  await page.click('a.jump');
-  check('"View saved items" jumps to the phone companion', await page.evaluate(() => {
-    const b = document.querySelector('[data-testid="phone-panel"]').getBoundingClientRect();
-    return location.hash === '#phone-companion' && b.top < innerHeight && b.bottom > 0;
-  }));
-  await page.locator(T('section-wishlist')).scrollIntoViewIfNeeded();
-  await shot('7-phone-saved', T('section-wishlist'));
-  await layout(page, check, 'after save');
+  await wish.waitFor();
+  check('"See it on the phone" opens Saved with the item', /€150\.00/.test((await wish.textContent()) ?? '') && /Puts your goal at risk/.test((await wish.textContent()) ?? ''));
+  for (const scheme of ['light', 'dark']) {
+    await media(page, { colorScheme: scheme });
+    await contrast(page, check, `${scheme} demo after save`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(`demo-${scheme}-saved`, { fullPage: true });
+  }
+  await media(page, { colorScheme: 'light' });
+  await layout(page, check, 'demo after save');
 
-  // ------------------------------------------------------------ reduced motion
   stage = 'reduced motion';
   await media(page, { reducedMotion: 'reduce' });
-  check('reduced motion removes shell transitions', await page.evaluate(() => {
+  check('reduced motion removes transitions', await page.evaluate(() => {
     const d = (el, pseudo) => parseFloat(getComputedStyle(el, pseudo).transitionDuration);
-    return d(document.querySelector('[data-testid="dev-tools"] > summary'), '::after') <= 0.001 && d(document.querySelector('[data-testid="check-button"]')) <= 0.001;
+    return d(document.querySelector('[data-testid="dev-tools"] > summary'), '::after') <= 0.001 && d(document.querySelector('[data-testid="check-button"]')) <= 0.001 && d(document.querySelector('[data-testid="tab-home"]')) <= 0.001;
   }));
   await media(page, { reducedMotion: 'no-preference', colorScheme: 'light' });
 
+  // ================================================================== the production app (?demo=0)
+  for (const scheme of ['light', 'dark']) {
+    stage = `app (${scheme}): first run`;
+    // The first run above is remembered: wait out the debounced write, then start fresh.
+    await page.waitForTimeout(450);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(`${base}?demo=0`);
+    await media(page, { colorScheme: scheme });
+    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
+    const p = (s) => `app ${scheme}: ${s}`;
+    check(p('only the phone app is on the page'), await page.evaluate(() =>
+      document.body.dataset.mode === 'app' && [...document.querySelector('#app').children].map((n) => n.dataset.testid).join(',') === 'phone-panel'
+      && !document.querySelector('[data-testid="lens"]')?.isConnected && !document.querySelector('[data-testid="checkout-panel"]')?.isConnected));
+    const lockup = await page.evaluate(() => {
+      const svg = document.querySelector('[data-testid="onboarding"] svg.ob-lockup');
+      const b = svg?.getBoundingClientRect();
+      return { w: b?.width ?? 0, h: b?.height ?? 0, hidden: svg?.getAttribute('aria-hidden') };
+    });
+    check(p('Welcome: full brand lockup'), lockup.w >= 120 && lockup.h >= 60 && lockup.hidden === 'true', `${lockup.w}x${lockup.h}`);
+    check(p('Welcome: budget-calculator headline, no timing claim'), (await text(T('onboarding-heading'))) === 'Check purchases against your own budget.' && !/about a second/.test(await page.innerText(T('onboarding'))));
+    check(p('first run is a labelled region'), (await page.getAttribute(T('onboarding'), 'role')) === 'region');
+    check(p('Welcome: one sample-data sentence, no build words'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && !INTERNAL.test(await page.innerText(T('phone-root'))));
+    await screenChecks(page, check, p('welcome'));
+    await shot(`app-${scheme}-welcome`);
+    await page.click(T('onboarding-skip'));
+    await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
+
+    stage = `app (${scheme}): Home`;
+    check(p('Skip lands on Home with focus on its heading'), (await active()) === 'home-heading');
+    check(p('Home: safe to spend until payday'), (await text(T('home-heading'))) === 'Safe to spend until payday' && (await text(T('home-safe'))) === '€50.00' && /^Payday \d+ \w+ · in \d+ days?$/.test(await text(T('home-payday'))));
+    check(p('Home: goal status, last answer, next bill, one primary Log cash'), (await page.isVisible(T('home-goal'))) && (await page.isVisible(T('home-answer-empty'))) && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
+    check(p('Home: next bill drops the "Synthetic" prefix'), !/Synthetic/i.test(await text(T('home-next-bill'))));
+    check(p('Home: Review sits on the suggested bill row, not on the set-aside bill'), (await page.isVisible(`${T('home-bills-review')} ${T('home-bill-review')}`)) && /Streaming Renewal/.test(await text(T('home-bills-review'))) && (await page.locator(`${T('home-next-bill-row')} button`).count()) === 0);
+    check(p('Home: empty answer card offers a sample check (browser preview)'), await page.isVisible(T('home-answer-try')));
+    check(p('Home: no stale warning on fresh data'), await page.isHidden(T('home-stale')));
+    check(p('tab bar: badge on Spending for the bill to review'), (await page.isVisible(T('tab-spending-badge'))) && (await page.getAttribute(T('tab-spending-badge'), 'data-count')) === '1' && /1 bill to review/.test((await page.getAttribute(T('tab-spending'), 'aria-label')) ?? ''));
+    check(p('tab bar: filled icon on the active tab, outlined elsewhere, no box behind it'), await page.evaluate(() => {
+      const shown = (b, cls) => getComputedStyle(b.querySelector(cls)).display !== 'none';
+      const home = document.querySelector('[data-testid="tab-home"]');
+      const saved = document.querySelector('[data-testid="tab-saved"]');
+      const bg = getComputedStyle(home.querySelector('.pc-tab-icon')).backgroundColor;
+      return shown(home, '.pc-icon-filled') && !shown(home, '.pc-icon-outline') && shown(saved, '.pc-icon-outline') && !shown(saved, '.pc-icon-filled') && /rgba\(0, 0, 0, 0\)|transparent/.test(bg);
+    }));
+    const icon = await page.evaluate(() => document.querySelector('.pc-appbar svg.pc-brand-icon')?.getBoundingClientRect().height ?? 0);
+    check(p('compact in-app brand (28px icon + wordmark)'), Math.abs(icon - 28) < 1 && (await text('.pc-brand-name')) === 'two cents', String(icon));
+    check(p('Home: exactly one sample-data disclosure (the chip)'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && (await text(T('phone-banner'))) === 'Sample data');
+    check(p('tab bar: Home, Saved, Spending, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Saved,Spending,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
+    await screenChecks(page, check, p('home'));
+    await shot(`app-${scheme}-home`);
+
+    stage = `app (${scheme}): Saved, Spending, Settings`;
+    await page.click(T('tab-saved'));
+    check(p('Saved: heading and an empty state that invites the next step'), (await page.isVisible(T('wishlist-empty'))) && (await page.isVisible(T('wishlist-try'))) && (await page.getAttribute(T('tab-saved'), 'aria-current')) === 'page');
+    await screenChecks(page, check, p('saved'));
+    await shot(`app-${scheme}-saved`);
+    await page.click(T('tab-spending'));
+    check(p('Spending: Month selected'), (await page.getAttribute(T('spending-month'), 'aria-selected')) === 'true' && (await page.isVisible(T('summary-total'))));
+    await screenChecks(page, check, p('spending month'));
+    check(p('Spending: logged cash history lives here'), (await page.isVisible(T('cash-entries-empty'))) && /Cash you logged/.test(await text(T('section-summary'))));
+    await shot(`app-${scheme}-spending`);
+    await page.focus(T('spending-month'));
+    await page.keyboard.press('ArrowRight');
+    check(p('Spending: arrow key moves to Bills and focuses it'), (await page.getAttribute(T('spending-bills'), 'aria-selected')) === 'true' && (await active()) === 'spending-bills' && (await page.isVisible(T('bills'))));
+    check(p('Bills: plain names and states'), !/Synthetic/i.test(await text(T('bills'))) && /Suggested · not set aside yet/.test(await text(T('bills'))));
+    await screenChecks(page, check, p('spending bills'));
+    await shot(`app-${scheme}-bills`);
+    await page.click(T('tab-settings'));
+    const titles = await page.locator(`${T('section-settings')} .pc-summary-title`).allTextContents();
+    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Voice shortcuts|Explanation style|Sample profile|Demo mode|About this data', titles.join('|'));
+    const groups = await page.locator(`${T('section-settings')} .pc-group-title`).allTextContents();
+    check(p('Settings groups: Your money, Explanations, Preview, About'), groups.join('|') === 'Your money|Explanations|Preview|About', groups.join('|'));
+    check(p('Settings rows start closed'), await page.evaluate(() => [...document.querySelectorAll('.pc-settings-list details')].every((d) => !d.open)));
+    await screenChecks(page, check, p('settings'));
+    await shot(`app-${scheme}-settings`);
+    await page.click(`${T('settings-explain')} > summary`);
+    check(p('Explanations: plan only here, as coming soon'), /Two Cents plan · coming soon/.test(await text(T('plan-managed'))) && /\$2\/month or \$20\/year/.test(await text(T('plan-managed-status'))));
+    await page.click(`${T('settings-explain')} > summary`);
+
+    stage = `app (${scheme}): Your data sheet and About this data`;
+    await page.click(T('tab-home'));
+    await page.click(T('phone-banner'));
+    await page.waitForSelector(`${T('data-status-sheet')}:not([hidden])`);
+    check(p('the chip opens a short "Your data" sheet, heading focused, app inert'), (await active()) === 'pc-h-status' && (await page.evaluate(() => document.querySelector('.pc-screens').inert)));
+    check(p('Your data: sample status + saved on this phone, encrypted'), /sample month/.test(await text(T('data-status-lines'))) && /Saved on this phone, encrypted with a key that stays on this phone\./.test(await text(T('data-status-lines'))) && (await page.locator(`${T('data-status-lines')} li`).count()) <= 3);
+    await screenChecks(page, check, p('data status sheet'));
+    await shot(`app-${scheme}-data-status`);
+    await page.click(T('data-status-source'));
+    await page.waitForSelector(`${T('screen-settings')}:not([hidden])`);
+    check(p('the sheet shortcut opens Settings > Money source'), (await page.getAttribute(T('settings-source'), 'open')) !== null && (await page.isHidden(T('data-status-sheet'))));
+    await page.click(`${T('settings-source')} > summary`);
+    await page.click(T('tab-home'));
+    await page.click(T('phone-banner'));
+    await page.keyboard.press('Escape');
+    check(p('Escape closes the sheet; focus back on the chip'), (await page.isHidden(T('data-status-sheet'))) && (await active()) === 'phone-banner');
+    await page.click(T('phone-banner'));
+    await page.click(T('data-status-about'));
+    await page.waitForSelector(`${T('screen-settings')}:not([hidden])`);
+    check(p('…and About this data, focused'), (await page.getAttribute(T('limitations'), 'open')) !== null && (await page.evaluate(() => document.activeElement?.closest('[data-testid="limitations"]') !== null)));
+    const about = await text(T('limitations'));
+    check(p('About: plain words, no build words'), /sample month/.test(about) && !INTERNAL.test(about));
+    check(p('About: saved on this phone, encrypted; Reset app data; not financial advice (once)'), /Saved on this phone, encrypted with a key that stays on this phone\./.test(about) && (about.match(/not financial advice/g) ?? []).length === 1 && (await page.isVisible(T('reset-app-data'))));
+    await page.click(T('reset-app-data'));
+    check(p('Reset asks first, in the app'), (await page.isVisible(T('reset-confirm'))) && (await active()) === 'reset-cancel');
+    await screenChecks(page, check, p('about'));
+    await shot(`app-${scheme}-about`);
+    await page.click(T('reset-cancel'));
+    check(p('Keep my data cancels the reset'), (await page.isHidden(T('reset-confirm'))) && (await page.isVisible(T('reset-app-data'))));
+    await page.click(`${T('limitations')} > summary`);
+
+    stage = `app (${scheme}): Log cash sheet`;
+    await page.click(T('tab-home'));
+    await page.click(T('home-log-cash'));
+    await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
+    check(p('Log cash opens a bottom sheet; focus in the amount; app behind is inert'), (await active()) === 'cash-amount' && (await page.evaluate(() => document.querySelector('.pc-screens').inert && document.querySelector('.pc-tabbar').inert)));
+    await page.fill(T('cash-amount'), '12.50');
+    check(p('live impact under the amount; one primary "Log €12.50 cash"; nothing logged yet'), (await text(T('cash-impact'))) === 'Cash on hand €50.00 → €37.50' && (await text(T('cash-preview'))) === 'Log €12.50 cash' && (await page.locator(`${T('cash-sheet')} button.pc-primary:visible`).count()) === 1 && (await text(T('home-safe'))) === '€50.00' && (await page.locator(`${T('cash-entries')} > li`).count()) === 0);
+    const sheetBox = await page.evaluate(() => ({ h: document.querySelector('[data-testid="cash-sheet"]').getBoundingClientRect().height, vh: window.innerHeight }));
+    check(p('the sheet opens at most ~60% of the screen, with a drag grabber'), sheetBox.h <= sheetBox.vh * 0.6 + 1 && (await page.isVisible(`${T('cash-sheet')} .pc-grabber`)), `${sheetBox.h}/${sheetBox.vh}`);
+    check(p('no logged-cash history in the sheet'), (await page.locator(`${T('cash-sheet')} ${T('cash-entries')}`).count()) === 0);
+    await screenChecks(page, check, p('cash sheet'));
+    await shot(`app-${scheme}-cash-sheet`);
+    await page.keyboard.press('Escape');
+    check(p('Escape closes the sheet without logging; focus back on Log cash'), (await page.isHidden(T('cash-sheet'))) && (await active()) === 'home-log-cash' && (await text(T('home-safe'))) === '€50.00');
+    check(p('keyboard focus ring visible'), await page.evaluate(() => {
+      const s = getComputedStyle(document.activeElement);
+      return parseFloat(s.outlineWidth) >= 2 && s.outlineStyle !== 'none';
+    }));
+  }
+  await media(page, { colorScheme: 'light' });
+
+  stage = 'Settings > Demo mode switch';
+  await page.click(T('tab-settings'));
+  check('Demo mode switch is off in the app', (await page.getAttribute(T('settings-demo-toggle'), 'aria-checked')) === 'false');
+  await page.click(T('settings-demo-toggle'));
+  await page.waitForSelector(T('demo-bar'));
+  check('switching it on shows Demo mode around the same app', await page.evaluate(() => location.hash === '#/demo' && document.body.dataset.mode === 'demo' && !!document.querySelector('.phone-frame [data-testid="phone-root"]')));
+  check('the switch reads On inside the frame', (await page.getAttribute(T('settings-demo-toggle'), 'aria-checked')) === 'true');
+  await page.click(T('demo-exit'));
+  await page.waitForFunction(() => document.body.dataset.mode === 'app');
+  check('Exit demo returns to the app only', await page.evaluate(() => location.hash === '#/app' && !document.querySelector('[data-testid="demo-bar"]')?.isConnected));
+
+  // Inside the Even app (no browser harness) Demo mode is never offered: covered by the routing unit
+  // tests; here the browser harness keeps the switch.
+
+  // Leave the page in Demo mode for the helper's final desktop.png / mobile.png.
+  await page.goto(base);
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
   await page.evaluate(() => window.scrollTo(0, 0));
   if (failures.length) throw new Error(`${failures.length} shell UI checks failed`);
 }
 
-/** Switches emulated media, then waits until colour transitions have settled (no mid-fade probes or shots). */
+/** Switches emulated media, then waits until transitions/animations have settled. */
 async function media(page, opts) {
   await page.emulateMedia(opts);
   await settle(page);
@@ -225,23 +350,139 @@ async function media(page, opts) {
 async function settle(page) {
   await page.evaluate(async () => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    // Bounded: a transition that is replaced mid-flight must never hang the run.
     const settled = Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
     await Promise.race([settled, new Promise((r) => setTimeout(r, 1000))]);
   });
 }
 
-/** WCAG contrast of two computed rgb()/rgba() strings (Node side). */
-function contrastOf(fgCss, bgCss) {
-  const parse = (s) => (s.match(/rgba?\(([^)]+)\)/)?.[1] ?? '').split(/[ ,/]+/).filter(Boolean).map(Number);
+async function tokenRgb(page, name) {
+  return page.evaluate((n) => {
+    const p = document.createElement('span');
+    p.style.color = `var(--tc-${n})`;
+    document.body.append(p);
+    const c = getComputedStyle(p).color;
+    p.remove();
+    return c;
+  }, name);
+}
+
+/** Visible elements under `scope` whose own text mentions sample data (one per surface). */
+function visibleSampleMentions(page, scope) {
+  return page.evaluate((s) => {
+    let n = 0;
+    for (const el of document.querySelector(s).querySelectorAll('*')) {
+      if (el.getClientRects().length === 0 || el.closest('[hidden], [inert]')) continue;
+      const own = [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join('');
+      if (/sample (data|money data)/i.test(own)) n += 1;
+    }
+    return n;
+  }, scope);
+}
+
+/** Layout + contrast + build words for the visible phone screen. */
+async function screenChecks(page, check, label) {
+  await settle(page);
+  await layout(page, check, label);
+  await contrast(page, check, label);
+  const words = await page.evaluate(() => document.querySelector('[data-testid="phone-root"]').innerText);
+  check(`${label}: no build words in the phone app`, !INTERNAL.test(words), (words.match(INTERNAL) ?? [''])[0]);
+}
+
+/** Runs in the page: the lens colours. */
+function lensProbe() {
+  const parse = (s) => s.match(/rgba?\(([^)]+)\)/)[1].split(/[ ,/]+/).filter(Boolean).map(Number);
   const lum = ([r, g, b]) => {
     const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
   };
-  const [fg, bg] = [parse(fgCss), parse(bgCss)];
-  if (fg.length < 3 || bg.length < 3 || (bg[3] ?? 1) < 1) return 0; // unparsable or see-through: fail
-  const [x, y] = [lum(fg), lum(bg)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
+  const greenish = ([r, g, b]) => g - Math.max(r, b) > 24;
+  const lens = document.querySelector('[data-testid="lens"]');
+  const ids = ['banner', 'lens-headline', 'lens-reason', 'lens-hint'];
+  const colors = ids.map((id) => getComputedStyle(document.querySelector(`[data-testid="${id}"]`)).color);
+  return {
+    green: [getComputedStyle(lens).color, ...colors].every((c) => greenish(parse(c))),
+    bgLum: lum(parse(getComputedStyle(lens).backgroundColor)),
+    sig: [getComputedStyle(lens).color, getComputedStyle(lens).backgroundColor, ...colors].join('|'),
+  };
+}
+
+/** Runs in the page: every visible colour outside the lens that is green (YES meaning colour excepted). */
+function neutralProbe() {
+  const parse = (s) => {
+    const m = s.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return { r, g, b, a };
+  };
+  const greenish = (c) => c && c.a > 0 && c.g - Math.max(c.r, c.b) > 24;
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--tc-ok)';
+  document.body.append(probe);
+  const ok = getComputedStyle(probe).color;
+  probe.remove();
+  const out = [];
+  for (const n of document.querySelectorAll('#app *')) {
+    if (n.closest('.g2-lens, svg') || n.getClientRects().length === 0) continue;
+    const s = getComputedStyle(n);
+    for (const prop of ['color', 'backgroundColor', 'borderTopColor']) {
+      if (prop === 'borderTopColor' && parseFloat(s.borderTopWidth) === 0) continue;
+      if (s[prop] === ok) continue;
+      if (greenish(parse(s[prop]))) out.push(`${n.dataset.testid || n.className || n.tagName}.${prop}`);
+    }
+  }
+  return out;
+}
+
+/** WCAG contrast of every visible text node's element against its effective background. */
+async function contrast(page, check, label) {
+  const bad = await page.evaluate(() => {
+    const parse = (s) => {
+      const m = s.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+      return { r, g, b, a };
+    };
+    const lum = ({ r, g, b }) => {
+      const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ratio = (a, b) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const bgOf = (el) => {
+      for (let n = el; n; n = n.parentElement) {
+        const c = parse(getComputedStyle(n).backgroundColor);
+        if (c && c.a > 0.5) return c;
+        const img = getComputedStyle(n).backgroundImage;
+        if (img && img !== 'none') return null; // gradient (lens bezel): checked separately
+      }
+      return parse(getComputedStyle(document.documentElement).backgroundColor);
+    };
+    const out = [];
+    const seen = new Set();
+    for (const el of document.querySelectorAll('#app *')) {
+      if (el.closest('svg, .g2-lens') || el.getClientRects().length === 0 || el.closest('[inert]')) continue;
+      const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim() !== '');
+      if (!own) continue;
+      const s = getComputedStyle(el);
+      if (s.visibility === 'hidden' || parseFloat(s.opacity) < 1) continue;
+      const fg = parse(s.color);
+      const bg = bgOf(el);
+      if (!fg || !bg) continue;
+      const size = parseFloat(s.fontSize);
+      const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
+      const min = large ? 3 : 4.5;
+      const r = ratio(fg, bg);
+      const key = `${el.dataset.testid || el.className || el.tagName}`;
+      if (r < min && !seen.has(key)) {
+        seen.add(key);
+        out.push(`${key}:${r.toFixed(2)}`);
+      }
+    }
+    return out;
+  });
+  check(`${label}: every visible text meets WCAG contrast`, bad.length === 0, bad.slice(0, 6).join(','));
 }
 
 /**
@@ -262,17 +503,21 @@ async function primaryActive(page, check, testid) {
       await media(page, { colorScheme: scheme });
       const s = await page.$eval(sel, (n) => {
         const cs = getComputedStyle(n);
-        const hover = getComputedStyle(document.documentElement).getPropertyValue('--tc-primary-hover').trim();
         const probe = document.createElement('span');
-        probe.style.color = hover;
+        probe.style.color = 'var(--tc-primary-hover)';
         document.body.append(probe);
         const hoverRgb = getComputedStyle(probe).color;
         probe.remove();
         return { active: n.matches(':active'), hovered: n.matches(':hover'), color: cs.color, bg: cs.backgroundColor, hoverRgb };
       });
-      const c = contrastOf(s.color, s.bg);
-      check(`${scheme}: ${testid} :active (keyboard/touch) keeps primary-hover, contrast ${c.toFixed(2)} >= 4.5`,
-        s.active && !s.hovered && s.bg === s.hoverRgb && c >= 4.5, `${s.color} on ${s.bg}`);
+      const parse = (x) => (x.match(/rgba?\(([^)]+)\)/)?.[1] ?? '').split(/[ ,/]+/).filter(Boolean).map(Number);
+      const lum = ([r, g, b]) => {
+        const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const [x, y] = [lum(parse(s.color)), lum(parse(s.bg))].sort((p, q) => q - p);
+      const c = (x + 0.05) / (y + 0.05);
+      check(`${scheme}: ${testid} :active (keyboard/touch) keeps primary-hover, contrast ${c.toFixed(2)} >= 4.5`, s.active && !s.hovered && s.bg === s.hoverRgb && c >= 4.5, `${s.color} on ${s.bg}`);
     }
     await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
   } finally {
@@ -281,144 +526,23 @@ async function primaryActive(page, check, testid) {
   await media(page, { colorScheme: 'light' });
 }
 
-/** Runs in the page: computed colours of the lens vs the shell, and WCAG contrast pairs. */
-function paletteProbe() {
-  const parse = (s) => {
-    const m = s.match(/rgba?\(([^)]+)\)/);
-    if (!m) return null;
-    const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
-    return { r, g, b, a };
-  };
-  const lum = ({ r, g, b }) => {
-    const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-  };
-  const ratio = (a, b) => {
-    const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-    return (x + 0.05) / (y + 0.05);
-  };
-  const greenish = (c) => c && c.a > 0 && c.g - Math.max(c.r, c.b) > 24;
-  /** Effective (opaque) background: walk up until a non-transparent colour. */
-  const bgOf = (el) => {
-    for (let n = el; n; n = n.parentElement) {
-      const c = parse(getComputedStyle(n).backgroundColor);
-      if (c && c.a > 0.5) return c;
-    }
-    return parse(getComputedStyle(document.documentElement).backgroundColor);
-  };
-  const q = (s) => document.querySelector(s);
-  const fg = (s) => parse(getComputedStyle(q(s)).color);
-  const tokenColor = (name) => {
-    const probe = document.createElement('span');
-    probe.style.color = `var(--tc-${name})`;
-    document.body.append(probe);
-    const c = parse(getComputedStyle(probe).color);
-    probe.remove();
-    return c;
-  };
-  const visible = (n) => n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
-
-  const lens = q('[data-testid="lens"]');
-  const lensBg = parse(getComputedStyle(lens).backgroundColor);
-  const lensGreen = ['lens', 'banner', 'lens-headline', 'lens-reason', 'lens-hint']
-    .map((id) => ({ name: id, ok: greenish(parse(getComputedStyle(q(`[data-testid="${id}"]`)).color)) }));
-
-  // Every visible shell element outside the lens and the phone UI: text, background, border.
-  const green = [];
-  for (const n of document.querySelectorAll('#app *')) {
-    if (n.closest('.g2-lens, .pc-phone') || !visible(n) || n.closest('svg')) continue;
-    if (n.closest('[data-testid="result"]') && q('[data-testid="checkout-panel"]').dataset.decision === 'YES') continue;
-    const s = getComputedStyle(n);
-    for (const prop of ['color', 'backgroundColor', 'borderTopColor', 'outlineColor']) {
-      if (prop === 'borderTopColor' && parseFloat(s.borderTopWidth) === 0) continue;
-      if (prop === 'outlineColor' && s.outlineStyle === 'none') continue;
-      if (greenish(parse(s[prop]))) green.push(`${n.dataset.testid || n.className || n.tagName}.${prop}`);
-    }
-  }
-
-  const page = parse(getComputedStyle(document.documentElement).backgroundColor);
-  const surface = bgOf(q('[data-testid="checkout-panel"]'));
-  const pairs = [];
-  const add = (name, a, b, min) => a && b && pairs.push({ name, ratio: ratio(a, b), min });
-  const addEl = (name, sel, min = 4.5) => {
-    const n = q(sel);
-    if (visible(n)) add(name, parse(getComputedStyle(n).color), bgOf(n), min);
-  };
-  addEl('lede/page', '.product-head .lede');
-  addEl('status pill/page', '[data-testid="shell-status"]');
-  addEl('nav link/page', '.product-head nav a');
-  addEl('stage heading/page', '.stage-head h2');
-  addEl('stage lede/page', '.stage-head p');
-  addEl('onboarding heading', '[data-testid="onboarding-heading"]');
-  addEl('onboarding lede', '.onboarding .ob-lede');
-  addEl('onboarding legend', '.onboarding legend');
-  addEl('onboarding choice', '.onboarding .ob-choice');
-  addEl('onboarding next (primary)', '[data-testid="onboarding-next"]');
-  addEl('onboarding skip', '[data-testid="onboarding-skip"]');
-  addEl('disabled ChatGPT', '[data-testid="ai-chatgpt"]');
-  addEl('disabled OpenRouter', '[data-testid="ai-openrouter"]');
-  addEl('onboarding status (disabled AI)', '[data-testid="ai-openrouter-status"]');
-  addEl('checkout heading', '.checkout h3');
-  addEl('sim label', '[data-testid="sim-label"]');
-  addEl('transcript input', '[data-testid="transcript-input"]');
-  addEl('check button (primary)', '[data-testid="check-button"]');
-  addEl('fixture button', '[data-testid="fixture-no"]');
-  addEl('example label', '.checkout > .meta');
-  addEl('verdict/result', '[data-testid="verdict"]');
-  addEl('detail/result', '[data-testid="detail"]');
-  addEl('save button', '[data-testid="save-button"]');
-  addEl('recheck button (disabled)', '[data-testid="recheck-button"]');
-  addEl('saved count', '[data-testid="saved"]');
-  addEl('badge', '[data-testid="explain-mode"]');
-  addEl('route label', '.route-row label');
-  addEl('disclosure meta', '[data-testid="explain-disclosure"]');
-  addEl('speech consent label', '.speech-consent span');
-  addEl('devtools summary', '[data-testid="dev-tools"] > summary');
-  addEl('devtools locale button', '[data-testid="locale-en"]');
-  addEl('devtools diagnostics', '[data-testid="meta"]');
-  add('lens text/lens', parse(getComputedStyle(lens).color), lensBg, 7);
-  add('lens hint/lens', fg('[data-testid="lens-hint"]'), lensBg, 4.5);
-  add('lens banner/lens', fg('[data-testid="banner"]'), lensBg, 4.5);
-  add('lens caption/bezel bottom', fg('.lens-caption'), tokenColor('bezel-bottom'), 4.5);
-  add('lens caption/bezel top', fg('.lens-caption'), tokenColor('bezel-top'), 4.5);
-  add('focus ring/page', tokenColor('accent'), page, 3);
-  add('focus ring/surface', tokenColor('accent'), surface, 3);
-  add('button border/surface', parse(getComputedStyle(q('[data-testid="fixture-no"]')).borderTopColor), surface, 3);
-  add('input border/raised', parse(getComputedStyle(q('[data-testid="transcript-input"]')).borderTopColor), bgOf(q('[data-testid="transcript-input"]')), 3);
-  const v = fg('[data-testid="verdict"]');
-  const fail = tokenColor('fail');
-  return {
-    colorScheme: getComputedStyle(document.documentElement).colorScheme,
-    lensGreen,
-    lensBgLum: lum(lensBg),
-    lensSig: [getComputedStyle(lens).color, getComputedStyle(lens).backgroundColor, getComputedStyle(q('[data-testid="lens-hint"]')).color, getComputedStyle(q('[data-testid="banner"]')).color].join('|'),
-    green,
-    contrast: pairs,
-    verdictIsFail: v.r === fail.r && v.g === fail.g && v.b === fail.b,
-  };
-}
-
 async function layout(page, check, label) {
   const r = await page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const bad = [];
     const small = [];
-    const sel = [
-      '.product-head *', '.onboarding button', '.onboarding input[type="text"]', '.onboarding .ob-choice', '.onboarding h2', '.onboarding p', '.onboarding li',
-      '.glasses button', '.glasses input[type="text"]', '.glasses select', '.glasses .speech-consent', '.glasses h2', '.glasses h3', '.glasses p',
-      '.glasses .verdict', '.glasses .detail', '.g2-lens', '.g2-lens *', '.jump', '.companion', '.devtools summary', '.devtools button', '.devtools .meta',
-    ].join(', ');
-    for (const n of document.querySelectorAll(sel)) {
-      if (n.getClientRects().length === 0 || n.closest('svg')) continue;
+    const sel = 'button, input:not([type="radio"]):not([type="checkbox"]), select, summary, .ob-option, .ob-choice, .speech-consent, h1, h2, h3, p, li, .g2-lens, .g2-lens *';
+    for (const n of document.querySelectorAll(`#app :is(${sel})`)) {
+      if (n.getClientRects().length === 0 || n.closest('svg, [inert]')) continue;
       const b = n.getBoundingClientRect();
       const id = n.dataset.testid || n.className || n.tagName;
       if (b.left < -0.5 || b.right > vw + 0.5) bad.push(`off:${id}`);
       if (n.matches('button, select') && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)) bad.push(`clipped:${id}`);
-      const target = n.matches('button, select, input[type="text"], summary, .ob-choice, .speech-consent, .jump, .product-head nav a');
+      const target = n.matches('button, input, select, summary, .ob-option, .ob-choice, .speech-consent');
       if (target && (b.height < 43.5 || b.width < 43.5)) small.push(`${id}:${Math.round(b.width)}x${Math.round(b.height)}`);
     }
     const lens = document.querySelector('[data-testid="lens"]');
-    if (lens.scrollHeight > lens.clientHeight + 1 || lens.scrollWidth > lens.clientWidth + 1) bad.push('clipped:lens');
+    if (lens?.isConnected && (lens.scrollHeight > lens.clientHeight + 1 || lens.scrollWidth > lens.clientWidth + 1)) bad.push('clipped:lens');
     return { bad, small, overflowX: document.documentElement.scrollWidth - vw };
   });
   check(`${label}: no horizontal overflow`, r.overflowX <= 0, String(r.overflowX));

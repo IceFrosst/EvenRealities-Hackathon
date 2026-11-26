@@ -246,7 +246,7 @@ describe('M4 phone regressions: wishlist recheck answers vs. reads', () => {
     expect(s.data!.wishlist[0]!.recheckCount).toBe(0);
     const row = wishlistRowView(s, s.data!.wishlist[0]!);
     expect(row).toMatchObject({ decision: 'NO', recheckCount: 1 });
-    expect(row.resultText).toMatch(/^Now NO: /);
+    expect(row.resultText).toMatch(/^Now No: /);
   });
 
   it('recheckFreshness: newer item copy -> STALE; older copy -> AHEAD; gone -> STALE', async () => {

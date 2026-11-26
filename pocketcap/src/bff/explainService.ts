@@ -4,9 +4,11 @@
  * strict allowlist, no logging, no retry, no silent provider fallback.
  */
 import {
+  CURRENCY_SYMBOLS,
   ContractValidationError,
   validateExplainRequest,
   type ExplainProvider,
+  type SupportedCurrency,
   type ExplainRequest,
   type ExplainResponse,
 } from '../contracts/index.ts';
@@ -69,15 +71,19 @@ export function isProviderConfigured(provider: ExplainProvider, env: BffEnv): bo
   return typeof key === 'string' && key.length >= 8;
 }
 
-const SYSTEM_PROMPT =
-  'You write ONE short sentence (max 140 characters) in the requested locale explaining a spending ' +
-  'verdict to the user. The verdict and amounts are already decided: never change or contradict the ' +
-  'verdict. Use no figures except EUR amounts given in the facts, written like €12.50. No markup, no ' +
-  'URLs, no questions, no advice that differs from the verdict.';
+/** The system prompt names only the profile's own currency and its symbol; amounts come from the facts. */
+export function systemPromptFor(currency: SupportedCurrency): string {
+  return (
+    'You write ONE short sentence (max 140 characters) in the requested locale explaining a spending ' +
+    'verdict to the user. The verdict and amounts are already decided: never change or contradict the ' +
+    `verdict. Use no figures except ${currency} amounts given in the facts, written like ${CURRENCY_SYMBOLS[currency]}12.50. No markup, no ` +
+    'URLs, no questions, no advice that differs from the verdict.'
+  );
+}
 
 export function buildFactsPrompt(req: ExplainRequest): string {
   const f = req.facts;
-  const eur = (c: number) => `€${(c / 100).toFixed(2)}`;
+  const eur = (c: number) => `${CURRENCY_SYMBOLS[f.currency]}${(c / 100).toFixed(2)}`;
   return [
     `locale: ${req.locale}`,
     `verdict: ${f.verdict}`,
@@ -110,7 +116,7 @@ function buildUpstream(req: ExplainRequest, env: BffEnv): { url: string; init: R
         body: JSON.stringify({
           model,
           max_tokens: 120,
-          system: SYSTEM_PROMPT,
+          system: systemPromptFor(req.facts.currency),
           messages: [{ role: 'user', content: user }],
         }),
       },
@@ -125,7 +131,7 @@ function buildUpstream(req: ExplainRequest, env: BffEnv): { url: string; init: R
         model,
         max_tokens: 120,
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'system', content: systemPromptFor(req.facts.currency) },
           { role: 'user', content: user },
         ],
       }),

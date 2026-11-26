@@ -13,13 +13,14 @@ import { LOCALE_METADATA } from '../locales.ts';
 
 export const LENS_LINE_LIMIT_UNITS = 36 as const;
 
-export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Record<ClarifyReason, string>>>> = {
+export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Record<ClarifyReason | 'NON_HOME_CURRENCY', string>>>> = {
   en: {
     EMPTY_INPUT: 'Say the price and what it is for',
     UNSUPPORTED_LOCALE: 'Language not supported yet',
     MISSING_AMOUNT: 'Say the price in euros',
     AMBIGUOUS_AMOUNT: 'Unsure of the price. Say it again',
     NON_EUR_CURRENCY: 'Euro prices only, please',
+    NON_HOME_CURRENCY: 'Voice price not supported here yet',
     MISSING_CATEGORY: 'What is it for?',
   },
   zh: {
@@ -28,6 +29,7 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: '请用欧元说出价格',
     AMBIGUOUS_AMOUNT: '价格不确定，请重说',
     NON_EUR_CURRENCY: '仅支持欧元，请重说',
+    NON_HOME_CURRENCY: '暂不支持语音报价',
     MISSING_CATEGORY: '这是用来买什么的？',
   },
   hi: {
@@ -36,6 +38,7 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: 'यूरो में कीमत बताएं',
     AMBIGUOUS_AMOUNT: 'कीमत स्पष्ट नहीं, फिर बोलें',
     NON_EUR_CURRENCY: 'केवल यूरो, कृपया फिर बोलें',
+    NON_HOME_CURRENCY: 'इस मुद्रा में बोलना अभी नहीं',
     MISSING_CATEGORY: 'यह किसलिए है?',
   },
   es: {
@@ -44,6 +47,7 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: 'Di el precio en euros',
     AMBIGUOUS_AMOUNT: 'Precio dudoso. Repítelo, por favor',
     NON_EUR_CURRENCY: 'Solo euros. Di el precio en euros',
+    NON_HOME_CURRENCY: 'Precio por voz no disponible aún',
     MISSING_CATEGORY: '¿Para qué es?',
   },
   ar: {
@@ -52,6 +56,7 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: 'قل السعر باليورو',
     AMBIGUOUS_AMOUNT: 'السعر غير واضح، أعد القول',
     NON_EUR_CURRENCY: 'باليورو فقط، أعد القول',
+    NON_HOME_CURRENCY: 'السعر الصوتي غير مدعوم بعد',
     MISSING_CATEGORY: 'ما الغرض منه؟',
   },
   fr: {
@@ -60,6 +65,7 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: 'Dites le prix en euros',
     AMBIGUOUS_AMOUNT: 'Prix incertain. Répétez, svp',
     NON_EUR_CURRENCY: 'Euros uniquement, svp',
+    NON_HOME_CURRENCY: 'Prix vocal pas encore dispo',
     MISSING_CATEGORY: 'C’est pour quoi ?',
   },
   bn: {
@@ -68,11 +74,12 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: 'ইউরোতে দাম বলুন',
     AMBIGUOUS_AMOUNT: 'দাম স্পষ্ট নয়, আবার বলুন',
     NON_EUR_CURRENCY: 'শুধু ইউরো, আবার বলুন',
+    NON_HOME_CURRENCY: 'এই মুদ্রায় বলা এখনও যায় না',
     MISSING_CATEGORY: 'এটি কীসের জন্য?',
   },
 };
 
-export function clarifyLine(locale: SupportedLocale, reason: ClarifyReason): string {
+export function clarifyLine(locale: SupportedLocale, reason: ClarifyReason | 'NON_HOME_CURRENCY'): string {
   return LOCALE_CLARIFY_LINES[locale][reason];
 }
 

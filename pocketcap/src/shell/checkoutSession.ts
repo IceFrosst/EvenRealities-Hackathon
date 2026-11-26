@@ -9,8 +9,8 @@
  *
  * Boundaries:
  *  - There is NO speech-to-text here. Every transcript is typed or a fixture and is labeled
- *    as simulated in the view model and on the glasses hint line. Captured PCM is never
- *    transcribed.
+ *    as simulated in the view model (`inputLabel`) and in Demo mode; the glasses hint line
+ *    shows the next action only. Captured PCM is never transcribed.
  *  - No network and no secrets here. Without an explanation client (or on the keyless route)
  *    text comes from the deterministic verified-facts template (`outcome.templateText`).
  *    A client, when given, is the only egress path and is injected by the host.
@@ -21,10 +21,12 @@
  *  - Recheck is read-only: it re-evaluates a saved item against the current synthetic
  *    state and never removes the item or buys anything.
  */
-import { OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
+import type { EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import {
-  formatEurCentsPlain,
+  formatMoneyPlain,
   isSupportedLocale,
+  snapshotCurrency,
+  type SupportedCurrency,
   type SupportedLocale,
   type BudgetSnapshot,
   type DataMode,
@@ -45,6 +47,7 @@ import {
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
 import { clarifyLine, categoryLabel as localizedCategoryLabel, verdictShortLine } from '../i18n/checkout/index.ts';
+import { isGlassesClick } from './glassesEvents.ts';
 import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
 import type { SyntheticSessionState } from './sessionState.ts';
 import type { PocketCapShellController, ShellSnapshot } from './shellController.ts';
@@ -188,8 +191,8 @@ function fnv1a(text: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-function eur(cents: number): string {
-  return formatEurCentsPlain(Math.abs(cents));
+function eur(cents: number, currency: SupportedCurrency = 'EUR'): string {
+  return formatMoneyPlain(Math.abs(cents), currency);
 }
 
 function titleCase(id: string): string {
@@ -203,18 +206,18 @@ function shortReason(outcome: CheckoutOutcome): string {
   if (!f) {
     if (locale === 'en') return 'Say amount + what it is for';
     const reason = outcome.clarification?.reason;
-    return clarifyLine(locale, reason === 'EMPTY_INPUT' || reason === 'UNSUPPORTED_LOCALE' || reason === 'MISSING_AMOUNT' || reason === 'AMBIGUOUS_AMOUNT' || reason === 'NON_EUR_CURRENCY' || reason === 'MISSING_CATEGORY' ? reason : 'MISSING_AMOUNT');
+    return clarifyLine(locale, reason === 'EMPTY_INPUT' || reason === 'UNSUPPORTED_LOCALE' || reason === 'MISSING_AMOUNT' || reason === 'AMBIGUOUS_AMOUNT' || reason === 'NON_EUR_CURRENCY' || reason === 'NON_HOME_CURRENCY' || reason === 'MISSING_CATEGORY' ? reason : 'MISSING_AMOUNT');
   }
   if (locale !== 'en') return verdictShortLine(locale, outcome.decision);
   switch (f.reasonCode) {
     case 'WITHIN_SAFE_SPEND':
-      return `Leaves ${eur(f.safeAfterCents)} safe`;
+      return `Leaves ${eur(f.safeAfterCents, f.currency)} safe`;
     case 'GOAL_AT_RISK':
-      return `Goal ${eur(f.goalImpactCents)} short`;
+      return `Goal ${eur(f.goalImpactCents, f.currency)} short`;
     case 'EXISTING_SHORTFALL_WORSENED':
-      return `Shortfall -> ${eur(f.projectedShortfallCents)}`;
+      return `Shortfall -> ${eur(f.projectedShortfallCents, f.currency)}`;
     case 'NEW_SHORTFALL':
-      return `${eur(f.projectedShortfallCents)} short pre-payday`;
+      return `${eur(f.projectedShortfallCents, f.currency)} short pre-payday`;
     case 'CATEGORY_CAP_EXCEEDED':
       return 'Over category limit';
     case 'AMBIGUOUS_INPUT':
@@ -247,6 +250,11 @@ export interface CheckoutStateSource {
   describe(): StateDescription;
   /** Notifies about changes made elsewhere (e.g. the phone UI). Optional. */
   subscribe?(listener: () => void): () => void;
+  /**
+   * True while a balance from a connected money source is applied. Explanations then stay on
+   * this device: the facts (spendable before/after) are derived from that balance.
+   */
+  hasLiveBalance?(): boolean;
 }
 
 /** Standalone M3 state: own snapshot, own wishlist, +€200 cash / stale / reset controls. */
@@ -305,7 +313,7 @@ class LocalCheckoutState implements CheckoutStateSource {
 
   describe(): StateDescription {
     const descParts: string[] = [];
-    if (this.addedCashCents > 0) descParts.push(`+${eur(this.addedCashCents)} synthetic cash`);
+    if (this.addedCashCents > 0) descParts.push(`+${eur(this.addedCashCents, snapshotCurrency(this.snapshot()))} synthetic cash`);
     if (this.stale) descParts.push('data stale (+3 days)');
     return {
       addedCashCents: this.addedCashCents,
@@ -364,6 +372,9 @@ class SharedCheckoutState implements CheckoutStateSource {
   }
   subscribe(listener: () => void): () => void {
     return this.shared.subscribe(listener);
+  }
+  hasLiveBalance(): boolean {
+    return this.shared.hasLiveBalance();
   }
 }
 
@@ -444,8 +455,7 @@ export class PocketCapCheckoutSession {
     this.unsubShell?.();
     this.unsubState?.();
     this.unsubHub = this.controller.getAdapter().onEvenHubEvent((event: EvenHubEvent) => {
-      const type = event.sysEvent?.eventType ?? event.textEvent?.eventType;
-      if (type === OsEventTypeList.CLICK_EVENT) {
+      if (isGlassesClick(event)) {
         // Lens taps only save the active, unsaved NO card; anything else is ignored silently.
         if (this.canSave() && this.saveStatus !== 'SAVED' && this.saveStatus !== 'DUPLICATE') {
           void this.save();
@@ -622,6 +632,9 @@ export class PocketCapCheckoutSession {
       local = this.localExplanation(outcome, 'keyless_fixture', route === 'keyless' ? undefined : route);
     } else if (route === 'keyless' || this.explainClient === undefined) {
       local = this.localExplanation(outcome, 'not_applicable', route === 'keyless' ? undefined : route);
+    } else if (this.state.hasLiveBalance?.() === true) {
+      // A real balance never leaves the device for an explanation, not even as derived facts.
+      local = this.localExplanation(outcome, 'not_applicable', route);
     } else if (outcome.locale !== 'en') {
       local = this.localExplanation(outcome, 'not_applicable', route);
     }
@@ -700,7 +713,7 @@ export class PocketCapCheckoutSession {
             kind: shown.kind,
             decision: shown.outcome.decision,
             amountCents: v ? v.amountCents : null,
-            amountText: v ? eur(v.amountCents) : null,
+            amountText: v ? eur(v.amountCents, v.currency) : null,
             categoryId: v ? v.categoryId : null,
             locale: shown.outcome.locale,
             detailText: shown.outcome.templateText,
@@ -778,6 +791,7 @@ export class PocketCapCheckoutSession {
         ? {
             verdict: outcome.decision,
             amountCents: v.amountCents,
+            currency: v.currency,
             categoryLabel: categoryLabel ?? (locale === 'en' ? titleCase(v.categoryId) : localizedCategoryLabel(locale, v.categoryId)),
           }
         : { categoryLabel: LOCALE_METADATA[locale].verdictLabels[outcome.decision] }),
@@ -842,9 +856,9 @@ export class PocketCapCheckoutSession {
           : 'Mock speech · scripted text'
         : outcome.decision === 'NO'
           ? existing
-            ? 'Saved · simulated input'
-            : 'Tap: Save · simulated input'
-          : 'Simulated input · no STT',
+            ? 'Saved for later'
+            : 'Tap: Save for later'
+          : 'Hold to ask again',
     );
     if (!presented && mySeq === this.shownSeq) {
       this.notice =
@@ -874,12 +888,12 @@ export class PocketCapCheckoutSession {
     if (result.status === 'SAVED' || result.status === 'DUPLICATE') {
       this.savedItem = result.item;
       this.savedByRequest.set(shown.outcome.requestId, result.item.itemId);
-      const what = `${eur(result.item.amountCents)} ${titleCase(result.item.categoryId)}`;
+      const what = `${eur(result.item.amountCents, result.item.currency)} ${titleCase(result.item.categoryId)}`;
       this.notice =
         result.status === 'SAVED'
           ? `Saved for later: ${what}. Nothing was spent.`
           : `Already saved for later: ${what}. No duplicate created.`;
-      await this.render(shown.outcome, this.inputSource === 'speech' ? 'Saved · mock speech' : 'Saved · simulated input');
+      await this.render(shown.outcome, this.inputSource === 'speech' ? 'Saved · mock speech' : 'Saved for later');
     } else {
       this.notice = 'Could not save: this result is not eligible.';
     }

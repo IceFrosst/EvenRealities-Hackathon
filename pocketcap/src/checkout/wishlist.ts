@@ -46,7 +46,19 @@ interface Entry {
   item: WishlistItem;
   payloadFingerprint: string; // canonical payload string (compared exactly, no hash)
   lastSnapshotFingerprint: string;
-  lastOutcome: CheckoutOutcome;
+  /** Absent for an item restored from an earlier launch: its first recheck always re-evaluates. */
+  lastOutcome: CheckoutOutcome | undefined;
+}
+
+/** A saved item with the key it was saved under (what a later launch needs to restore it). */
+export interface WishlistRecord {
+  readonly idempotencyKey: string;
+  readonly item: WishlistItem;
+}
+
+function payloadOf(request: WishlistSaveRequest): string {
+  const { idempotencyKey: _k, itemId: _i, ...payload } = request;
+  return stableStringify(payload);
 }
 
 function sameVerdict(a: VerdictResult, b: VerdictResult | undefined): boolean {
@@ -99,8 +111,7 @@ export class WishlistStore {
       sourceReasonCode: verdict.reasonCode,
       idempotencyKey: key,
     });
-    const { idempotencyKey: _k, itemId: _i, ...payload } = request;
-    const payloadFingerprint = stableStringify(payload);
+    const payloadFingerprint = payloadOf(request);
 
     const existing = this.byKey.get(key);
     if (existing) {
@@ -133,6 +144,48 @@ export class WishlistStore {
     return { status: 'SAVED', item: deepFreeze({ ...item }), replayed: false };
   }
 
+  /** Every saved item with its key, in save order (for remembering them across launches). */
+  records(): readonly WishlistRecord[] {
+    return deepFreeze(Array.from(this.byKey.entries(), ([idempotencyKey, e]) => ({ idempotencyKey, item: { ...e.item } })));
+  }
+
+  /**
+   * Restores items saved in an earlier launch. All-or-nothing: every record is validated (contract,
+   * item id derived from its key, no duplicates) before anything is added; returns false and
+   * changes nothing when one is not valid. Only allowed on an empty store.
+   */
+  restore(records: readonly WishlistRecord[]): boolean {
+    if (this.byId.size > 0) return false;
+    const entries: Array<[string, Entry]> = [];
+    const seen = new Set<string>();
+    try {
+      for (const r of records) {
+        const item = validateWishlistItem(r.item);
+        const key = r.idempotencyKey;
+        if (typeof key !== 'string' || item.itemId !== `wl-${fingerprintOf(key)}` || seen.has(key)) return false;
+        seen.add(key);
+        const request = validateWishlistSaveRequest({
+          schemaVersion: '1',
+          itemId: item.itemId,
+          amountCents: item.amountCents,
+          currency: item.currency,
+          categoryId: item.categoryId,
+          locale: item.locale,
+          sourceReasonCode: item.sourceReasonCode,
+          idempotencyKey: key,
+        });
+        entries.push([key, { item: deepFreeze({ ...item }), payloadFingerprint: payloadOf(request), lastSnapshotFingerprint: '', lastOutcome: undefined }]);
+      }
+    } catch {
+      return false;
+    }
+    for (const [key, entry] of entries) {
+      this.byKey.set(key, entry);
+      this.byId.set(entry.item.itemId, entry);
+    }
+    return true;
+  }
+
   /** Read-only re-evaluation of a saved item against a (new) snapshot. */
   recheck(itemId: string, snapshot: BudgetSnapshot, options: { readonly nowIso: string }): WishlistRecheckResult {
     const entry = this.byId.get(itemId);
@@ -154,7 +207,7 @@ export class WishlistStore {
     const verdict = evaluatePurchase(snap, intent, { nowIso: options.nowIso });
     // Always evaluated against the CURRENT event time: a cached YES must never survive
     // the snapshot going stale. Same snapshot + same verdict content = nothing changed.
-    if (fp === entry.lastSnapshotFingerprint && sameVerdict(verdict, entry.lastOutcome.verdict)) {
+    if (entry.lastOutcome !== undefined && fp === entry.lastSnapshotFingerprint && sameVerdict(verdict, entry.lastOutcome.verdict)) {
       return { status: 'UNCHANGED', item: deepFreeze({ ...entry.item }), outcome: entry.lastOutcome };
     }
     const outcome = outcomeFromVerdict({ requestId, snapshot: snap, intent, verdict });

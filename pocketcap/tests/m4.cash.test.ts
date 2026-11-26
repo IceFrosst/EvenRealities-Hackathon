@@ -63,6 +63,8 @@ describe('M4 preview / stage / cancel', () => {
     expect(p).toMatchObject({ ok: true, balanceBeforeCents: 5000, balanceAfterCents: 3150 });
     expect(l.cashBalanceCents).toBe(5000);
     expect(l.confirm(confirmReq(draft()))).toMatchObject({ ok: false, code: 'DRAFT_NOT_FOUND' });
+    // A supported but different currency is a currency mismatch, never silently accepted or relabelled.
+    expect(code(l.preview(draft({ currency: 'USD' })))).toBe('CURRENCY_MISMATCH');
     expect(l.stageDraft(draft()).ok).toBe(true);
     expect(l.cashBalanceCents).toBe(5000);
     expect(l.cancelDraft('draft-0001')).toBe(true);
@@ -74,7 +76,7 @@ describe('M4 preview / stage / cancel', () => {
 
   it('rejects invalid drafts and conflicting restage; staging same draft is idempotent', () => {
     const l = mk();
-    for (const bad of [draft({ amountCents: 0 }), draft({ amountCents: -5 }), draft({ amountCents: 1.5 }), draft({ currency: 'USD' }), draft({ extra: 1 }), 'x', null]) {
+    for (const bad of [draft({ amountCents: 0 }), draft({ amountCents: -5 }), draft({ amountCents: 1.5 }), draft({ currency: 'CHF' }), draft({ extra: 1 }), 'x', null]) {
       expect(code(l.preview(bad))).toBe('INVALID_REQUEST');
     }
     expect(l.stageDraft(draft()).ok).toBe(true);
@@ -271,7 +273,7 @@ describe('M4 snapshot projection', () => {
     const l = mk();
     const c = confirmed(l);
     l.undo(undoReq(c.entry.entryId));
-    expect(l.projectSnapshot()).toEqual(base);
+    expect(l.projectSnapshot()).toEqual({ ...base, currency: 'EUR' });
   });
 
   it('cash spend outside the snapshot month lowers balance but not monthly caps', () => {
@@ -382,7 +384,7 @@ describe('M4 hardening regressions', () => {
     const bankId = base.accounts.find((a) => a.type === 'BANK_EUR')!.id;
     const l = new CashLedger(base, { cashAccountId: bankId, now: () => NOW });
     expect(code(l.preview(draft()))).toBe('NO_CASH_ACCOUNT');
-    expect(l.projectSnapshot()).toEqual(base);
+    expect(l.projectSnapshot()).toEqual({ ...base, currency: 'EUR' });
 
     // Real cash ledger projecting onto a foreign snapshot whose same id is a BANK_EUR account.
     const cashL = mk();

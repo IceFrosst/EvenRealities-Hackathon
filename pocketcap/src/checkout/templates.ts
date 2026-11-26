@@ -3,7 +3,7 @@
  * VerifiedFactsPayload, never from generated text. English only in M3: other locales
  * receive the English text labelled `locale: 'en'` (M6 adds the localized templates).
  */
-import { formatEurCentsPlain, type SupportedLocale, type VerifiedFactsPayload } from '../contracts/index.ts';
+import { formatMoneyPlain, type SupportedLocale, type VerifiedFactsPayload } from '../contracts/index.ts';
 
 export const TEMPLATE_LOCALES: readonly SupportedLocale[] = ['en'];
 
@@ -11,9 +11,9 @@ export function templateLocaleFor(requested: SupportedLocale): SupportedLocale {
   return TEMPLATE_LOCALES.includes(requested) ? requested : 'en';
 }
 
-const eur = (cents: number): string => formatEurCentsPlain(Math.abs(cents));
 
 export function renderFactsTemplate(f: VerifiedFactsPayload): string {
+  const eur = (cents: number): string => formatMoneyPlain(Math.abs(cents), f.currency);
   switch (f.reasonCode) {
     case 'WITHIN_SAFE_SPEND':
       return `Within your safe spend: ${eur(f.amountCents)} leaves ${eur(f.safeAfterCents)}.`;
@@ -38,5 +38,6 @@ export const CLARIFY_PROMPTS: Readonly<Record<string, string>> = {
   MISSING_AMOUNT: 'I did not hear an amount. Say it in euros, for example "eighteen euros fifty".',
   AMBIGUOUS_AMOUNT: 'I am not sure of the exact amount. Please say it again in euros.',
   NON_EUR_CURRENCY: 'Only euro amounts are supported. Please say it in euros.',
+  NON_HOME_CURRENCY: 'Voice prices in your home currency are not available yet. Please try again later.',
   MISSING_CATEGORY: 'What is it for? For example groceries, coffee or headphones.',
 };

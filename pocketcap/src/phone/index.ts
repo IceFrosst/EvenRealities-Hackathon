@@ -12,5 +12,6 @@ export * from './controller.ts';
 export * from './derive.ts';
 export * from './format.ts';
 export * from './messages.ts';
-export { mountPhoneSetup, type MountOptions, type PhoneMount } from './view.ts';
+export { mountPhoneSetup, type LastAnswer, type LastAnswerSource, type MountOptions, type PhoneMount } from './view.ts';
 export * from './viewModel.ts';
+export * from './copy.ts';
