@@ -422,7 +422,7 @@ function renderApp(
     say?.scrollIntoView({ block: 'center', behavior: motion() });
     say?.focus({ preventScroll: true });
   };
-  // A remembered first run is never shown again; returning from ether.fi resumes at Money source.
+  // A remembered first run is never shown again; returning from ether.fi resumes at its Connect step.
   const firstRunDone = memory.onboarding !== null && !returning;
   const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
     firstRun: !firstRunDone,

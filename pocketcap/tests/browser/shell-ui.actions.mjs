@@ -13,7 +13,8 @@
  *    monochrome green 576x288 lens, Advanced closed (keyboard open/close), a 390x844 phone frame that
  *    renders the production app, the first run inside it, NO -> Save for later -> the phone shows it.
  *  - The production app (?demo=0, what the Even app WebView loads): nothing but the phone app;
- *    Welcome with the full lockup and one sample-data sentence, Home (safe to spend, goal, last
+ *    Welcome with the full lockup and one sample-data sentence, the stepped first run (Money source,
+ *    Home currency, glasses tip: each laid out, contrast-checked and fitting the screen), Home (safe to spend, goal, last
  *    answer + "Try a sample check", next bill with Review on the suggested bill, Log cash), the tab
  *    bar (filled active icon, review badge on Spending), Saved, Spending (Month | Bills), Settings in
  *    four groups, the "Your data" sheet from the "Sample data" chip (-> Money source, About this
@@ -132,15 +133,23 @@ async function walk({ page, viewport }) {
   await page.click(T('onboarding-start'));
   check('Get started: focus on the Money source heading', (await active()) === 'onboarding-heading');
   check('recommended option first and selected', (await page.isChecked(T('source-demo'))) && (await page.evaluate(() => document.querySelector('.ob-group .ob-option input')?.dataset.testid)) === 'source-demo');
-  check('Robinhood is a quiet "Soon" row; ether.fi needs the server here', !(await page.isVisible(T('robinhood-guide'))) && /Soon/.test(await text(T('source-robinhood'))) && (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await text(`label:has(${T('source-etherfi')})`)));
+  check('Money source: three source cards only (no currency group, no Robinhood row); ether.fi needs the server here', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && (await page.locator(`${T('onboarding')} ${T('currency-picker')}`).count()) === 0 && (await page.locator(`${T('onboarding')} ${T('source-robinhood')}`).count()) === 0 && (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await text(`label:has(${T('source-etherfi')})`)));
+  await layout(page, check, 'first run Money source');
   await page.click(T('source-wallet'));
+  await page.click(T('onboarding-next'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="connect"]`);
+  check('Continue: the wallet Connect step, focus on its heading', (await active()) === 'onboarding-heading' && (await page.isVisible(T('wallet-draft'))));
   await page.click(T('chain-base'));
   await page.fill(T('wallet-address'), ADDR);
   await layout(page, check, 'first run wallet');
   await page.focus(T('wallet-address'));
   await page.keyboard.press('Enter');
+  await page.waitForSelector(`${T('onboarding')}[data-step="currency"]`);
+  check('Enter goes to Home currency; focus on its heading', (await active()) === 'onboarding-heading' && (await page.isChecked(T('currency-EUR'))));
+  await layout(page, check, 'first run Home currency');
+  await page.click(T('onboarding-next'));
   await page.waitForSelector(`${T('onboarding')}[data-step="tip"]`);
-  check('Enter goes straight to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
+  check('Continue goes to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
   check('no ChatGPT/OpenRouter options and no plan price in the first run', !/ChatGPT|OpenRouter|\$\d/.test(await page.innerText(T('onboarding'))) && (await page.isVisible(T('onboarding-skip'))));
   await page.click(T('onboarding-finish'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
@@ -214,6 +223,20 @@ async function walk({ page, viewport }) {
     check(p('Welcome: one sample-data sentence, no build words'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && !INTERNAL.test(await page.innerText(T('phone-root'))));
     await screenChecks(page, check, p('welcome'));
     await shot(`app-${scheme}-welcome`);
+    // One decision per step: each fits the screen and passes layout + contrast in this scheme.
+    for (const [id, want] of [['onboarding-start', 'source'], ['onboarding-next', 'currency'], ['onboarding-next', 'tip']]) {
+      await page.click(T(id));
+      await page.waitForSelector(`${T('onboarding')}[data-step="${want}"]`);
+      check(p(`first run ${want}: focus on its heading`), (await active()) === 'onboarding-heading');
+      await settle(page);
+      await layout(page, check, p(`first run ${want}`));
+      await contrast(page, check, p(`first run ${want}`));
+      if (viewport === 'mobile') {
+        const fit = await page.evaluate(() => document.scrollingElement.scrollHeight - innerHeight);
+        check(p(`first run ${want}: fits the screen without scrolling`), fit <= 0, String(fit));
+      }
+      await shot(`app-${scheme}-first-run-${want}`);
+    }
     await page.click(T('onboarding-skip'));
     await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
 
