@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PHONE_CSS, PHONE_THEMES, type PhoneTheme } from '../src/phone/styles.ts';
+import { PHONE_CATEGORY_TONES, PHONE_CSS, PHONE_MATERIAL, PHONE_THEMES, type PhoneTheme } from '../src/phone/styles.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -65,6 +65,32 @@ describe.each(Object.entries(PHONE_THEMES) as Array<[string, PhoneTheme]>)('M4 p
       .filter(([, v]) => greenish(v))
       .map(([k]) => k);
     expect(green).toEqual([]);
+  });
+});
+
+describe.each(['light', 'dark'] as const)('Redesign category tones: %s theme', (mode) => {
+  const tones = PHONE_CATEGORY_TONES[mode];
+  const theme = PHONE_THEMES[mode];
+
+  it.each(Object.entries(tones))('%s badge contrast >= 3:1 (fg on bg and fg on surface)', (_id, pair) => {
+    expect(contrast(pair.fg, pair.bg)).toBeGreaterThanOrEqual(3);
+    expect(contrast(pair.fg, theme.surface)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('no category tone is green-dominant (YES keeps sole ownership of green)', () => {
+    const bad = Object.entries(tones)
+      .filter(([, pair]) => greenish(pair.fg) || greenish(pair.bg))
+      .map(([id]) => id);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('Redesign struck graphite hero material tokens', () => {
+  it('hero ink and muted text meet WCAG AA on both top and bottom tile gradients', () => {
+    for (const bg of [PHONE_MATERIAL.tileTop, PHONE_MATERIAL.tileBottom]) {
+      expect(contrast(PHONE_MATERIAL.tileInk, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(PHONE_MATERIAL.tileMuted, bg)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

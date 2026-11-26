@@ -27,11 +27,18 @@ const summary = block('const renderSummary = (): void =>', 'const back = (): voi
 
 describe('first run: one decision per step', () => {
   it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths', () => {
-    expect(view).toContain("type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'tip';");
+    expect(view).toContain("type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'month' | 'tip';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
     expect(view).toContain("const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';");
-    expect(view).toContain("needsConnect() ? ['source', 'connect', 'currency', 'tip'] : ['source', 'currency', 'tip']");
+    expect(view).toContain("needsConnect() ? ['source', 'connect', 'currency', 'month', 'tip'] : ['source', 'currency', 'month', 'tip']");
+  });
+
+  it('Payday and goal step has payday, optional goal fields, and Continue pinned at bottom', () => {
+    const monthStep = block('const month = (): HTMLElement =>', 'const tip = (): HTMLElement =>');
+    for (const id of ["'ob-payday'", "'ob-goal-name'", "'ob-goal-target'", "'ob-month-error'"]) expect(monthStep).toContain(id);
+    expect(monthStep).toContain('foot(nextButton())');
+    expect(COPY.monthTitle).toBe('Payday and goal');
   });
 
   it('progress shows the real number of steps for the chosen path and stays decorative', () => {

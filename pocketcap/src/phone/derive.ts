@@ -6,6 +6,8 @@ import type { BudgetSnapshot, CashEntry, ProtectedGoal, RecurringBill, SnapshotA
 import { KNOWN_CATEGORY_IDS } from '../checkout/categories.ts';
 import { reconcileSnapshot } from '../engine/reconcile.ts';
 import { evaluateBound } from '../engine/solvency.ts';
+import type { CardSpending } from '../sources/etherfiSpending.ts';
+import { displayCategoryLabel } from './copy.ts';
 import { utcMonthKey } from './format.ts';
 
 export interface CategoryOption {
@@ -54,7 +56,7 @@ export interface MonthlySummary {
 }
 
 export function starterLabel(id: string): string {
-  return id.charAt(0).toUpperCase() + id.slice(1);
+  return displayCategoryLabel(id);
 }
 
 /** Starter categories first (fixed order), then user-added capped categories in cap order. */
@@ -65,7 +67,13 @@ export function deriveCategories(snapshot: BudgetSnapshot): readonly CategoryOpt
     const cap = caps.get(id);
     out.push(
       cap
-        ? { id, label: cap.label, monthlyLimitCents: cap.monthlyLimitCents, spentCents: cap.spentCents, starter: true }
+        ? {
+            id,
+            label: displayCategoryLabel(id, cap.label),
+            monthlyLimitCents: cap.monthlyLimitCents,
+            spentCents: cap.spentCents,
+            starter: true,
+          }
         : { id, label: starterLabel(id), starter: true },
     );
   }
@@ -83,7 +91,8 @@ export function deriveCategories(snapshot: BudgetSnapshot): readonly CategoryOpt
 }
 
 export function categoryLabel(snapshot: BudgetSnapshot, id: string): string {
-  return snapshot.categoryCaps.find((c) => c.categoryId === id)?.label ?? starterLabel(id);
+  const cap = snapshot.categoryCaps.find((c) => c.categoryId === id);
+  return cap ? displayCategoryLabel(id, cap.label) : starterLabel(id);
 }
 
 /** Category id for a new user category label: lowercase ASCII slug, or null when unusable. */
@@ -167,7 +176,7 @@ export function buildMonthlySummary(
   for (const cap of snapshot.categoryCaps) {
     rows.push({
       categoryId: cap.categoryId,
-      label: cap.label,
+      label: displayCategoryLabel(cap.categoryId, cap.label),
       spentCents: cap.spentCents,
       cashCents: cashBy.get(cap.categoryId) ?? 0,
       limitCents: cap.monthlyLimitCents,
@@ -232,9 +241,265 @@ export function deriveSafeToSpend(snapshot: BudgetSnapshot, nowIso: string): Saf
   return { safeCents: bound.safeBeforeCents, daysToPayday: days, billsToReview: r.unretiredSuggestedBills.length, isStale };
 }
 
+/** Whole cents per day until payday, rounded down; undefined when not meaningful. */
+export function deriveDailyAllowance(safe: SafeToSpendView): number | undefined {
+  if (safe.isStale || safe.safeCents <= 0 || safe.daysToPayday <= 0) return undefined;
+  return Math.floor(safe.safeCents / safe.daysToPayday);
+}
+
+export interface SafeBreakdown {
+  readonly liquidityCents: number;
+  readonly billsBeforePaydayCents: number;
+  readonly holdsCents: number;
+  readonly protectedGoalCents: number;
+  readonly protectedGoalName?: string;
+  /** Signed difference when event-time inflows or later bills tighten/loosen the bound; 0 when exact. */
+  readonly otherAdjustmentsCents: number;
+  readonly safeCents: number;
+  readonly daysToPayday: number;
+  readonly dailyAllowanceCents?: number;
+}
+
+/**
+ * Itemises the Home safe-to-spend figure from the same reconciled snapshot inputs.
+ * Always satisfies: liquidity - billsBeforePayday - holds - protectedGoal + otherAdjustments === safeCents.
+ */
+export function deriveSafeBreakdown(snapshot: BudgetSnapshot, nowIso: string): SafeBreakdown {
+  const r = reconcileSnapshot(snapshot, nowIso);
+  const safe = deriveSafeToSpend(snapshot, nowIso);
+  const paydayMs = Date.parse(snapshot.nextPaydayIso);
+  const billsBeforePaydayCents = r.unretiredConfirmedBills
+    .filter((b) => Date.parse(b.dueAtIso) <= paydayMs)
+    .reduce((s, b) => s + b.amountCents, 0);
+  const holdsCents = r.baselineHoldsCents;
+  const protectedGoalCents = r.protectedGoalFloorCents;
+  const goal = snapshot.protectedGoals.find((g) => g.protected);
+  const subtotal = r.totalLiquidityCents - billsBeforePaydayCents - holdsCents - protectedGoalCents;
+  const otherAdjustmentsCents = safe.safeCents - subtotal;
+  const dailyAllowanceCents = deriveDailyAllowance(safe);
+  return {
+    liquidityCents: r.totalLiquidityCents,
+    billsBeforePaydayCents,
+    holdsCents,
+    protectedGoalCents,
+    ...(goal ? { protectedGoalName: goal.name } : {}),
+    otherAdjustmentsCents,
+    safeCents: safe.safeCents,
+    daysToPayday: safe.daysToPayday,
+    ...(dailyAllowanceCents !== undefined ? { dailyAllowanceCents } : {}),
+  };
+}
+
 /** The next unpaid bill due on or before payday (suggested or confirmed), or undefined. */
 export function deriveNextBill(snapshot: BudgetSnapshot): BillRow | undefined {
   return deriveBills(snapshot)
     .filter((r) => r.state !== 'PAID' && r.beforePayday)
     .sort((a, b) => Date.parse(a.bill.dueAtIso) - Date.parse(b.bill.dueAtIso))[0];
 }
+
+export interface BillsOutlook {
+  readonly paidCents: number;
+  readonly paidCount: number;
+  readonly toPayCents: number;
+  readonly toPayCount: number;
+  readonly suggestedCents: number;
+  readonly suggestedCount: number;
+  readonly liquidityCents: number;
+  readonly balanceAfterBillsCents: number;
+}
+
+export function deriveBillsOutlook(snapshot: BudgetSnapshot, nowIso: string): BillsOutlook {
+  const rows = deriveBills(snapshot);
+  const liquidityCents = reconcileSnapshot(snapshot, nowIso).totalLiquidityCents;
+  let paidCents = 0;
+  let paidCount = 0;
+  let toPayCents = 0;
+  let toPayCount = 0;
+  let suggestedCents = 0;
+  let suggestedCount = 0;
+  for (const r of rows) {
+    if (r.state === 'PAID') {
+      paidCents += r.bill.amountCents;
+      paidCount += 1;
+    } else if (r.state === 'RESERVED' && r.beforePayday) {
+      toPayCents += r.bill.amountCents;
+      toPayCount += 1;
+    } else if (r.state === 'SUGGESTED' && r.beforePayday) {
+      suggestedCents += r.bill.amountCents;
+      suggestedCount += 1;
+    }
+  }
+  return {
+    paidCents,
+    paidCount,
+    toPayCents,
+    toPayCount,
+    suggestedCents,
+    suggestedCount,
+    liquidityCents,
+    balanceAfterBillsCents: liquidityCents - toPayCents,
+  };
+}
+
+export interface DaySpend {
+  readonly day: string;
+  readonly cents: number;
+  readonly cashCents: number;
+}
+
+export function deriveDailySpend(
+  snapshot: BudgetSnapshot,
+  cashEntries: readonly CashEntry[],
+  card?: CardSpending | null,
+): { readonly days: readonly DaySpend[]; readonly itemisedCents: number; readonly reconciles: boolean } {
+  const month = utcMonthKey(snapshot.asOfIso);
+  const byDay = new Map<string, { cents: number; cashCents: number }>();
+  const add = (day: string, cents: number, isCash: boolean): void => {
+    const cur = byDay.get(day) ?? { cents: 0, cashCents: 0 };
+    cur.cents += cents;
+    if (isCash) cur.cashCents += cents;
+    byDay.set(day, cur);
+  };
+  if (card) {
+    for (const row of card.rows) {
+      if (row.kind !== 'counted' || row.cents === null || !row.dateIso) continue;
+      if (row.dateIso.slice(0, 7) !== month) continue;
+      add(row.dateIso.slice(0, 10), row.cents, false);
+    }
+  } else {
+    for (const d of snapshot.postedDebits) {
+      if (d.isOwnTransfer || utcMonthKey(d.postedAtIso) !== month) continue;
+      add(d.postedAtIso.slice(0, 10), d.amountCents, false);
+    }
+  }
+  for (const e of cashEntries) {
+    if (e.status !== 'POSTED' || utcMonthKey(e.confirmedAtIso) !== month) continue;
+    add(e.confirmedAtIso.slice(0, 10), e.amountCents, true);
+  }
+  const days: DaySpend[] = [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, v]) => ({ day, cents: v.cents, cashCents: v.cashCents }));
+  const itemisedCents = days.reduce((s, d) => s + d.cents, 0);
+  const summary = buildMonthlySummary(snapshot, cashEntries, card?.byCategory);
+  return { days, itemisedCents, reconciles: itemisedCents === summary.totalSpentCents };
+}
+
+function monthDaysContext(monthKey: string, nowIso: string): { today: number; daysInMonth: number } {
+  const [yStr, mStr] = monthKey.split('-');
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const daysInMonth = Number.isFinite(year) && Number.isFinite(month) && month >= 1 && month <= 12
+    ? new Date(Date.UTC(year, month, 0)).getUTCDate()
+    : 30;
+  const nowKey = utcMonthKey(nowIso);
+  let today: number;
+  if (nowKey === monthKey) {
+    today = new Date(nowIso).getUTCDate();
+  } else if (nowKey > monthKey) {
+    today = daysInMonth;
+  } else {
+    today = 1;
+  }
+  return { today: Math.max(1, Math.min(daysInMonth, today)), daysInMonth };
+}
+
+export interface LimitPace {
+  readonly spentCents: number;
+  readonly limitCents: number;
+  readonly today: number;
+  readonly daysInMonth: number;
+  readonly evenPaceCents: number;
+  readonly projectedCents: number;
+  readonly overPace: boolean;
+  readonly overLimit: boolean;
+}
+
+export function deriveLimitPace(summary: MonthlySummary, nowIso: string): LimitPace | undefined {
+  const capped = summary.rows.filter((r) => r.limitCents !== undefined);
+  if (capped.length === 0) return undefined;
+  const spentCents = capped.reduce((s, r) => s + r.spentCents, 0);
+  const limitCents = capped.reduce((s, r) => s + r.limitCents!, 0);
+  if (limitCents <= 0) return undefined;
+  const { today, daysInMonth } = monthDaysContext(summary.monthKey, nowIso);
+  const evenPaceCents = Math.floor((limitCents * today) / daysInMonth);
+  const projectedCents = Math.floor((spentCents * daysInMonth) / today);
+  return {
+    spentCents,
+    limitCents,
+    today,
+    daysInMonth,
+    evenPaceCents,
+    projectedCents,
+    overPace: spentCents > evenPaceCents,
+    overLimit: spentCents > limitCents,
+  };
+}
+
+export function deriveCategoryShares(
+  summary: MonthlySummary,
+): ReadonlyArray<{ readonly categoryId: string; readonly cents: number; readonly share: number }> {
+  if (summary.totalSpentCents <= 0) return [];
+  return summary.rows
+    .filter((r) => r.spentCents > 0)
+    .map((r) => ({ categoryId: r.categoryId, cents: r.spentCents, share: r.spentCents / summary.totalSpentCents }));
+}
+
+export interface CategoryPace {
+  readonly today: number;
+  readonly daysInMonth: number;
+  readonly daysLeftInMonth: number;
+  readonly avgPerDayCents: number;
+  readonly leftPerDayCents?: number;
+  readonly remainingCents?: number;
+}
+
+export function deriveCategoryPace(row: SummaryRow, monthKey: string, nowIso: string): CategoryPace {
+  const { today, daysInMonth } = monthDaysContext(monthKey, nowIso);
+  const daysLeftInMonth = Math.max(1, daysInMonth - today + 1);
+  const avgPerDayCents = Math.floor(row.spentCents / today);
+  if (row.limitCents === undefined) {
+    return { today, daysInMonth, daysLeftInMonth, avgPerDayCents };
+  }
+  const remainingCents = row.limitCents - row.spentCents;
+  const leftPerDayCents = Math.floor(Math.max(0, remainingCents) / daysLeftInMonth);
+  return { today, daysInMonth, daysLeftInMonth, avgPerDayCents, leftPerDayCents, remainingCents };
+}
+
+export interface CategoryItem {
+  readonly dateIso: string;
+  readonly label: string;
+  readonly amountCents: number;
+  readonly kind: 'cash' | 'card' | 'debit';
+}
+
+export function deriveCategoryItems(
+  snapshot: BudgetSnapshot,
+  cashEntries: readonly CashEntry[],
+  card: CardSpending | null | undefined,
+  categoryId: string,
+): readonly CategoryItem[] {
+  const month = utcMonthKey(snapshot.asOfIso);
+  const items: CategoryItem[] = [];
+  for (const e of cashEntries) {
+    if (e.status === 'POSTED' && e.categoryId === categoryId && utcMonthKey(e.confirmedAtIso) === month) {
+      items.push({ dateIso: e.confirmedAtIso, label: 'Cash', amountCents: e.amountCents, kind: 'cash' });
+    }
+  }
+  if (card) {
+    for (const r of card.rows) {
+      if (r.kind === 'counted' && r.categoryId === categoryId && r.cents !== null && r.dateIso.slice(0, 7) === month) {
+        items.push({ dateIso: r.dateIso, label: r.merchant, amountCents: r.cents, kind: 'card' });
+      }
+    }
+  } else {
+    const billsById = new Map(snapshot.recurringBills.map((b) => [b.id, b.label] as const));
+    for (const d of snapshot.postedDebits) {
+      if (!d.isOwnTransfer && d.categoryId === categoryId && utcMonthKey(d.postedAtIso) === month) {
+        const label = (d.matchedBillId ? billsById.get(d.matchedBillId) : undefined) ?? categoryLabel(snapshot, d.categoryId);
+        items.push({ dateIso: d.postedAtIso, label, amountCents: d.amountCents, kind: 'debit' });
+      }
+    }
+  }
+  return items.sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
+}
+

@@ -23,7 +23,18 @@ import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
 import { BYOK_BILLING_NAME, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
-import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
+import {
+  PhoneController,
+  SessionPhonePort,
+  centsToInput,
+  deriveProfile,
+  firstSentence,
+  isoToDateInput,
+  mountPhoneSetup,
+  type LastAnswer,
+  type LastAnswerSource,
+  type PhoneMount,
+} from './phone/index.ts';
 import { cloneLockup } from './app/brand.ts';
 import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
 import {
@@ -121,8 +132,8 @@ function explanationSource(v: CheckoutView): string {
 
 const titleCase = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
-/** The checkout session as the phone's "Last answer from your glasses" card sees it. */
-function toLastAnswer(v: CheckoutView): LastAnswer | null {
+/** The checkout session as the phone's "Last answer" card sees it. */
+function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone'): LastAnswer | null {
   const r = v.result;
   if (!r) return null;
   return {
@@ -131,6 +142,7 @@ function toLastAnswer(v: CheckoutView): LastAnswer | null {
     reason: firstSentence(r.detailText),
     canSave: v.canSave,
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
+    origin: v.inputSource === 'fixture' || v.inputSource === 'speech' ? 'glasses' : origin,
   };
 }
 
@@ -157,6 +169,8 @@ function savedChoice(model: OnboardingModel): SavedOnboarding {
 interface DemoHooks {
   /** Shows the phone's Saved tab and brings the phone into view. */
   openSaved(): void;
+  /** Marks the next checkout submission as coming from the glasses panel. */
+  onGlassesAsk(): void;
 }
 
 const motion = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
@@ -197,6 +211,7 @@ function renderCheckoutPanel(
   form.append(sayLabel, sayRow);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    hooks.onGlassesAsk();
     void session.submitTranscript(input.value, 'typed');
   });
 
@@ -212,6 +227,7 @@ function renderCheckoutPanel(
         const b = el('button', { text: fixtureChipLabel(locale, phrase.id, phrase.label), testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
+          hooks.onGlassesAsk();
           void session.submitTranscript(phrase.transcript, 'fixture');
         });
         return b;
@@ -427,8 +443,9 @@ function renderApp(
   // Phone app over the SAME session state the glasses checkout reads (cash ledger, wishlist, setup).
   const phonePanel = el('section', { className: 'phone-panel', testId: 'phone-panel', attrs: { 'aria-label': 'Two Cents' } });
   phonePanel.id = 'phone-companion';
+  let lastCheckOrigin: 'glasses' | 'phone' = 'glasses';
   const lastAnswer: LastAnswerSource = {
-    subscribe: (listener) => session.subscribe((v) => listener(toLastAnswer(v))),
+    subscribe: (listener) => session.subscribe((v) => listener(toLastAnswer(v, lastCheckOrigin))),
     save: () => void session.save(),
   };
   /** Empty-state "Try a sample check" (browser harness only): Demo mode, then the Say field. */
@@ -446,6 +463,12 @@ function renderApp(
   const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
     firstRun: !firstRunDone,
     lastAnswer,
+    checkPurchase: {
+      submit: async (text) => {
+        lastCheckOrigin = 'phone';
+        await session.submitTranscript(text, 'typed');
+      },
+    },
     resetData: () => memory.reset(),
     byok: memory.byok,
     ...(browserHarness
@@ -507,6 +530,34 @@ function renderApp(
       // connected balance and card spending again into the new home currency.
       if (state.setHomeCurrency(currency).ok) etherfi.rehome();
     },
+    initialProfile: () => {
+      const p = deriveProfile(state.snapshot());
+      return {
+        paydayDate: isoToDateInput(p.nextPaydayIso),
+        goalName: p.goal?.name ?? '',
+        goalTargetText: p.goal ? centsToInput(p.goal.targetCents) : '',
+        todayDate: isoToDateInput(state.nowIso()),
+      };
+    },
+    onPaydayGoal: async (input) => {
+      if (!phone.getState().data) await phone.load();
+      const p = deriveProfile(state.snapshot());
+      if (!p.bank) return null;
+      const ok = await phone.saveProfile({
+        bankBalanceText: centsToInput(p.bank.balanceCents),
+        paydayDate: input.paydayDate || isoToDateInput(p.nextPaydayIso),
+        ...(p.goal
+          ? {
+              goalName: input.goalName || p.goal.name,
+              goalTargetText: input.goalTargetText || centsToInput(p.goal.targetCents),
+              goalSavedText: centsToInput(p.goal.allocatedCents),
+            }
+          : {}),
+      });
+      if (ok) return null;
+      const op = phone.getState().ops.profile;
+      return op?.kind === 'FAILED' ? op.failure.message : 'Could not save payday and goal.';
+    },
   });
 
   if (!browserHarness) {
@@ -539,6 +590,9 @@ function renderApp(
     openSaved: () => {
       mount.goTo('saved');
       frame.scrollIntoView({ block: 'nearest', behavior: motion() });
+    },
+    onGlassesAsk: () => {
+      lastCheckOrigin = 'glasses';
     },
   };
   const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks);
@@ -599,7 +653,21 @@ function renderApp(
     el('p', { text: 'Ask the way you would out loud. The answer appears on the lens.' }),
   );
   const lensFrame = el('figure', { className: 'lens-bezel', testId: 'lens-bezel' });
-  lensFrame.append(lens, el('figcaption', { className: 'lens-caption', text: 'Simulated Even G2 lens, 576 × 288' }));
+  const lensCaption = el('figcaption', { className: 'lens-caption' });
+  const echoSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  echoSvg.setAttribute('class', 'g2-echo');
+  echoSvg.setAttribute('viewBox', '0 0 6 6');
+  echoSvg.setAttribute('width', '6');
+  echoSvg.setAttribute('height', '6');
+  echoSvg.setAttribute('aria-hidden', 'true');
+  const echoDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  echoDot.setAttribute('cx', '3');
+  echoDot.setAttribute('cy', '3');
+  echoDot.setAttribute('r', '3');
+  echoDot.setAttribute('fill', '#7dff9b');
+  echoSvg.append(echoDot);
+  lensCaption.append(echoSvg, document.createTextNode('Simulated Even G2 lens, 576 × 288'));
+  lensFrame.append(lens, lensCaption);
   const toPhone = el('button', { className: 'link-button to-phone', text: 'Go to the phone app', testId: 'demo-to-phone', attrs: { type: 'button' } });
   toPhone.addEventListener('click', () => {
     frame.scrollIntoView({ block: 'start', behavior: motion() });

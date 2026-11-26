@@ -21,15 +21,25 @@ import {
   buildMonthlySummary,
   categoryLabel,
   deriveBills,
+  deriveBillsOutlook,
   deriveCategories,
+  deriveCategoryItems,
+  deriveCategoryPace,
+  deriveCategoryShares,
+  deriveDailyAllowance,
+  deriveDailySpend,
+  deriveLimitPace,
   deriveNextBill,
   deriveProfile,
+  deriveSafeBreakdown,
   deriveSafeToSpend,
   type BillRow,
   type CategoryOption,
   type SummaryRow,
 } from './derive.ts';
 import { centsToInput, eur as formatMoney, isoToDateInput, monthLabel, parseMoneyInput, shortDay } from './format.ts';
+import { categoryBadge, icon, neutralBadge, tabIcon, toneFor, type IconName } from './icons.ts';
+import { billStrip, burnUp, dayCalendar, milledRing, miniRing, ringChart } from './charts.ts';
 import {
   EXPLANATION_OPTIONS,
   HOW_TO_ASK,
@@ -58,7 +68,7 @@ import { PHONE_CSS, PHONE_STYLE_ID } from './styles.ts';
 import type { PhoneData } from './port.ts';
 import type { CardSpending, SpendingRow } from '../sources/etherfiSpending.ts';
 
-/** The latest answer the glasses gave, as the Home card shows it (plain words, no codes). */
+/** The latest answer the glasses or phone gave, as the Home card shows it (plain words, no codes). */
 export interface LastAnswer {
   readonly decision: VerdictDecision;
   /** e.g. "€150.00 · Electronics". */
@@ -67,9 +77,10 @@ export interface LastAnswer {
   readonly reason: string;
   readonly canSave: boolean;
   readonly saved: boolean;
+  readonly origin?: 'glasses' | 'phone';
 }
 
-/** Where the Home card gets the last glasses answer from (the shared checkout session in the app). */
+/** Where the Home card gets the last answer from (the shared checkout session in the app). */
 export interface LastAnswerSource {
   subscribe(listener: (answer: LastAnswer | null) => void): () => void;
   save(): void;
@@ -82,8 +93,10 @@ export interface MountOptions {
   readonly injectStyles?: boolean;
   /** Start on the full-screen first run (its content is mounted into `firstRunHost`). */
   readonly firstRun?: boolean;
-  /** Feeds the "Last answer from your glasses" card on Home. */
+  /** Feeds the "Last answer" card on Home and the Check a purchase sheet. */
   readonly lastAnswer?: LastAnswerSource;
+  /** Phone-native "Check a purchase" wired to the same checkout session as the glasses. */
+  readonly checkPurchase?: { readonly submit: (text: string) => Promise<void> };
   /** Settings > Demo mode switch. Without it the row is not shown (never inside the Even app). */
   readonly demoMode?: { readonly initial: boolean; readonly onChange: (on: boolean) => void };
   /**
@@ -144,6 +157,17 @@ function button(text: string, testId: string, onClick: () => void, className?: s
   return b;
 }
 
+/** Moves a button's plain label into a visually-hidden span and appends a decorative SVG icon. */
+function setIconButton(b: HTMLButtonElement, iconName: IconName, size = 20): HTMLButtonElement {
+  const label = b.textContent ?? '';
+  b.replaceChildren(el('span', { className: 'visually-hidden', text: label }), icon(iconName, { size }));
+  return b;
+}
+
+function maskMoney(currency: SupportedCurrency): string {
+  return `${CURRENCY_SYMBOLS[currency]}••••`;
+}
+
 function setBlocked(b: HTMLElement, blocked: boolean): void {
   if (blocked) b.setAttribute('aria-disabled', 'true');
   else b.removeAttribute('aria-disabled');
@@ -190,50 +214,18 @@ function grabber(onDismiss: () => void): HTMLElement {
   return g;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-/** Outlined tab icons (inactive tabs). */
-const ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
-  home: ['M4 10.5 12 4l8 6.5', 'M6 9v10h4.5v-5h3v5H18V9'],
-  saved: ['M7 4h10v16l-5-3.6L7 20z'],
-  spending: ['M5 20V11', 'M10 20V5', 'M15 20v-7', 'M20 20V8'],
-  settings: ['M4 7h10', 'M18 7h2', 'M4 17h4', 'M12 17h8', 'M16 5v4', 'M10 15v4'],
-};
-/** Filled tab icons (the active tab). */
-const FILLED_ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
-  home: ['M3.6 10.3 12 3.6l8.4 6.7V20h-6.1v-5.4h-4.6V20H3.6z'],
-  saved: ['M6.2 3.2h11.6v18l-5.8-4.2-5.8 4.2z'],
-  spending: ['M3.6 10.4h2.8v10H3.6z', 'M8.6 4.2h2.8v16.2H8.6z', 'M13.6 12h2.8v8.4h-2.8z', 'M18.6 7.2h2.8v13.2h-2.8z'],
-  settings: ['M3.5 6h11v2.2h-11z', 'M17.5 6h3v2.2h-3z', 'M14.4 4h3.2v6.2h-3.2z', 'M3.5 15.8h3.6V18H3.5z', 'M11 15.8h9.5V18H11z', 'M7.9 13.8h3.2V20H7.9z'],
-};
-
-/** Tab icon in the text colour (decorative; the label names the tab): outlined, or filled when active. */
-function icon(name: PhoneTab, filled = false): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '24');
-  svg.setAttribute('height', '24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  svg.setAttribute('class', `pc-tab-icon ${filled ? 'pc-icon-filled' : 'pc-icon-outline'}`);
-  for (const d of (filled ? FILLED_ICONS : ICONS)[name]) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}
-
 /**
- * A settings row that opens in place. The summary holds the row's name (the section's accessible
- * name) and a one-line live overview, so the closed state is still informative.
+ * A settings row that opens in place. The summary holds a neutral 32px icon badge, the row's name
+ * (the section's accessible name) and a one-line live overview, so the closed state is informative.
  */
-function disclosure(testId: string, headingId: string, title: string, meta: HTMLElement, ...content: Node[]): HTMLDetailsElement {
+function disclosure(testId: string, headingId: string, title: string, meta: HTMLElement, iconName: IconName, ...content: Node[]): HTMLDetailsElement {
   return el(
     'details',
     { className: 'pc-disclosure', testId },
     el(
       'summary',
       {},
+      neutralBadge(iconName, 32),
       el('span', { className: 'pc-summary-text' }, el('span', { className: 'pc-summary-title', text: title, attrs: { id: headingId } }), meta),
     ),
     el('div', { className: 'pc-disclosure-body' }, ...content),
@@ -324,7 +316,8 @@ export function convertedNote(from: string, asOfDate: string): string {
 export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, options: MountOptions = {}): PhoneMount {
   // Every amount on screen is in the profile's home currency (set from the data on each render).
   let cur: SupportedCurrency = 'EUR';
-  const eur = (cents: number): string => formatMoney(cents, cur);
+  let privacy = false;
+  const eur = (cents: number): string => (privacy ? maskMoney(cur) : formatMoney(cents, cur));
   const moneyLabels: Array<{ readonly node: Text; readonly base: string }> = [];
   /** A field whose label carries the home currency symbol, e.g. "Amount ($)". */
   const moneyField = (base: string, control: HTMLElement): HTMLLabelElement => {
@@ -339,10 +332,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
 
   const app = el('div', { className: 'pc-phone', testId: 'phone-root' });
+  app.dataset.freshness = 'sample';
   const firstRunHost = el('div', { className: 'pc-firstrun' });
   firstRunHost.hidden = true;
 
-  // ------------------------------------------------------------ app bar: compact brand + one quiet disclosure
+  // ------------------------------------------------------------ app bar: compact brand + data chip + privacy eye
   const brand = el('div', { className: 'pc-brand' });
   const brandIcon = cloneLockup('icon', 'pc-brand-icon');
   if (brandIcon) brand.append(brandIcon);
@@ -353,10 +347,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   sampleChip.setAttribute('aria-label', 'Sample data: about your data');
   sampleChip.setAttribute('aria-haspopup', 'dialog');
   const chipText = sampleChip.firstElementChild as HTMLElement;
+  const privacyToggle = button('Hide amounts', 'privacy-toggle', () => setPrivacy(!privacy), 'pc-iconbtn');
+  privacyToggle.setAttribute('aria-pressed', 'false');
+  setIconButton(privacyToggle, 'eye', 20);
   let dataSource: DataSourceView = { kind: 'sample' };
   let saveOk = true;
   let cardPanel: CardSpendingPanel = { state: 'none' };
-  const appbar = el('header', { className: 'pc-appbar' }, brand, sampleChip);
+  let lastAnswerState: LastAnswer | null = null;
+  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, sampleChip, privacyToggle));
 
   const screens = el('div', { className: 'pc-screens' });
   if (options.harnessNotice) screens.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
@@ -388,17 +386,128 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   homeConverted.hidden = true;
   const homeStale = el('p', { className: 'pc-stale', testId: 'home-stale', text: STALE_NOTE });
   homeStale.hidden = true;
+  const homeRing = el('div', { className: 'pc-hero-ring', testId: 'home-ring' });
+  const homeDaily = el('p', { className: 'pc-hero-daily', testId: 'home-daily' });
+  homeDaily.hidden = true;
+  const homeFreshness = el('p', { className: 'pc-hero-fresh', testId: 'home-freshness' });
+  homeFreshness.hidden = true;
+  const homeSafeWhy = button('See safe to spend breakdown', 'home-safe-why', () => openSafeSheet(), 'pc-hero-why');
+  homeSafeWhy.replaceChildren(el('span', { className: 'visually-hidden', text: 'See safe to spend breakdown' }));
+  homeSafeWhy.setAttribute('aria-haspopup', 'dialog');
+  const homeEditPayday = button('Edit payday', 'home-edit-payday', () => {
+    openSetting(profileDetails);
+    pPayday.focus({ preventScroll: true });
+  }, 'pc-hero-payday-hit');
+  homeEditPayday.replaceChildren(el('span', { className: 'visually-hidden', text: 'Edit payday' }));
   const goalLine = el('p', { className: 'pc-goal-line' }, el('span', { className: 'pc-goal-name' }), el('span', { className: 'pc-money' }));
   const goalFill = el('div', { className: 'pc-bar-fill' });
   const goalNote = el('p', { className: 'pc-note' });
+  const homeEditGoal = button('Edit goal', 'home-edit-goal', () => {
+    openSetting(profileDetails);
+    pGoalTarget.focus({ preventScroll: true });
+  }, 'pc-goal-hit');
+  homeEditGoal.replaceChildren(el('span', { className: 'visually-hidden', text: 'Edit goal' }));
   const homeGoal = el(
     'div',
     { className: 'pc-goal', testId: 'home-goal' },
     goalLine,
     el('div', { className: 'pc-bar-track', attrs: { 'aria-hidden': 'true' } }, goalFill),
     goalNote,
+    homeEditGoal,
   );
 
+  // Phone-native "Check a purchase" pill bar (wired to the same checkout session as the glasses).
+  const homeCheck = button('Check a purchase', 'home-check', () => openCheckSheet(), 'pc-checkbar');
+  homeCheck.prepend(icon('discretionary', { size: 20 }));
+  homeCheck.append(el('span', { className: 'pc-checkbar-hint', text: 'Item and price' }));
+  homeCheck.setAttribute('aria-haspopup', 'dialog');
+  homeCheck.hidden = !options.checkPurchase;
+
+  // Quiet dismissible set-up nudge (no word "sample" here — Home discloses sample data once in the app-bar chip).
+  let nudgeDismissed = false;
+  const nudgeEdited = { payday: false, goal: false, limit: false };
+  const nudgeDismiss = setIconButton(
+    button('Dismiss tips', 'home-nudge-dismiss', () => {
+      nudgeDismissed = true;
+      homeNudge.hidden = true;
+    }, 'pc-iconbtn'),
+    'close',
+    18,
+  );
+  const nudgePaydayBtn = button('Payday', 'home-nudge-payday', () => {
+    openSetting(profileDetails);
+    pPayday.focus({ preventScroll: true });
+  }, 'pc-nudge-pill');
+  const nudgeGoalBtn = button('Goal', 'home-nudge-goal', () => {
+    openSetting(profileDetails);
+    pGoalTarget.focus({ preventScroll: true });
+  }, 'pc-nudge-pill');
+  const nudgeLimitBtn = button('A limit', 'home-nudge-limit', () => {
+    goTo('spending', false);
+    setSpending('month');
+    openCategorySheet(null);
+  }, 'pc-nudge-pill');
+  const homeNudge = el(
+    'section',
+    { className: 'pc-nudge', testId: 'home-nudge', attrs: { 'aria-labelledby': 'pc-h-nudge' } },
+    el('div', { className: 'pc-nudge-head' }, el('h2', { text: 'Make it yours', attrs: { id: 'pc-h-nudge' } }), nudgeDismiss),
+    el('p', { className: 'pc-note', text: 'Set your own payday, goal or a category limit so answers fit your month.' }),
+    el('div', { className: 'pc-nudge-chips' }, nudgePaydayBtn, nudgeGoalBtn, nudgeLimitBtn),
+  );
+  homeNudge.hidden = true;
+
+  // 1-tap suggested bill review banner on Home.
+  let reviewBannerBillId: string | null = null;
+  const homeReviewHead = el('p', { className: 'pc-review-banner-head' });
+  const homeReviewTitle = el('span', { className: 'pc-item-title' });
+  const homeReviewMeta = el('span', { className: 'pc-item-meta' });
+  const homeReviewDismiss = setIconButton(
+    button('Not a bill', 'home-review-dismiss', () => {
+      if (reviewBannerBillId) void controller.decideBill(reviewBannerBillId, 'DISMISS');
+    }, 'pc-round pc-round-no'),
+    'close',
+    18,
+  );
+  const homeReviewConfirm = setIconButton(
+    button('Confirm bill', 'home-review-confirm', () => {
+      if (reviewBannerBillId) void controller.decideBill(reviewBannerBillId, 'CONFIRM');
+    }, 'pc-round pc-round-yes'),
+    'plus',
+    18,
+  );
+  const homeReview = el(
+    'section',
+    { className: 'pc-review-banner', testId: 'home-review', attrs: { 'aria-label': 'Bill to confirm' } },
+    homeReviewHead,
+    el(
+      'div',
+      { className: 'pc-review-banner-row' },
+      el('div', { className: 'pc-item' }, homeReviewTitle, homeReviewMeta),
+      el('div', { className: 'pc-actions' }, homeReviewDismiss, homeReviewConfirm),
+    ),
+  );
+  homeReview.hidden = true;
+
+  // Category pace strip (top 3 capped categories ranked by spent/limit).
+  const homePaceList = el('ul', { className: 'pc-pace-list', testId: 'home-pace-list' });
+  const homePace = el(
+    'section',
+    { className: 'pc-pace-card', testId: 'home-pace', attrs: { 'aria-labelledby': 'pc-h-pace' } },
+    el(
+      'div',
+      { className: 'pc-pace-head' },
+      el('h2', { text: 'Category limits', attrs: { id: 'pc-h-pace' } }),
+      button('See all', 'home-pace-all', () => {
+        goTo('spending', false);
+        setSpending('month');
+      }, 'pc-quiet'),
+    ),
+    homePaceList,
+  );
+  homePace.hidden = true;
+
+  const answerOrigin = el('span', { className: 'pc-answer-origin', testId: 'home-answer-origin' });
+  answerOrigin.hidden = true;
   const answerVerdict = el('p', { className: 'pc-answer-verdict', testId: 'home-answer-verdict' });
   const answerReason = el('p', { className: 'pc-answer-reason', testId: 'home-answer-reason' });
   const answerEmpty = el(
@@ -414,7 +523,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const answerCard = el(
     'section',
     { className: 'pc-card pc-answer', testId: 'home-answer', attrs: { 'aria-labelledby': 'pc-h-answer', 'aria-live': 'polite' } },
-    el('h2', { text: 'Last answer from your glasses', attrs: { id: 'pc-h-answer' } }),
+    el('div', { className: 'pc-answer-head' }, el('h2', { text: 'Last answer', attrs: { id: 'pc-h-answer' } }), answerOrigin),
     answerEmpty,
     answerVerdict,
     answerReason,
@@ -433,14 +542,25 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const reviewTitle = el('span', { className: 'pc-item-title' });
   const reviewMeta = el('span', { className: 'pc-item-meta' });
   const billsToReview = el('div', { className: 'pc-row-item pc-review-row', testId: 'home-bills-review' }, el('div', { className: 'pc-item' }, reviewTitle, reviewMeta));
+  const homeBalanceAfterAmount = el('span', { className: 'pc-money' });
+  const homeBalanceAfter = el(
+    'p',
+    { className: 'pc-balance-after', testId: 'home-balance-after' },
+    el('span', { className: 'pc-note', text: 'Balance after bills' }),
+    homeBalanceAfterAmount,
+  );
+  homeBalanceAfter.hidden = true;
   const homeNextBill = el(
     'section',
     { className: 'pc-card pc-next-bill', testId: 'home-next-bill', attrs: { 'aria-labelledby': 'pc-h-nextbill' } },
     el('h2', { text: 'Next bill', attrs: { id: 'pc-h-nextbill' } }),
     nextBillRow,
     billsToReview,
+    homeBalanceAfter,
   );
   const logCashBtn = button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block');
+  logCashBtn.classList.add('pc-fab');
+  logCashBtn.prepend(icon('plus', { size: 20 }));
   logCashBtn.setAttribute('aria-haspopup', 'dialog');
 
   const homeScreen = screen(
@@ -454,11 +574,21 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       homeConverted,
       homeStale,
       homeGoal,
+      homeRing,
+      homeDaily,
+      homeFreshness,
+      homeSafeWhy,
+      homeEditPayday,
     ),
+    homeCheck,
+    homeNudge,
+    homeReview,
+    homePace,
     answerCard,
     homeNextBill,
     logCashBtn,
   );
+  const homeHero = homeScreen.firstElementChild as HTMLElement;
 
   // ------------------------------------------------------------ Log cash (bottom sheet)
   // Amount and category, a live impact line under them, and one explicit "Log X cash" button:
@@ -633,7 +763,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   });
 
   // ------------------------------------------------------------ Saved
-  const wishList = el('ul', { className: 'pc-list', testId: 'wishlist', attrs: { 'aria-label': 'Saved for later' } });
+  const wishRecheckAll = button('Recheck all', 'wish-recheck-all', () => void controller.recheckAll(), 'pc-quiet');
+  wishRecheckAll.hidden = true;
+  const wishList = el('ul', { className: 'pc-list pc-cards', testId: 'wishlist', attrs: { 'aria-label': 'Saved for later' } });
   const wishEmpty = el(
     'div',
     { className: 'pc-empty-block', testId: 'wishlist-empty' },
@@ -643,18 +775,99 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const wishSection = el(
     'section',
     { className: 'pc-section', testId: 'section-wishlist', attrs: { 'aria-labelledby': 'pc-h-wish' } },
-    el('h1', { text: 'Saved for later', attrs: { id: 'pc-h-wish', tabindex: '-1' } }),
+    el('div', { className: 'pc-saved-head' }, el('h1', { text: 'Saved for later', attrs: { id: 'pc-h-wish', tabindex: '-1' } }), wishRecheckAll),
     el('p', { className: 'pc-lede', text: 'Recheck any time to see if the answer has changed.' }),
     wishEmpty,
     wishList,
   );
   const savedScreen = screen('saved', wishSection);
 
+  // Saved-item remove undo toast (6-second window).
+  let lastRemovedToken: unknown = undefined;
+  let wishToastTimer: ReturnType<typeof setTimeout> | null = null;
+  const hideWishToast = (): void => {
+    if (wishToastTimer !== null) {
+      clearTimeout(wishToastTimer);
+      wishToastTimer = null;
+    }
+    lastRemovedToken = undefined;
+    wishToast.hidden = true;
+  };
+  const wishToastMsg = el('span', { className: 'pc-item-meta', text: 'Removed from Saved' });
+  const wishUndoBtn = button('Undo', 'wish-remove-undo', () => {
+    const token = lastRemovedToken;
+    hideWishToast();
+    if (token !== undefined) void controller.restoreWishlistItem(token);
+  });
+  const wishToast = el(
+    'div',
+    { className: 'pc-toast pc-wish-toast', testId: 'wish-toast', attrs: { role: 'region', 'aria-label': 'Removed from Saved', 'aria-live': 'polite' } },
+    wishToastMsg,
+    wishUndoBtn,
+  );
+  wishToast.hidden = true;
+  const removeSavedItem = (item: WishlistItem): void => {
+    void controller.removeWishlistItem(item.itemId).then((res) => {
+      if (!res.ok) return;
+      if (wishToastTimer !== null) clearTimeout(wishToastTimer);
+      lastRemovedToken = res.undoToken;
+      setText(wishToastMsg, `Removed ${categoryLabel(controller.getState().data!.snapshot, item.categoryId)}`);
+      wishUndoBtn.hidden = res.undoToken === undefined;
+      wishToast.hidden = false;
+      wishToastTimer = setTimeout(() => hideWishToast(), 6000);
+    });
+  };
+
   // ------------------------------------------------------------ Spending: Month | Bills
   const summaryTitle = el('h2', { attrs: { id: 'pc-h-month' } });
   const summaryTotal = el('p', { className: 'pc-lead', testId: 'summary-total' });
+  const summaryDonutHost = el('div', { testId: 'summary-donut' });
+  const summaryLegend = el('ul', { className: 'pc-legend', testId: 'summary-legend' });
+  const summaryBurnUpHost = el('div', { testId: 'summary-burnup' });
+  const summaryBurnUpBox = el(
+    'div',
+    { className: 'pc-burnup-box' },
+    el('p', { className: 'pc-burnup-title', text: 'Pace against monthly limits' }),
+    summaryBurnUpHost,
+  );
+  summaryBurnUpBox.hidden = true;
+  const monthSummaryCard = el(
+    'div',
+    { className: 'pc-month-summary', testId: 'month-summary-card' },
+    el('div', { className: 'pc-donut-row' }, summaryDonutHost, el('div', { className: 'pc-donut-side' }, summaryTotal, summaryLegend)),
+    summaryBurnUpBox,
+  );
+
+  let summaryUnit: 'amount' | 'percent' = 'amount';
+  const summaryUnitPct = button('%', 'summary-unit-percent', () => setSummaryUnit('percent'));
+  const summaryUnitAmt = button('Amount', 'summary-unit-amount', () => setSummaryUnit('amount'));
+  const setSummaryUnit = (u: 'amount' | 'percent'): void => {
+    summaryUnit = u;
+    summaryUnitPct.setAttribute('aria-pressed', String(u === 'percent'));
+    summaryUnitAmt.setAttribute('aria-pressed', String(u === 'amount'));
+    if (profileData) renderSummary(profileData);
+  };
+  summaryUnitPct.setAttribute('aria-pressed', 'false');
+  summaryUnitAmt.setAttribute('aria-pressed', 'true');
+  const summaryUnitToggle = el('div', { className: 'pc-unit-toggle', attrs: { role: 'group', 'aria-label': 'Display unit' } }, summaryUnitPct, summaryUnitAmt);
+
   const summaryTransfers = el('p', { className: 'pc-note', testId: 'summary-transfers' });
   const summaryBars = el('ul', { className: 'pc-bars', testId: 'summary', attrs: { 'aria-label': 'Spending by category' } });
+  const spendingAddBudget = button('Add a budget', 'spending-add-budget', () => openCategorySheet(null), 'pc-add-row');
+  spendingAddBudget.prepend(icon('plus', { size: 18 }));
+  spendingAddBudget.setAttribute('aria-haspopup', 'dialog');
+
+  const monthCalendarHost = el('div', { testId: 'month-calendar-grid' });
+  const monthCalendarNote = el('p', { className: 'pc-note', testId: 'month-calendar-note' });
+  const monthCalendarCard = el(
+    'div',
+    { className: 'pc-cal-card', testId: 'month-calendar' },
+    el('h3', { text: 'Day by day' }),
+    monthCalendarHost,
+    monthCalendarNote,
+  );
+  monthCalendarCard.hidden = true;
+
   const cardNote = el('p', { className: 'pc-note', testId: 'card-note' });
   cardNote.hidden = true;
   const cardHeading = el('h3', { text: 'Card transactions', attrs: { id: 'pc-h-card' } });
@@ -671,8 +884,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     'section',
     { className: 'pc-section', testId: 'section-summary', attrs: { 'aria-labelledby': 'pc-h-month' } },
     summaryTitle,
-    summaryTotal,
+    monthSummaryCard,
+    el('div', { className: 'pc-section-bar' }, el('h3', { text: 'By category' }), summaryUnitToggle),
     summaryBars,
+    spendingAddBudget,
+    monthCalendarCard,
     summaryTransfers,
     cardNote,
     cardBlock,
@@ -680,18 +896,53 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     cashEntriesEmpty,
     cashEntries,
   );
+
   const billsHeading = el('h2', { text: 'Bills before payday', attrs: { id: 'pc-h-bills', tabindex: '-1' } });
   const billsMeta = el('p', { className: 'pc-note', testId: 'bills-payday' });
-  const billsList = el('ul', { className: 'pc-list', testId: 'bills' });
+  const billsPaidAmount = el('span', { className: 'pc-bills-fig', testId: 'bills-paid-amount' });
+  const billsToPayAmount = el('span', { className: 'pc-bills-fig', testId: 'bills-topay-amount' });
+  const billsRingPair = el('div', { className: 'pc-bills-ring-pair' });
+  const billsRingCount = el('span', { className: 'pc-note', testId: 'bills-ring-count' });
+  const billsBalanceAfterVal = el('span', { className: 'pc-money', testId: 'bills-balance-after-val' });
+  const billsBalanceAfterBody = el('div', { className: 'pc-inline-body' });
+  const billsBalanceDetails = el(
+    'details',
+    { className: 'pc-inline', testId: 'bills-balance-after' },
+    el('summary', {}, el('span', { text: 'Balance after bills' }), billsBalanceAfterVal),
+    billsBalanceAfterBody,
+  );
+  const billsSummary = el(
+    'div',
+    { className: 'pc-bills-summary', testId: 'bills-summary' },
+    el(
+      'div',
+      { className: 'pc-bills-totals' },
+      el('div', { className: 'pc-bills-col' }, el('span', { className: 'pc-label', text: 'Paid so far' }), billsPaidAmount),
+      el('div', { className: 'pc-bills-rings' }, billsRingPair, billsRingCount),
+      el('div', { className: 'pc-bills-col pc-bills-col-right' }, el('span', { className: 'pc-label', text: 'To pay' }), billsToPayAmount),
+    ),
+    billsBalanceDetails,
+  );
+  const billsStripHost = el('div', { testId: 'bills-calendar' });
+  const billsSuggestedHeading = el('h3', { text: 'Confirm suggested bills', testId: 'bills-suggested-heading' });
+  billsSuggestedHeading.hidden = true;
+  const billsList = el('ul', { className: 'pc-list pc-bills-list', testId: 'bills' });
   const billsEmpty = el('p', { className: 'pc-empty', text: 'No recurring bills in this profile.' });
+  const billsAddBtn = button('Add a bill', 'bills-add', () => openBillSheet(), 'pc-add-row');
+  billsAddBtn.prepend(icon('plus', { size: 18 }));
+  billsAddBtn.setAttribute('aria-haspopup', 'dialog');
   const billsSection = el(
     'section',
     { className: 'pc-section', testId: 'section-bills', attrs: { 'aria-labelledby': 'pc-h-bills' } },
     billsHeading,
     billsMeta,
+    billsSummary,
+    billsStripHost,
     el('p', { className: 'pc-note', text: 'Confirm a bill and Two Cents sets it aside before saying yes.' }),
+    billsSuggestedHeading,
     billsEmpty,
     billsList,
+    billsAddBtn,
   );
   type SpendingView = 'month' | 'bills';
   const SPENDING_VIEWS: readonly SpendingView[] = ['month', 'bills'];
@@ -770,10 +1021,18 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   capForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const id = capSelect.value;
+    const rawLabel = capLabel.value.trim();
     void controller
       .saveCategoryCap({ ...(id === NEW_CATEGORY ? {} : { categoryId: id }), label: capLabel.value, limitText: capLimit.value })
       .then((saved) => {
-        if (saved && id === NEW_CATEGORY) {
+        if (!saved) return;
+        nudgeEdited.limit = true;
+        if (id === NEW_CATEGORY) {
+          const fresh = controller.getState().data;
+          const created = fresh ? deriveCategories(fresh.snapshot).find((c) => !c.starter && c.label.toLowerCase() === rawLabel.toLowerCase()) : undefined;
+          if (created && rawLabel.length >= 2 && !/\d/.test(rawLabel)) {
+            void controller.addCorrection({ phrase: rawLabel, categoryId: created.id });
+          }
           capLabel.value = '';
           capLimit.value = '';
         }
@@ -788,6 +1047,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'pc-h-caps',
       'Categories & limits',
       capMeta,
+      'limits',
       el('p', { className: 'pc-note', text: 'These are the words your glasses understand. Add your own or change a limit.' }),
       capList,
       capForm,
@@ -824,6 +1084,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'pc-h-corr',
       'Voice shortcuts',
       corrMeta,
+      'voice',
       el('p', { className: 'pc-note', text: 'Teach your glasses your own words, like “corner shop” for groceries.' }),
       corrEmpty,
       corrList,
@@ -859,21 +1120,29 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   pForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    void controller.saveProfile({
-      bankBalanceText: pBank.value,
-      paydayDate: pPayday.value,
-      goalName: pGoalName.value,
-      goalTargetText: pGoalTarget.value,
-      goalSavedText: pGoalSaved.value,
-    });
+    void controller
+      .saveProfile({
+        bankBalanceText: pBank.value,
+        paydayDate: pPayday.value,
+        goalName: pGoalName.value,
+        goalTargetText: pGoalTarget.value,
+        goalSavedText: pGoalSaved.value,
+      })
+      .then((saved) => {
+        if (saved) {
+          nudgeEdited.payday = true;
+          nudgeEdited.goal = true;
+        }
+      });
   });
   const profileMode = el('p', { className: 'pc-note', testId: 'profile-mode', text: 'Made-up numbers. Change them to see how answers on your glasses change.' });
   const profileMeta = el('span', { className: 'pc-summary-meta', testId: 'profile-overview' });
   const profileSection = el(
     'section',
     { className: 'pc-section', testId: 'section-profile', attrs: { 'aria-labelledby': 'pc-h-profile' } },
-    disclosure('settings-profile', 'pc-h-profile', 'Sample profile', profileMeta, profileMode, pForm, pStatus),
+    disclosure('settings-profile', 'pc-h-profile', 'Sample profile', profileMeta, 'preview', profileMode, pForm, pStatus),
   );
+  const profileDetails = profileSection.querySelector('details') as HTMLDetailsElement;
 
   // ------------------------------------------------------------ Settings: money source, explanations, about, demo
   const moneySourceHost = el('div', { className: 'pc-source-body', testId: 'money-source' });
@@ -882,7 +1151,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const sourceSection = el(
     'section',
     { className: 'pc-section pc-static', testId: 'section-source', attrs: { 'aria-labelledby': 'pc-h-source' } },
-    disclosure('settings-source', 'pc-h-source', 'Money source', sourceMeta, moneySourceHost),
+    disclosure('settings-source', 'pc-h-source', 'Money source', sourceMeta, 'source', moneySourceHost),
   );
   const sourceDetails = sourceSection.querySelector('details') as HTMLDetailsElement;
 
@@ -1007,6 +1276,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'pc-h-explain',
       'Explanation style',
       el('span', { className: 'pc-summary-meta', text: 'On this phone' }),
+      'explain',
       el('p', { className: 'pc-note', text: BYOK_COPY.sectionNote, testId: 'explain-section-note' }),
       explainRows,
       byokBlock,
@@ -1043,6 +1313,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'pc-h-about',
       'About this data',
       el('span', { className: 'pc-summary-meta', testId: 'about-overview', text: 'Sample month, nothing connected' }),
+      'info',
       el('ul', { className: 'pc-about', testId: 'about-lines' }, ...PHONE_LIMITATIONS.map((t) => el('li', { text: t }))),
       el('p', { className: 'pc-not-advice', testId: 'about-not-advice', text: NOT_ADVICE }),
       resetBlock,
@@ -1063,6 +1334,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(chipText, chip);
     sampleChip.setAttribute('aria-label', `${chip}: about your data`);
     sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.sample ? 'etherfi-sample' : 'etherfi';
+    const stale = profileData ? deriveSafeToSpend(profileData.snapshot, controller.nowIso()).isStale : false;
+    app.dataset.freshness = stale ? 'stale' : source.kind === 'etherfi' && !source.sample ? 'live' : 'sample';
     setText(aboutMeta, aboutMetaText(source));
     const lines = aboutLines(source, saveOk);
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
@@ -1074,7 +1347,52 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
     setText(profileMode, profileNoteText(source));
     pBank.disabled = source.kind !== 'sample' || !(profileData && deriveProfile(profileData.snapshot).bank);
+    if (profileData) renderHome(profileData);
   };
+
+  // Settings privacy row (synced with the app-bar eye toggle). Uses pc-row-title, outside the 4 groups.
+  const privacySwitch = el('button', {
+    className: 'pc-switch',
+    testId: 'settings-privacy-toggle',
+    text: 'Off',
+    attrs: { type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-labelledby': 'pc-h-privacy' },
+  });
+  const setPrivacy = (on: boolean): void => {
+    privacy = on;
+    app.dataset.private = String(on);
+    privacyToggle.setAttribute('aria-pressed', String(on));
+    privacyToggle.replaceChildren(
+      el('span', { className: 'visually-hidden', text: on ? 'Show amounts' : 'Hide amounts' }),
+      icon(on ? 'eye-off' : 'eye', { size: 20 }),
+    );
+    privacySwitch.setAttribute('aria-checked', String(on));
+    setText(privacySwitch, on ? 'On' : 'Off');
+    if (on) homeSafe.setAttribute('aria-label', 'Amount hidden');
+    else homeSafe.removeAttribute('aria-label');
+    if (controller.getState().data) render(controller.getState());
+    renderAnswer(lastAnswerState);
+  };
+  privacySwitch.addEventListener('click', () => setPrivacy(!privacy));
+  const privacyCard = el(
+    'div',
+    { className: 'pc-privacy-card', testId: 'section-privacy' },
+    el(
+      'section',
+      { className: 'pc-section pc-static pc-setting-row', attrs: { 'aria-labelledby': 'pc-h-privacy' } },
+      el(
+        'div',
+        { className: 'pc-setting-lead' },
+        neutralBadge('eye', 32),
+        el(
+          'div',
+          { className: 'pc-summary-text' },
+          el('span', { className: 'pc-row-title', text: 'Hide amounts', attrs: { id: 'pc-h-privacy' } }),
+          el('span', { className: 'pc-summary-meta', text: 'Mask balances and prices on screen.' }),
+        ),
+      ),
+      privacySwitch,
+    ),
+  );
 
   const demoSwitch = el('button', {
     className: 'pc-switch',
@@ -1095,9 +1413,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     { className: 'pc-section pc-static pc-setting-row', testId: 'section-demo', attrs: { 'aria-labelledby': 'pc-h-demo' } },
     el(
       'div',
-      { className: 'pc-summary-text' },
-      el('span', { className: 'pc-summary-title', text: 'Demo mode', attrs: { id: 'pc-h-demo' } }),
-      el('span', { className: 'pc-summary-meta', text: 'Show the glasses preview next to this app.' }),
+      { className: 'pc-setting-lead' },
+      neutralBadge('preview', 32),
+      el(
+        'div',
+        { className: 'pc-summary-text' },
+        el('span', { className: 'pc-summary-title', text: 'Demo mode', attrs: { id: 'pc-h-demo' } }),
+        el('span', { className: 'pc-summary-meta', text: 'Show the glasses preview next to this app.' }),
+      ),
     ),
     demoSwitch,
   );
@@ -1118,6 +1441,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'section',
       { className: 'pc-section pc-static pc-settings', testId: 'section-settings', attrs: { 'aria-labelledby': 'pc-h-settings' } },
       el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
+      privacyCard,
       group('money', 'Your money', sourceSection, capsSection, corrSection),
       group('explain', 'Explanations', explainSection),
       group('preview', 'Preview', profileSection, demoSection),
@@ -1133,11 +1457,19 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   // accessible name carries it).
   const spendingBadge = el('span', { className: 'pc-badge', testId: 'tab-spending-badge', attrs: { 'aria-hidden': 'true' } });
   spendingBadge.hidden = true;
+  const savedBadge = el('span', { className: 'pc-badge-dot', testId: 'tab-saved-badge', attrs: { 'aria-hidden': 'true' } });
+  savedBadge.hidden = true;
   for (const t of PHONE_TABS) {
     const b = el(
       'button',
       { testId: `tab-${t}`, attrs: { type: 'button' } },
-      el('span', { className: 'pc-tab-glyph' }, icon(t), icon(t, true), ...(t === 'spending' ? [spendingBadge] : [])),
+      el(
+        'span',
+        { className: 'pc-tab-glyph' },
+        tabIcon(t),
+        tabIcon(t, true),
+        ...(t === 'spending' ? [spendingBadge] : t === 'saved' ? [savedBadge] : []),
+      ),
       el('span', { text: TAB_LABELS[t] }),
     );
     b.addEventListener('click', () => goTo(t, false));
@@ -1150,6 +1482,12 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const b = tabButtons.get('spending')!;
     if (n === 0) b.removeAttribute('aria-label');
     else b.setAttribute('aria-label', `Spending, ${n === 1 ? '1 bill' : `${n} bills`} to review`);
+  };
+  const setSavedYesCount = (n: number): void => {
+    savedBadge.hidden = n === 0;
+    const b = tabButtons.get('saved')!;
+    if (n === 0) b.removeAttribute('aria-label');
+    else b.setAttribute('aria-label', `Saved, ${n === 1 ? '1 item fits' : `${n} items fit`} now`);
   };
   const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, saved: savedScreen, spending: spendingScreen, settings: settingsScreen };
   let currentTab: PhoneTab = 'home';
@@ -1186,11 +1524,324 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     openSetting(aboutDetails);
   }
 
+  // ------------------------------------------------------------ Safe-to-spend breakdown sheet
+  const safeSheetHeading = el('h2', { text: 'How safe to spend works', attrs: { id: 'pc-h-safe', tabindex: '-1' } });
+  const safeReceipt = el('div', { className: 'pc-receipt', testId: 'safe-receipt' });
+  const safeDailyNote = el('p', { className: 'pc-note', testId: 'safe-daily-note' });
+  const safeSheet = el(
+    'div',
+    { className: 'pc-sheet', testId: 'safe-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-safe' } },
+    grabber(() => closeExtraSheet(safeSheet)),
+    el('div', { className: 'pc-sheet-head' }, safeSheetHeading, button('Close', 'safe-sheet-close', () => closeExtraSheet(safeSheet), 'pc-quiet')),
+    el(
+      'section',
+      { className: 'pc-section pc-sheet-body', attrs: { 'aria-labelledby': 'pc-h-safe' } },
+      safeReceipt,
+      safeDailyNote,
+      el(
+        'div',
+        { className: 'pc-actions pc-wide' },
+        button('Edit payday', 'safe-edit-payday', () => {
+          closeExtraSheet(safeSheet, false);
+          openSetting(profileDetails);
+          pPayday.focus({ preventScroll: true });
+        }),
+        button('Edit goal', 'safe-edit-goal', () => {
+          closeExtraSheet(safeSheet, false);
+          openSetting(profileDetails);
+          pGoalTarget.focus({ preventScroll: true });
+        }),
+        button('Done', 'safe-sheet-done', () => closeExtraSheet(safeSheet), 'pc-primary'),
+      ),
+    ),
+  );
+  safeSheet.hidden = true;
+  safeSheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeExtraSheet(safeSheet);
+    }
+  });
+
+  // ------------------------------------------------------------ Phone-native "Check a purchase" sheet
+  const checkSheetHeading = el('h2', { text: 'Check a purchase', attrs: { id: 'pc-h-check', tabindex: '-1' } });
+  const checkInput = input('check-text', { placeholder: 'Headphones, 150 euros', enterkeyhint: 'go', maxlength: '120' });
+  const checkSubmitBtn = el('button', { text: 'Check', testId: 'check-submit', className: 'pc-primary', attrs: { type: 'submit' } });
+  const checkStatus = el('p', { className: 'pc-status', testId: 'check-status', attrs: { role: 'status' } });
+  const checkResultVerdict = el('p', { className: 'pc-check-verdict', testId: 'check-result-verdict' });
+  const checkResultReason = el('p', { className: 'pc-check-reason', testId: 'check-result-reason' });
+  const checkResultSave = button('Save for later', 'check-result-save', () => options.lastAnswer?.save(), 'pc-primary');
+  const checkResultSavedNote = el('span', { className: 'pc-saved-note', text: 'Saved for later ✓', testId: 'check-result-saved' });
+  const checkResultOpenSaved = button('See saved', 'check-result-open-saved', () => {
+    closeExtraSheet(checkSheet, false);
+    goTo('saved', true);
+  }, 'pc-quiet');
+  const checkResultActions = el('div', { className: 'pc-actions' }, checkResultSave, checkResultSavedNote, checkResultOpenSaved);
+  const checkResultCard = el(
+    'div',
+    { className: 'pc-check-result', testId: 'check-result', attrs: { 'aria-live': 'polite' } },
+    checkResultVerdict,
+    checkResultReason,
+    checkResultActions,
+  );
+  checkResultCard.hidden = true;
+  let checkSubmittedHere = false;
+  let checkBusy = false;
+  const checkForm = el(
+    'form',
+    { className: 'pc-stack', testId: 'check-form', attrs: { 'aria-label': 'Check a purchase' } },
+    field('What are you thinking of buying?', checkInput),
+    checkSubmitBtn,
+  );
+  checkForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (checkBusy || !options.checkPurchase) return;
+    const text = checkInput.value.trim();
+    if (text.length < 2) {
+      setText(checkStatus, 'Enter an item and price, like “Shoes, 80 euros”.');
+      return;
+    }
+    checkBusy = true;
+    checkSubmittedHere = true;
+    setBlocked(checkSubmitBtn, true);
+    setText(checkSubmitBtn, 'Checking…');
+    setText(checkStatus, '');
+    void options.checkPurchase
+      .submit(text)
+      .catch(() => setText(checkStatus, 'Could not check that purchase. Try again.'))
+      .finally(() => {
+        checkBusy = false;
+        setBlocked(checkSubmitBtn, false);
+        setText(checkSubmitBtn, 'Check');
+      });
+  });
+  const checkSheet = el(
+    'div',
+    { className: 'pc-sheet', testId: 'check-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-check' } },
+    grabber(() => closeExtraSheet(checkSheet)),
+    el('div', { className: 'pc-sheet-head' }, checkSheetHeading, button('Close', 'check-sheet-close', () => closeExtraSheet(checkSheet), 'pc-quiet')),
+    el(
+      'section',
+      { className: 'pc-section pc-sheet-body', attrs: { 'aria-labelledby': 'pc-h-check' } },
+      checkForm,
+      checkStatus,
+      checkResultCard,
+      el('p', { className: 'pc-note', text: 'Uses the same budget rules as your glasses. Asking never logs spending.' }),
+    ),
+  );
+  checkSheet.hidden = true;
+  checkSheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeExtraSheet(checkSheet);
+    }
+  });
+
+  // ------------------------------------------------------------ Category detail & limit sheet
+  let activeCategoryId: string | null = null;
+  const catSheetBadgeHost = el('span');
+  const catSheetTitle = el('h2', { text: 'Category', attrs: { id: 'pc-h-cat', tabindex: '-1' } });
+  const catSheetSpent = el('p', { className: 'pc-lead', testId: 'cat-sheet-spent' });
+  const catSheetBarFill = el('div', { className: 'pc-bar-fill' });
+  const catSheetTrack = el('div', { className: 'pc-bar-track', attrs: { 'aria-hidden': 'true' } }, catSheetBarFill);
+  const catSheetLeftVal = el('span', { className: 'pc-money', testId: 'cat-sheet-left-day' });
+  const catSheetAvgVal = el('span', { className: 'pc-money', testId: 'cat-sheet-avg-day' });
+  const catSheetLeftCard = el('div', { className: 'pc-pace-metric' }, el('span', { className: 'pc-label', text: 'Left per day' }), catSheetLeftVal);
+  const catSheetAvgCard = el('div', { className: 'pc-pace-metric' }, el('span', { className: 'pc-label', text: 'Avg per day' }), catSheetAvgVal);
+  const catSheetPacePair = el('div', { className: 'pc-pace-pair' }, catSheetLeftCard, catSheetAvgCard);
+  const catSheetOverview = el('div', { className: 'pc-stack', testId: 'cat-sheet-overview' }, catSheetSpent, catSheetTrack, catSheetPacePair);
+
+  const catSheetName = input('cat-sheet-name', { maxlength: '30', placeholder: 'Pets' });
+  const catSheetNameField = field('Category name', catSheetName);
+  const catSheetLimit = input('cat-sheet-limit', { inputmode: 'decimal', placeholder: '100.00' });
+  const catSheetSave = el('button', { text: 'Save limit', testId: 'cat-sheet-save', className: 'pc-primary', attrs: { type: 'submit' } });
+  const catSheetRemove = button('Remove limit', 'cat-sheet-remove', () => {
+    if (!activeCategoryId) return;
+    const id = activeCategoryId;
+    void controller.removeCategoryCap(id).then((ok) => {
+      if (ok && profileData && !deriveCategories(profileData.snapshot).some((c) => c.id === id)) {
+        closeExtraSheet(categorySheet);
+      }
+    });
+  }, 'pc-quiet');
+  const catSheetStatus = el('p', { className: 'pc-status', testId: 'cat-sheet-status', attrs: { role: 'status' } });
+  const catSheetForm = el(
+    'form',
+    { className: 'pc-stack', testId: 'cat-sheet-form', attrs: { 'aria-label': 'Category limit' } },
+    catSheetNameField,
+    moneyField('Monthly limit', catSheetLimit),
+    el('div', { className: 'pc-actions pc-wide' }, catSheetSave, catSheetRemove),
+  );
+  catSheetForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const isNew = activeCategoryId === null;
+    const rawLabel = isNew ? catSheetName.value.trim() : catSheetName.value.trim() || (profileData ? categoryLabel(profileData.snapshot, activeCategoryId!) : '');
+    void controller
+      .saveCategoryCap({
+        ...(isNew ? {} : { categoryId: activeCategoryId! }),
+        label: rawLabel,
+        limitText: catSheetLimit.value,
+      })
+      .then((saved) => {
+        if (!saved) return;
+        nudgeEdited.limit = true;
+        if (isNew) {
+          const fresh = controller.getState().data;
+          const created = fresh ? deriveCategories(fresh.snapshot).find((c) => !c.starter && c.label.toLowerCase() === rawLabel.toLowerCase()) : undefined;
+          if (created && rawLabel.length >= 2 && !/\d/.test(rawLabel)) {
+            void controller.addCorrection({ phrase: rawLabel, categoryId: created.id });
+          }
+          closeExtraSheet(categorySheet);
+        }
+      });
+  });
+
+  const catSheetWords = el('div', { className: 'pc-word-chips', testId: 'cat-sheet-words' });
+  const catSheetWordInput = input('cat-sheet-word', { maxlength: '40', placeholder: 'corner shop', autocapitalize: 'none' });
+  const catSheetWordAdd = el('button', { text: 'Add word', testId: 'cat-sheet-word-add', attrs: { type: 'submit' } });
+  const catSheetWordStatus = el('p', { className: 'pc-status', testId: 'cat-sheet-word-status', attrs: { role: 'status' } });
+  const catSheetWordForm = el(
+    'form',
+    { testId: 'cat-sheet-word-form', attrs: { 'aria-label': 'Add a voice shortcut' } },
+    field('Word for your glasses', catSheetWordInput),
+    catSheetWordAdd,
+  );
+  catSheetWordForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!activeCategoryId) return;
+    void controller.addCorrection({ phrase: catSheetWordInput.value, categoryId: activeCategoryId }).then((saved) => {
+      if (saved) catSheetWordInput.value = '';
+    });
+  });
+  const catSheetWordsBlock = el(
+    'div',
+    { className: 'pc-stack', testId: 'cat-sheet-words-block' },
+    el('h3', { text: 'Voice shortcuts' }),
+    catSheetWords,
+    catSheetWordForm,
+    catSheetWordStatus,
+  );
+
+  const catSheetTxList = el('ul', { className: 'pc-list', testId: 'cat-sheet-tx' });
+  const catSheetTxEmpty = el('p', { className: 'pc-note', text: 'No spending recorded in this category yet.' });
+  const catSheetTxBlock = el(
+    'div',
+    { className: 'pc-stack', testId: 'cat-sheet-tx-block' },
+    el('h3', { text: 'This month' }),
+    catSheetTxEmpty,
+    catSheetTxList,
+  );
+
+  const categorySheet = el(
+    'div',
+    { className: 'pc-sheet', testId: 'category-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-cat' } },
+    grabber(() => closeExtraSheet(categorySheet)),
+    el(
+      'div',
+      { className: 'pc-sheet-head' },
+      el('div', { className: 'pc-cat-sheet-head' }, catSheetBadgeHost, catSheetTitle),
+      button('Close', 'cat-sheet-close', () => closeExtraSheet(categorySheet), 'pc-quiet'),
+    ),
+    el(
+      'section',
+      { className: 'pc-section pc-sheet-body', attrs: { 'aria-labelledby': 'pc-h-cat' } },
+      catSheetOverview,
+      catSheetForm,
+      catSheetStatus,
+      catSheetWordsBlock,
+      catSheetTxBlock,
+    ),
+  );
+  categorySheet.hidden = true;
+  categorySheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeExtraSheet(categorySheet);
+    }
+  });
+
+  // ------------------------------------------------------------ Add a bill sheet
+  const billSheetHeading = el('h2', { text: 'Add a bill', attrs: { id: 'pc-h-bill-add', tabindex: '-1' } });
+  const billAddLabel = input('bill-add-label', { maxlength: '60', placeholder: 'Phone plan' });
+  const billAddAmount = input('bill-add-amount', { inputmode: 'decimal', placeholder: '25.00' });
+  const billAddDue = input('bill-add-due', { type: 'date' });
+  const billAddCategory = el('select', { testId: 'bill-add-category' });
+  const billAddImpact = el('p', { className: 'pc-note', testId: 'bill-add-impact' });
+  const billAddNote = el('p', { className: 'pc-note', testId: 'bill-add-note' });
+  const billAddSave = el('button', { text: 'Add bill', testId: 'bill-add-save', className: 'pc-primary', attrs: { type: 'submit' } });
+  const billAddStatus = el('p', { className: 'pc-status', testId: 'bill-add-status', attrs: { role: 'status' } });
+  const updateBillAddImpact = (): void => {
+    const data = controller.getState().data;
+    if (!data) return;
+    const safe = deriveSafeToSpend(data.snapshot, controller.nowIso());
+    const amt = parseMoneyInput(billAddAmount.value, cur);
+    const paydayDate = isoToDateInput(data.snapshot.nextPaydayIso);
+    const beforePayday = billAddDue.value !== '' && billAddDue.value <= paydayDate;
+    if (amt.ok && beforePayday) {
+      setText(billAddImpact, `Safe to spend ${eur(safe.safeCents)} → ${eur(safe.safeCents - amt.cents)}`);
+    } else if (amt.ok) {
+      setText(billAddImpact, `After payday ${shortDay(data.snapshot.nextPaydayIso)} · safe to spend stays ${eur(safe.safeCents)}.`);
+    } else {
+      setText(billAddImpact, `Safe to spend now ${eur(safe.safeCents)}.`);
+    }
+    setText(
+      billAddNote,
+      billAddDue.value ? `Due once on ${shortDay(`${billAddDue.value}T00:00:00Z`)}. Confirmed bills are set aside before payday.` : 'Confirmed bills are set aside before payday.',
+    );
+  };
+  billAddAmount.addEventListener('input', updateBillAddImpact);
+  billAddDue.addEventListener('input', updateBillAddImpact);
+  const billAddForm = el(
+    'form',
+    { className: 'pc-stack', testId: 'bill-add-form', attrs: { 'aria-label': 'Add a bill' } },
+    field('Bill name', billAddLabel),
+    moneyField('Amount', billAddAmount),
+    field('Due date', billAddDue),
+    field('Category', billAddCategory),
+    billAddImpact,
+    billAddNote,
+    billAddSave,
+  );
+  billAddForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void controller
+      .addBill({
+        label: billAddLabel.value,
+        amountText: billAddAmount.value,
+        dueDate: billAddDue.value,
+        categoryId: billAddCategory.value,
+      })
+      .then((billId) => {
+        if (!billId) return;
+        billAddLabel.value = '';
+        billAddAmount.value = '';
+        closeExtraSheet(billSheet, false);
+        const row = billsList.querySelector<HTMLElement>(`[data-testid="bill-${billId}"]`);
+        (row ?? billsAddBtn).focus({ preventScroll: true });
+      });
+  });
+  const billSheet = el(
+    'div',
+    { className: 'pc-sheet', testId: 'bill-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-bill-add' } },
+    grabber(() => closeExtraSheet(billSheet)),
+    el('div', { className: 'pc-sheet-head' }, billSheetHeading, button('Close', 'bill-sheet-close', () => closeExtraSheet(billSheet), 'pc-quiet')),
+    el('section', { className: 'pc-section pc-sheet-body', attrs: { 'aria-labelledby': 'pc-h-bill-add' } }, billAddForm, billAddStatus),
+  );
+  billSheet.hidden = true;
+  billSheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeExtraSheet(billSheet);
+    }
+  });
+
   // ------------------------------------------------------------ sheets: open/close (one at a time)
   let sheetOpener: HTMLElement | null = null;
   let statusOpener: HTMLElement | null = null;
+  const extraSheetOpener = new WeakMap<HTMLElement, HTMLElement>();
+  const extraSheets = [safeSheet, checkSheet, categorySheet, billSheet] as const;
   const setInert = (on: boolean): void => {
-    for (const n of [appbar, screens, tabbar, cashToast]) {
+    for (const n of [appbar, screens, tabbar, cashToast, wishToast]) {
       if (on) n.setAttribute('inert', '');
       else n.removeAttribute('inert');
     }
@@ -1201,8 +1852,58 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     else delete app.dataset.sheet;
     setInert(on);
   };
+  const closeOtherSheets = (except?: HTMLElement): void => {
+    if (except !== sheet && !sheet.hidden) closeSheet();
+    if (except !== statusSheet && !statusSheet.hidden) closeStatus(false);
+    for (const s of extraSheets) {
+      if (s !== except && !s.hidden) closeExtraSheet(s, false);
+    }
+  };
+  function openExtraSheet(target: HTMLElement, focusTarget: HTMLElement, fallbackOpener: HTMLElement): void {
+    closeOtherSheets(target);
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : fallbackOpener;
+    extraSheetOpener.set(target, opener);
+    target.hidden = false;
+    showScrim(true);
+    focusTarget.focus({ preventScroll: true });
+  }
+  function closeExtraSheet(target: HTMLElement, restoreFocus = true): void {
+    if (target.hidden) return;
+    target.hidden = true;
+    showScrim(false);
+    if (restoreFocus) {
+      const opener = extraSheetOpener.get(target);
+      if (opener && app.contains(opener) && !opener.closest('[hidden]')) opener.focus({ preventScroll: true });
+    }
+    extraSheetOpener.delete(target);
+  }
+  function openSafeSheet(): void {
+    if (profileData) renderSafeSheet(profileData);
+    openExtraSheet(safeSheet, safeSheetHeading, homeSafeWhy);
+  }
+  function openCheckSheet(): void {
+    checkSubmittedHere = false;
+    checkResultCard.hidden = true;
+    setText(checkStatus, '');
+    openExtraSheet(checkSheet, checkInput, homeCheck);
+  }
+  function openCategorySheet(categoryId: string | null): void {
+    activeCategoryId = categoryId;
+    if (profileData) renderCategorySheet(profileData, true);
+    openExtraSheet(categorySheet, categoryId === null ? catSheetName : catSheetTitle, spendingAddBudget);
+  }
+  function openBillSheet(): void {
+    const data = controller.getState().data;
+    if (data) {
+      const cats = deriveCategories(data.snapshot);
+      setOptions(billAddCategory, cats.map((c) => ({ value: c.id, label: c.label })));
+      if (!billAddDue.value) billAddDue.value = isoToDateInput(data.snapshot.nextPaydayIso);
+      updateBillAddImpact();
+    }
+    openExtraSheet(billSheet, billAddLabel, billsAddBtn);
+  }
   function openSheet(): void {
-    if (!statusSheet.hidden) closeStatus(false);
+    closeOtherSheets(sheet);
     sheetOpener = document.activeElement instanceof HTMLElement ? document.activeElement : logCashBtn;
     // A new entry replaces the toast of the previous one.
     if (controller.getState().cash.step === 'POSTED') void controller.cancelCash();
@@ -1224,6 +1925,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
   function openStatus(): void {
     if (!sheet.hidden) return;
+    closeOtherSheets(statusSheet);
     statusOpener = document.activeElement instanceof HTMLElement ? document.activeElement : sampleChip;
     statusSheet.hidden = false;
     showScrim(true);
@@ -1238,7 +1940,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
   function closeAnySheet(): void {
     if (!statusSheet.hidden) closeStatus();
-    else closeSheet();
+    else if (!sheet.hidden) closeSheet();
+    else {
+      for (const s of extraSheets) {
+        if (!s.hidden) {
+          closeExtraSheet(s);
+          return;
+        }
+      }
+    }
   }
 
   // Right after an entry is logged the sheet closes under the finger: a second tap of a double tap
@@ -1255,7 +1965,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     true,
   );
 
-  app.append(firstRunHost, appbar, screens, tabbar, cashToast, sheetScrim, sheet, statusSheet);
+  app.append(firstRunHost, appbar, screens, tabbar, cashToast, wishToast, sheetScrim, sheet, statusSheet, safeSheet, checkSheet, categorySheet, billSheet);
   root.replaceChildren(app);
 
   const showFirstRun = (show: boolean, focus = true): void => {
@@ -1263,8 +1973,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     app.dataset.firstRun = String(show);
     for (const n of [appbar, screens, tabbar]) n.hidden = show;
     if (show) {
-      if (!sheet.hidden) closeSheet();
-      if (!statusSheet.hidden) closeStatus(false);
+      closeOtherSheets();
+      hideWishToast();
       if (controller.getState().cash.step === 'POSTED') void controller.cancelCash();
       return;
     }
@@ -1310,8 +2020,12 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
   };
 
+  let lastRingSig = '';
   const renderHome = (data: PhoneData): void => {
-    const safe = deriveSafeToSpend(data.snapshot, controller.nowIso());
+    const nowIso = controller.nowIso();
+    const safe = deriveSafeToSpend(data.snapshot, nowIso);
+    app.dataset.freshness = safe.isStale ? 'stale' : dataSource.kind === 'etherfi' && !dataSource.sample ? 'live' : 'sample';
+    homeHero.dataset.glow = safe.safeCents < 0 ? 'fail' : safe.isStale ? 'pending' : 'ok';
     setText(homeSafe, eur(safe.safeCents));
     setText(homeConverted, data.converted ? convertedNote(data.converted.from, data.converted.asOfDate) : '');
     homeConverted.hidden = !data.converted;
@@ -1319,6 +2033,29 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     homeSafe.dataset.stale = String(safe.isStale);
     homeStale.hidden = !safe.isStale;
     setText(homePayday, `Payday ${shortDay(data.snapshot.nextPaydayIso)} · ${safe.daysToPayday > 0 ? `in ${daysText(safe.daysToPayday)}` : 'today'}`);
+
+    // Milled coin-reeding ring
+    const nowD = new Date(nowIso);
+    const daysInMonth = new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth() + 1, 0)).getUTCDate();
+    const today = nowD.getUTCDate();
+    const payD = new Date(data.snapshot.nextPaydayIso);
+    const sameMonth = payD.getUTCFullYear() === nowD.getUTCFullYear() && payD.getUTCMonth() === nowD.getUTCMonth();
+    const paydayDay = sameMonth ? payD.getUTCDate() : null;
+    const nextMonth = !sameMonth && payD.getTime() > nowD.getTime();
+    const ringSig = `${daysInMonth}:${today}:${paydayDay ?? 'x'}:${safe.daysToPayday}:${nextMonth}`;
+    if (ringSig !== lastRingSig) {
+      lastRingSig = ringSig;
+      homeRing.replaceChildren(milledRing({ daysInMonth, today, paydayDay, daysToPayday: safe.daysToPayday, nextMonth, size: 96 }));
+    }
+
+    // Per-day allowance & live freshness line
+    const daily = deriveDailyAllowance(safe);
+    homeDaily.hidden = daily === undefined;
+    if (daily !== undefined) setText(homeDaily, `About ${eur(daily)}/day until payday`);
+    const updatedText = dataSource.kind === 'etherfi' && dataSource.updated ? `Updated ${dataSource.updated}` : '';
+    homeFreshness.hidden = updatedText === '';
+    if (updatedText) setText(homeFreshness, updatedText);
+
     const goal = deriveProfile(data.snapshot).goal;
     homeGoal.hidden = !goal;
     if (goal) {
@@ -1328,10 +2065,58 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       goalFill.style.width = `${goal.targetCents > 0 ? Math.min(100, Math.floor((goal.allocatedCents * 100) / goal.targetCents)) : 0}%`;
       setText(goalNote, 'Protected: answers never spend what this goal needs.');
     }
-    // The bill row says what is due next; Review sits on the row of the bill that needs it.
+
+    // Setup nudge (quiet, dismissible, never says "sample")
+    homeNudge.hidden = dataSource.kind !== 'sample' || nudgeDismissed || (nudgeEdited.payday && nudgeEdited.goal && nudgeEdited.limit);
+
+    // Bills & 1-tap review banner
     const next = deriveNextBill(data.snapshot);
     const suggested = deriveBills(data.snapshot).filter((r) => r.state === 'SUGGESTED');
     const toReview = next?.state === 'SUGGESTED' ? next : suggested[0];
+    const bannerBill = suggested[0];
+    homeReview.hidden = !bannerBill;
+    reviewBannerBillId = bannerBill?.bill.id ?? null;
+    if (bannerBill) {
+      setText(homeReviewHead, suggested.length === 1 ? '1 suggested bill to confirm' : `${suggested.length} suggested bills to confirm`);
+      setText(homeReviewTitle, `${displayLabel(bannerBill.bill.label)} · ${eur(bannerBill.bill.amountCents)}`);
+      setText(homeReviewMeta, `Due ${shortDay(bannerBill.bill.dueAtIso)} · confirm to set it aside before payday`);
+      const bannerOp = controller.op(`bill:${bannerBill.bill.id}`);
+      setBlocked(homeReviewConfirm, bannerOp.kind === 'PENDING');
+      setBlocked(homeReviewDismiss, bannerOp.kind === 'PENDING');
+    }
+
+    // Category pace strip (top 3 capped categories ranked by spent/limit)
+    const summary = buildMonthlySummary(data.snapshot, data.cashEntries, data.liveSpending);
+    const topCapped = summary.rows
+      .filter((r) => r.limitCents !== undefined && r.limitCents > 0)
+      .sort((a, b) => b.spentCents / b.limitCents! - a.spentCents / a.limitCents!)
+      .slice(0, 3);
+    homePace.hidden = topCapped.length === 0;
+    const evenPct = Math.min(98, Math.max(2, Math.round((today / daysInMonth) * 100)));
+    syncList<SummaryRow>(
+      homePaceList,
+      topCapped,
+      (r) => r.categoryId,
+      (r) => {
+        const badge = categoryBadge(r.categoryId, 28);
+        const name = el('span', { className: 'pc-pace-name' });
+        const val = el('span', { className: 'pc-pace-val' });
+        const fill = el('div', { className: 'pc-pace-fill' });
+        const tick = el('span', { className: 'pc-pace-tick', attrs: { 'aria-hidden': 'true' } });
+        const track = el('div', { className: 'pc-pace-track', attrs: { 'aria-hidden': 'true' } }, fill, tick);
+        return el('li', { className: `pc-pace-row pc-cat-${toneFor(r.categoryId)}`, testId: `home-pace-${r.categoryId}` }, badge, name, val, track);
+      },
+      (row, r) => {
+        row.dataset.over = String(r.overLimit);
+        const [, name, val, track] = Array.from(row.children) as HTMLElement[];
+        setText(name!, r.label);
+        setText(val!, `${eur(r.spentCents)} / ${eur(r.limitCents!)}`);
+        const [fill, tick] = Array.from(track!.children) as HTMLElement[];
+        fill!.style.width = `${Math.min(100, r.percentOfLimit ?? 0)}%`;
+        tick!.style.left = `${evenPct}%`;
+      },
+    );
+
     homeNextBill.hidden = !next && !toReview;
     nextBillRow.hidden = !next || next === toReview;
     if (next) {
@@ -1350,6 +2135,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       if (nextBillReview.parentElement !== billsToReview) billsToReview.append(nextBillReview);
       nextBillReview.setAttribute('aria-label', `Review ${displayLabel(toReview.bill.label)}`);
     }
+    const outlook = deriveBillsOutlook(data.snapshot, nowIso);
+    homeBalanceAfter.hidden = outlook.toPayCount === 0 && outlook.paidCount === 0;
+    setText(homeBalanceAfterAmount, eur(outlook.balanceAfterBillsCents));
     setReviewCount(suggested.length);
   };
 
@@ -1483,14 +2271,44 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     );
   };
 
+  const verdictPillText = (d: string): string => {
+    if (d === 'YES') return 'Now yes';
+    if (d === 'NO') return 'Still no';
+    if (d === 'CLARIFY') return 'Needs details';
+    if (d === 'REFRESH_REQUIRED') return 'Needs refresh';
+    return 'Saved';
+  };
+
   const renderWishlist = (state: PhoneState, data: PhoneData): void => {
     wishEmpty.hidden = data.wishlist.length > 0;
-    syncList<WishlistItem>(
+    wishRecheckAll.hidden = data.wishlist.length < 2;
+    const allOp = controller.op('recheck-all');
+    setBlocked(wishRecheckAll, allOp.kind === 'PENDING');
+    setText(wishRecheckAll, allOp.kind === 'PENDING' ? 'Rechecking…' : 'Recheck all');
+
+    const safe = deriveSafeToSpend(data.snapshot, controller.nowIso());
+    const decisionRank = (d: string): number => (d === 'YES' ? 0 : d === 'CLARIFY' || d === 'REFRESH_REQUIRED' ? 1 : 2);
+    const ordered = data.wishlist
+      .map((item) => ({ item, rv: wishlistRowView(state, item) }))
+      .sort((a, b) => decisionRank(a.rv.decision) - decisionRank(b.rv.decision) || Date.parse(b.item.savedAtIso) - Date.parse(a.item.savedAtIso));
+    const nowYesCount = ordered.filter((x) => x.rv.decision === 'YES').length;
+    setSavedYesCount(nowYesCount);
+
+    syncList(
       wishList,
-      data.wishlist,
-      (i) => i.itemId,
-      (i) => {
-        const btn = button('Recheck', `wish-recheck-${i.itemId}`, () => void controller.recheck(i.itemId));
+      ordered,
+      (x) => x.item.itemId,
+      ({ item: i }) => {
+        const btn = button('Recheck', `wish-recheck-${i.itemId}`, () => void controller.recheck(i.itemId), 'pc-primary');
+        const remove = setIconButton(button('Remove saved item', `wish-remove-${i.itemId}`, () => removeSavedItem(i), 'pc-iconbtn'), 'close', 18);
+        const badge = categoryBadge(i.categoryId, 40);
+        const pill = el('span', { className: 'pc-verdict', testId: `wish-pill-${i.itemId}` });
+        const fit = el('div', { className: 'pc-impact-fit' });
+        const over = el('div', { className: 'pc-impact-over' });
+        const tick = el('span', { className: 'pc-impact-safe-tick', attrs: { 'aria-hidden': 'true' } });
+        const bar = el('div', { className: 'pc-impact-bar', attrs: { 'aria-hidden': 'true' } }, fit, over, tick);
+        const impactNote = el('span', { className: 'pc-item-meta' });
+        const impactWrap = el('div', { className: 'pc-impact-wrap' }, bar, impactNote);
         return el(
           'li',
           { testId: `wish-${i.itemId}` },
@@ -1501,21 +2319,59 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
             el('span', { className: 'pc-item-meta' }),
             el('span', { className: 'pc-item-meta', testId: `wish-result-${i.itemId}`, attrs: { role: 'status' } }),
             el('span', { className: 'pc-status', testId: `wish-status-${i.itemId}`, attrs: { role: 'status' } }),
+            badge,
+            pill,
+            impactWrap,
           ),
-          el('div', { className: 'pc-actions' }, btn),
+          el('div', { className: 'pc-actions' }, btn, remove),
         );
       },
-      (row, i) => {
+      (row, { item: i, rv }) => {
         const [item, actions] = Array.from(row.children) as HTMLElement[];
-        const [title, meta, result, status] = Array.from(item!.children) as HTMLElement[];
+        const [title, meta, result, status, , pill, impactWrap] = Array.from(item!.children) as HTMLElement[];
         setText(title!, `${eur(i.amountCents)} · ${categoryLabel(data.snapshot, i.categoryId)}`);
         setText(meta!, `Saved ${shortDay(i.savedAtIso)} · ${SAVED_REASON[i.sourceReasonCode]}`);
         // Never a stale phone answer: once the shared item is rechecked elsewhere (the glasses),
         // text, decision and count all follow the item's own last verdict.
-        const rv = wishlistRowView(state, i);
         setText(result!, rv.resultText);
         row.dataset.decision = rv.decision;
         row.dataset.recheckCount = String(rv.recheckCount);
+
+        // Verdict pill
+        const pillText = verdictPillText(rv.decision);
+        if (rv.decision === 'YES') {
+          pill!.replaceChildren(icon('check', { size: 13 }), el('span', { text: pillText }));
+        } else {
+          pill!.replaceChildren(el('span', { text: pillText }));
+        }
+
+        // Budget impact bar against current safe-to-spend
+        const [bar, impactNote] = Array.from(impactWrap!.children) as HTMLElement[];
+        const [fit, over, tick] = Array.from(bar!.children) as HTMLElement[];
+        bar!.dataset.stale = String(safe.isStale);
+        if (safe.isStale) {
+          fit!.style.width = '0%';
+          over!.style.width = '0%';
+          tick!.hidden = true;
+          setText(impactNote!, 'Balances are out of date.');
+        } else {
+          const safePos = Math.max(0, safe.safeCents);
+          if (i.amountCents <= safePos && safePos > 0) {
+            fit!.style.width = `${Math.min(100, Math.round((i.amountCents / safePos) * 100))}%`;
+            over!.style.width = '0%';
+            tick!.hidden = true;
+            setText(impactNote!, `Fits in your ${eur(safe.safeCents)} safe to spend.`);
+          } else {
+            const denom = Math.max(i.amountCents, 1);
+            const fitPct = Math.round((safePos / denom) * 100);
+            fit!.style.width = `${fitPct}%`;
+            over!.style.width = `${100 - fitPct}%`;
+            tick!.hidden = fitPct <= 0 || fitPct >= 100;
+            tick!.style.left = `${fitPct}%`;
+            setText(impactNote!, `${eur(i.amountCents - safePos)} above your ${eur(safe.safeCents)} safe to spend.`);
+          }
+        }
+
         const op = controller.op(`recheck:${i.itemId}`);
         renderOp(status!, op.kind === 'DONE' && !rv.current ? { kind: 'IDLE' } : op, 'Rechecking…');
         const btn = actions!.firstElementChild as HTMLButtonElement;
@@ -1528,11 +2384,69 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const renderSummary = (data: PhoneData): void => {
     const s = buildMonthlySummary(data.snapshot, data.cashEntries, data.liveSpending);
     const card = cardPanel.state === 'ready' ? cardPanel.spending : null;
+    const nowIso = controller.nowIso();
     setText(summaryTitle, monthLabel(card && data.liveSpending ? `${card.monthKey}-01T00:00:00Z` : data.snapshot.asOfIso));
     setText(
       summaryTotal,
       `Spent ${eur(s.totalSpentCents)} so far${s.totalCashCents > 0 ? `, ${eur(s.totalCashCents)} of it in cash` : ''}.`,
     );
+
+    // Donut chart + top-3/Other legend
+    const shares = deriveCategoryShares(s);
+    const topShares = shares.slice(0, 3);
+    const restCents = shares.slice(3).reduce((acc, x) => acc + x.cents, 0);
+    const ringInputs = [
+      ...topShares.map((x) => ({ id: x.categoryId, value: x.cents })),
+      ...(restCents > 0 ? [{ id: 'other', value: restCents }] : []),
+    ];
+    summaryDonutHost.replaceChildren(ringChart(ringInputs, { size: 120, centerLabel: eur(s.totalSpentCents) }));
+    const legendItems = [
+      ...topShares.map((x) => ({
+        id: x.categoryId,
+        label: categoryLabel(data.snapshot, x.categoryId),
+        pct: Math.round(x.share * 100),
+      })),
+      ...(restCents > 0 && s.totalSpentCents > 0
+        ? [{ id: 'other', label: 'Other', pct: Math.max(1, Math.round((restCents / s.totalSpentCents) * 100)) }]
+        : []),
+    ];
+    summaryLegend.replaceChildren(
+      ...legendItems.map((it) =>
+        el(
+          'li',
+          { className: `pc-cat-${toneFor(it.id)}` },
+          el('span', { className: 'pc-legend-dot', attrs: { 'aria-hidden': 'true' } }),
+          el('span', { className: 'pc-legend-name', text: it.label }),
+          el('span', { className: 'pc-legend-pct', text: `${it.pct}%` }),
+        ),
+      ),
+    );
+
+    // Burn-up pace chart
+    const daily = deriveDailySpend(data.snapshot, data.cashEntries, card);
+    const pace = deriveLimitPace(s, nowIso);
+    summaryBurnUpBox.hidden = !pace;
+    if (pace) {
+      const caption =
+        pace.today < 3
+          ? 'Pace chart starts on day 3 of the month.'
+          : pace.overLimit
+            ? `${eur(pace.spentCents)} spent across limits · ${eur(pace.spentCents - pace.limitCents)} over.`
+            : pace.overPace
+              ? `Ahead of even pace · projected ${eur(pace.projectedCents)} against ${eur(pace.limitCents)} in limits.`
+              : `On pace · ${eur(pace.limitCents - pace.spentCents)} left across limits.`;
+      summaryBurnUpHost.replaceChildren(
+        burnUp({
+          pace,
+          days: daily.days,
+          reconciles: daily.reconciles,
+          caption,
+          limitLabel: eur(pace.limitCents),
+          privateMode: privacy,
+        }),
+      );
+    }
+
     setText(
       summaryTransfers,
       data.liveSpending
@@ -1541,39 +2455,77 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         ? `${eur(s.ownTransfersCents)} moved between your own accounts, like ATM withdrawals, isn’t counted as spending.`
         : 'Moves between your own accounts never count as spending.',
     );
+
     syncList<SummaryRow>(
       summaryBars,
       s.rows,
       (r) => r.categoryId,
       (r) => {
         const fill = el('div', { className: 'pc-bar-fill' });
+        const hit = button(`Open ${r.label}`, `summary-open-${r.categoryId}`, () => openCategorySheet(r.categoryId), 'pc-row-hit');
+        hit.replaceChildren(el('span', { className: 'visually-hidden', text: `Open ${r.label}` }));
+        hit.setAttribute('aria-haspopup', 'dialog');
         return el(
           'li',
-          { testId: `summary-${r.categoryId}` },
-          el('div', { className: 'pc-bar-head' }, el('span', { className: 'pc-item-title' }), el('span', { className: 'pc-money' })),
+          { className: `pc-cat-${toneFor(r.categoryId)}`, testId: `summary-${r.categoryId}` },
+          el('div', { className: 'pc-bar-head' }, categoryBadge(r.categoryId, 32), el('span', { className: 'pc-item-title pc-bar-name' }), el('span', { className: 'pc-money' })),
           el('div', { className: 'pc-bar-track', attrs: { 'aria-hidden': 'true' } }, fill),
           el('span', { className: 'pc-item-meta pc-over' }),
+          hit,
         );
       },
       (row, r) => {
-        const [head, track, extra] = Array.from(row.children) as HTMLElement[];
-        const [name, amount] = Array.from(head!.children) as HTMLElement[];
+        const [head, track, extra, hit] = Array.from(row.children) as HTMLElement[];
+        const [, name, amount] = Array.from(head!.children) as HTMLElement[];
         setText(name!, r.label);
-        setText(amount!, r.limitCents !== undefined ? `${eur(r.spentCents)} of ${eur(r.limitCents)}` : `${eur(r.spentCents)}, no limit`);
+        const amountText =
+          r.limitCents !== undefined
+            ? summaryUnit === 'percent'
+              ? `${r.percentOfLimit ?? 0}% · ${eur(r.spentCents)}`
+              : `${eur(r.spentCents)} of ${eur(r.limitCents)}`
+            : `${eur(r.spentCents)}, no limit`;
+        setText(amount!, amountText);
         track!.hidden = r.limitCents === undefined;
         (track!.firstElementChild as HTMLElement).style.width = `${Math.min(100, r.percentOfLimit ?? 0)}%`;
         row.dataset.over = String(r.overLimit);
         const parts: string[] = [];
         if (r.overLimit && r.limitCents !== undefined) parts.push(`${eur(r.spentCents - r.limitCents)} over the limit`);
+        else if (r.limitCents !== undefined && summaryUnit === 'amount') parts.push(`${eur(r.limitCents - r.spentCents)} left`);
         if (r.cashCents > 0) parts.push(`${eur(r.cashCents)} cash`);
         setText(extra!, parts.join('. '));
         extra!.hidden = parts.length === 0;
+        const sr = hit?.firstElementChild;
+        if (sr) setText(sr, `Open ${r.label}`);
       },
     );
+
+    // Daily spend calendar
+    monthCalendarCard.hidden = daily.days.length === 0 && s.totalSpentCents === 0;
+    if (!monthCalendarCard.hidden) {
+      const todayDay = Number(nowIso.slice(8, 10)) || 1;
+      monthCalendarHost.replaceChildren(
+        dayCalendar({
+          monthKey: s.monthKey,
+          todayDay,
+          days: daily.days,
+          formatAmount: eur,
+          formatDayLabel: (d) => shortDay(`${d}T00:00:00Z`),
+        }),
+      );
+      setText(
+        monthCalendarNote,
+        daily.days.length === 0
+          ? 'No dated purchases recorded this month yet.'
+          : daily.reconciles
+            ? 'Every day with card or cash spending this month.'
+            : 'Dated card and cash entries. Category totals above may also include undated spend.',
+      );
+    }
   };
 
   const dayOf = (r: SpendingRow): string => (r.dateIso ? shortDay(r.dateIso) : 'No date');
   const rowAmount = (r: SpendingRow): string => (r.cents === null ? '' : eur(r.cents));
+  type CardFeedItem = { readonly kind: 'day'; readonly key: string; readonly label: string } | { readonly kind: 'tx'; readonly row: SpendingRow };
   const renderCard = (fresh?: PhoneData): void => {
     const data = fresh ?? profileData;
     const panel = cardPanel;
@@ -1585,17 +2537,40 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     cardBlock.hidden = !spending || !data;
     if (!spending || !data) return;
     const label = (id: string): string => categoryLabel(data.snapshot, id);
-    syncList<SpendingRow>(
+    const feed: CardFeedItem[] = [];
+    let lastDayKey = '';
+    for (const r of spending.rows) {
+      const dk = r.dateIso ? r.dateIso.slice(0, 10) : 'nodate';
+      if (dk !== lastDayKey) {
+        lastDayKey = dk;
+        feed.push({ kind: 'day', key: `day-${dk}`, label: dayOf(r) });
+      }
+      feed.push({ kind: 'tx', row: r });
+    }
+    syncList<CardFeedItem>(
       cardList,
-      [...spending.rows],
-      (r) => r.id,
-      (r) => {
+      feed,
+      (entry) => (entry.kind === 'day' ? entry.key : entry.row.id),
+      (entry) => {
+        if (entry.kind === 'day') return el('li', { className: 'pc-day', text: entry.label });
+        const r = entry.row;
         const tag = el('span', { className: 'pc-tag', testId: `card-tag-${r.id}` });
-        return el('li', { testId: `card-tx-${r.id}` }, el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title' }), el('span', { className: 'pc-item-meta' })), el('div', { className: 'pc-tx-side' }, el('span', { className: 'pc-money' }), tag));
+        return el(
+          'li',
+          { testId: `card-tx-${r.id}` },
+          categoryBadge(r.categoryId, 32),
+          el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title' }), el('span', { className: 'pc-item-meta' })),
+          el('div', { className: 'pc-tx-side' }, el('span', { className: 'pc-money' }), tag),
+        );
       },
-      (row, r) => {
+      (row, entry) => {
+        if (entry.kind === 'day') {
+          setText(row, entry.label);
+          return;
+        }
+        const r = entry.row;
         row.dataset.kind = r.kind;
-        const [item, side] = Array.from(row.children) as HTMLElement[];
+        const [, item, side] = Array.from(row.children) as HTMLElement[];
         const [title, meta] = Array.from(item!.children) as HTMLElement[];
         const [amount, tag] = Array.from(side!.children) as HTMLElement[];
         setText(title!, r.merchant);
@@ -1643,16 +2618,71 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
 
   const renderBills = (data: PhoneData): void => {
+    const nowIso = controller.nowIso();
     setText(billsMeta, `Payday ${shortDay(data.snapshot.nextPaydayIso)}`);
     const rows = deriveBills(data.snapshot);
+    const outlook = deriveBillsOutlook(data.snapshot, nowIso);
     billsEmpty.hidden = rows.length > 0;
+    billsSuggestedHeading.hidden = !rows.some((r) => r.state === 'SUGGESTED');
+
+    // Bills summary card
+    setText(billsPaidAmount, eur(outlook.paidCents));
+    setText(billsToPayAmount, eur(outlook.toPayCents));
+    const totalConfirmed = outlook.paidCount + outlook.toPayCount;
+    const paidFrac = totalConfirmed > 0 ? outlook.paidCount / totalConfirmed : 0;
+    const toPayFrac = totalConfirmed > 0 ? outlook.toPayCount / totalConfirmed : 0;
+    billsRingPair.replaceChildren(miniRing(paidFrac, 44), miniRing(toPayFrac, 44));
+    setText(billsRingCount, totalConfirmed > 0 ? `${outlook.paidCount} of ${totalConfirmed} paid` : 'No confirmed bills');
+    setText(billsBalanceAfterVal, eur(outlook.balanceAfterBillsCents));
+    const inlineRows: HTMLElement[] = [
+      el('div', { className: 'pc-inline-line' }, el('span', { text: 'Bank & cash' }), el('span', { className: 'pc-money', text: eur(outlook.liquidityCents) })),
+      el('div', { className: 'pc-inline-line' }, el('span', { text: 'Confirmed bills to pay' }), el('span', { className: 'pc-money', text: `− ${eur(outlook.toPayCents)}` })),
+    ];
+    if (outlook.suggestedCount > 0) {
+      inlineRows.push(
+        el(
+          'div',
+          { className: 'pc-inline-line' },
+          el('span', { text: 'Suggested, not set aside yet' }),
+          el('span', { className: 'pc-money', text: eur(outlook.suggestedCents) }),
+        ),
+      );
+    }
+    billsBalanceAfterBody.replaceChildren(...inlineRows);
+
+    // Reeded bill calendar strip
+    const nowD = new Date(nowIso);
+    const monthPrefix = nowIso.slice(0, 7);
+    const daysInMonth = new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth() + 1, 0)).getUTCDate();
+    const today = nowD.getUTCDate();
+    const paydayDay = data.snapshot.nextPaydayIso.startsWith(monthPrefix) ? Number(data.snapshot.nextPaydayIso.slice(8, 10)) : null;
+    const markers = rows
+      .filter((r) => r.bill.dueAtIso.startsWith(monthPrefix))
+      .map((r) => ({
+        day: Number(r.bill.dueAtIso.slice(8, 10)),
+        state: r.state,
+        srText: `${displayLabel(r.bill.label)}, ${eur(r.bill.amountCents)}, due ${shortDay(r.bill.dueAtIso)}`,
+      }));
+    billsStripHost.replaceChildren(billStrip({ daysInMonth, today, paydayDay, markers }));
+
     syncList<BillRow>(
       billsList,
       rows,
       (r) => r.bill.id,
       (r) => {
-        const confirm = button('Confirm bill', `bill-confirm-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'CONFIRM'), 'pc-primary');
-        const dismiss = button('Not a bill', `bill-dismiss-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'));
+        const confirm = setIconButton(
+          button('Confirm bill', `bill-confirm-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'CONFIRM'), 'pc-round pc-round-yes'),
+          'plus',
+          18,
+        );
+        const dismiss = setIconButton(
+          button('Not a bill', `bill-dismiss-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'), 'pc-round pc-round-no'),
+          'close',
+          18,
+        );
+        const paidMark = el('span', { className: 'pc-bill-paid-mark', attrs: { 'aria-hidden': 'true' } }, icon('check', { size: 18 }));
+        const removeUser = button('Remove', `bill-remove-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'), 'pc-quiet');
+        const trail = el('div', { className: 'pc-actions' }, paidMark, removeUser);
         return el(
           'li',
           { testId: `bill-${r.bill.id}`, attrs: { tabindex: '-1' } },
@@ -1663,13 +2693,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
             el('span', { className: 'pc-item-meta' }),
             el('span', { className: 'pc-tag' }),
             el('span', { className: 'pc-status', attrs: { role: 'status' } }),
+            categoryBadge(r.bill.categoryId, 36),
           ),
-          el('div', { className: 'pc-actions pc-wide' }, confirm, dismiss),
+          el('div', { className: 'pc-actions' }, dismiss, confirm),
+          trail,
         );
       },
       (row, r) => {
         row.dataset.state = r.state;
-        const [item, actions] = Array.from(row.children) as HTMLElement[];
+        const [item, actions, trail] = Array.from(row.children) as HTMLElement[];
         const [title, meta, tag, status] = Array.from(item!.children) as HTMLElement[];
         setText(title!, displayLabel(r.bill.label));
         setText(meta!, `${eur(r.bill.amountCents)} · due ${shortDay(r.bill.dueAtIso)}${r.beforePayday ? '' : ' · after payday'}`);
@@ -1681,13 +2713,150 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         // The decided row keeps focus, so its new state is what is read out next.
         if (hadFocus && actions!.hidden) row.focus({ preventScroll: true });
         for (const b of Array.from(actions!.children)) setBlocked(b as HTMLElement, op.kind === 'PENDING');
+        const [paidMark, removeUser] = Array.from(trail!.children) as HTMLElement[];
+        const isUserBill = r.state === 'RESERVED' && r.bill.id.startsWith('bill-user-');
+        paidMark!.hidden = r.state !== 'PAID';
+        removeUser!.hidden = !isUserBill;
+        if (isUserBill) setBlocked(removeUser!, op.kind === 'PENDING');
+        trail!.hidden = paidMark!.hidden && removeUser!.hidden;
       },
     );
   };
 
+  const renderSafeSheet = (data: PhoneData): void => {
+    const b = deriveSafeBreakdown(data.snapshot, controller.nowIso());
+    const rows: HTMLElement[] = [
+      el('div', { className: 'pc-receipt-row' }, el('span', { text: 'Bank & cash' }), el('span', { className: 'pc-money', text: eur(b.liquidityCents) })),
+      el('div', { className: 'pc-receipt-row' }, el('span', { text: 'Confirmed bills before payday' }), el('span', { className: 'pc-money', text: `− ${eur(b.billsBeforePaydayCents)}` })),
+    ];
+    if (b.holdsCents > 0) {
+      rows.push(el('div', { className: 'pc-receipt-row' }, el('span', { text: 'Pending holds' }), el('span', { className: 'pc-money', text: `− ${eur(b.holdsCents)}` })));
+    }
+    if (b.protectedGoalCents > 0) {
+      rows.push(
+        el(
+          'div',
+          { className: 'pc-receipt-row' },
+          el('span', { text: b.protectedGoalName ? `Protected goal · ${b.protectedGoalName}` : 'Protected goal' }),
+          el('span', { className: 'pc-money', text: `− ${eur(b.protectedGoalCents)}` }),
+        ),
+      );
+    }
+    if (b.otherAdjustmentsCents !== 0) {
+      const sign = b.otherAdjustmentsCents > 0 ? '+' : '−';
+      rows.push(
+        el(
+          'div',
+          { className: 'pc-receipt-row' },
+          el('span', { text: 'Other timing adjustments' }),
+          el('span', { className: 'pc-money', text: `${sign} ${eur(Math.abs(b.otherAdjustmentsCents))}` }),
+        ),
+      );
+    }
+    rows.push(
+      el(
+        'div',
+        { className: 'pc-receipt-row pc-receipt-total' },
+        el('span', { text: 'Safe to spend' }),
+        el('span', { className: 'pc-money', text: eur(b.safeCents) }),
+      ),
+    );
+    safeReceipt.replaceChildren(...rows);
+    safeDailyNote.hidden = b.dailyAllowanceCents === undefined;
+    if (b.dailyAllowanceCents !== undefined) {
+      setText(safeDailyNote, `About ${eur(b.dailyAllowanceCents)}/day for ${daysText(b.daysToPayday)} until payday.`);
+    }
+  };
+
+  const renderCategorySheet = (data: PhoneData, resetInputs: boolean): void => {
+    const categories = deriveCategories(data.snapshot);
+    const isNew = activeCategoryId === null;
+    const cat = isNew ? undefined : categories.find((c) => c.id === activeCategoryId);
+    if (!isNew && !cat) {
+      closeExtraSheet(categorySheet);
+      return;
+    }
+    catSheetOverview.hidden = isNew;
+    catSheetWordsBlock.hidden = isNew;
+    catSheetTxBlock.hidden = isNew;
+    catSheetNameField.hidden = !isNew && (cat?.starter ?? false);
+    catSheetRemove.hidden = isNew || cat?.monthlyLimitCents === undefined;
+
+    if (isNew) {
+      catSheetBadgeHost.replaceChildren(neutralBadge('limits', 36));
+      setText(catSheetTitle, 'Add a budget');
+      if (resetInputs) {
+        catSheetName.value = '';
+        catSheetLimit.value = '';
+      }
+    } else if (cat) {
+      catSheetBadgeHost.replaceChildren(categoryBadge(cat.id, 36));
+      setText(catSheetTitle, cat.label);
+      if (resetInputs) {
+        catSheetName.value = cat.label;
+        catSheetLimit.value = cat.monthlyLimitCents !== undefined ? centsToInput(cat.monthlyLimitCents) : '';
+      }
+      const s = buildMonthlySummary(data.snapshot, data.cashEntries, data.liveSpending);
+      const row = s.rows.find((r) => r.categoryId === cat.id) ?? {
+        categoryId: cat.id,
+        label: cat.label,
+        spentCents: cat.spentCents ?? 0,
+        cashCents: 0,
+        ...(cat.monthlyLimitCents !== undefined ? { limitCents: cat.monthlyLimitCents } : {}),
+        overLimit: false,
+      };
+      setText(
+        catSheetSpent,
+        row.limitCents !== undefined ? `${eur(row.spentCents)} of ${eur(row.limitCents)}` : `${eur(row.spentCents)} spent, no monthly limit`,
+      );
+      catSheetTrack.hidden = row.limitCents === undefined;
+      catSheetBarFill.style.width = `${Math.min(100, row.percentOfLimit ?? 0)}%`;
+      catSheetBarFill.className = `pc-bar-fill pc-cat-${toneFor(cat.id)}`;
+
+      const pace = deriveCategoryPace(row, s.monthKey, controller.nowIso());
+      catSheetLeftCard.hidden = pace.leftPerDayCents === undefined;
+      if (pace.leftPerDayCents !== undefined) setText(catSheetLeftVal, `${eur(pace.leftPerDayCents)}/day`);
+      setText(catSheetAvgVal, `${eur(pace.avgPerDayCents)}/day`);
+
+      // Voice shortcuts for this category
+      const words = data.snapshot.userCategoryCorrections
+        .filter((w) => w.categoryId === cat.id)
+        .sort((a, b) => a.phraseNormalized.localeCompare(b.phraseNormalized));
+      catSheetWords.replaceChildren(
+        ...words.map((w) => {
+          const b = button(`Remove “${w.phraseNormalized}”`, `cat-word-remove-${w.phraseNormalized}`, () => void controller.removeCorrection(w.phraseNormalized), 'pc-word-chip');
+          b.replaceChildren(el('span', { text: `“${w.phraseNormalized}”` }), icon('close', { size: 14 }));
+          return b;
+        }),
+      );
+
+      // Transactions in this category
+      const card = cardPanel.state === 'ready' ? cardPanel.spending : null;
+      const items = deriveCategoryItems(data.snapshot, data.cashEntries, card, cat.id);
+      catSheetTxEmpty.hidden = items.length > 0;
+      catSheetTxList.replaceChildren(
+        ...items.map((it) =>
+          el(
+            'li',
+            {},
+            el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title', text: it.label }), el('span', { className: 'pc-item-meta', text: shortDay(it.dateIso) })),
+            el('span', { className: 'pc-money', text: eur(it.amountCents) }),
+          ),
+        ),
+      );
+    }
+
+    const capOp = controller.op('cap');
+    setBlocked(catSheetSave, capOp.kind === 'PENDING');
+    renderOp(catSheetStatus, capOp, 'Saving…');
+    const wordOp = controller.op('correction');
+    setBlocked(catSheetWordAdd, wordOp.kind === 'PENDING');
+    renderOp(catSheetWordStatus, wordOp, 'Saving…');
+  };
+
   const renderCaps = (categories: readonly CategoryOption[]): void => {
     const limited = categories.filter((c) => c.monthlyLimitCents !== undefined).length;
-    setText(capMeta, `${categories.length} categories, ${limited} with a monthly limit`);
+    setText(capMeta, `${categories.length} categories, ${limited} with a monthly limit · Also on Spending`);
     syncList<CategoryOption>(
       capList,
       categories,
@@ -1750,7 +2919,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setOptions(corrCategory, categories.map((c) => ({ value: c.id, label: c.label })));
     const corrections = [...data.snapshot.userCategoryCorrections].sort((a, b) => a.phraseNormalized.localeCompare(b.phraseNormalized));
     corrEmpty.hidden = corrections.length > 0;
-    setText(corrMeta, corrections.length === 0 ? 'None yet' : corrections.length === 1 ? '1 shortcut' : `${corrections.length} shortcuts`);
+    const countText = corrections.length === 0 ? 'None yet' : corrections.length === 1 ? '1 shortcut' : `${corrections.length} shortcuts`;
+    setText(corrMeta, `${countText} · Also on Spending`);
     syncList(
       corrList,
       corrections,
@@ -1795,6 +2965,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     logCashBtn.hidden = !data;
     if (!data) {
       homeNextBill.hidden = true;
+      homeNudge.hidden = true;
+      homeReview.hidden = true;
+      homePace.hidden = true;
       return;
     }
 
@@ -1809,6 +2982,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     renderBills(data);
     renderCaps(categories);
     renderCorrections(data, categories);
+
+    if (!safeSheet.hidden) renderSafeSheet(data);
+    if (!categorySheet.hidden) renderCategorySheet(data, false);
+    if (!billSheet.hidden) {
+      setOptions(billAddCategory, categories.map((c) => ({ value: c.id, label: c.label })));
+      updateBillAddImpact();
+    }
+    const billOp = controller.op('bill-add');
+    setBlocked(billAddSave, billOp.kind === 'PENDING');
+    renderOp(billAddStatus, billOp, 'Adding…');
 
     const profile = deriveProfile(data.snapshot);
     setText(
@@ -1827,19 +3010,47 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     renderOp(pStatus, pOp, 'Saving…');
   };
 
-  // ------------------------------------------------------------ last glasses answer (Home card)
+  // ------------------------------------------------------------ last answer (Home card & Check sheet)
+  const maskInline = (text: string): string => (privacy ? text.replace(/[€$£]\d[\d,.]*/g, maskMoney(cur)) : text);
   const renderAnswer = (a: LastAnswer | null): void => {
+    lastAnswerState = a;
     answerCard.dataset.decision = a ? a.decision : 'NONE';
     answerEmpty.hidden = a !== null;
+    answerOrigin.hidden = a === null;
     answerVerdict.hidden = a === null;
     answerReason.hidden = a === null || a.reason === '';
     answerActions.hidden = a === null || (!a.canSave && !a.saved);
-    if (!a) return;
-    setText(answerVerdict, `${DECISION_WORDS[a.decision]}${a.title ? ` · ${a.title}` : ''}`);
-    setText(answerReason, a.reason);
-    answerSave.hidden = !a.canSave || a.saved;
-    answerSavedNote.hidden = !a.saved;
-    answerOpenSaved.hidden = !a.saved;
+    if (a) {
+      setText(answerOrigin, a.origin === 'phone' ? 'From this phone' : 'From your glasses');
+      const verdictText = maskInline(`${DECISION_WORDS[a.decision]}${a.title ? ` · ${a.title}` : ''}`);
+      const reasonText = maskInline(a.reason);
+      setText(answerVerdict, verdictText);
+      setText(answerReason, reasonText);
+      const answerSaveHadFocus = document.activeElement === answerSave;
+      answerSave.hidden = !a.canSave || a.saved;
+      answerSavedNote.hidden = !a.saved;
+      answerOpenSaved.hidden = !a.saved;
+      if (answerSaveHadFocus && answerSave.hidden && !answerOpenSaved.hidden) {
+        answerOpenSaved.focus({ preventScroll: true });
+      }
+
+      if (checkSubmittedHere && !checkSheet.hidden) {
+        const checkSaveHadFocus = document.activeElement === checkResultSave;
+        checkResultCard.hidden = false;
+        checkResultCard.dataset.decision = a.decision;
+        setText(checkResultVerdict, verdictText);
+        setText(checkResultReason, reasonText);
+        checkResultActions.hidden = !a.canSave && !a.saved;
+        checkResultSave.hidden = !a.canSave || a.saved;
+        checkResultSavedNote.hidden = !a.saved;
+        checkResultOpenSaved.hidden = !a.saved;
+        if (checkSaveHadFocus && checkResultSave.hidden) {
+          (!checkResultOpenSaved.hidden ? checkResultOpenSaved : checkSheetHeading).focus({ preventScroll: true });
+        }
+      }
+    } else {
+      checkResultCard.hidden = true;
+    }
   };
   renderAnswer(null);
   const unsubscribeAnswer = options.lastAnswer?.subscribe(renderAnswer);
@@ -1864,6 +3075,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setCardSpending,
     setSaveStatus,
     destroy: () => {
+      hideWishToast();
       unsubscribe();
       unsubscribeAnswer?.();
       app.remove();

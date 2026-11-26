@@ -146,6 +146,10 @@ export const COPY = Object.freeze({
   tonZero: 'That is the all-zero TON address, not a wallet. Enter your TON wallet address.',
   walletNotice:
     'Two Cents does not query or read on-chain balances yet, so answers keep using sample data. The address stays in memory for this session.',
+  monthTitle: 'Payday and goal',
+  monthBody: 'Answers keep this money safe until your next pay.',
+  monthGoalLegend: 'Protect a goal (optional)',
+  monthNote: 'You can change both on Home.',
   tipTitle: 'Ask from your glasses',
   tipBody: 'Hold the temple or ring, then say what it is and the price.',
   tipExample: '“Headphones, 150 euros”',

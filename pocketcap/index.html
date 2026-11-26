@@ -21,27 +21,28 @@
        * near-black, because it stands in for the real 576x288 lens. No external fonts or assets.
        */
       :root {
-        --tc-page: #e9ebee;
-        --tc-ground: #f2f3f5;
+        --tc-page: #e3e6ea;
+        --tc-ground: #eef0f2;
         --tc-surface: #ffffff;
-        --tc-raised: #f6f7f9;
-        --tc-ink: #1a1c20;
-        --tc-muted: #565c66;
-        --tc-rule: #e1e4e8;
-        --tc-control-border: #868c97;
-        --tc-primary: #23262d;
+        --tc-raised: #f5f6f8;
+        --tc-ink: #16171a;
+        --tc-muted: #555961;
+        --tc-rule: #dde0e5;
+        --tc-control-border: #7b7e85;
+        --tc-primary: #1d1f23;
         --tc-on-primary: #ffffff;
-        --tc-primary-hover: #363a43;
-        --tc-accent: #2f5fb3;
-        --tc-pending: #8a5300;
-        --tc-fail: #b3261e;
-        --tc-ok: #2c6a4f;
-        --tc-pending-bg: #fff5e1;
-        --tc-fail-bg: #fdeceb;
-        --tc-track: #e3e6ea;
+        --tc-primary-hover: #2b2d32;
+        --tc-accent: #2b59a8;
+        --tc-pending: #875800;
+        --tc-fail: #a6313b;
+        --tc-ok: #1d6b4b;
+        --tc-pending-bg: #fbf1dc;
+        --tc-fail-bg: #fbe9ea;
+        --tc-track: #e1e4e8;
         --tc-bezel-top: #2b2d32;
         --tc-bezel-bottom: #111214;
-        --tc-card-shadow: 0 1px 2px rgba(17, 19, 23, 0.06), 0 8px 24px rgba(17, 19, 23, 0.05);
+        --tc-card-shadow: none;
+        --tc-stage-glow: none;
         color-scheme: light;
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
         background: var(--tc-page);
@@ -50,31 +51,33 @@
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --tc-page: #0a0b0d;
-          --tc-ground: #0e0f11;
-          --tc-surface: #17181b;
-          --tc-raised: #1f2125;
-          --tc-ink: #e7e8e4;
-          --tc-muted: #a4a8b0;
-          --tc-rule: #2a2d33;
-          --tc-control-border: #6e737d;
-          --tc-primary: #e4e6e9;
-          --tc-on-primary: #16171a;
-          --tc-primary-hover: #cfd2d7;
-          --tc-accent: #8ab4f8;
-          --tc-pending: #e9b964;
-          --tc-fail: #f2998e;
-          --tc-ok: #8cc9ab;
-          --tc-pending-bg: #2a2214;
-          --tc-fail-bg: #2c1a19;
-          --tc-track: #2a2d33;
-          --tc-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+          --tc-page: #0c0d0f;
+          --tc-ground: #121316;
+          --tc-surface: #1b1d21;
+          --tc-raised: #24262b;
+          --tc-ink: #eceeef;
+          --tc-muted: #a9acb2;
+          --tc-rule: #2c2f35;
+          --tc-control-border: #7b7e85;
+          --tc-primary: #d5d8dc;
+          --tc-on-primary: #111214;
+          --tc-primary-hover: #e6e6e3;
+          --tc-accent: #93b4f5;
+          --tc-pending: #e3b65e;
+          --tc-fail: #f4a3a8;
+          --tc-ok: #82d3a9;
+          --tc-pending-bg: #2b2416;
+          --tc-fail-bg: #2e1b1e;
+          --tc-track: #2e3137;
+          --tc-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+          --tc-stage-glow: radial-gradient(60% 45% at 62% 24%, rgba(213, 216, 220, 0.06), transparent 72%);
           color-scheme: dark;
         }
       }
       *, *::before, *::after { box-sizing: border-box; }
       html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       body { margin: 0; font-size: 16px; line-height: 1.45; touch-action: manipulation; overscroll-behavior: none; }
+      body[data-mode='demo'] { background: var(--tc-stage-glow), var(--tc-page); }
       [hidden] { display: none !important; }
       .visually-hidden {
         position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
@@ -107,10 +110,10 @@
       }
       .walkthrough li {
         display: grid; grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px;
-        padding: 12px 14px; border-radius: 14px; background: var(--tc-surface); border: 1px solid var(--tc-rule); min-width: 0;
+        padding: 12px 16px; border-radius: 999px; background: var(--tc-surface); border: 1px solid var(--tc-rule); min-width: 0;
       }
       .walk-num {
-        grid-row: 1 / span 2; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+        grid-row: 1 / span 2; align-self: center; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
         font-size: 14px; font-weight: 700; background: var(--tc-track); color: var(--tc-ink); font-variant-numeric: tabular-nums;
       }
       .walk-title { font-size: 15px; font-weight: 650; }
@@ -165,7 +168,7 @@
       .lens-bezel {
         margin: 0; padding: 10px; border-radius: 26px; max-width: 596px; width: 100%;
         background: linear-gradient(180deg, var(--tc-bezel-top), var(--tc-bezel-bottom));
-        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset, 0 10px 30px rgba(17, 19, 23, 0.18);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10) inset, 0 10px 30px rgba(17, 19, 23, 0.22);
       }
       .g2-lens {
         width: 100%; max-width: 576px; aspect-ratio: 2 / 1; min-height: 0; margin: 0;
@@ -182,7 +185,10 @@
       }
       .g2-banner, .g2-headline, .g2-reason, .g2-hint { font: inherit; font-size: 1em; font-weight: 400; letter-spacing: normal; }
       .g2-body { display: flex; flex-direction: column; gap: 10px; }
-      .lens-caption { margin: 8px 6px 0; font-size: 13px; color: #b9bcc2; line-height: 1.4; }
+      .g2-echo {
+        display: inline-block; width: 6px; height: 6px; margin-right: 7px; flex-shrink: 0;
+      }
+      .lens-caption { margin: 8px 6px 0; font-size: 13px; color: #b9bcc2; line-height: 1.4; display: flex; align-items: center; }
 
       /* ------------------------------------------------------------------ Say, situations, verdict card */
       .checkout { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -259,11 +265,21 @@
          sheet, so they stay inside the screen while the inner scroller moves. */
       .demo-phone { display: flex; flex-direction: column; align-items: center; gap: 10px; position: sticky; top: 16px; }
       .phone-frame {
+        position: relative;
         width: 410px; height: 864px; max-width: 100%; border-radius: 52px; padding: 10px;
         background: linear-gradient(180deg, var(--tc-bezel-top), var(--tc-bezel-bottom));
-        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset, 0 20px 50px rgba(17, 19, 23, 0.22);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10) inset, 0 20px 50px rgba(17, 19, 23, 0.24);
       }
-      .phone-viewport { width: 100%; height: 100%; overflow: hidden; border-radius: 42px; contain: layout paint; background: var(--tc-ground); }
+      .phone-frame::before, .phone-frame::after {
+        content: ''; position: absolute; width: 3px; height: 48px; border-radius: 2px;
+        background: var(--tc-bezel-top); pointer-events: none;
+      }
+      .phone-frame::before { right: -3px; top: 170px; }
+      .phone-frame::after { left: -3px; top: 148px; }
+      .phone-viewport {
+        width: 100%; height: 100%; overflow: hidden; border-radius: 42px; contain: layout paint; background: var(--tc-ground);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+      }
       .phone-screen { width: 100%; height: 100%; overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: 96px; scroll-padding-top: 64px; }
       .phone-screen > .phone-panel { min-height: 100%; }
       .phone-caption { margin: 0; font-size: 14px; color: var(--tc-muted); text-align: center; max-width: 34ch; }
@@ -275,7 +291,7 @@
         .demo-panel { max-width: none; }
         .demo-phone { position: static; }
         .walkthrough { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-        .walkthrough li { padding: 10px 12px; }
+        .walkthrough li { padding: 10px 14px; border-radius: 20px; }
         /* Small screens: only the current step explains itself. */
         .walkthrough li:not([data-state='current']) .walk-body { display: none; }
         .to-phone { display: inline-flex; }
@@ -287,7 +303,7 @@
           background: var(--tc-pending-bg); border-bottom: 1px solid var(--tc-pending); flex-wrap: nowrap;
         }
         .demo-icon, .demo-name, .demo-note { display: none; }
-        .demo-label { background: none; padding: 0; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
+        .demo-label { background: none; padding: 0; font-size: 14px; letter-spacing: 0; }
         .demo-bar .demo-exit { margin-left: auto; background: transparent; border-color: var(--tc-pending); color: var(--tc-pending); padding: 8px 14px; }
         .lens-bezel { padding: 7px; border-radius: 20px; }
         .g2-lens { padding: 12px 14px; border-radius: 14px; gap: 10px; }
@@ -295,6 +311,7 @@
         .say-row button { padding: 10px 18px; }
         .route-row label { flex: 1 1 100%; }
         .phone-frame { width: 100%; height: min(844px, calc(100vh - 64px)); border-radius: 36px; padding: 6px; }
+        .phone-frame::before, .phone-frame::after { display: none; }
         .phone-viewport { border-radius: 30px; }
       }
       @media (prefers-reduced-motion: reduce) {

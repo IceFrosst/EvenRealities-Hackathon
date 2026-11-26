@@ -141,6 +141,9 @@ const RAW_CATEGORIES: Readonly<Record<NonEnglishLocale, Readonly<Record<KnownCat
     health: ['farmacia', 'medicina', 'medicamento', 'médico', 'doctor', 'dentista', 'vitaminas'],
     shopping: ['camisa', 'zapatos', 'zapatillas', 'chaqueta', 'ropa', 'vaqueros', 'vestido', 'camiseta'],
     discretionary: ['regalo', 'capricho', 'antojo', 'golosina', 'snack', 'cosas'],
+    home: ['alquiler', 'electricidad', 'agua', 'muebles', 'ferretería', 'hogar'],
+    subscriptions: ['suscripción', 'suscripciones', 'membresía', 'gimnasio', 'mensualidad'],
+    travel: ['vuelo', 'hotel', 'hostal', 'maleta', 'vacaciones', 'viaje'],
   },
   fr: {
     groceries: ['courses', 'supermarché', 'épicerie', 'légumes', 'fruits', 'marché'],
@@ -151,6 +154,9 @@ const RAW_CATEGORIES: Readonly<Record<NonEnglishLocale, Readonly<Record<KnownCat
     health: ['pharmacie', 'médicament', 'médecin', 'docteur', 'dentiste', 'vitamines'],
     shopping: ['chemise', 'chaussures', 'veste', 'vêtements', 'jean', 'robe', 'baskets'],
     discretionary: ['cadeau', 'plaisir', 'friandise', 'snack', 'bricoles'],
+    home: ['loyer', 'électricité', 'eau', 'meubles', 'bricolage', 'maison'],
+    subscriptions: ['abonnement', 'abonnements', 'salle de sport', 'forfait', 'cotisation'],
+    travel: ['vol', 'hôtel', 'auberge', 'valise', 'vacances', 'voyage'],
   },
   zh: {
     groceries: ['超市', '杂货', '買菜', '买菜', '蔬菜', '水果', '菜市场'],
@@ -161,6 +167,9 @@ const RAW_CATEGORIES: Readonly<Record<NonEnglishLocale, Readonly<Record<KnownCat
     health: ['药店', '药', '医生', '牙医', '维生素', '看病'],
     shopping: ['衬衫', '鞋', '夹克', '外套', '衣服', '牛仔裤', '裙子', '运动鞋'],
     discretionary: ['礼物', '零食', '小玩意', '杂项'],
+    home: ['房租', '水电', '电费', '家具', '宽带', '物业'],
+    subscriptions: ['订阅', '会员', '续费', '健身房', '月卡'],
+    travel: ['酒店', '宾馆', '民宿', '旅行', '度假', '行李箱'],
   },
   hi: {
     groceries: ['किराना', 'सब्जी', 'सब्जियां', 'फल', 'राशन', 'सुपरमार्केट'],
@@ -171,6 +180,9 @@ const RAW_CATEGORIES: Readonly<Record<NonEnglishLocale, Readonly<Record<KnownCat
     health: ['दवा', 'दवाई', 'फार्मेसी', 'डॉक्टर', 'डेंटिस्ट', 'विटामिन'],
     shopping: ['शर्ट', 'जूते', 'जैकेट', 'कपड़े', 'जींस', 'ड्रेस', 'स्नीकर्स'],
     discretionary: ['उपहार', 'तोहफा', 'स्नैक', 'ट्रीट', 'मौज'],
+    home: ['किराया', 'बिजली', 'पानी', 'फर्नीचर', 'मकान'],
+    subscriptions: ['सब्सक्रिप्शन', 'सदस्यता', 'जिम', 'मेंबरशिप'],
+    travel: ['फ्लाइट', 'होटल', 'यात्रा', 'छुट्टी', 'सफर'],
   },
   bn: {
     groceries: ['মুদি', 'মুদিখানা', 'বাজার', 'সবজি', 'ফল', 'সুপারমার্কেট'],
@@ -181,6 +193,9 @@ const RAW_CATEGORIES: Readonly<Record<NonEnglishLocale, Readonly<Record<KnownCat
     health: ['ফার্মেসি', 'ওষুধ', 'ডাক্তার', 'ভিটামিন'],
     shopping: ['শার্ট', 'জুতা', 'জ্যাকেট', 'জামাকাপড়', 'জিন্স', 'পোশাক', 'স্নিকার্স'],
     discretionary: ['উপহার', 'স্ন্যাক', 'শখ', 'ট্রিট'],
+    home: ['বাড়িভাড়া', 'বিদ্যুৎ', 'আসবাবপত্র', 'গ্যাস বিল', 'ইন্টারনেট'],
+    subscriptions: ['সাবস্ক্রিপশন', 'মেম্বারশিপ', 'জিম', 'মাসিক ফি'],
+    travel: ['ফ্লাইট', 'হোটেল', 'ভ্রমণ', 'ছুটি', 'স্যুটকেস'],
   },
   ar: {
     groceries: ['بقالة', 'سوبرماركت', 'خضار', 'فواكه', 'خضروات'],
@@ -191,6 +206,9 @@ const RAW_CATEGORIES: Readonly<Record<NonEnglishLocale, Readonly<Record<KnownCat
     health: ['صيدلية', 'دواء', 'طبيب', 'دكتور', 'فيتامينات'],
     shopping: ['قميص', 'حذاء', 'احذية', 'جاكيت', 'ملابس', 'جينز', 'فستان'],
     discretionary: ['هدية', 'تسلية', 'وجبة خفيفة', 'سناك'],
+    home: ['إيجار', 'كهرباء', 'ماء', 'أثاث', 'منزل'],
+    subscriptions: ['اشتراك', 'اشتراكات', 'عضوية', 'نادي رياضي'],
+    travel: ['طيران', 'فندق', 'سفر', 'عطلة', 'حقيبة'],
   },
 };
 

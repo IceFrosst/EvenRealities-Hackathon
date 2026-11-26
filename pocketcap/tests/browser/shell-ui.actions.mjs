@@ -148,6 +148,10 @@ async function walk({ page, viewport }) {
   check('Enter goes to Home currency; focus on its heading', (await active()) === 'onboarding-heading' && (await page.isChecked(T('currency-EUR'))));
   await layout(page, check, 'first run Home currency');
   await page.click(T('onboarding-next'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="month"]`);
+  check('Continue goes to Payday and goal; focus on its heading', (await active()) === 'onboarding-heading');
+  await layout(page, check, 'first run Payday and goal');
+  await page.click(T('onboarding-next'));
   await page.waitForSelector(`${T('onboarding')}[data-step="tip"]`);
   check('Continue goes to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
   check('no ChatGPT/OpenRouter options and no plan price in the first run', !/ChatGPT|OpenRouter|\$\d/.test(await page.innerText(T('onboarding'))) && (await page.isVisible(T('onboarding-skip'))));
@@ -224,7 +228,7 @@ async function walk({ page, viewport }) {
     await screenChecks(page, check, p('welcome'));
     await shot(`app-${scheme}-welcome`);
     // One decision per step: each fits the screen and passes layout + contrast in this scheme.
-    for (const [id, want] of [['onboarding-start', 'source'], ['onboarding-next', 'currency'], ['onboarding-next', 'tip']]) {
+    for (const [id, want] of [['onboarding-start', 'source'], ['onboarding-next', 'currency'], ['onboarding-next', 'month'], ['onboarding-next', 'tip']]) {
       await page.click(T(id));
       await page.waitForSelector(`${T('onboarding')}[data-step="${want}"]`);
       check(p(`first run ${want}: focus on its heading`), (await active()) === 'onboarding-heading');

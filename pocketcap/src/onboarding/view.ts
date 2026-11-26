@@ -1,7 +1,11 @@
 import { cloneLockup } from '../app/brand.ts';
 import { CHAINS, COPY, HOME_CURRENCIES, OnboardingModel, chainById, suggestedHomeCurrency, type SourceChoice } from './model.ts';
-import type { SupportedCurrency } from '../contracts/money.ts';
+import { CURRENCY_SYMBOLS, type SupportedCurrency } from '../contracts/money.ts';
+import { neutralBadge, type IconName } from '../phone/icons.ts';
 import type { LiveSourceStatus, LiveSourceUi } from '../sources/moneySource.ts';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+let backdropSeq = 0;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string, testId?: string): HTMLElementTagNameMap[K] {
   const n = document.createElement(tag);
@@ -18,8 +22,98 @@ function btn(text: string, testId: string, className: string | undefined, onClic
   return b;
 }
 
-/** A selectable card: radio, title, an optional one-line detail and an optional tag. */
-function option(group: string, value: string, title: string, detail: string, testId: string, checked: boolean, onPick: () => void, tag?: string, tagTestId?: string): HTMLLabelElement {
+/** Concentric hairline coin rings + 48 reeds fading down behind the Welcome mark. */
+function welcomeBackdrop(): SVGSVGElement {
+  backdropSeq += 1;
+  const gradId = `ob-bg-fade-${backdropSeq}`;
+  const maskId = `ob-bg-mask-${backdropSeq}`;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'ob-backdrop');
+  svg.setAttribute('viewBox', '0 0 360 300');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMin slice');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const grad = document.createElementNS(SVG_NS, 'linearGradient');
+  grad.setAttribute('id', gradId);
+  grad.setAttribute('x1', '0');
+  grad.setAttribute('y1', '0');
+  grad.setAttribute('x2', '0');
+  grad.setAttribute('y2', '1');
+  const stop0 = document.createElementNS(SVG_NS, 'stop');
+  stop0.setAttribute('offset', '0%');
+  stop0.setAttribute('stop-color', 'white');
+  stop0.setAttribute('stop-opacity', '1');
+  const stop1 = document.createElementNS(SVG_NS, 'stop');
+  stop1.setAttribute('offset', '100%');
+  stop1.setAttribute('stop-color', 'white');
+  stop1.setAttribute('stop-opacity', '0');
+  grad.append(stop0, stop1);
+  const mask = document.createElementNS(SVG_NS, 'mask');
+  mask.setAttribute('id', maskId);
+  const maskRect = document.createElementNS(SVG_NS, 'rect');
+  maskRect.setAttribute('x', '0');
+  maskRect.setAttribute('y', '0');
+  maskRect.setAttribute('width', '360');
+  maskRect.setAttribute('height', '300');
+  maskRect.setAttribute('fill', `url(#${gradId})`);
+  mask.append(maskRect);
+  defs.append(grad, mask);
+  svg.append(defs);
+
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('mask', `url(#${maskId})`);
+  const cx = 180;
+  const cy = 112;
+  for (const rx of [150, 118, 86]) {
+    const ell = document.createElementNS(SVG_NS, 'ellipse');
+    ell.setAttribute('class', 'ob-backdrop-ring');
+    ell.setAttribute('cx', String(cx));
+    ell.setAttribute('cy', String(cy));
+    ell.setAttribute('rx', String(rx));
+    ell.setAttribute('ry', String(rx * 0.5));
+    ell.setAttribute('fill', 'none');
+    ell.setAttribute('stroke-width', '0.75');
+    g.append(ell);
+  }
+  const reeds = 48;
+  for (let i = 0; i < reeds; i += 1) {
+    const deg = 200 + (i / (reeds - 1)) * 140;
+    const rad = (deg * Math.PI) / 180;
+    const rx = 150;
+    const ry = 75;
+    const px = cx + rx * Math.cos(rad);
+    const py = cy + ry * Math.sin(rad);
+    const nx = Math.cos(rad) / rx;
+    const ny = Math.sin(rad) / ry;
+    const angle = (Math.atan2(ny, nx) * 180) / Math.PI + 90;
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('class', 'ob-backdrop-reed');
+    rect.setAttribute('x', (px - 0.6).toFixed(2));
+    rect.setAttribute('y', (py - 5).toFixed(2));
+    rect.setAttribute('width', '1.2');
+    rect.setAttribute('height', '10');
+    rect.setAttribute('rx', '0.6');
+    rect.setAttribute('transform', `rotate(${angle.toFixed(1)} ${px.toFixed(2)} ${py.toFixed(2)})`);
+    g.append(rect);
+  }
+  svg.append(g);
+  return svg;
+}
+
+/** A selectable card: optional icon badge, title, optional one-line detail, optional tag and radio. */
+function option(
+  group: string,
+  value: string,
+  title: string,
+  detail: string,
+  testId: string,
+  checked: boolean,
+  onPick: () => void,
+  tag?: string,
+  tagTestId?: string,
+  badgeIcon?: IconName,
+): HTMLLabelElement {
   const l = el('label', 'ob-option');
   const i = el('input');
   i.type = 'radio';
@@ -34,8 +128,22 @@ function option(group: string, value: string, title: string, detail: string, tes
   if (tag) head.append(el('span', 'ob-tag', tag, tagTestId));
   text.append(head);
   if (detail) text.append(el('span', 'ob-option-detail', detail));
+  if (badgeIcon) l.append(neutralBadge(badgeIcon, 36));
   l.append(i, text);
   return l;
+}
+
+export interface OnboardingProfileDefaults {
+  readonly paydayDate: string;
+  readonly goalName: string;
+  readonly goalTargetText: string;
+  readonly todayDate: string;
+}
+
+export interface OnboardingPaydayGoalInput {
+  readonly paydayDate: string;
+  readonly goalName: string;
+  readonly goalTargetText: string;
 }
 
 export interface OnboardingOptions {
@@ -55,19 +163,23 @@ export interface OnboardingOptions {
   readonly onSetupChange?: () => void;
   /** The home currency was picked or suggested by a connected source: apply it to the session. */
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
+  /** Current profile defaults for the Payday and goal step. */
+  readonly initialProfile?: () => OnboardingProfileDefaults | null;
+  /** Saves edited payday/goal values via the phone controller; returns an error message or null on success. */
+  readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => Promise<string | null>;
 }
 
 /** The first-run screens, in order. Connect appears only for ether.fi or a wallet. */
-type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'tip';
+type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'month' | 'tip';
 
 /**
  * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Money source ->
- * Connect (ether.fi or wallet only) -> Home currency -> glasses tip, with Back and Skip on every
- * step and one primary button pinned at the bottom. The model stays on step 1 through Money source,
- * Connect and Home currency and moves to step 2 on the glasses tip. Explanations are made on this
- * phone, so there is no step for them. Performs no network or storage access itself; the host
- * remembers the finished choice through `onSetupChange`. A model that is already done (a remembered
- * setup) shows no first run, only the Settings summary.
+ * Connect (ether.fi or wallet only) -> Home currency -> Payday and goal -> glasses tip, with Back
+ * and Skip on every step and one primary button pinned at the bottom. The model stays on step 1
+ * through Money source, Connect and Home currency and moves to step 2 on Payday and goal / tip.
+ * Explanations are made on this phone, so there is no step for them. Performs no network or storage
+ * access itself; the host remembers the finished choice through `onSetupChange`. A model that is
+ * already done (a remembered setup) shows no first run, only the Settings summary.
  */
 export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
@@ -79,11 +191,15 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const isLive = (): boolean => liveStatus()?.phase === 'connected';
   const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const path = (): Screen[] => (needsConnect() ? ['source', 'connect', 'currency', 'tip'] : ['source', 'currency', 'tip']);
+  const path = (): Screen[] => (needsConnect() ? ['source', 'connect', 'currency', 'month', 'tip'] : ['source', 'currency', 'month', 'tip']);
   // Returning from ether.fi lands back on its Connect step.
   let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
+  let monthDraft: { paydayDate: string; goalName: string; goalTargetText: string } | null = null;
+  let monthInitial: OnboardingProfileDefaults | null = null;
+  let monthError = '';
+  let monthSaving = false;
   let focusAfter: string | null = options.startAtSource ? 'onboarding-heading' : null;
   /** The screen drawn last: a new screen gets the (motion-safe) step transition, a redraw does not. */
   let drawn: Screen | null = null;
@@ -204,6 +320,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     done.append(
       btn(COPY.change, 'onboarding-edit', undefined, () => {
         model.reset();
+        monthDraft = null;
+        monthInitial = null;
+        monthError = '';
         screen = 'source';
         focusAfter = 'onboarding-heading';
         options.onRestart?.();
@@ -223,6 +342,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       model.setChain(null);
       model.setAddress('');
       address = '';
+      monthDraft = null;
+      monthInitial = null;
+      monthError = '';
       errors = {};
       etherfiError = false;
       fromRobinhood = true;
@@ -242,7 +364,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const back = (): void => {
     errors = {};
     etherfiError = false;
+    monthError = '';
     if (screen === 'tip') {
+      go('month');
+    } else if (screen === 'month') {
       model.back();
       go('currency');
     } else if (screen === 'currency') go(needsConnect() ? 'connect' : 'source');
@@ -282,7 +407,18 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     }
     top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));
 
-    const body = screen === 'welcome' ? welcome() : screen === 'source' ? source() : screen === 'connect' ? connect() : screen === 'currency' ? currency() : tip();
+    const body =
+      screen === 'welcome'
+        ? welcome()
+        : screen === 'source'
+          ? source()
+          : screen === 'connect'
+            ? connect()
+            : screen === 'currency'
+              ? currency()
+              : screen === 'month'
+                ? month()
+                : tip();
     if (drawn !== screen) body.classList.add('ob-enter');
     drawn = screen;
     host.replaceChildren(top, body);
@@ -334,7 +470,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (lockup) mark.append(lockup);
     mark.append(el('span', 'visually-hidden', 'Two Cents'));
     const sample = el('p', 'ob-sample', COPY.welcomeSample, 'welcome-sample-note');
-    b.append(mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody), sample);
+    b.append(welcomeBackdrop(), mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody), sample);
     b.append(foot(btn(COPY.start, 'onboarding-start', 'primary', () => go('source'))));
     return b;
   };
@@ -359,17 +495,17 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       focusAfter = `source-${s}`;
       render();
     };
-    fs.append(option('source', 'demo', COPY.demoLabel, COPY.demoNote, 'source-demo', model.source === 'demo', pick('demo'), 'Recommended'));
+    fs.append(option('source', 'demo', COPY.demoLabel, COPY.demoNote, 'source-demo', model.source === 'demo', pick('demo'), 'Recommended', undefined, 'discretionary'));
     const st = liveStatus();
     const usable = st !== null && (st.phase === 'available' || st.phase === 'connecting' || st.phase === 'connected');
     const etherDetail = !st || st.phase === 'unavailable' ? COPY.etherfiNeedsServer : st.phase === 'checking' ? COPY.etherfiChecking : COPY.etherfiDetail;
-    const etherOpt = option('source', 'etherfi', COPY.etherfiLabel, etherDetail, 'source-etherfi', model.source === 'etherfi' && usable, pick('etherfi'), st?.sample ? COPY.etherfiSampleTag : undefined);
+    const etherOpt = option('source', 'etherfi', COPY.etherfiLabel, etherDetail, 'source-etherfi', model.source === 'etherfi' && usable, pick('etherfi'), st?.sample ? COPY.etherfiSampleTag : undefined, undefined, 'link');
     if (!usable) {
       (etherOpt.querySelector('input') as HTMLInputElement).disabled = true;
       etherOpt.classList.add('ob-option-soon');
     }
     fs.append(etherOpt);
-    fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet')));
+    fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet'), undefined, undefined, 'key'));
     f.append(fs);
     f.append(el('p', 'ob-note', 'You can change this later in Settings.', 'demo-note'));
     f.append(foot(nextButton()));
@@ -432,7 +568,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       if (model.next()) {
         // Sample data or a wallet means sample balances: drop any ether.fi connection.
         if (model.source !== 'etherfi' && isLive()) live?.disconnect();
-        go('tip');
+        monthDraft = null;
+        monthInitial = null;
+        monthError = '';
+        go('month');
       } else {
         // The wallet draft no longer validates: back to where it is fixed.
         errors = model.validateSource();
@@ -578,10 +717,125 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return w;
   };
 
+  /** Step: optional payday and protected goal, pre-filled with current defaults. */
+  const month = (): HTMLElement => {
+    if (monthDraft === null) {
+      monthInitial = options.initialProfile?.() ?? null;
+      monthDraft = {
+        paydayDate: monthInitial?.paydayDate ?? '',
+        goalName: monthInitial?.goalName ?? '',
+        goalTargetText: monthInitial?.goalTargetText ?? '',
+      };
+    }
+    const draft = monthDraft;
+    const f = stepForm(() => {
+      if (monthSaving) return;
+      monthError = '';
+      const payday = draft.paydayDate.trim();
+      const goalName = draft.goalName.trim();
+      const goalTargetText = draft.goalTargetText.trim();
+      const init = monthInitial;
+      const paydayChanged = init ? payday !== init.paydayDate : payday !== '';
+      const goalChanged = init
+        ? (goalName !== '' && goalName !== init.goalName) || (goalTargetText !== '' && goalTargetText !== init.goalTargetText)
+        : goalName !== '' || goalTargetText !== '';
+      if (!paydayChanged && !goalChanged) {
+        go('tip');
+        return;
+      }
+      if (!payday || (init?.todayDate && payday <= init.todayDate)) {
+        monthError = 'Choose a payday after today.';
+        focusAfter = 'ob-payday';
+        render();
+        return;
+      }
+      if (!options.onPaydayGoal) {
+        go('tip');
+        return;
+      }
+      monthSaving = true;
+      void options
+        .onPaydayGoal({
+          paydayDate: payday,
+          goalName: goalName || init?.goalName || '',
+          goalTargetText: goalTargetText || init?.goalTargetText || '',
+        })
+        .then((err) => {
+          monthSaving = false;
+          if (err) {
+            monthError = err;
+            focusAfter = 'ob-payday';
+            render();
+            return;
+          }
+          go('tip');
+        });
+    });
+
+    const fields = el('div', 'ob-month-fields');
+
+    const paydayLabel = el('label', 'pc-field');
+    paydayLabel.append(document.createTextNode('Next payday'));
+    const paydayInput = el('input', undefined, undefined, 'ob-payday');
+    paydayInput.type = 'date';
+    paydayInput.value = draft.paydayDate;
+    paydayInput.addEventListener('input', () => {
+      draft.paydayDate = paydayInput.value;
+    });
+    paydayLabel.append(paydayInput);
+    fields.append(paydayLabel);
+
+    fields.append(el('p', 'ob-legend', COPY.monthGoalLegend));
+
+    const goalNameLabel = el('label', 'pc-field');
+    goalNameLabel.append(document.createTextNode('Name'));
+    const goalNameInput = el('input', undefined, undefined, 'ob-goal-name');
+    goalNameInput.type = 'text';
+    goalNameInput.autocomplete = 'off';
+    goalNameInput.value = draft.goalName;
+    goalNameInput.addEventListener('input', () => {
+      draft.goalName = goalNameInput.value;
+    });
+    goalNameLabel.append(goalNameInput);
+    fields.append(goalNameLabel);
+
+    const goalTargetLabel = el('label', 'pc-field');
+    goalTargetLabel.append(document.createTextNode(`Amount (${CURRENCY_SYMBOLS[model.homeCurrency]})`));
+    const goalTargetInput = el('input', undefined, undefined, 'ob-goal-target');
+    goalTargetInput.type = 'text';
+    goalTargetInput.inputMode = 'decimal';
+    goalTargetInput.autocomplete = 'off';
+    goalTargetInput.value = draft.goalTargetText;
+    goalTargetInput.addEventListener('input', () => {
+      draft.goalTargetText = goalTargetInput.value;
+    });
+    goalTargetLabel.append(goalTargetInput);
+    fields.append(goalTargetLabel);
+
+    const errEl = el('p', 'ob-error', monthError, 'ob-month-error');
+    if (monthError) errEl.setAttribute('role', 'alert');
+
+    f.append(
+      heading(COPY.monthTitle),
+      el('p', 'ob-lede', COPY.monthBody),
+      fields,
+      errEl,
+      el('p', 'ob-note', COPY.monthNote),
+      foot(nextButton()),
+    );
+    return f;
+  };
+
   const tip = (): HTMLElement => {
     const b = el('div', 'ob-body ob-tip');
     const quote = el('p', 'ob-quote', COPY.tipExample);
-    b.append(heading(COPY.tipTitle), el('p', 'ob-lede', COPY.tipBody), quote, el('p', 'ob-note', COPY.tipAfter));
+    b.append(
+      heading(COPY.tipTitle),
+      el('p', 'ob-lede', COPY.tipBody),
+      quote,
+      el('p', 'ob-note', COPY.tipAfter),
+      el('p', 'ob-note', 'You can set your payday and goal on Home.'),
+    );
     b.append(
       foot(
         btn(COPY.finish, 'onboarding-finish', 'primary', () => {

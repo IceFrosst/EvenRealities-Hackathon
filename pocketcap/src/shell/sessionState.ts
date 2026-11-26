@@ -298,6 +298,20 @@ export class SyntheticSessionState {
     return r;
   }
 
+  /** Removes a saved item without touching balances or snapshots; returns its record for Undo. */
+  removeWishlistItem(itemId: string): WishlistRecord | null {
+    const removed = this.wishlist.remove(itemId);
+    if (removed) this.notify();
+    return removed;
+  }
+
+  /** Restores one previously removed saved item (Undo). */
+  restoreWishlistItem(record: WishlistRecord): boolean {
+    const ok = this.wishlist.restoreItem(record);
+    if (ok) this.notify();
+    return ok;
+  }
+
   // ------------------------------------------------------------------ setup edits
 
   /**
