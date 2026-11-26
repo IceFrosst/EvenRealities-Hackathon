@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-25T09:13:39.373Z",
+  "updatedAt": "2026-11-26T07:00:27.561Z",
   "builds": {
     "51660": {
       "id": "51660",
@@ -17,7 +17,7 @@
       ],
       "url": "https://dorahacks.io/build/51660",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51663": {
       "id": "51663",
@@ -40,7 +40,7 @@
       ],
       "url": "https://dorahacks.io/build/51663",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51669": {
       "id": "51669",
@@ -56,7 +56,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51669",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51670": {
       "id": "51670",
@@ -72,7 +72,7 @@
       ],
       "url": "https://dorahacks.io/build/51670",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51672": {
       "id": "51672",
@@ -88,7 +88,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51672",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51673": {
       "id": "51673",
@@ -104,7 +104,7 @@
       ],
       "url": "https://dorahacks.io/build/51673",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51674": {
       "id": "51674",
@@ -120,7 +120,7 @@
       ],
       "url": "https://dorahacks.io/build/51674",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51675": {
       "id": "51675",
@@ -136,7 +136,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51675",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51677": {
       "id": "51677",
@@ -152,7 +152,7 @@
       ],
       "url": "https://dorahacks.io/build/51677",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51678": {
       "id": "51678",
@@ -170,7 +170,7 @@
       ],
       "url": "https://dorahacks.io/build/51678",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51683": {
       "id": "51683",
@@ -188,7 +188,7 @@
       ],
       "url": "https://dorahacks.io/build/51683",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51686": {
       "id": "51686",
@@ -204,7 +204,7 @@
       ],
       "url": "https://dorahacks.io/build/51686",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51688": {
       "id": "51688",
@@ -222,7 +222,7 @@
       ],
       "url": "https://dorahacks.io/build/51688",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51690": {
       "id": "51690",
@@ -238,7 +238,7 @@
       ],
       "url": "https://dorahacks.io/build/51690",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51692": {
       "id": "51692",
@@ -252,7 +252,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51692",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51695": {
       "id": "51695",
@@ -269,7 +269,7 @@
       ],
       "url": "https://dorahacks.io/build/51695",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51697": {
       "id": "51697",
@@ -285,7 +285,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51697",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51698": {
       "id": "51698",
@@ -302,7 +302,7 @@
       ],
       "url": "https://dorahacks.io/build/51698",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51699": {
       "id": "51699",
@@ -319,7 +319,7 @@
       ],
       "url": "https://dorahacks.io/build/51699",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51700": {
       "id": "51700",
@@ -336,7 +336,7 @@
       ],
       "url": "https://dorahacks.io/build/51700",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51704": {
       "id": "51704",
@@ -356,7 +356,7 @@
       ],
       "url": "https://dorahacks.io/build/51704",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51709": {
       "id": "51709",
@@ -375,7 +375,7 @@
       ],
       "url": "https://dorahacks.io/build/51709",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51711": {
       "id": "51711",
@@ -393,7 +393,7 @@
       ],
       "url": "https://dorahacks.io/build/51711",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51713": {
       "id": "51713",
@@ -411,7 +411,7 @@
       ],
       "url": "https://dorahacks.io/build/51713",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51715": {
       "id": "51715",
@@ -430,7 +430,7 @@
       ],
       "url": "https://dorahacks.io/build/51715",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51716": {
       "id": "51716",
@@ -450,7 +450,7 @@
       ],
       "url": "https://dorahacks.io/build/51716",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51718": {
       "id": "51718",
@@ -466,7 +466,7 @@
       ],
       "url": "https://dorahacks.io/build/51718",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51720": {
       "id": "51720",
@@ -485,7 +485,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51720",
       "firstSeen": "2026-11-23T21:59:21.871Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51721": {
       "id": "51721",
@@ -501,7 +501,7 @@
       ],
       "url": "https://dorahacks.io/build/51721",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51723": {
       "id": "51723",
@@ -519,7 +519,7 @@
       ],
       "url": "https://dorahacks.io/build/51723",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51725": {
       "id": "51725",
@@ -536,7 +536,7 @@
       ],
       "url": "https://dorahacks.io/build/51725",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51728": {
       "id": "51728",
@@ -553,7 +553,7 @@
       ],
       "url": "https://dorahacks.io/build/51728",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51732": {
       "id": "51732",
@@ -569,7 +569,7 @@
       ],
       "url": "https://dorahacks.io/build/51732",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51735": {
       "id": "51735",
@@ -587,7 +587,7 @@
       ],
       "url": "https://dorahacks.io/build/51735",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51736": {
       "id": "51736",
@@ -603,7 +603,7 @@
       ],
       "url": "https://dorahacks.io/build/51736",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51739": {
       "id": "51739",
@@ -621,7 +621,7 @@
       ],
       "url": "https://dorahacks.io/build/51739",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51742": {
       "id": "51742",
@@ -638,7 +638,7 @@
       ],
       "url": "https://dorahacks.io/build/51742",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51743": {
       "id": "51743",
@@ -654,7 +654,7 @@
       ],
       "url": "https://dorahacks.io/build/51743",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51749": {
       "id": "51749",
@@ -675,7 +675,7 @@
       ],
       "url": "https://dorahacks.io/build/51749",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51754": {
       "id": "51754",
@@ -693,7 +693,7 @@
       ],
       "url": "https://dorahacks.io/build/51754",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51757": {
       "id": "51757",
@@ -711,7 +711,7 @@
       ],
       "url": "https://dorahacks.io/build/51757",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51759": {
       "id": "51759",
@@ -725,7 +725,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51759",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51761": {
       "id": "51761",
@@ -743,7 +743,7 @@
       ],
       "url": "https://dorahacks.io/build/51761",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51762": {
       "id": "51762",
@@ -761,7 +761,7 @@
       ],
       "url": "https://dorahacks.io/build/51762",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51765": {
       "id": "51765",
@@ -790,7 +790,7 @@
       ],
       "url": "https://dorahacks.io/build/51765",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51766": {
       "id": "51766",
@@ -806,7 +806,7 @@
       ],
       "url": "https://dorahacks.io/build/51766",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51767": {
       "id": "51767",
@@ -822,7 +822,7 @@
       ],
       "url": "https://dorahacks.io/build/51767",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51768": {
       "id": "51768",
@@ -838,7 +838,7 @@
       ],
       "url": "https://dorahacks.io/build/51768",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51769": {
       "id": "51769",
@@ -854,7 +854,7 @@
       ],
       "url": "https://dorahacks.io/build/51769",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51771": {
       "id": "51771",
@@ -870,7 +870,7 @@
       ],
       "url": "https://dorahacks.io/build/51771",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51776": {
       "id": "51776",
@@ -886,12 +886,12 @@
       ],
       "url": "https://dorahacks.io/build/51776",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51777": {
       "id": "51777",
       "title": "WickSight",
-      "description": "Your position, one glance. Your order, two gestures.",
+      "description": "See the liquidation coming. Get out of it, from your glasses.",
       "builder": "artomily",
       "tags": [],
       "tracks": [
@@ -900,7 +900,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51777",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51778": {
       "id": "51778",
@@ -918,7 +918,7 @@
       ],
       "url": "https://dorahacks.io/build/51778",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51780": {
       "id": "51780",
@@ -939,7 +939,7 @@
       ],
       "url": "https://dorahacks.io/build/51780",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51781": {
       "id": "51781",
@@ -959,7 +959,7 @@
       ],
       "url": "https://dorahacks.io/build/51781",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51793": {
       "id": "51793",
@@ -973,7 +973,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51793",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51795": {
       "id": "51795",
@@ -990,7 +990,7 @@
       ],
       "url": "https://dorahacks.io/build/51795",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51800": {
       "id": "51800",
@@ -1006,7 +1006,7 @@
       ],
       "url": "https://dorahacks.io/build/51800",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51806": {
       "id": "51806",
@@ -1024,7 +1024,7 @@
       ],
       "url": "https://dorahacks.io/build/51806",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51809": {
       "id": "51809",
@@ -1042,7 +1042,7 @@
       ],
       "url": "https://dorahacks.io/build/51809",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51810": {
       "id": "51810",
@@ -1062,7 +1062,7 @@
       ],
       "url": "https://dorahacks.io/build/51810",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51812": {
       "id": "51812",
@@ -1078,7 +1078,7 @@
       "apps": [],
       "url": "https://dorahacks.io/build/51812",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     },
     "51815": {
       "id": "51815",
@@ -1096,10 +1096,162 @@
       ],
       "url": "https://dorahacks.io/build/51815",
       "firstSeen": "2026-11-25T07:00:51.717Z",
-      "lastSeen": "2026-11-25T09:13:39.373Z"
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51832": {
+      "id": "51832",
+      "title": "QuickReply",
+      "description": "Reply to Telegram from Even G2 glasses. Two taps for a canned reply — or speak one, and the glasses send exactly what you said. No AI in the loop.",
+      "builder": "Suisei",
+      "tags": [
+        "Other"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51832",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51841": {
+      "id": "51841",
+      "title": "[Private Build]",
+      "description": "This Build is private and not visible for you.",
+      "builder": "Hitazurana_Hiro",
+      "tags": [],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [],
+      "url": "https://dorahacks.io/build/51841",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51844": {
+      "id": "51844",
+      "title": "Glance",
+      "description": "Glanceable crypto prices and alerts for Even G2 smart glasses. Live BTC, ETH, SOL and HYPE prices from Hyperliquid with one-tap ±5% alerts.",
+      "builder": "r0ebn",
+      "tags": [
+        "Crypto / Web3",
+        "Hyperliquid",
+        "crypto",
+        "G2",
+        "glasses",
+        "prices",
+        "alerts"
+      ],
+      "tracks": [
+        "Crypto & DeFi"
+      ],
+      "apps": [
+        "Hyperliquid"
+      ],
+      "url": "https://dorahacks.io/build/51844",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51846": {
+      "id": "51846",
+      "title": "Glance",
+      "description": "Your Telegram, answered from your glasses: a one-card-at-a-time digest with AI draft replies and live market cards on the Even Realities G2.",
+      "builder": "dunoil",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51846",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51855": {
+      "id": "51855",
+      "title": "Oh, Right!",
+      "description": "A voice-first G2 assistant that saves reminders, preps you for meetings and sends Telegram replies you approve, all without taking out your phone.",
+      "builder": "Kai",
+      "tags": [],
+      "tracks": [
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram",
+        "Google Calendar"
+      ],
+      "url": "https://dorahacks.io/build/51855",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51857": {
+      "id": "51857",
+      "title": "GlanceBook G2",
+      "description": "Zero-custody live Hyperliquid perps, Polymarket odds & Binance cross-exchange basis HUD for Even Realities G2 smart glasses (576x288 Even Hub SDK v0.0.16).",
+      "builder": "lexuantamle8",
+      "tags": [
+        "Crypto / Web3"
+      ],
+      "tracks": [
+        "Crypto & DeFi",
+        "Exchanges & Stocks"
+      ],
+      "apps": [
+        "Polymarket",
+        "Hyperliquid",
+        "Binance"
+      ],
+      "url": "https://dorahacks.io/build/51857",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51858": {
+      "id": "51858",
+      "title": "Cue — Chief-of-Staff & Telegram HUD",
+      "description": "Hands-free AI pre-meeting brief, Notion tasks & two-way Telegram HUD on Even G2 (576x288): Gray8 QR pairing, voice dual-actions & a 3-second hardware undo guard.",
+      "builder": "Yash Kashyap",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News",
+        "AI Assistants & Work"
+      ],
+      "apps": [
+        "Telegram",
+        "Notion",
+        "Google Calendar"
+      ],
+      "url": "https://dorahacks.io/build/51858",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
+    },
+    "51859": {
+      "id": "51859",
+      "title": "Heads Up News",
+      "description": "A Telegram AI news digest for Even Realities G2 glasses — glance the day's top stories, save any of them to Telegram with one tap or a voice command.",
+      "builder": "Cucu Cahman Gantina",
+      "tags": [
+        "AI"
+      ],
+      "tracks": [
+        "Messaging & News"
+      ],
+      "apps": [
+        "Telegram"
+      ],
+      "url": "https://dorahacks.io/build/51859",
+      "firstSeen": "2026-11-26T07:00:27.561Z",
+      "lastSeen": "2026-11-26T07:00:27.561Z"
     }
   },
   "hackathon": "https://dorahacks.io/hackathon/even-realities/build",
-  "listedBuilds": 63,
-  "hackers": 498
+  "listedBuilds": 71,
+  "hackers": 536
 }
