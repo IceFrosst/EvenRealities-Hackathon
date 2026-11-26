@@ -264,6 +264,22 @@
       :focus-visible { outline: 2px solid #7dff9b; outline-offset: 3px; }
       button[aria-pressed='true'] { border-width: 2px; background: #284431; }
       [data-testid='check-button'], .checkout[data-decision='NO'] [data-testid='save-button']:not(:disabled) { background: #1f5a2f; color: #eafff0; font-weight: 700; }
+      .onboarding { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; border: 1px solid #365540; border-radius: 10px; padding: 12px; background: #101913; min-width: 0; }
+      .onboarding .ob-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+      .onboarding .ob-body, .onboarding .ob-done { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+      .onboarding fieldset { border: 1px solid #365540; border-radius: 6px; margin: 0; padding: 8px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .onboarding legend { font-size: 13px; padding: 0 4px; }
+      .onboarding .ob-choice { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; overflow-wrap: anywhere; cursor: pointer; }
+      .onboarding .ob-choice input { flex: 0 0 auto; width: 24px; height: 24px; margin: 0; }
+      .onboarding .ob-panel { display: flex; flex-direction: column; gap: 8px; border: 1px solid #365540; border-radius: 6px; padding: 10px; min-width: 0; }
+      .onboarding .ob-panel p, .onboarding .ob-panel li, .onboarding .notice, .onboarding .meta { margin: 0; overflow-wrap: anywhere; }
+      .onboarding .ob-panel ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.4; }
+      .onboarding input[type='text'] { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; padding: 8px 10px; background: #0b1a0e; color: #d7f5dc; border: 1px solid #2d6a3e; border-radius: 6px; }
+      .onboarding .ob-error { color: #ff9f8f; font-size: 13px; margin: 0; min-height: 0; }
+      .onboarding .row { display: flex; flex-wrap: wrap; gap: 8px; }
+      .onboarding button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+      .onboarding button.primary { background: #1f5a2f; color: #eafff0; font-weight: 700; }
+      .onboarding button:disabled { cursor: not-allowed; }
       @media (min-width: 1024px) {
         main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
         .product-head { grid-column: 1 / -1; }
