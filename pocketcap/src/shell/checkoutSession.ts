@@ -37,6 +37,7 @@ import {
 import {
   WishlistStore,
   runCheckout,
+  checkoutFromInterpretation,
   explainOutcome,
   type CheckoutOutcome,
   type ExplainClient,
@@ -45,6 +46,7 @@ import {
   type WishlistSaveResult,
 } from '../checkout/index.ts';
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
+import { BYOK_INTERPRET_ENABLED, selectInterpreter, type ModelClient } from '../interpret/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
 import { clarifyLine, categoryLabel as localizedCategoryLabel, verdictShortLine } from '../i18n/checkout/index.ts';
 import { isGlassesClick } from './glassesEvents.ts';
@@ -138,6 +140,26 @@ export interface ExplanationView {
   readonly locale: SupportedLocale;
 }
 
+/**
+ * Model interpretation with the tester's own key (Arm B). Used for a checkout iff the kill-switch is on AND
+ * `credential()` returns a saved BYOK credential AND a client exists; otherwise the local parser runs, exactly as
+ * keyless, with no request. The client sends only the strict egress DTO (never the snapshot's amounts).
+ */
+export interface CheckoutInterpretConfig {
+  readonly client: ModelClient;
+  readonly credential: () => { readonly provider: ExplainProvider } | null;
+  /** Hard timeout before falling back to the local parser (default: the ADR's 2 s). */
+  readonly timeoutMs?: number;
+  /** Test hook / kill-switch override (default: BYOK_INTERPRET_ENABLED). */
+  readonly enabled?: boolean;
+}
+
+/** Who read the shown purchase when a key is saved: the provider, or the device after a transport failure/timeout. */
+export interface InterpretationView {
+  readonly provider: ExplainProvider;
+  readonly mode: 'READ_BY_PROVIDER' | 'LOCAL_FALLBACK';
+}
+
 export interface CheckoutExplainConfig {
   /** Client to the app's own BFF (never a provider). Without it every route stays local. */
   readonly client?: ExplainClient;
@@ -165,6 +187,8 @@ export interface CheckoutView {
   readonly explainRoute: ExplainRoute;
   /** Null when there is no YES/NO result. Never part of the verdict, amounts or lens card. */
   readonly explanation: ExplanationView | null;
+  /** Set only for a checkout run while a BYOK key was saved; null for keyless runs and rechecks. */
+  readonly interpretation: InterpretationView | null;
   readonly canSave: boolean;
   readonly saveStatus: SaveStatus;
   readonly savedItem: WishlistItem | null;
@@ -388,6 +412,8 @@ export interface CheckoutSessionOptions {
   readonly sharedState?: SyntheticSessionState;
   /** M5: optional explanation routing (default: no client, route 'keyless'). */
   readonly explain?: CheckoutExplainConfig;
+  /** BYOK interpretation (default: none, always the local parser). */
+  readonly interpret?: CheckoutInterpretConfig;
 }
 
 export class PocketCapCheckoutSession {
@@ -396,6 +422,10 @@ export class PocketCapCheckoutSession {
   private readonly explainClient: ExplainClient | undefined;
   private readonly explainTimeoutMs: number | undefined;
   private explainRoute: ExplainRoute;
+  private readonly interpretConfig: CheckoutInterpretConfig | undefined;
+  private interpretation: InterpretationView | null = null;
+  /** Bumped by every submit: a slower earlier interpretation never overwrites a later checkout. */
+  private submitSeq = 0;
   /** Explanation of the checkout result with `seq === shownSeq`; anything else is dropped. */
   private explanationState: { readonly seq: number; readonly value: ExplanationView } | null = null;
 
@@ -438,6 +468,7 @@ export class PocketCapCheckoutSession {
     this.explainClient = options.explain?.client;
     this.explainTimeoutMs = options.explain?.timeoutMs;
     this.explainRoute = options.explain?.route ?? 'keyless';
+    this.interpretConfig = options.interpret;
     this.state = options.sharedState ? new SharedCheckoutState(options.sharedState) : new LocalCheckoutState(options);
   }
 
@@ -721,6 +752,7 @@ export class PocketCapCheckoutSession {
         : null,
       explainRoute: this.explainRoute,
       explanation: this.explanationFor(),
+      interpretation: shown?.kind === 'CHECKOUT' ? this.interpretation : null,
       canSave: this.canSave(),
       saveStatus: this.saveStatus,
       savedItem,
@@ -823,12 +855,22 @@ export class PocketCapCheckoutSession {
     // text (whatever separators it contains) and no hash collision can make two locales share one.
     const hash = fnv1a(`${this.snapshot.snapshotId}|${this.nowIso()}|${text.toLowerCase()}`);
     const requestId = locale === 'en' ? `m3-${hash}` : `m3-${locale}-${hash}`;
-    const outcome = runCheckout(this.snapshot, {
-      transcript: text,
-      requestId,
-      nowIso: this.nowIso(),
-      locale,
-    });
+    const mySubmit = ++this.submitSeq;
+    const input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
+    const byok = this.byokProvider();
+    let outcome: CheckoutOutcome;
+    let interpretation: InterpretationView | null = null;
+    if (byok === null) {
+      outcome = runCheckout(this.snapshot, input); // keyless: the local parser, no request
+    } else {
+      this.notice = 'Reading what you said with your own key…';
+      this.emit();
+      const r = await this.interpretWithKey(input, byok);
+      if (mySubmit !== this.submitSeq) return this.getView(); // a newer check started meanwhile
+      outcome = r.outcome;
+      interpretation = r.interpretation;
+    }
+    this.interpretation = interpretation;
     this.shown = { kind: 'CHECKOUT', outcome };
     this.shownSeq += 1;
     this.shownStateKey = this.stateKey();
@@ -870,6 +912,44 @@ export class PocketCapCheckoutSession {
     }
     this.emit();
     return this.getView();
+  }
+
+  /** The saved BYOK provider when model interpretation applies to the next checkout, else null. */
+  private byokProvider(): ExplainProvider | null {
+    const cfg = this.interpretConfig;
+    if (!cfg || !(cfg.enabled ?? BYOK_INTERPRET_ENABLED)) return null;
+    if (snapshotCurrency(this.snapshot) !== 'EUR') return null; // the voice parsers are EUR-only: keep today's CLARIFY
+    return cfg.credential()?.provider ?? null;
+  }
+
+  /**
+   * Arm B: the model proposes (through /v1/interpret with the tester's key), the deterministic validator and the
+   * closed-world gate decide, then the unchanged `evaluatePurchase`. A response that fails validation -> CLARIFY.
+   * Transport error or timeout -> the local parser (Arm A). Only the egress DTO leaves; the snapshot never does.
+   */
+  private async interpretWithKey(
+    input: { readonly transcript: string; readonly requestId: string; readonly nowIso: string; readonly locale: SupportedLocale },
+    provider: ExplainProvider,
+  ): Promise<{ readonly outcome: CheckoutOutcome; readonly interpretation: InterpretationView }> {
+    const cfg = this.interpretConfig as CheckoutInterpretConfig;
+    const snap = this.snapshot;
+    const interpreter = selectInterpreter({
+      hasByokCredential: true,
+      client: cfg.client,
+      ...(cfg.enabled !== undefined ? { enabled: cfg.enabled } : {}),
+      ...(cfg.timeoutMs !== undefined ? { timeoutMs: cfg.timeoutMs } : {}),
+    });
+    const res = await interpreter.interpret({
+      transcript: input.transcript,
+      locale: input.locale,
+      requestId: input.requestId,
+      nowIso: input.nowIso,
+      userCategoryCorrections: snap.userCategoryCorrections,
+    });
+    return {
+      outcome: checkoutFromInterpretation(snap, input, res),
+      interpretation: { provider, mode: res.source === 'MODEL_VALIDATED' ? 'READ_BY_PROVIDER' : 'LOCAL_FALLBACK' },
+    };
   }
 
   /** Explicit one-tap Save for later. Only an actual NO checkout result is saved; idempotent. */
@@ -944,6 +1024,7 @@ export class PocketCapCheckoutSession {
     }
     this.savedItem = result.item;
     this.shown = { kind: 'RECHECK', outcome: result.outcome };
+    this.interpretation = null;
     this.shownSeq += 1;
     this.shownStateKey = null;
     this.presentedCard = null;

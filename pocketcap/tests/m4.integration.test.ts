@@ -91,7 +91,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     expect(M4_PHONE_UI_STATUS).toBe('INTEGRATED_M4_PHONE_UI');
     const main = fs.readFileSync(path.resolve(import.meta.dirname, '../src/main.ts'), 'utf8');
     expect(main).toMatch(/new SyntheticSessionState\(\)/);
-    expect(main).toMatch(/new PocketCapCheckoutSession\(controller, \{\s*sharedState: state,\s*explain: \{ client: explainClient, route: 'keyless' \},?\s*\}\)/);
+    expect(main).toMatch(/new PocketCapCheckoutSession\(controller, \{\s*sharedState: state,\s*explain: \{ client: explainClient, route: 'keyless' \},\s*interpret: \{ client: createInterpretClient\(transport, \(\) => byokCred\), credential: \(\) => byokCred \},?\s*\}\)/);
     expect(main).toMatch(/new PhoneController\(new SessionPhonePort\(state\)/);
     expect(main).toMatch(/mountPhoneSetup\(/);
     expect(main).not.toMatch(/fixturePort|FixturePhonePort/);

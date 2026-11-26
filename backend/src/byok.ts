@@ -26,14 +26,9 @@ export const KEY_RE: Record<ByokProvider, RegExp> = {
   openrouter: /^sk-or-v1-[0-9a-f]{64}$/,
 };
 
-/** Pinned upstream URLs: one host per provider, constants only. */
-export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
-export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-/** From docs.claude.com "API versions" (latest listed version). */
-export const ANTHROPIC_VERSION = '2026-10-21';
-/** Pinned, small and cheap. OpenRouter slug: the user cannot choose. See BYOK.md for the sources. */
-export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
-export const OPENROUTER_MODEL = 'google/gemini-2.5-flash-lite';
+/** Pinned upstream URLs, API version and models live in src/shared/providers.mjs (shared with the eval script). */
+export { ANTHROPIC_URL, ANTHROPIC_VERSION, ANTHROPIC_MODEL, OPENROUTER_URL, OPENROUTER_MODEL } from './shared/providers.mjs';
+import { ANTHROPIC_MODEL, OPENROUTER_MODEL } from './shared/providers.mjs';
 /** Optional OpenRouter attribution headers (constants; owner may replace the referer with the public app URL). */
 export const OPENROUTER_REFERER = 'https://two-cents.app';
 export const OPENROUTER_TITLE = 'Two Cents';

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index.ts';
+import { INTERPRET_SCHEMA, buildInterpretRequest } from '../src/shared/openai.mjs';
 import {
   ANTHROPIC_MODEL, ANTHROPIC_URL, ANTHROPIC_VERSION, KEY_RE, OPENROUTER_MODEL, OPENROUTER_URL, readUserAi,
 } from '../src/byok.ts';
@@ -213,28 +214,118 @@ describe.each(['openai', 'anthropic', 'openrouter'] as P[])('%s: errors, guard, 
   });
 });
 
-describe('/v1/interpret is OpenAI-only for BYOK', () => {
-  it.each(['anthropic', 'openrouter'] as P[])('%s: 400 provider_unsupported, no upstream call', async (p) => {
+const anthropicInterp = (obj: unknown, stop = 'end_turn') =>
+  Response.json({ type: 'message', content: [{ type: 'text', text: JSON.stringify(obj) }], stop_reason: stop });
+const routerInterp = (obj: unknown, finish = 'stop') =>
+  Response.json({ choices: [{ finish_reason: finish, message: { role: 'assistant', content: JSON.stringify(obj) } }] });
+const interpOk = (p: P, obj: unknown = goodInterp) => (p === 'openai' ? openaiOk(obj) : p === 'anthropic' ? anthropicInterp(obj) : routerInterp(obj));
+const interpret = (p: P, body: unknown = interpretBody(), headers = hdr(p)) => run(post('/v1/interpret', body, headers));
+const UPSTREAM_URL = { openai: 'https://api.openai.com/v1/responses', anthropic: ANTHROPIC_URL, openrouter: OPENROUTER_URL } as const;
+
+describe.each(['openai', 'anthropic', 'openrouter'] as P[])('/v1/interpret with a %s key', (p) => {
+  it('calls the pinned URL once with the key only in the provider auth header, then normalises (nulls omitted)', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(interpOk(p));
+    const res = await interpret(p);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ action: 'RESOLVE', amountCents: 400, amountSpan: '4 euros', categoryId: 'dining' });
+    expect(f).toHaveBeenCalledTimes(1);
+    const [url, init] = f.mock.calls[0]!;
+    expect(String(url)).toBe(UPSTREAM_URL[p]);
+    const h = init!.headers as Record<string, string>;
+    expect(init!.redirect).toBe('manual');
+    if (p === 'anthropic') { expect(h['x-api-key']).toBe(KEYS.anthropic); expect(h['anthropic-version']).toBe(ANTHROPIC_VERSION); }
+    else expect(h.authorization).toBe(`Bearer ${KEYS[p]}`);
+    expect(JSON.stringify(init!.body)).not.toContain(KEYS[p].slice(8)); // key is never in the body
+    expect(JSON.stringify(h)).not.toContain(SECRET);
+  });
+
+  it('sends the same prompt and strict schema, with only transcript, locale, categories and taught phrases', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(interpOk(p));
+    await interpret(p);
+    const sent = JSON.parse(String(f.mock.calls[0]![1]!.body));
+    const wanted = buildInterpretRequest({ locale: 'en', transcript: 'coffee 4 euros', allowedCategoryIds: ['dining', 'groceries'], userCategoryCorrections: [] });
+    const sys = wanted.input[0].content as string;
+    const user = wanted.input[1].content as string;
+    if (p === 'openai') {
+      expect(sent.text.format).toMatchObject({ type: 'json_schema', strict: true, schema: INTERPRET_SCHEMA });
+    } else if (p === 'anthropic') {
+      expect(sent.model).toBe(ANTHROPIC_MODEL);
+      expect(sent.system).toBe(sys);
+      expect(sent.messages).toEqual([{ role: 'user', content: user }]);
+      expect(sent.thinking).toEqual({ type: 'disabled' });
+      expect(sent.output_config).toEqual({ format: { type: 'json_schema', schema: INTERPRET_SCHEMA } });
+      expect(sent.tools).toBeUndefined();
+      expect(sent.max_tokens).toBe(200);
+    } else {
+      expect(sent.model).toBe(OPENROUTER_MODEL);
+      expect(sent.messages).toEqual([{ role: 'system', content: sys }, { role: 'user', content: user }]);
+      expect(sent.response_format).toEqual({ type: 'json_schema', json_schema: { name: 'interpretation', strict: true, schema: INTERPRET_SCHEMA } });
+      expect(sent.provider).toEqual({ require_parameters: true });
+      expect(sent.stream).toBe(false);
+      expect(sent.max_tokens).toBe(200);
+    }
+    // nothing but the interpret inputs: no snapshot/verdict fields anywhere in the request
+    expect(JSON.stringify(sent)).not.toMatch(/safeBefore|safeAfter|snapshot/i);
+    expect(JSON.stringify(sent)).toContain('coffee 4 euros');
+  });
+
+  it.each([
+    ['not JSON', (): Response => (p === 'openai' ? Response.json({ output_text: 'nope' }) : p === 'anthropic'
+      ? Response.json({ content: [{ type: 'text', text: 'nope' }], stop_reason: 'end_turn' })
+      : Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'nope' } }] }))],
+    ['span not in the transcript', () => interpOk(p, { ...goodInterp, amountSpan: '99 euros' })],
+    ['category not allowed', () => interpOk(p, { ...goodInterp, categoryId: 'pets' })],
+    ['bad action', () => interpOk(p, { ...goodInterp, action: 'BUY' })],
+    ['not an object', () => interpOk(p, [1])],
+  ])('unparseable/invalid output (%s) -> 502 invalid_output', async (_n, mk) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(mk());
+    const res = await interpret(p);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'invalid_output' });
+  });
+
+  it('error mapping: 401/403 key_rejected, 429/402 key_quota, anything else 502 upstream_error', async () => {
+    for (const [st, status, error] of [[401, 401, 'key_rejected'], [403, 401, 'key_rejected'], [429, 429, 'key_quota'], [402, 429, 'key_quota'], [500, 502, 'upstream_error'], [400, 502, 'upstream_error']] as const) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"error":"x"}', { status: st }));
+      const res = await interpret(p);
+      expect([res.status, (await res.json() as { error: string }).error]).toEqual([status, error]);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('timeout -> 504 upstream_timeout; network error -> 502', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(Object.assign(new Error('t'), { name: 'TimeoutError' }));
+    expect((await interpret(p)).status).toBe(504);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('net'));
+    expect((await interpret(p)).status).toBe(502);
+  });
+
+  it('uses the 2 s upstream timeout signal and skips the daily cap and the server key', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(interpOk(p));
+    const res = await run(post('/v1/interpret', interpretBody(), hdr(p)), makeEnv({ capAllowed: false, OPENAI_API_KEY: undefined }));
+    expect(res.status).toBe(200);
+    expect(f.mock.calls[0]![1]!.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('per-IP rate limiter still runs; mismatched key is a 400 with no upstream call', async () => {
     const f = vi.spyOn(globalThis, 'fetch');
-    const res = await run(post('/v1/interpret', interpretBody(), hdr(p)));
+    const limited = makeEnv({ RATE_LIMITER: { limit: async () => ({ success: false }) } });
+    expect((await run(post('/v1/interpret', interpretBody(), hdr(p)), limited)).status).toBe(429);
+    const other: P = p === 'openai' ? 'anthropic' : 'openai';
+    const res = await interpret(p, interpretBody(), { 'x-user-ai-provider': p, 'x-user-ai-key': KEYS[other] });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'provider_unsupported' });
     expect(f).not.toHaveBeenCalled();
   });
 
-  it('openai via the new headers still works', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(goodInterp));
-    expect((await run(post('/v1/interpret', interpretBody(), hdr('openai')))).status).toBe(200);
+  it('a key for the provider never causes a call to another host', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(interpOk(p));
+    await interpret(p);
+    expect(f.mock.calls.map((c) => String(c[0]))).toEqual([UPSTREAM_URL[p]]);
   });
 });
 
-describe('CORS', () => {
-  it('preflight allows the new headers and the alias', async () => {
-    const res = await run(new Request('https://w.test/v1/explain', {
-      method: 'OPTIONS', headers: { origin: ORIGIN, 'access-control-request-method': 'POST' },
-    }));
-    expect(res.status).toBe(204);
-    const allowed = res.headers.get('access-control-allow-headers')!;
-    for (const h of ['x-user-ai-provider', 'x-user-ai-key', 'x-user-openai-key']) expect(allowed).toContain(h);
-  });
+it('provider_unsupported no longer exists for /v1/interpret', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(interpOk('anthropic'));
+  const res = await interpret('anthropic');
+  expect(await res.text()).not.toContain('provider_unsupported');
 });

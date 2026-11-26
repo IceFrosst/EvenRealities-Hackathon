@@ -3,6 +3,9 @@ import {
   normalizeInterpretation,
 } from './shared/openai.mjs';
 import {
+  buildAnthropicInterpret, buildOpenRouterInterpret, extractAnthropicJsonText, extractOpenRouterJsonText,
+} from './shared/providers.mjs';
+import {
   TOKEN_RE, REFRESH_RE, cachedClientId, exchangeToken, fetchBalance, fetchTransactions, isAllowedRedirectUri, refreshToken,
   registerClient, validTxQuery,
 } from './etherfi.ts';
@@ -224,29 +227,65 @@ async function callPlainProvider(
   return { ok: true, text: anthropic ? extractAnthropicText(r.payload) : extractOpenRouterText(r.payload) };
 }
 
+/**
+ * One interpret call to the provider the key belongs to (OpenAI server key when `ai` is null). Same prompt and strict
+ * schema for every provider. Returns the model's parsed JSON, or `undefined` when the model answered but its output is
+ * not parseable JSON (the caller turns that into 502 invalid_output).
+ */
+async function callInterpretProvider(
+  ai: UserAi | null, input: ReturnType<typeof validateInterpretRequest>, env: Env, cors: Record<string, string>,
+): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
+  const provider = ai === null ? 'openai' : ai.provider;
+  let r: Awaited<ReturnType<typeof callUpstream>>;
+  let text: (p: unknown) => string | null;
+  if (provider === 'anthropic') {
+    r = await callUpstream(
+      ANTHROPIC_URL, { 'x-api-key': ai!.key, 'anthropic-version': ANTHROPIC_VERSION },
+      buildAnthropicInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true);
+    text = extractAnthropicJsonText;
+  } else if (provider === 'openrouter') {
+    r = await callUpstream(
+      OPENROUTER_URL, { authorization: `Bearer ${ai!.key}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
+      buildOpenRouterInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true);
+    text = extractOpenRouterJsonText;
+  } else {
+    const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
+    if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
+    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, ai !== null);
+    text = extractOutputText;
+  }
+  if (!r.ok) return r;
+  try {
+    const t = text(r.payload);
+    return { ok: true, data: t === null ? undefined : JSON.parse(t) };
+  } catch {
+    return { ok: true, data: undefined };
+  }
+}
+
 async function handleInterpret(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
   if (limited) return limited;
   const ai = readUserAi(request.headers);
   if (ai === false) return json(400, { error: 'invalid_request' }, cors);
-  // Interpretation (speech to a record) stays OpenAI-only.
-  if (ai !== null && ai.provider !== 'openai') return json(400, { error: 'provider_unsupported' }, cors);
-  const userKey = ai === null ? null : ai.key;
   let input;
   try {
     input = validateInterpretRequest(await readBody(request, MAX_INTERPRET_BODY_BYTES));
   } catch (e) {
     return badRequest(e, cors);
   }
-  if (userKey === null) {
+  // BYOK requests skip the server key and the daily cap (the tester pays); without a key only the server's OpenAI route exists.
+  if (ai === null) {
     if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
     const capped = await dailyCap(env, cors, 'openai');
     if (capped) return capped;
   }
-  const r = await callOpenAI(buildInterpretRequest(input), env, cors, userKey);
+  const r = await callInterpretProvider(ai, input, env, cors);
   if (!r.ok) return r.res;
+  // Same checks for every provider. Output the model did give but that is unusable is a different failure from a
+  // transport error: the app must CLARIFY on it (never fall back to the local parser), so it gets its own code.
   const n = normalizeInterpretation(r.data, input.transcript, input.allowedCategoryIds);
-  if (!n.ok) return json(502, { error: 'upstream_error' }, cors);
+  if (!n.ok) return json(502, { error: 'invalid_output' }, cors);
   return json(200, n.value, cors);
 }
 

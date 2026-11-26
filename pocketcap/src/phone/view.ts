@@ -919,6 +919,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const byokSaved = el('p', { className: 'pc-item-meta', testId: 'byok-saved' });
   const byokStatus = el('p', { className: 'pc-status', testId: 'byok-status', attrs: { role: 'status' } });
   const byokPrivacy = el('p', { className: 'pc-note', testId: 'byok-privacy' });
+  const byokInterpret = el('p', { className: 'pc-note', testId: 'byok-interpret' });
   const byokHint = el('p', { className: 'pc-note', text: BYOK_COPY.hint, testId: 'byok-hint' });
   const byokSave = button('Save key', 'byok-save', () => {
     const provider = chosenProvider();
@@ -957,6 +958,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     byokKeyField.firstChild!.textContent = BYOK_COPY.row(p);
     byokInput.placeholder = BYOK_COPY.placeholder(p);
     setText(byokPrivacy, BYOK_COPY.privacy(p));
+    setText(byokInterpret, BYOK_COPY.interpret(p));
     byokHint.hidden = p !== 'openai';
   };
   const renderByok = (): void => {
@@ -988,6 +990,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el('div', { className: 'pc-actions pc-wide' }, byokSave, byokTest, byokRemove),
     byokSaved,
     byokPrivacy,
+    byokInterpret,
     byokHint,
     byokStatus,
   );

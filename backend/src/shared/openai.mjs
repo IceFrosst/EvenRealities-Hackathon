@@ -88,9 +88,9 @@ const common = (maxTokens) => ({
   max_output_tokens: maxTokens,
 });
 
-/** input: { locale, transcript, allowedCategoryIds, homeCurrency?:'EUR'|'USD'|'GBP' (default EUR), userCategoryCorrections:[{phraseNormalized,categoryId,updatedAtIso}] } */
-export function buildInterpretRequest(input) {
-  const user = [
+/** The user message of the interpret request (the ONLY data sent: locale, ids, transcript, taught phrases). Shared by every provider. */
+export function interpretUserMessage(input) {
+  return [
     `locale: ${input.locale}`,
     `allowedCategoryIds: ${JSON.stringify(input.allowedCategoryIds)}`,
     '<<<TRANSCRIPT_START>>>',
@@ -100,11 +100,15 @@ export function buildInterpretRequest(input) {
     JSON.stringify(input.userCategoryCorrections),
     '<<<CORRECTIONS_END>>>',
   ].join('\n');
+}
+
+/** input: { locale, transcript, allowedCategoryIds, homeCurrency?:'EUR'|'USD'|'GBP' (default EUR), userCategoryCorrections:[{phraseNormalized,categoryId,updatedAtIso}] } */
+export function buildInterpretRequest(input) {
   return {
     ...common(INTERPRET_MAX_OUTPUT_TOKENS),
     input: [
       { role: 'system', content: interpretSystemPrompt(input.homeCurrency ?? 'EUR') },
-      { role: 'user', content: user },
+      { role: 'user', content: interpretUserMessage(input) },
     ],
     text: { format: { type: 'json_schema', name: 'interpretation', strict: true, schema: INTERPRET_SCHEMA } },
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  INTERPRETER_CLOUD_ENABLED, MAX_TRANSCRIPT_CHARS, createLocalOnlyInterpreter, createModelValidatedInterpreter, selectInterpreter,
+  BYOK_INTERPRET_ENABLED, MAX_TRANSCRIPT_CHARS, createLocalOnlyInterpreter, createModelValidatedInterpreter, selectInterpreter,
   type InterpretRequest, type ModelClient,
 } from '../src/interpret/index.ts';
 
@@ -8,14 +8,15 @@ const req = (transcript: string, locale: InterpretRequest['locale'] = 'en'): Int
   transcript, locale, requestId: 'r1', nowIso: '2026-11-25T12:00:00Z', userCategoryCorrections: [],
 });
 
-describe('interpreter selection and flag', () => {
-  it('cloud flag defaults to false and selection is LocalOnly without flag/opt-in/client', () => {
-    expect(INTERPRETER_CLOUD_ENABLED).toBe(false);
+describe('interpreter selection and kill-switch', () => {
+  it('kill-switch defaults to true; the model interpreter is chosen iff a BYOK credential is set (and a client exists)', () => {
+    expect(BYOK_INTERPRET_ENABLED).toBe(true);
     const client = vi.fn<ModelClient>();
-    expect(selectInterpreter({ userOptIn: true, client }).mode).toBe('LOCAL_ONLY');
-    expect(selectInterpreter({ cloudFlag: true, client }).mode).toBe('LOCAL_ONLY');
-    expect(selectInterpreter({ cloudFlag: true, userOptIn: true }).mode).toBe('LOCAL_ONLY');
-    expect(selectInterpreter({ cloudFlag: true, userOptIn: true, client }).mode).toBe('MODEL_VALIDATED');
+    expect(selectInterpreter({ client }).mode).toBe('LOCAL_ONLY'); // no credential
+    expect(selectInterpreter({ hasByokCredential: false, client }).mode).toBe('LOCAL_ONLY');
+    expect(selectInterpreter({ hasByokCredential: true }).mode).toBe('LOCAL_ONLY'); // no client
+    expect(selectInterpreter({ hasByokCredential: true, client }).mode).toBe('MODEL_VALIDATED');
+    expect(selectInterpreter({ hasByokCredential: true, client, enabled: false }).mode).toBe('LOCAL_ONLY'); // kill-switch
     expect(client).not.toHaveBeenCalled();
   });
 });

@@ -2,13 +2,13 @@
  * Interpreter interface + the keyless LocalOnly implementation (hardened Arm A).
  * The interpreter never receives a budget snapshot: only the transcript, locale and the user's taught
  * phrases. The output is a PurchaseIntent (or CLARIFY) for the unchanged `evaluatePurchase`.
- * LocalOnly makes ZERO network calls. The model-backed variant takes an INJECTED client (no provider wired).
+ * LocalOnly makes ZERO network calls. The model-backed variant takes an INJECTED client (the BYOK /v1/interpret client).
  */
 import type { SupportedLocale, UserCategoryCorrection } from '../contracts/index.ts';
 import { parseTranscript } from '../checkout/parse.ts';
 import { parseLocaleTranscript } from '../i18n/checkout/index.ts';
 import { buildEgressDto, EgressRejectedError, type EgressDto } from './egress.ts';
-import { INTERPRETER_CLOUD_ENABLED } from './flags.ts';
+import { BYOK_INTERPRET_ENABLED } from './flags.ts';
 import { closedWorldAmountGate } from '../i18n/checkout/closedWorld.ts';
 import { hasCurrencyViolation, hasDerivedTotalCue } from './guards.ts';
 import { buildIntent, validateModelOutput, type InterpretOutcome } from './validator.ts';
@@ -121,18 +121,18 @@ export function createModelValidatedInterpreter(args: {
 }
 
 /**
- * Chooses the interpreter. Cloud is used only if the build flag is on AND the user opted in AND a client is
- * injected. Default (flag false, no client): LocalOnly. No provider adapter is wired in this repo.
+ * Chooses the interpreter: model + validator iff the kill-switch is on AND a BYOK credential is saved AND a client is
+ * injected; otherwise the keyless LocalOnly parser (zero network calls).
  */
 export function selectInterpreter(opts: {
-  readonly userOptIn?: boolean;
+  readonly hasByokCredential?: boolean;
   readonly client?: ModelClient;
-  readonly cloudFlag?: boolean;
+  readonly enabled?: boolean;
   readonly timeoutMs?: number;
 } = {}): Interpreter {
   const local = createLocalOnlyInterpreter();
-  const flag = opts.cloudFlag ?? INTERPRETER_CLOUD_ENABLED;
-  if (!flag || opts.userOptIn !== true || opts.client === undefined) return local;
+  const enabled = opts.enabled ?? BYOK_INTERPRET_ENABLED;
+  if (!enabled || opts.hasByokCredential !== true || opts.client === undefined) return local;
   return createModelValidatedInterpreter({
     client: opts.client,
     fallback: local,

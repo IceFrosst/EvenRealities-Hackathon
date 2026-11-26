@@ -2,7 +2,7 @@ import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createExplainClient, createFetchTransport, createSttClient } from './bff/index.ts';
+import { createExplainClient, createFetchTransport, createInterpretClient, createSttClient } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
@@ -88,6 +88,16 @@ function speechStatusText(v: SpeechCheckoutView): string {
   if (v.status === 'DONE') return `Mock speech route returned scripted text: "${v.transcript ?? ''}"`;
   if (v.status === 'FAILED') return `${v.failure ?? 'The speech route failed.'} Nothing was checked.`;
   return 'Speech on (mock): hold to talk, then release.';
+}
+
+/** Which provider read the purchase (only when a BYOK key was saved for that checkout). */
+function interpretationSource(v: CheckoutView): string {
+  const i = v.interpretation;
+  if (!i || !v.result) return '';
+  const name = BYOK_BILLING_NAME[i.provider];
+  return i.mode === 'READ_BY_PROVIDER'
+    ? `Read by your ${name} key; the amount was checked on this device.`
+    : `Your ${name} key could not be reached, so this was read on this device.`;
 }
 
 /** The single, honest source line for the explanation (inside the verdict card's "Why?"). */
@@ -256,6 +266,7 @@ function renderCheckoutPanel(
   const inputSourceEl = el('div', { className: 'meta', testId: 'input-source' });
   const detailEl = el('div', { className: 'detail', testId: 'detail' });
   const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
+  const interpretSourceEl = el('div', { className: 'meta', testId: 'interpret-source' });
   const explanationEl = el('div', { className: 'explanation', testId: 'explanation' });
   const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
   const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
@@ -263,7 +274,7 @@ function renderCheckoutPanel(
   const noticeEl = el('div', { className: 'meta', testId: 'notice' });
   const why = el('details', { className: 'why', testId: 'why' });
   const whyBody = el('div', { className: 'why-body' });
-  whyBody.append(detailEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);
+  whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);
   why.append(el('summary', { text: 'Why?' }), whyBody);
 
   const actions = el('div', { className: 'result-actions' });
@@ -372,6 +383,8 @@ function renderCheckoutPanel(
     explanationTextEl.textContent = providerSentence;
     explanationTextEl.hidden = providerSentence === '';
     explanationSourceEl.textContent = explanationSource(v);
+    interpretSourceEl.textContent = interpretationSource(v);
+    interpretSourceEl.hidden = interpretSourceEl.textContent === '';
     why.hidden = r === null;
     saveBtn.disabled = !v.canSave;
     recheckBtn.disabled = !v.canRecheck;
@@ -724,13 +737,16 @@ async function boot(root: HTMLElement): Promise<void> {
   // client is created at all and the app never requests /v1.
   // The hosted build also gets a client for the tester's OWN OpenAI/Claude/OpenRouter key, but the route stays
   // 'keyless' (zero requests to /v1) until a key is saved. The credential lives only in memory here (decrypted
-  // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain.
+  // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain and /v1/interpret.
   let byokCred: ByokCredential | null = null;
   const transport = createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }));
   const explainClient = createExplainClient(transport, () => byokCred);
+  // The same key also reads what the person says (Arm B): /v1/interpret with the same headers, validated on the
+  // phone. With no key saved the session never makes that request (keyless local parser, exactly as before).
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
     explain: { client: explainClient, route: 'keyless' },
+    interpret: { client: createInterpretClient(transport, () => byokCred), credential: () => byokCred },
   });
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the

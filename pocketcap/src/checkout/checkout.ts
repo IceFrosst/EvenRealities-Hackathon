@@ -31,6 +31,7 @@ import { projectVerifiedFacts } from './facts.ts';
 import { normalizePhrase, parseTranscript, type ClarifyReason } from './parse.ts';
 import { CLARIFY_PROMPTS, renderFactsTemplate } from './templates.ts';
 import { deepFreeze, fingerprintOf } from './util.ts';
+import type { InterpretOutcome } from '../interpret/validator.ts';
 
 /** Parser reasons plus the currency fail-closed rule applied in `runCheckout`. */
 export type CheckoutClarifyReason = ClarifyReason | 'NON_HOME_CURRENCY';
@@ -180,6 +181,41 @@ export function runCheckout(snapshot: BudgetSnapshot, input: CheckoutInput): Che
     verdict,
     categorySource: parsed.category.source,
   });
+}
+
+/** Model/validator clarify reasons mapped onto the reasons the clarify copy (every locale) already has. */
+const CLARIFY_FROM_INTERPRET: Readonly<Record<string, ClarifyReason>> = {
+  CURRENCY: 'NON_EUR_CURRENCY',
+  UNKNOWN_CATEGORY: 'MISSING_CATEGORY',
+};
+const KNOWN_CLARIFY: ReadonlySet<string> = new Set(['EMPTY_INPUT', 'UNSUPPORTED_LOCALE', 'MISSING_AMOUNT', 'AMBIGUOUS_AMOUNT', 'NON_EUR_CURRENCY', 'MISSING_CATEGORY']);
+const clarifyReasonFor = (reason: string): ClarifyReason =>
+  KNOWN_CLARIFY.has(reason) ? (reason as ClarifyReason) : (CLARIFY_FROM_INTERPRET[reason] ?? 'AMBIGUOUS_AMOUNT');
+
+/**
+ * Checkout from an interpreter outcome (Arm B: model proposal already through the deterministic validator and the
+ * closed-world gate, or the local Arm A fallback). An INTENT goes to the unchanged `evaluatePurchase`; a CLARIFY
+ * becomes a parser-level CLARIFY with no verdict. The interpreter never sees the snapshot; only this function does.
+ */
+export function checkoutFromInterpretation(snapshot: BudgetSnapshot, input: CheckoutInput, interp: InterpretOutcome): CheckoutOutcome {
+  const snap = validateBudgetSnapshot(snapshot);
+  const locale = input.locale ?? 'en';
+  if (interp.kind === 'CLARIFY') {
+    const reason = clarifyReasonFor(interp.reason);
+    return deepFreeze({
+      schemaVersion: '1',
+      requestId: input.requestId,
+      decision: 'CLARIFY',
+      snapshotId: snap.snapshotId,
+      snapshotFingerprint: snapshotFingerprint(snap),
+      locale,
+      clarification: { source: 'PARSER', reason, candidateCategoryIds: interp.candidateCategoryIds },
+      templateText: CLARIFY_PROMPTS[reason] ?? CLARIFY_PROMPTS.MISSING_AMOUNT!,
+      saveForLaterEligible: false,
+    });
+  }
+  const verdict = evaluatePurchase(snap, interp.intent, { nowIso: input.nowIso });
+  return outcomeFromVerdict({ requestId: input.requestId, snapshot: snap, intent: interp.intent, verdict });
 }
 
 /**

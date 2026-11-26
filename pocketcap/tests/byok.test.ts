@@ -61,7 +61,7 @@ describe('BYOK: key format and display', () => {
     expect(isByokKey('openrouter', `sk-or-v1-${'a'.repeat(63)}`)).toBe(false);
   });
   it('copy is honest and neutral', () => {
-    expect(BYOK_COPY.privacy('openai')).toBe('Your key stays encrypted on this phone. Two Cents passes it to OpenAI for each explanation and never stores it on a server. Usage is billed to your OpenAI account.');
+    expect(BYOK_COPY.privacy('openai')).toBe('Your key stays encrypted on this phone. Two Cents passes it to OpenAI for each explanation and each purchase it reads, and never stores it on a server. Usage is billed to your OpenAI account.');
     expect(BYOK_COPY.privacy('claude')).toContain('Usage is billed to your Anthropic account.');
     expect(BYOK_COPY.privacy('openrouter')).toContain('Usage is billed to your OpenRouter account.');
     expect(BYOK_COPY.hint).toBe('ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).');

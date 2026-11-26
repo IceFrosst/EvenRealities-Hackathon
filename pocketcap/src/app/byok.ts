@@ -1,8 +1,8 @@
 /**
  * Bring your own API key (testers): OpenAI, Claude (Anthropic) or OpenRouter. The key is kept ENCRYPTED
  * on this phone (persistence.ts, a separate field of the same AES-GCM document) and is sent nowhere except
- * our same-origin /v1/explain as the `x-user-ai-provider` / `x-user-ai-key` headers, for the explanations
- * the person asked for. "Test key" sends one tiny explain request with fixed sample facts (never real balances).
+ * our same-origin /v1/explain and /v1/interpret as the `x-user-ai-provider` / `x-user-ai-key` headers, for the
+ * explanations and for reading the spoken purchase (the amount is always checked on the phone). "Test key" sends one tiny explain request with fixed sample facts (never real balances).
  */
 import { BffClientError, type ExplainClient } from '../bff/index.ts';
 import { validateExplainRequest, validateExplainResponse, type VerifiedFactsPayload } from '../contracts/index.ts';
@@ -30,7 +30,10 @@ export const BYOK_COPY = {
   row: (p: ByokProviderId): string => KEY_ROW[p],
   placeholder: (p: ByokProviderId): string => `${BYOK_KEY_PREFIX[p]}…`,
   privacy: (p: ByokProviderId): string =>
-    `Your key stays encrypted on this phone. Two Cents passes it to ${BYOK_BILLING_NAME[p]} for each explanation and never stores it on a server. Usage is billed to your ${BYOK_BILLING_NAME[p]} account.`,
+    `Your key stays encrypted on this phone. Two Cents passes it to ${BYOK_BILLING_NAME[p]} for each explanation and each purchase it reads, and never stores it on a server. Usage is billed to your ${BYOK_BILLING_NAME[p]} account.`,
+  /** One line, shown with the key: the same key also reads the spoken purchase. */
+  interpret: (p: ByokProviderId): string =>
+    `Your ${BYOK_BILLING_NAME[p]} key also reads what you say on the glasses; Two Cents still checks every amount itself.`,
   /** Shown only when OpenAI is the selected provider. */
   hint: 'ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).',
   badKey: (p: ByokProviderId): string => `That does not look like a valid ${BYOK_PROVIDER_LABEL[p]} key (it should start with ${BYOK_KEY_PREFIX[p]}).`,

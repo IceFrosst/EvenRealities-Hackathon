@@ -1,5 +1,6 @@
 /**
- * Feature flag for cloud interpretation. DEFAULT FALSE and no provider adapter exists in this repo:
- * flipping it requires (Stage 2) gating-benchmark sign-off and (Stage 3) explicit Owner authorization.
+ * Kill-switch for model interpretation with the tester's own key (BYOK). DEFAULT TRUE: interpretation is enabled
+ * iff a BYOK credential is saved (see `selectInterpreter`); without a key the keyless local parser (Arm A) runs
+ * and no /v1/interpret request exists. Set to false to force local-only everywhere, whatever is saved.
  */
-export const INTERPRETER_CLOUD_ENABLED: boolean = false;
+export const BYOK_INTERPRET_ENABLED: boolean = true;

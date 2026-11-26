@@ -1,8 +1,9 @@
-# Bring your own key (BYOK) for explanations
+# Bring your own key (BYOK): explanations AND reading what you say
 
 Testers can paste their own **OpenAI**, **Claude (Anthropic)** or **OpenRouter** API key in the phone app
 (Settings > Explanation style > Explain with AI). The key is encrypted on the phone and sent only as request
-headers to this Worker's `/v1/explain`; the Worker uses it for exactly one upstream call and forgets it.
+headers to this Worker's `/v1/explain` and `/v1/interpret`; the Worker uses it for exactly one upstream call per request and forgets it.
+Whichever key the tester brings powers BOTH the explanation and the interpretation of the spoken purchase (no provider is explanation-only).
 It is never logged, stored or echoed. Code: `src/byok.ts`, `src/index.ts` (`handleExplain`).
 
 ## Worker contract
@@ -23,7 +24,7 @@ It is never logged, stored or echoed. Code: `src/byok.ts`, `src/index.ts` (`hand
 - One host per provider, constants in `src/byok.ts` / `src/shared/openai.mjs`. Nothing from the request reaches a
   URL, a model id or any other upstream header. `redirect: 'manual'`, 2.5 s timeout (OpenAI route: 2 s, as before).
 - BYOK requests skip the daily cap and the server key; the per-IP rate limiter still runs.
-- `/v1/interpret` stays OpenAI-only: Anthropic/OpenRouter keys get `400 {"error":"provider_unsupported"}`.
+- `/v1/interpret` works for all three providers (see "Interpretation" below); `provider_unsupported` no longer exists.
 - Errors, same for every provider (only when a tester key was used): upstream 401/403 → `401 key_rejected`;
   429 or 402 (credits/billing) → `429 key_quota`; anything else → `502 upstream_error`.
   (Anthropic can also return 400 when a spend limit is reached; its docs say not to match messages, so that
@@ -33,6 +34,38 @@ It is never logged, stored or echoed. Code: `src/byok.ts`, `src/index.ts` (`hand
   (`stop_reason: max_tokens` / `finish_reason: length`) is rejected. The app then applies its own
   `acceptExplanationText` before showing anything.
 - CORS allow-headers: `content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key`.
+
+## Interpretation (`/v1/interpret`, all three providers)
+
+Same body (`locale`, `transcript`, `allowedCategoryIds`, `userCategoryCorrections`, optional `homeCurrency`), same key headers,
+same key-format checks, same error mapping (`key_rejected` / `key_quota` / 502 `upstream_error`, 504 `upstream_timeout`),
+same 2 s upstream timeout, 256 KB response cap, `redirect: 'manual'`, per-IP limiter; BYOK skips the daily cap and the server key.
+Never a budget, balance or verdict: only the transcript, locale, home currency and allowed category ids are sent.
+The request comes from `src/shared/providers.mjs` (also used by `scripts/eval-holdout.mjs`), reusing `interpretSystemPrompt`,
+`interpretUserMessage` and `INTERPRET_SCHEMA` from `src/shared/openai.mjs` unchanged. Every provider's reply goes through the
+same `normalizeInterpretation`. A reply that is unparseable or fails it is `502 {"error":"invalid_output"}`: the model answered
+but the output is unusable, so the phone CLARIFIES (it must not fall back to the local parser). Any other failure is a transport
+error and the phone falls back to the local parser (ADR: validation failure → CLARIFY; transport error/timeout → Arm A).
+
+| Provider | Structured-output mechanism | Request |
+| --- | --- | --- |
+| OpenAI | Responses API `text.format` json_schema, strict (unchanged) | `gpt-6-luna`, reasoning none |
+| Anthropic | **JSON outputs**: `output_config.format = {type:'json_schema', schema}` (GA, no beta header; the old `output_format` param is deprecated). Chosen over forced-tool `tool_choice` because it is the documented constrained-decoding feature for "JSON in a specific format"; strict tool use is the tool-input variant. | `claude-haiku-5-5`, `max_tokens 200`, `thinking: {type:'disabled'}`, no tools |
+| OpenRouter | `response_format: {type:'json_schema', json_schema:{name, strict:true, schema}}` plus `provider.require_parameters: true` (route only to backends that honour it) | `google/gemini-2.5-flash-lite`, `max_tokens 200`, `stream:false` |
+
+Docs: <https://platform.claude.com/docs/en/build-with-claude/structured-outputs> (read 2026-11-26: `output_config.format`, supported
+`anyOf` for nullables when `anyOf` is not mixed with `type`, `additionalProperties:false`, `stop_reason` `refusal`/`max_tokens` may
+break the schema → treated as unusable); <https://openrouter.ai/docs/guides/features/structured-outputs>. OpenRouter model
+metadata (`/api/v1/models`, read 2026-11-26): `google/gemini-2.5-flash-lite` lists `response_format` and `structured_outputs` in
+`supported_parameters`, so the pinned model stays ($0.10 in / $0.40 out). `anthropic/claude-haiku-5.5` also lists both.
+Caveat: Anthropic and Gemini do not guarantee enum casing, and the Gemini backend's JSON-schema subset was not tested live; any
+deviation fails `normalizeInterpretation` → 502 `invalid_output` → CLARIFY (safe, never a wrong amount).
+
+### Eval per provider (never run by the agent)
+`USER_AI_KEY=… node scripts/eval-holdout.mjs --provider openai|anthropic|openrouter --live [--max-spend 0.50] [--out …]`
+(key only from the env var `USER_AI_KEY`, never printed). Dry run (no `--live`) prints the plan and a worst-case cost from the
+prices pinned here (OpenAI $0.10/$0.50, Anthropic $0.10/$0.50, OpenRouter $0.10/$0.40 per MTok in/out) and refuses.
+Predictions use the harness format, so each file scores with `tools/matcher-ab-phase2/tools/score.mjs`.
 
 ## Adapter (explain prompt → provider format)
 
