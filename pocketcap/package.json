@@ -15,6 +15,7 @@
     "test:checkout": "vitest run tests/m3.*.test.ts",
     "test:cash": "vitest run tests/m4.*.test.ts",
     "test:privacy": "vitest run tests/m5.*.test.ts",
+    "test:siwc": "vitest run tests/m5.siwc*.test.ts",
     "test:i18n": "vitest run tests/m6.*.test.ts",
     "test:bench": "vitest run tests/m7.*.test.ts",
     "bench:harness": "vite-node scripts/bench.ts",
@@ -23,7 +24,8 @@
     "rehearse:clean-clone": "vite-node scripts/rehearseCleanClone.ts"
   },
   "dependencies": {
-    "@evenrealities/even_hub_sdk": "^0.0.16"
+    "@evenrealities/even_hub_sdk": "^0.0.16",
+    "jose": "^6.2.18"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
