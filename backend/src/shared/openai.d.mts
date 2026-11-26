@@ -5,6 +5,10 @@ export const EXPLAIN_MAX_OUTPUT_TOKENS: number;
 export const UPSTREAM_TIMEOUT_MS: number;
 export const ACTIONS: string[];
 export const CLARIFY_REASONS: string[];
+export const CURRENCIES: string[];
+export const CURRENCY_SYMBOLS: Record<string, string>;
+export function interpretSystemPrompt(homeCurrency?: string): string;
+export function explainSystemPrompt(currency?: string): string;
 export const INTERPRET_SYSTEM_PROMPT: string;
 export const EXPLAIN_SYSTEM_PROMPT: string;
 export const INTERPRET_SCHEMA: Record<string, unknown>;
@@ -13,6 +17,7 @@ export interface InterpretInput {
   locale: string;
   transcript: string;
   allowedCategoryIds: string[];
+  homeCurrency?: 'EUR' | 'USD' | 'GBP';
   userCategoryCorrections: { phraseNormalized: string; categoryId: string; updatedAtIso: string }[];
 }
 export function buildInterpretRequest(input: InterpretInput): Record<string, any>;

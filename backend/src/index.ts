@@ -7,6 +7,8 @@ import {
   registerClient, validTxQuery,
 } from './etherfi.ts';
 import { MAX_CONNECT_BODY_BYTES, parseConnectBody, runConnect } from './connect.ts';
+import { FxError, getFxRates } from './fx.ts';
+import { explainTextAllowed } from './guard.ts';
 import { discard, readCapped } from './limits.ts';
 import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
@@ -28,7 +30,7 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'etherfi' | 'connect';
+export type CapKind = 'openai' | 'etherfi' | 'connect' | 'fx';
 
 /**
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
@@ -62,7 +64,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'etherfi' && kind !== 'connect') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -126,6 +128,7 @@ async function gate(request: Request, env: Env, cors: Record<string, string>): P
 
 async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): Promise<Gate> {
   try {
+    // 'fx' shares the DAILY_REQUEST_CAP value but has its own counter.
     const cap = Number(kind === 'connect' ? env.CONNECT_DAILY_CAP : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
@@ -215,6 +218,9 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   if (typeof text !== 'string' || text.trim() === '' || text.length > 600) {
     return json(502, { error: 'upstream_error' }, cors);
   }
+  // Closed-world guard: only the home currency (symbol, code, words) may appear.
+  const home = String(input.facts.currency);
+  if (!explainTextAllowed(text, home, input.locale)) return json(502, { error: 'upstream_error' }, cors);
   return json(200, {
     schemaVersion: '1', provider: 'openai', locale: input.locale, explanationText: text.trim(), source: 'provider',
   }, cors);
@@ -300,6 +306,19 @@ async function handleConnect(
   return runConnect(provider, op, input, cors);
 }
 
+async function handleFx(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  try {
+    const r = await getFxRates(() => dailyCap(env, cors, 'fx'));
+    if (!r.ok) return r.res;
+    return json(200, r.value, cors);
+  } catch (e) {
+    if (e instanceof FxError && e.status === 504) return json(504, { error: 'upstream_timeout' }, cors);
+    return json(502, { error: 'upstream_error' }, cors);
+  }
+}
+
 function badRequest(e: unknown, cors: Record<string, string>): Response {
   if (e instanceof TooLarge) return json(413, { error: 'payload_too_large' }, cors);
   return json(400, { error: 'invalid_request' }, cors); // never echo input or field details
@@ -336,6 +355,11 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
+    }
+    if (url.pathname === '/v1/fx/rates') {
+      if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'GET' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      return handleFx(request, env, cors);
     }
     const ef = /^\/v1\/etherfi\/(register|token|refresh|balance|transactions)$/.exec(url.pathname);
     if (ef) {
