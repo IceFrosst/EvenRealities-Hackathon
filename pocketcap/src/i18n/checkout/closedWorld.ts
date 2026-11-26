@@ -21,6 +21,8 @@ import type { SupportedLocale } from '../../contracts/index.ts';
 import { amountVocabulary, normalizeText, spelledLexicon, type NonEnglishLocale } from './lexicons.ts';
 import {
   ALL_SELF_CORRECTION_CUES,
+  EN_CENT_WORDS,
+  EN_EURO_WORDS,
   MAGNITUDE_SUFFIXES,
   MULTIPLIER_RE,
   MAGNITUDE_WORDS,
@@ -93,6 +95,9 @@ interface Tables {
   readonly atoms: Map<string, AtomKind>;
   readonly euro: Set<string>;
   readonly cent: Set<string>;
+  /** Markers of the utterance's OWN locale (the vocabulary its downstream parser recognises); any other marker is foreign. */
+  readonly ownEuro: ReadonlySet<string>;
+  readonly ownCent: ReadonlySet<string>;
   readonly likeRes: readonly RegExp[];
   readonly connectors: readonly string[];
   readonly cueRe: RegExp;
@@ -147,7 +152,17 @@ export function tablesFor(view: SupportedLocale, own: SupportedLocale): Tables {
   for (const S of ['es', 'fr', 'hi', 'bn', 'ar'] as const) {
     if (S === own || S === 'hi' || S === 'bn' || S === 'ar') likeRes.push(NUMBER_LIKE[S]);
   }
-  t = { atoms, euro, cent, likeRes, connectors: Array.from(connectors), cueRe: cueRegex(view) };
+  const ownEuro = new Set<string>();
+  const ownCent = new Set<string>();
+  if (own === 'en') {
+    for (const w of EN_EURO_WORDS) ownEuro.add(fold(w));
+    for (const w of EN_CENT_WORDS) ownCent.add(fold(w));
+  } else {
+    const ov = amountVocabulary(own as NonEnglishLocale);
+    for (const w of ov.euro) ownEuro.add(fold(w));
+    for (const w of ov.cent) ownCent.add(fold(w));
+  }
+  t = { atoms, euro, cent, ownEuro, ownCent, likeRes, connectors: Array.from(connectors), cueRe: cueRegex(view) };
   tableCache.set(key, t);
   return t;
 }
@@ -164,6 +179,8 @@ interface Sig {
   readonly han: boolean;
   /** digits only: a magnitude suffix ("5k", "5 m") follows, i.e. an unparsed number-like token. */
   readonly suffix: boolean;
+  /** E/C only: a marker word that is not in the utterance's own-locale vocabulary. */
+  readonly foreign?: boolean;
 }
 
 const TOKEN_RE = new RegExp(
@@ -202,8 +219,8 @@ export function tokenize(text: string, tb: Tables): Sig[] {
   const known = (w: string): boolean => tb.atoms.has(w) || tb.euro.has(w) || tb.cent.has(w) || tb.likeRes.some((r) => r.test(w));
   const classify = (w: string, s: number, e: number): void => {
     const kind = tb.atoms.get(w);
-    if (tb.euro.has(w)) sigs.push({ k: 'E', s, e, w, dig: false, han: false, suffix: false });
-    else if (tb.cent.has(w) || (/^سنت/u.test(w) && w.length <= 6)) sigs.push({ k: 'C', s, e, w, dig: false, han: false, suffix: false });
+    if (tb.euro.has(w)) sigs.push({ k: 'E', s, e, w, dig: false, han: false, suffix: false, foreign: !tb.ownEuro.has(w) });
+    else if (tb.cent.has(w) || (/^سنت/u.test(w) && w.length <= 6)) sigs.push({ k: 'C', s, e, w, dig: false, han: false, suffix: false, foreign: !tb.ownCent.has(w) });
     else if (kind !== undefined) sigs.push({ k: kind, s, e, w, dig: false, han: false, suffix: false });
     else if (tb.likeRes.some((r) => r.test(w))) sigs.push({ k: 'atom', s, e, w, dig: false, han: false, suffix: false });
   };
@@ -271,15 +288,15 @@ export function tokenize(text: string, tb: Tables): Sig[] {
     } else if (g['han'] !== undefined) {
       const two = text.slice(s, s + 2);
       if (two === '欧元' || two === '歐元') {
-        sigs.push({ k: 'E', s, e: s + 2, w: two, dig: false, han: true, suffix: false });
+        sigs.push({ k: 'E', s, e: s + 2, w: two, dig: false, han: true, suffix: false, foreign: !tb.ownEuro.has(two) });
         TOKEN_RE.lastIndex = s + 2;
       } else if (two === '欧分' || two === '歐分') {
-        sigs.push({ k: 'C', s, e: s + 2, w: two, dig: false, han: true, suffix: false });
+        sigs.push({ k: 'C', s, e: s + 2, w: two, dig: false, han: true, suffix: false, foreign: !tb.ownCent.has(two) });
         TOKEN_RE.lastIndex = s + 2;
       } else if ((m[0] === '欧' || m[0] === '歐') && !/\p{Script=Han}/u.test(Array.from(text.slice(0, s)).pop() ?? '') && !/^\p{Script=Han}/u.test(text.slice(e))) {
-        sigs.push({ k: 'E', s, e, w: m[0], dig: false, han: true, suffix: false });
+        sigs.push({ k: 'E', s, e, w: m[0], dig: false, han: true, suffix: false, foreign: !tb.ownEuro.has(m[0]) });
       } else if (m[0] === '分' && !/^\p{Script=Han}/u.test(text.slice(e))) {
-        sigs.push({ k: 'C', s, e, w: m[0], dig: false, han: true, suffix: false });
+        sigs.push({ k: 'C', s, e, w: m[0], dig: false, han: true, suffix: false, foreign: !tb.ownCent.has(m[0]) });
       } else if (ZH_ATOMS.includes(m[0])) {
         sigs.push({ k: m[0] === '一' ? 'art' : 'atom', s, e, w: m[0], dig: false, han: true, suffix: false });
       } else if (m[0] === '点' || m[0] === '點') {
@@ -472,7 +489,9 @@ function dropArticles(text: string, sigs: Sig[], tb: Tables, own: SupportedLocal
 }
 
 function evalClause(text: string, own: SupportedLocale, tb: Tables, connectorRe: RegExp): ClauseResult {
-  const sigs = dropArticles(text, tokenize(text, tb), tb, own);
+  const raw = tokenize(text, tb);
+  if (raw.some((x) => x.foreign === true)) return bad('foreign-marker');
+  const sigs = dropArticles(text, raw, tb, own);
   const gapOf = (a: { e: number }, b: { s: number }): string => text.slice(a.e, b.s);
   // ---- group number atoms into runs
   const items: Item[] = [];
@@ -621,7 +640,24 @@ const scriptOf = (ch: string): string =>
             : 'Other';
 const LATIN_WITH_AR_PROCLITIC = /^(?:[\u0648\u0628][\p{Script=Latin}\p{M}]+|[\p{Script=Latin}\p{M}]+[\u0648\u0628])$/u;
 
-/** Whitelist + per-whitespace-token script purity (only a pure Latin run with ONE leading/trailing Arabic و/ب is mixed-script ok). */
+const MARK_SCRIPTS: ReadonlyArray<readonly [string, RegExp]> = [
+  ['Latin', /\p{Script_Extensions=Latin}/u],
+  ['Arabic', /\p{Script_Extensions=Arabic}/u],
+  ['Devanagari', /\p{Script_Extensions=Devanagari}/u],
+  ['Bengali', /\p{Script_Extensions=Bengali}/u],
+  ['Han', /\p{Script_Extensions=Han}/u],
+];
+/** A combining mark is compatible with its base letter only when the mark's Script_Extensions include the base's script. */
+function markFitsBase(mark: string, baseScript: string): boolean {
+  const e = MARK_SCRIPTS.find(([n]) => n === baseScript);
+  return e !== undefined && e[1].test(mark);
+}
+
+/**
+ * Whitelist + per-whitespace-token script purity over letters AND combining marks (only a pure Latin run with ONE
+ * leading/trailing Arabic و/ب is mixed-script ok). Every mark needs a base letter directly before it (or before its
+ * mark chain) whose script is in the mark's Script_Extensions (Arabic harakat -> Arabic; Devanagari matras -> Devanagari).
+ */
 function rawIsClosedWorld(raw: string): boolean {
   let prev = '';
   for (const ch of raw) {
@@ -630,8 +666,16 @@ function rawIsClosedWorld(raw: string): boolean {
     prev = ch;
   }
   for (const tok of raw.split(/[\s\u00a0\u202f]+/u)) {
-    const letters = Array.from(tok).filter((ch) => /\p{L}/u.test(ch));
-    const scripts = new Set(letters.map(scriptOf));
+    let base: string | null = null; // script of the last base letter when only marks followed it
+    const scripts = new Set<string>();
+    for (const ch of tok) {
+      if (/\p{M}/u.test(ch)) {
+        if (base === null || !markFitsBase(ch, base)) return false;
+      } else if (/\p{L}/u.test(ch)) {
+        base = scriptOf(ch);
+        scripts.add(base);
+      } else base = null;
+    }
     if (scripts.has('Other')) return false;
     if (scripts.size > 1 && !(scripts.size === 2 && LATIN_WITH_AR_PROCLITIC.test(Array.from(tok).filter((ch) => /[\p{L}\p{M}]/u.test(ch)).join('')))) return false;
   }

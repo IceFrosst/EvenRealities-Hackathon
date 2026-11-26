@@ -95,3 +95,7 @@ export const MAGNITUDE_WORDS: Readonly<Record<SupportedLocale, readonly string[]
     'تريليون', 'ترليون', 'نص', 'ثمانيمئة', 'ثمانيمائة', 'ثمانمية', 'ثمانميه', 'ثمانيمية', 'مئتي', 'مائتي', 'مئات', 'ميات', ...ZERO_DECIMAL_WORDS.ar,
   ],
 };
+
+/** English currency/cent marker words: the ONE list shared by the English parser (`checkout/parse.ts`) and the closed-world gate. */
+export const EN_EURO_WORDS: ReadonlySet<string> = new Set(['euro', 'euros', 'eur']);
+export const EN_CENT_WORDS: ReadonlySet<string> = new Set(['cent', 'cents']);

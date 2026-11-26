@@ -24,6 +24,8 @@ import {
   MULTIPLIER_RE,
   PAIR_TAIL_WORDS as SHARED_TAIL,
   SELF_CORRECTION_CUES,
+  EN_EURO_WORDS,
+  EN_CENT_WORDS,
 } from '../i18n/checkout/cues.ts';
 import { closedWorldAmountGate } from '../i18n/checkout/closedWorld.ts';
 
@@ -73,8 +75,8 @@ const TEENS: Record<string, number> = {
 const TENS: Record<string, number> = {
   twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
-const EURO_WORDS = new Set(['euro', 'euros', 'eur']);
-const CENT_WORDS = new Set(['cent', 'cents']);
+export const EURO_WORDS = EN_EURO_WORDS;
+export const CENT_WORDS = EN_CENT_WORDS;
 /** Words that change a number's magnitude/sign in ways this parser does not model: never guess. */
 const UNMODELLED_NUMBER_WORDS = new Set([
   ...MAGNITUDE_WORDS.en,
