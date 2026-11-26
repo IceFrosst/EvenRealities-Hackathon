@@ -1,15 +1,15 @@
 /**
  * OWNER-RUN ONLY. Never in CI, never by an agent.
  *   npm --prefix pocketcap run eval:chatgpt -- --holdout ../tools/matcher-ab-phase2/model-input.json --out <file> [--limit N]
- *        [--concurrency 1|2] [--timeout-ms N] [--callback-port N] [--yes] | --preflight
+ *        [--model <slug>] [--concurrency 1|2] [--timeout-ms N] [--callback-port N] [--yes] | --preflight
  * Sends ONLY the holdout transcripts (+ locale, taught corrections and the allowed category ids already in model-input.json).
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import readline from 'node:readline/promises';
 import { DEFAULT_CALLBACK_PORT, createRuntime, parsePort, runPreflight } from './siwc/runtime.ts';
 import { disconnect } from './siwc/backend.ts';
-import { formatSummary, loadRequests, runEval } from './siwc/evalRunner.ts';
+import { loadRequests } from './siwc/evalRunner.ts';
+import { runSession } from './siwc/evalSession.ts';
 
 const log = (line: string) => console.log(`[siwc] ${line}`);
 const argv = process.argv.slice(2);
@@ -17,7 +17,7 @@ const opts = new Map<string, string | true>();
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i]!;
   if (k === '--preflight' || k === '--yes') opts.set(k, true);
-  else if (['--holdout', '--out', '--limit', '--concurrency', '--timeout-ms', '--callback-port'].includes(k) && argv[i + 1] !== undefined) opts.set(k, argv[++i]!);
+  else if (['--holdout', '--out', '--limit', '--model', '--concurrency', '--timeout-ms', '--callback-port'].includes(k) && argv[i + 1] !== undefined) opts.set(k, argv[++i]!);
   else { console.error(`unknown or incomplete argument ${k}`); process.exit(2); }
 }
 const str = (k: string) => { const v = opts.get(k); return typeof v === 'string' ? v : undefined; };
@@ -31,6 +31,8 @@ async function main() {
   if (concurrency !== 1 && concurrency !== 2) { console.error('--concurrency must be 1 or 2'); process.exit(2); }
   const timeoutMs = str('--timeout-ms') === undefined ? 45_000 : Number(str('--timeout-ms'));
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 300_000) { console.error('--timeout-ms must be 1000..300000'); process.exit(2); }
+  const requestedModel = str('--model');
+  if (requestedModel !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(requestedModel)) { console.error('--model must be a model slug like gpt-5.1'); process.exit(2); }
   let reqs = loadRequests(resolve(holdout));
   if (str('--limit') !== undefined) {
     const n = Number(str('--limit'));
@@ -46,27 +48,11 @@ async function main() {
     if (answer !== 'run') { console.log('Cancelled. Nothing was sent.'); process.exit(0); }
   }
   const rt = createRuntime({ callbackPort, log });
-  const { done } = await rt.signIn.start();
-  const outcome = await done;
-  if (outcome !== 'ready') { console.error(`Sign-in did not complete (${outcome}). Nothing was sent.`); process.exit(1); }
-  let code = 0;
-  try {
-    log('Discovering model… (up to 10 s)');
-    const found = await rt.responses.discoverModel();
-    if (found.status !== 'ok') { console.error(`Model discovery failed (${found.status}). Nothing else was sent.`); code = 1; return; }
-    log(`Model from your account's catalog: ${found.model}`);
-    log(`Sending request 1/${reqs.length}…`);
-    const { predictions, metrics } = await runEval({ reqs, responses: rt.responses, model: found.model, concurrency, timeoutMs,
-      onCase: (n, total, rec) => { if (n % 10 === 0 || n === total || rec.status !== 'completed') log(`${n}/${total} ${rec.id} ${rec.status} ${rec.latencyMs} ms`); } });
-    const file = resolve(out);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ label: `${found.model}-siwc-plan`, predictions }, null, 2) + '\n');
-    writeFileSync(`${file}.metrics.json`, JSON.stringify(metrics, null, 2) + '\n');
-    console.log('\n' + formatSummary(metrics, file));
-    if (metrics.stoppedBy || metrics.valid < metrics.requested) code = 1;
-  } finally {
-    await disconnect({ sessions: rt.sessions, responses: rt.responses, signIn: rt.signIn, log });
-  }
-  process.exitCode = code;
+  process.exitCode = await runSession({
+    responses: rt.responses, reqs, out: resolve(out), requestedModel, concurrency: concurrency as 1 | 2, timeoutMs, log, print: l => console.log(l),
+    signIn: async () => { const { done } = await rt.signIn.start(); return await done; },
+    disconnect: async () => { await disconnect({ sessions: rt.sessions, responses: rt.responses, signIn: rt.signIn, log }); },
+    onInterrupt: fn => { process.once('SIGINT', fn); return () => { process.off('SIGINT', fn); }; },
+  });
 }
 main().then(() => process.exit(process.exitCode ?? 0), e => { console.error(String((e as Error)?.message ?? e)); process.exit(1); });

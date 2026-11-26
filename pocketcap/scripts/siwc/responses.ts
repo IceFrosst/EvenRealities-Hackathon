@@ -12,7 +12,7 @@ import { acceptExplanationText } from '../../src/checkout/guard.ts';
 import { buildExplainRequest } from '../../../backend/src/shared/openai.mjs';
 import { GenerationFence } from './boundary.ts';
 import { RESOURCE, type SessionManager } from './session.ts';
-import { bounded, json, DeadlineError, requestIdOf, type Transport } from './transport.ts';
+import { bounded, json, DeadlineError, HttpStatusError, requestIdOf, type Transport } from './transport.ts';
 
 export type FailureStatus = 'invalid' | 'unavailable' | 'reauth' | 'quota' | 'failed' | 'truncated' | 'oversize'
   | 'timeout' | 'disconnected' | 'refused' | 'forbidden' | 'unsupported';
@@ -21,7 +21,52 @@ export type Result = { status: 'completed'; text: string } | { status: FailureSt
 export const STOP_STATUSES: readonly string[] = ['reauth', 'quota', 'forbidden', 'unsupported', 'disconnected'];
 
 const slug = (v: unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(v);
-const MAX_STREAM_BYTES = 65536;
+const MAX_STREAM_BYTES = 1_048_576;
+const MAX_MODELS_BYTES = 1_048_576;
+const SAFE = /^[A-Za-z0-9_.:-]{1,64}$/;
+const safe = (v: unknown): string | undefined => typeof v === 'string' && SAFE.test(v) ? v : undefined;
+
+/** Sanitised, allowlisted failure facts. Never tokens, never raw upstream text. */
+export interface Diagnostic { httpStatus?: number; errorCode?: string; errorParam?: string; requestId?: string; reason?: string }
+export type Discovery = { status: 'ok'; model: string; models: string[] } | { status: FailureStatus; diagnostic?: Diagnostic };
+
+/** Fixed reason vocabulary derived from the error CLASS only (never the message text). */
+function reasonOf(e: unknown): string {
+  if (e instanceof DeadlineError) return 'timeout';
+  if (e instanceof HttpStatusError) return 'http';
+  if (e instanceof SyntaxError) return 'parse';
+  const m = e instanceof Error ? e.message : '';
+  if (m === 'limit') return 'limit';
+  if (m.startsWith('transport')) return 'transport';
+  if (e instanceof TypeError) return 'network';
+  return 'error';
+}
+/** Reads at most 4 KiB of a non-2xx body and keeps only allowlisted short codes. */
+async function errorDiagnostic(r: Response): Promise<Diagnostic> {
+  const d: Diagnostic = { httpStatus: r.status };
+  const id = requestIdOf(r); if (id) d.requestId = id;
+  try {
+    const reader = r.body?.getReader();
+    if (!reader) return d;
+    let text = '', size = 0;
+    const dec = new TextDecoder('utf-8');
+    try { while (size < 4096) {
+      const n = await reader.read();
+      if (n.done) break;
+      size += n.value.byteLength; text += dec.decode(n.value, { stream: true });
+    } } finally { void reader.cancel().catch(() => {}); }
+    const body = JSON.parse(text) as { error?: unknown; code?: unknown };
+    const err = body?.error as { code?: unknown; param?: unknown } | string | undefined;
+    const code = safe(typeof err === 'string' ? err : err?.code) ?? safe(body?.code);
+    const param = typeof err === 'object' && err ? safe(err.param) : undefined;
+    if (code) d.errorCode = code;
+    if (param) d.errorParam = param;
+  } catch { /* unreadable or not JSON: status and request id only */ }
+  return d;
+}
+const detail = (d: Diagnostic) => `${d.requestId ? ` request-id=${d.requestId}` : ''}${d.errorCode ? ` code=${d.errorCode}` : ''}${d.errorParam ? ` param=${d.errorParam}` : ''}`;
+const statusFor = (d: Diagnostic): FailureStatus | undefined =>
+  (d.errorCode !== undefined && Object.hasOwn(ERROR_STATUS, d.errorCode) ? ERROR_STATUS[d.errorCode] : undefined) ?? httpStatus(d.httpStatus ?? 0);
 
 /**
  * Adapts a Worker-shaped request (buildInterpretRequest / buildExplainRequest) to the plan contract:
@@ -55,50 +100,69 @@ export class Responses {
   constructor(private readonly fetcher: Transport, private readonly sessions: SessionManager, private readonly deadlineMs = 10_000, private readonly log: (line: string) => void = () => {}) {}
   invalidate() { this.fence.invalidate(); }
 
-  /** One /v1/models request, first model the account lists for display (visibility "list"). */
-  async discoverModel(deadlineMs = this.deadlineMs): Promise<{ status: 'ok'; model: string } | { status: FailureStatus }> {
+  /** One /v1/models request: every model the account lists for display (visibility "list"), server order; first is the default. */
+  async discoverModel(deadlineMs = this.deadlineMs): Promise<Discovery> {
     const lease = this.sessions.lease();
-    if (!lease) return { status: 'reauth' };
+    if (!lease) return { status: 'reauth', diagnostic: { reason: 'no-session' } };
     try {
       return await bounded(async signal => await this.listModel(lease.access, signal, () => lease.current()), deadlineMs);
-    } catch (e) { return { status: !lease.current() ? 'disconnected' : e instanceof DeadlineError ? 'timeout' : 'failed' }; }
+    } catch (e) {
+      const status: FailureStatus = !lease.current() ? 'disconnected' : e instanceof DeadlineError ? 'timeout' : 'failed';
+      const reason = status === 'disconnected' ? 'disconnected' : reasonOf(e);
+      this.log(`/v1/models failed: reason=${reason}.`);
+      return { status, diagnostic: { reason } };
+    }
   }
-  private async listModel(access: string, signal: AbortSignal, valid: () => boolean): Promise<{ status: 'ok'; model: string } | { status: FailureStatus }> {
+  private async listModel(access: string, signal: AbortSignal, valid: () => boolean): Promise<Discovery> {
     const r = await this.fetcher(RESOURCE + '/models', { headers: { Authorization: `Bearer ${access}` }, redirect: 'error', signal });
-    if (!valid()) return { status: 'disconnected' };
-    const mapped = httpStatus(r.status);
-    if (!r.ok) this.log(`/v1/models failed: HTTP ${r.status}${requestIdOf(r) ? ` request-id=${requestIdOf(r)}` : ''}.`);
-    if (mapped) return { status: mapped };
-    const list = await json(r) as { models?: { visibility?: string; slug?: unknown }[] };
-    if (!valid()) return { status: 'disconnected' };
-    if (!Array.isArray(list.models)) return { status: 'unavailable' };
-    const model = list.models.find(m => m && m.visibility === 'list' && slug(m.slug))?.slug;
-    return slug(model) ? { status: 'ok', model } : { status: 'unavailable' };
+    if (!valid()) return { status: 'disconnected', diagnostic: { reason: 'disconnected' } };
+    if (!r.ok) {
+      const diagnostic = await errorDiagnostic(r);
+      this.log(`/v1/models failed: HTTP ${r.status}${detail(diagnostic)}.`);
+      return { status: statusFor(diagnostic) ?? 'failed', diagnostic };
+    }
+    const list = await json(r, MAX_MODELS_BYTES) as { models?: { visibility?: string; slug?: unknown }[] };
+    if (!valid()) return { status: 'disconnected', diagnostic: { reason: 'disconnected' } };
+    if (!Array.isArray(list?.models)) { this.log('/v1/models unusable: reason=models-missing.'); return { status: 'unavailable', diagnostic: { httpStatus: r.status, reason: 'models-missing' } }; }
+    const models = list.models.filter(m => m && m.visibility === 'list' && slug(m.slug)).map(m => m.slug as string);
+    if (!models.length) { this.log(`/v1/models unusable: reason=no-listed-models (${list.models.length} in catalog).`); return { status: 'unavailable', diagnostic: { httpStatus: r.status, reason: 'no-listed-models' } }; }
+    return { status: 'ok', model: models[0]!, models };
   }
 
   /**
    * One streamed completion: returns the raw assistant text only after `response.completed`.
    * `build(model)` must return a plan-contract body (see planBody). No retry, ever.
    */
-  async complete(build: (model: string) => Record<string, unknown>, o: { model?: string; deadlineMs?: number; valid?: () => boolean } = {}): Promise<Result> {
+  async complete(build: (model: string) => Record<string, unknown>, o: { model?: string; deadlineMs?: number; valid?: () => boolean; onDiagnostic?: (d: Diagnostic) => void } = {}): Promise<Result> {
+    const d: Diagnostic = {};
+    const res = await this.completeInner(build, o, d);
+    if (res.status !== 'completed') o.onDiagnostic?.(d);
+    return res;
+  }
+  private async completeInner(build: (model: string) => Record<string, unknown>, o: { model?: string; deadlineMs?: number; valid?: () => boolean }, d: Diagnostic): Promise<Result> {
     const lease = this.sessions.lease();
-    if (!lease) return { status: 'reauth' };
+    if (!lease) { d.reason = 'no-session'; return { status: 'reauth' }; }
     const valid = () => lease.current() && (o.valid?.() ?? true);
     try {
       return await bounded(async signal => {
         let model = o.model;
         if (model === undefined) {
           const found = await this.listModel(lease.access, signal, valid);
-          if (found.status !== 'ok') return { status: found.status } as Result;
+          if (found.status !== 'ok') { Object.assign(d, found.diagnostic); return { status: found.status } as Result; }
           model = found.model;
         }
         const r = await this.fetcher(RESOURCE + '/responses', { method: 'POST', redirect: 'error', signal,
           headers: { Authorization: `Bearer ${lease.access}`, 'Content-Type': 'application/json' }, body: JSON.stringify(build(model)) });
         if (!valid()) return { status: 'disconnected' } as Result;
-        const mapped = httpStatus(r.status);
-        if (!r.ok) this.log(`/v1/responses failed: HTTP ${r.status}${requestIdOf(r) ? ` request-id=${requestIdOf(r)}` : ''}.`);
-        if (mapped) return { status: mapped } as Result;
-        if (!r.ok || r.redirected || !r.headers.get('content-type')?.includes('text/event-stream') || !r.body) return { status: 'failed' } as Result;
+        if (!r.ok) {
+          Object.assign(d, await errorDiagnostic(r));
+          this.log(`/v1/responses failed: HTTP ${r.status}${detail(d)}.`);
+          return { status: statusFor(d) ?? 'failed' } as Result;
+        }
+        d.httpStatus = r.status;
+        const rid = requestIdOf(r); if (rid) d.requestId = rid;
+        const bad = (status: FailureStatus, reason: string) => { d.reason = reason; this.log(`/v1/responses ${status}: reason=${reason}.`); return { status } as Result; };
+        if (r.redirected || !r.headers.get('content-type')?.includes('text/event-stream') || !r.body) return bad('failed', 'not-event-stream');
         const reader = r.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
         const abort = () => { void reader.cancel().catch(() => {}); };
         signal.addEventListener('abort', abort, { once: true });
@@ -106,9 +170,9 @@ export class Responses {
         try { while (true) {
           const next = await reader.read();
           if (!valid()) return { status: 'disconnected' } as Result;
-          if (next.done) return { status: 'truncated' } as Result;
+          if (next.done) return bad('truncated', 'stream-ended-early');
           bytes += next.value.byteLength;
-          if (bytes > MAX_STREAM_BYTES) return { status: 'oversize' } as Result;
+          if (bytes > MAX_STREAM_BYTES) return bad('oversize', 'stream-limit');
           buffer += decoder.decode(next.value, { stream: true });
           buffer = buffer.replace(/\r\n/g, '\n');
           let end;
@@ -116,30 +180,36 @@ export class Responses {
             const block = buffer.slice(0, end); buffer = buffer.slice(end + 2);
             const data = block.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart()).join('\n');
             if (!data) continue;
-            if (data === '[DONE]') return { status: 'truncated' } as Result;
+            if (data === '[DONE]') return bad('truncated', 'done-without-completed');
             const event = JSON.parse(data);
-            if (event.type === 'response.refusal.delta' || event.type === 'response.refusal.done') return { status: 'refused' } as Result;
+            if (event.type === 'response.refusal.delta' || event.type === 'response.refusal.done') return bad('refused', 'refusal');
             if (event.type === 'response.failed' || event.type === 'error') {
               const code = event.response?.error?.code ?? event.error?.code ?? event.code;
               const param = event.response?.error?.param ?? event.error?.param;
               const ok = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v);
+              if (ok(code)) d.errorCode = code; if (ok(param)) d.errorParam = param; d.reason = 'stream-error';
               this.log(`/v1/responses stream error: code=${ok(code) ? code : '(none)'}${ok(param) ? ` param=${param}` : ''}.`);
               return { status: (typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code) ? ERROR_STATUS[code] : 'failed') as FailureStatus };
             }
-            if (event.type === 'response.incomplete') return { status: 'failed' } as Result;
+            if (event.type === 'response.incomplete') return bad('failed', 'incomplete');
             if (event.type !== 'response.completed') continue;
             const response = event.response;
-            if (response?.status !== 'completed' || !Array.isArray(response.output)) return { status: 'failed' } as Result;
+            if (response?.status !== 'completed' || !Array.isArray(response.output)) return bad('failed', 'bad-response-shape');
             const message = response.output.find((i: { type?: unknown; role?: unknown }) => i?.type === 'message' && i?.role === 'assistant');
-            if (!message || message.status !== 'completed' || !Array.isArray(message.content) || message.content.length !== 1) return { status: 'failed' } as Result;
+            if (!message || message.status !== 'completed' || !Array.isArray(message.content) || message.content.length !== 1) return bad('failed', 'bad-message-shape');
             const content = message.content[0];
-            if (content.type === 'refusal') return { status: 'refused' } as Result;
-            if (content.type !== 'output_text' || typeof content.text !== 'string') return { status: 'failed' } as Result;
+            if (content.type === 'refusal') return bad('refused', 'refusal');
+            if (content.type !== 'output_text' || typeof content.text !== 'string') return bad('failed', 'bad-content-shape');
             return valid() ? { status: 'completed', text: content.text } : { status: 'disconnected' };
           }
         } } finally { signal.removeEventListener('abort', abort); void reader.cancel().catch(() => {}); }
       }, o.deadlineMs ?? this.deadlineMs);
-    } catch (e) { return { status: !valid() ? 'disconnected' : e instanceof DeadlineError ? 'timeout' : 'failed' }; }
+    } catch (e) {
+      const status: FailureStatus = !valid() ? 'disconnected' : e instanceof DeadlineError ? 'timeout' : 'failed';
+      d.reason = status === 'disconnected' ? 'disconnected' : reasonOf(e);
+      this.log(`/v1/responses ${status}: reason=${d.reason}.`);
+      return { status };
+    }
   }
 
   /** One explicit per-result explanation. Only strict synthetic facts egress; only a guarded, completed reply is published. */
