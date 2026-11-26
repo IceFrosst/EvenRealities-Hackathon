@@ -8,7 +8,9 @@ export const REGISTER_URL = `${ETHERFI_ISSUER}/oauth2/register`;
 export const TOKEN_URL = `${ETHERFI_ISSUER}/oauth2/token`;
 export const MCP_URL = `${ETHERFI_ISSUER}/mcp`;
 export const RESOURCE = MCP_URL;
-export const SCOPE = 'balances:read';
+export const SCOPE = 'balances:read transactions:read';
+const SCOPE_BASE = 'balances:read';
+const SCOPE_ALLOWED = new Set(['balances:read', 'transactions:read']);
 export const TOOL = 'get_main_account';
 export const ETHERFI_TIMEOUT_MS = 4000;
 const OVERALL_TIMEOUT_MS = 10_000;
@@ -45,6 +47,7 @@ export function isAllowedRedirectUri(raw: unknown, env: Env, selfOrigin: string)
   let u: URL;
   try { u = new URL(raw); } catch { return false; }
   if (u.href !== raw) return false;
+  if (raw !== `${u.origin}/` && raw !== `${u.origin}/?etherfi=callback`) return false; // exact strings only (no trailing ?/#)
   if (u.username || u.password || u.hash) return false;
   if (u.pathname !== '/' || (u.search !== '' && u.search !== '?etherfi=callback')) return false;
   const origins = new Set((env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
@@ -65,9 +68,9 @@ async function timedFetch(url: string, init: RequestInit, overall: AbortSignal):
   }
 }
 
-async function readText(res: Response): Promise<string> {
+async function readText(res: Response, max = MAX_UPSTREAM_BYTES): Promise<string> {
   try {
-    const t = await readCapped(res.body, MAX_UPSTREAM_BYTES);
+    const t = await readCapped(res.body, max);
     if (t === null) throw new Upstream();
     return t;
   } catch (e) {
@@ -85,7 +88,13 @@ async function readJson(res: Response): Promise<unknown> {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const normScope = (s: string) => s.trim().split(/\s+/).join(' ');
+/** Granted scope policy: a subset of {balances:read, transactions:read} that contains balances:read. Returns canonical form or null. */
+export function checkScope(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const parts = raw.trim().split(/\s+/);
+  if (!parts.every((p) => SCOPE_ALLOWED.has(p)) || !parts.includes(SCOPE_BASE)) return null;
+  return [...SCOPE_ALLOWED].filter((p) => parts.includes(p)).join(' ');
+}
 
 async function clientCall(env: Env, path: string, body: unknown): Promise<{ clientId?: unknown; full?: unknown }> {
   if (!env.DAILY_CAP) throw new Upstream();
@@ -106,8 +115,9 @@ export async function registerClient(
   if (!env.DAILY_CAP) return json(503, { error: 'unavailable' }, cors);
   const doCall = (path: string, body: unknown) => clientCall(env, path, body);
   try {
-    const cached = (await doCall('/client/get', { redirectUri })).clientId;
-    if (typeof cached === 'string' && cached) return json(200, { clientId: cached }, cors);
+    const got = await doCall('/client/get', { redirectUri });
+    if (typeof got.clientId === 'string' && got.clientId) return json(200, { clientId: got.clientId }, cors);
+    if (got.full === true) throw new Upstream(); // cache full: do not spend a registration that cannot be stored
     const blocked = await charge();
     if (blocked) return blocked;
     const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
@@ -125,7 +135,7 @@ export async function registerClient(
     if (typeof id !== 'string' || !/^[A-Za-z0-9._~:-]{1,256}$/.test(id)) throw new Upstream();
     // Public client only: refuse confidential-client credentials or a widened scope.
     if (isObj(out) && (out.client_secret !== undefined || out.registration_access_token !== undefined)) throw new Upstream();
-    if (isObj(out) && out.scope !== undefined && (typeof out.scope !== 'string' || normScope(out.scope) !== SCOPE)) throw new Upstream();
+    if (isObj(out) && out.scope !== undefined && checkScope(out.scope) === null) throw new Upstream();
     const put = await doCall('/client/put', { redirectUri, clientId: id });
     if (typeof put.clientId !== 'string' || !put.clientId) throw new Upstream(); // cache full or storage failure
     return json(200, { clientId: put.clientId }, cors);
@@ -137,34 +147,50 @@ export async function registerClient(
 // ---- /v1/etherfi/token ----
 export interface TokenInput { clientId: string; code: string; codeVerifier: string; redirectUri: string }
 
-export async function exchangeToken(input: TokenInput, cors: Record<string, string>): Promise<Response> {
+const REFRESH_RE = /^[\x21-\x7e]{8,4096}$/;
+
+/**
+ * Token endpoint call shared by code exchange and refresh. The refresh token (if any) is passed through
+ * to the app unchanged and is never logged or stored here.
+ */
+async function tokenRequest(params: Record<string, string>, rejectedStatus: number, cors: Record<string, string>): Promise<Response> {
   try {
     const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
     const res = await timedFetch(TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code', client_id: input.clientId, code: input.code,
-        code_verifier: input.codeVerifier, redirect_uri: input.redirectUri, resource: RESOURCE,
-      }).toString(),
+      body: new URLSearchParams(params).toString(),
     }, overall);
-    if (res.status === 400 || res.status === 401) { await discard(res); return json(400, { error: 'token_rejected' }, cors); }
+    if (res.status === 400 || res.status === 401) { await discard(res); return json(rejectedStatus, { error: 'token_rejected' }, cors); }
     if (res.status !== 200) { await discard(res); throw new Upstream(); }
     const out = await readJson(res);
     if (!isObj(out)) throw new Upstream();
-    const { access_token: at, token_type: tt, scope, expires_in: exp } = out;
+    const { access_token: at, token_type: tt, scope, expires_in: exp, refresh_token: rt } = out;
     if (typeof tt !== 'string' || tt.toLowerCase() !== 'bearer') throw new Upstream();
-    // Granted scope must be exactly balances:read (no more, no less).
-    if (typeof scope !== 'string' || normScope(scope) !== SCOPE) {
-      return json(403, { error: 'scope_not_allowed' }, cors);
-    }
+    const granted = checkScope(scope);
+    if (granted === null) return json(403, { error: 'scope_not_allowed' }, cors);
     if (typeof at !== 'string' || !TOKEN_RE.test(at)) throw new Upstream();
     if (typeof exp !== 'number' || !Number.isFinite(exp) || exp < 1) throw new Upstream();
-    // Refresh tokens (if any) are intentionally dropped.
-    return json(200, { accessToken: at, expiresIn: Math.min(Math.floor(exp), MAX_EXPIRES_IN) }, cors);
+    if (rt !== undefined && rt !== null && (typeof rt !== 'string' || !REFRESH_RE.test(rt))) throw new Upstream();
+    return json(200, {
+      accessToken: at, expiresIn: Math.min(Math.floor(exp), MAX_EXPIRES_IN),
+      ...(typeof rt === 'string' ? { refreshToken: rt } : {}), scope: granted,
+    }, cors);
   } catch (e) {
     return failure(e, cors);
   }
+}
+
+export function exchangeToken(input: TokenInput, cors: Record<string, string>): Promise<Response> {
+  return tokenRequest({
+    grant_type: 'authorization_code', client_id: input.clientId, code: input.code,
+    code_verifier: input.codeVerifier, redirect_uri: input.redirectUri, resource: RESOURCE,
+  }, 400, cors);
+}
+
+/** Refresh grant: an upstream rejection means the connection expired/was revoked, so the app must reconnect (401). */
+export function refreshToken(clientId: string, refresh: string, cors: Record<string, string>): Promise<Response> {
+  return tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId, resource: RESOURCE }, 401, cors);
 }
 
 export const TOKEN_RE = /^[A-Za-z0-9\-._~+/]{8,4096}={0,2}$/;
@@ -192,13 +218,24 @@ export function sanitizeAccount(v: unknown): Record<string, unknown> | null {
   return { hasVault, currency, totalBalance, availableBalance, creditLimit, borrowed, tradingPositionsIncluded };
 }
 
-export async function fetchBalance(token: string, cors: Record<string, string>): Promise<Response> {
+export function fetchBalance(token: string, cors: Record<string, string>): Promise<Response> {
+  return callTool(token, TOOL, {}, MAX_UPSTREAM_BYTES, (data) => {
+    const safe = sanitizeAccount(data);
+    return safe ? { ...safe, fetchedAt: new Date().toISOString() } : null;
+  }, cors);
+}
+
+/** One read-only MCP tool call: initialize, initialized, tools/list (annotation check), tools/call. */
+async function callTool(
+  token: string, toolName: string, args: Record<string, unknown>, maxCallBytes: number,
+  shape: (data: unknown) => unknown, cors: Record<string, string>,
+): Promise<Response> {
   const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
   let session: string | null = null;
   let version: string | null = null;
   let nextId = 1;
 
-  const rpc = async (method: string, params: unknown, notify = false): Promise<unknown> => {
+  const rpc = async (method: string, params: unknown, notify = false, max = MAX_UPSTREAM_BYTES): Promise<unknown> => {
     const id = notify ? undefined : nextId++;
     const headers: Record<string, string> = {
       'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`,
@@ -218,7 +255,7 @@ export async function fetchBalance(token: string, cors: Record<string, string>):
     if (res.status !== 200) { await discard(res); throw new Upstream(); }
     const sid = res.headers.get('mcp-session-id');
     if (sid && method === 'initialize') session = sid;
-    const text = await readText(res);
+    const text = await readText(res, max);
     const ct = res.headers.get('content-type') ?? '';
     let msgs: unknown[];
     if (ct.includes('text/event-stream')) msgs = parseSse(text);
@@ -236,11 +273,11 @@ export async function fetchBalance(token: string, cors: Record<string, string>):
     await rpc('notifications/initialized', undefined, true);
 
     const list = await rpc('tools/list', {}) as Record<string, unknown>;
-    const tool = Array.isArray(list.tools) ? list.tools.find((t) => isObj(t) && t.name === TOOL) : undefined;
+    const tool = Array.isArray(list.tools) ? list.tools.find((t) => isObj(t) && t.name === toolName) : undefined;
     const ann = isObj(tool) ? tool.annotations : undefined;
     if (!isObj(ann) || ann.readOnlyHint !== true || ann.destructiveHint !== false) throw new Upstream();
 
-    const call = await rpc('tools/call', { name: TOOL, arguments: {} }) as Record<string, unknown>;
+    const call = await rpc('tools/call', { name: toolName, arguments: args }, false, maxCallBytes) as Record<string, unknown>;
     if (call.isError === true) throw new Upstream();
     let data: unknown = call.structuredContent;
     if (data == null && Array.isArray(call.content)) {
@@ -249,10 +286,95 @@ export async function fetchBalance(token: string, cors: Record<string, string>):
         try { data = JSON.parse(first.text); } catch { /* fallthrough */ }
       }
     }
-    const safe = sanitizeAccount(data);
+    const safe = shape(data);
     if (!safe) throw new Upstream();
-    return json(200, { ...safe, fetchedAt: new Date().toISOString() }, cors);
+    return json(200, safe, cors);
   } catch (e) {
     return failure(e, cors);
   }
+}
+
+// ---- /v1/etherfi/transactions ----
+const TX_TOOL = 'list_transactions';
+const MAX_TX_UPSTREAM_BYTES = 256 * 1024;
+const MAX_TX_RESPONSE_BYTES = 64 * 1024;
+const MAX_TX = 100;
+const MAX_PAGE = 200;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+
+function strictIso(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  if (ISO_DATE.test(v)) { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v); }
+  if (!ISO_DATETIME.test(v)) return false;
+  const [date] = v.split('T');
+  return !Number.isNaN(Date.parse(v)) && new Date(`${date}T00:00:00Z`).toISOString().startsWith(date!);
+}
+
+export interface TxQuery { from?: string; to?: string; page?: number }
+
+/** Validates the app-supplied query; throws ValidationError-compatible Error on anything unexpected. */
+export function validTxQuery(b: Record<string, unknown>): TxQuery {
+  for (const k of Object.keys(b)) if (k !== 'from' && k !== 'to' && k !== 'page') throw new Error('keys');
+  const q: TxQuery = {};
+  for (const k of ['from', 'to'] as const) {
+    if (b[k] === undefined) continue;
+    if (!strictIso(b[k])) throw new Error(k);
+    q[k] = b[k] as string;
+  }
+  if (b.page !== undefined) {
+    const p = b.page;
+    if (typeof p !== 'number' || !Number.isInteger(p) || p < 1 || p > MAX_PAGE) throw new Error('page');
+    q.page = p;
+  }
+  return q;
+}
+
+const ENUM_RE = /^[a-z_]{1,32}$/;
+const CURRENCY_RE = /^[A-Z]{3,5}$/;
+const CATEGORY_RE = /^[a-z_]{1,40}$/;
+const DATE_RE = /^[0-9TZ:.+\- ]{8,40}$/;
+const ID_RE = /^[\x21-\x7e]{1,128}$/;
+
+function sanitizeTx(v: unknown): Record<string, unknown> | null {
+  if (!isObj(v)) return null;
+  const { id, date, type, direction, status, amount, currency, merchant, category, localAmount, localCurrency } = v;
+  const re = (x: unknown, r: RegExp): x is string => typeof x === 'string' && r.test(x);
+  if (!re(id, ID_RE) || !re(date, DATE_RE) || !re(type, ENUM_RE) || !re(direction, ENUM_RE) || !re(status, ENUM_RE)) return null;
+  if (!re(amount, SIGNED) || !re(currency, CURRENCY_RE)) return null;
+  if (merchant !== null && merchant !== undefined && typeof merchant !== 'string') return null;
+  if (category !== null && category !== undefined && !re(category, CATEGORY_RE)) return null;
+  const out: Record<string, unknown> = {
+    id, date, type, direction, status, amount, currency,
+    // eslint-disable-next-line no-control-regex
+    merchant: (merchant ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 80).trim(),
+    category: category ?? null,
+  };
+  const hasLA = localAmount !== undefined && localAmount !== null;
+  const hasLC = localCurrency !== undefined && localCurrency !== null;
+  if (hasLA && !re(localAmount, SIGNED)) return null;
+  if (hasLC && !re(localCurrency, CURRENCY_RE)) return null;
+  if (hasLA && hasLC) { out.localAmount = localAmount; out.localCurrency = localCurrency; }
+  return out;
+}
+
+export function sanitizeTransactions(data: unknown): Record<string, unknown> | null {
+  if (!isObj(data) || !Array.isArray(data.transactions) || data.transactions.length > MAX_TX) return null;
+  const transactions: Record<string, unknown>[] = [];
+  for (const t of data.transactions) {
+    const s = sanitizeTx(t);
+    if (!s) return null;
+    transactions.push(s);
+  }
+  const np = data.nextPage;
+  if (np !== null && (typeof np !== 'number' || !Number.isInteger(np) || np < 1 || np > MAX_PAGE)) return null;
+  if (typeof data.incomplete !== 'boolean') return null;
+  const out = { transactions, nextPage: np, incomplete: data.incomplete, fetchedAt: new Date().toISOString() };
+  if (JSON.stringify(out).length > MAX_TX_RESPONSE_BYTES) return null;
+  return out;
+}
+
+export function fetchTransactions(token: string, q: TxQuery, cors: Record<string, string>): Promise<Response> {
+  const args: Record<string, unknown> = { limit: MAX_TX, ...q };
+  return callTool(token, TX_TOOL, args, MAX_TX_UPSTREAM_BYTES, sanitizeTransactions, cors);
 }

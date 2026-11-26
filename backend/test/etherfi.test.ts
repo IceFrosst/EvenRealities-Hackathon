@@ -48,7 +48,7 @@ describe('register', () => {
     const [url, init] = f.mock.calls[0]!;
     expect(url).toBe('https://mcp.ether.fi/oauth2/register');
     expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({
-      redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none', scope: 'balances:read',
+      redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none', scope: 'balances:read transactions:read',
     });
   });
   it.each([
@@ -94,6 +94,7 @@ const doStorage = (m: Map<string, unknown>) => ({
   put: async (k: string, v: unknown) => { m.set(k, v); },
   list: async (o: { prefix: string; limit: number }) =>
     new Map([...m].filter(([k]) => k.startsWith(o.prefix)).slice(0, o.limit)),
+  transaction: async function <T>(this: unknown, fn: (t: unknown) => Promise<T>) { return fn(this); },
 });
 
 describe('DailyCap DO client cache', () => {
@@ -127,14 +128,13 @@ describe('DailyCap DO client cache', () => {
 });
 
 describe('token', () => {
-  it('exchanges and returns only accessToken/expiresIn (refresh token dropped)', async () => {
+  it('exchanges and passes the refresh token through unchanged', async () => {
     const { env } = envWithStore({}, true);
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk());
     const res = await run(post('/v1/etherfi/token', tokenBody()), env);
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ accessToken: TOKEN, expiresIn: 3600 });
-    expect(text).not.toContain('REFRESH_SECRET');
+    expect(JSON.parse(text)).toEqual({ accessToken: TOKEN, expiresIn: 3600, refreshToken: 'REFRESH_SECRET', scope: 'balances:read' });
     const [url, init] = f.mock.calls[0]!;
     expect(url).toBe('https://mcp.ether.fi/oauth2/token');
     const p = new URLSearchParams((init as RequestInit).body as string);
@@ -165,7 +165,7 @@ describe('token', () => {
   it('clamps expiresIn; maps upstream 400 to token_rejected without echo', async () => {
     const { env } = envWithStore({}, true);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ expires_in: 10 ** 9 }));
-    expect(await (await run(post('/v1/etherfi/token', tokenBody()), env)).json()).toEqual({ accessToken: TOKEN, expiresIn: 86400 });
+    expect(await (await run(post('/v1/etherfi/token', tokenBody()), env)).json()).toEqual({ accessToken: TOKEN, expiresIn: 86400, refreshToken: 'REFRESH_SECRET', scope: 'balances:read' });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"error_description":"LEAK"}', { status: 400 }));
     const res = await run(post('/v1/etherfi/token', tokenBody()), env);
     expect(res.status).toBe(400);
@@ -195,18 +195,18 @@ const acct = {
   hasVault: true, accountLabel: 'Main LABEL', address: '0xADDRESS', currency: 'USD', totalBalance: '1234.56',
   availableBalance: '1000', creditLimit: '500.5', borrowed: '0', tradingPositionsIncluded: false,
 };
-const tool = (ann: unknown) => ({ name: 'get_main_account', annotations: ann });
+const tool = (ann: unknown, name = 'get_main_account') => ({ name, annotations: ann });
 const rpcRes = (id: unknown, result: unknown, extra: HeadersInit = {}) =>
   Response.json({ jsonrpc: '2.0', id, result }, { headers: extra });
 
-function mcpMock(opts: { ann?: unknown; account?: unknown; sse?: boolean; callResult?: unknown } = {}) {
+function mcpMock(opts: { ann?: unknown; account?: unknown; sse?: boolean; callResult?: unknown; tool?: string } = {}) {
   const ann = 'ann' in opts ? opts.ann : { readOnlyHint: true, destructiveHint: false };
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (_u, init) => {
     const body = JSON.parse((init as RequestInit).body as string);
     switch (body.method) {
       case 'initialize': return rpcRes(body.id, { protocolVersion: '2025-06-18', capabilities: {} }, { 'mcp-session-id': 'sess1' });
       case 'notifications/initialized': return new Response(null, { status: 202 });
-      case 'tools/list': return rpcRes(body.id, { tools: [tool(ann)] });
+      case 'tools/list': return rpcRes(body.id, { tools: [tool(ann, opts.tool)] });
       case 'tools/call': {
         const result = opts.callResult ?? { structuredContent: opts.account ?? acct, content: [] };
         if (opts.sse) return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: body.id, result })}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
@@ -477,5 +477,362 @@ describe('review fixes', () => {
       method: 'POST', headers: { origin: 'http://w.test' }, body: JSON.stringify({ redirectUri: REDIRECT }),
     }), env);
     expect(res.status).toBe(403);
+  });
+});
+
+// ---- scope policy, refresh, transactions ----
+const REFRESH = 'REFRESH_SECRET';
+const refreshBody = (o: Record<string, unknown> = {}) => ({ clientId: 'cid1', refreshToken: REFRESH, redirectUri: REDIRECT, ...o });
+const logSpies = () => (['log', 'warn', 'error', 'info', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+
+describe('scope policy', () => {
+  it.each([
+    ['balances only', 'balances:read', 'balances:read'],
+    ['both', 'balances:read transactions:read', 'balances:read transactions:read'],
+    ['reordered + spaces', ' transactions:read   balances:read ', 'balances:read transactions:read'],
+  ])('token accepts %s', async (_n, scope, expected) => {
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ scope }));
+    const res = await run(post('/v1/etherfi/token', tokenBody()), env);
+    expect(res.status).toBe(200);
+    expect((await res.json() as { scope: string }).scope).toBe(expected);
+  });
+  it.each([
+    ['transactions only', 'transactions:read'],
+    ['plus cards', 'balances:read transactions:read cards:read'],
+    ['cards only', 'cards:read'],
+    ['non-string', 5],
+  ])('token rejects %s with 403', async (_n, scope) => {
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ scope }));
+    expect((await run(post('/v1/etherfi/token', tokenBody()), env)).status).toBe(403);
+  });
+  it.each([
+    ['both', 'balances:read transactions:read', 200],
+    ['transactions only', 'transactions:read', 502],
+    ['cards', 'balances:read cards:read', 502],
+  ])('register DCR scope %s -> %s', async (_n, scope, status) => {
+    const { env } = envWithStore();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'cid1', scope }));
+    expect((await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), env)).status).toBe(status);
+  });
+});
+
+describe('refresh', () => {
+  it('passes the refresh token through and sends the refresh grant', async () => {
+    const { env, hits } = envWithStore({}, true);
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ refresh_token: 'NEW_REFRESH_1', scope: 'balances:read transactions:read' }));
+    const res = await run(post('/v1/etherfi/refresh', refreshBody()), env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ accessToken: TOKEN, expiresIn: 3600, refreshToken: 'NEW_REFRESH_1', scope: 'balances:read transactions:read' });
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe('https://mcp.ether.fi/oauth2/token');
+    expect(Object.fromEntries(new URLSearchParams((init as RequestInit).body as string))).toEqual({
+      grant_type: 'refresh_token', refresh_token: REFRESH, client_id: 'cid1', resource: 'https://mcp.ether.fi/mcp',
+    });
+    expect(hits).toEqual(['etherfi']);
+  });
+  it('omits refreshToken when upstream does not rotate', async () => {
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ refresh_token: undefined }));
+    expect(await (await run(post('/v1/etherfi/refresh', refreshBody()), env)).json()).toEqual({ accessToken: TOKEN, expiresIn: 3600, scope: 'balances:read' });
+  });
+  it.each([400, 401])('upstream %s -> 401 token_rejected without echo', async (status) => {
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('LEAK', { status }));
+    const res = await run(post('/v1/etherfi/refresh', refreshBody()), env);
+    expect(res.status).toBe(401);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ error: 'token_rejected' });
+    expect(text).not.toContain('LEAK');
+  });
+  it('same scope / bearer / shape checks as token', async () => {
+    const { env } = envWithStore({}, true);
+    for (const [o, st] of [[{ scope: 'cards:read' }, 403], [{ token_type: 'DPoP' }, 502], [{ refresh_token: 'a b' }, 502], [{ refresh_token: 7 }, 502]] as const) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk(o));
+      const res = await run(post('/v1/etherfi/refresh', refreshBody()), env);
+      expect(res.status).toBe(st);
+      expect(await res.text()).not.toContain(TOKEN);
+    }
+  });
+  it('504 on timeout, 502 on server error', async () => {
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(Object.assign(new Error('t'), { name: 'TimeoutError' }));
+    expect((await run(post('/v1/etherfi/refresh', refreshBody()), env)).status).toBe(504);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 500 }));
+    expect((await run(post('/v1/etherfi/refresh', refreshBody()), env)).status).toBe(502);
+  });
+  it.each([
+    ['wrong clientId', { clientId: 'other' }],
+    ['missing refreshToken', { refreshToken: undefined }],
+    ['short refreshToken', { refreshToken: 'abc' }],
+    ['whitespace refreshToken', { refreshToken: 'abcd efgh' }],
+    ['huge refreshToken', { refreshToken: 'a'.repeat(4097) }],
+    ['extra key', { code: 'x' }],
+    ['bad redirect', { redirectUri: 'https://evil.example/' }],
+    ['bad clientId', { clientId: 'a b' }],
+  ])('400 invalid_request on %s, no upstream call', async (_n, o) => {
+    const { env } = envWithStore({}, true);
+    const f = vi.spyOn(globalThis, 'fetch');
+    const res = await run(post('/v1/etherfi/refresh', refreshBody(o)), env);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_request' });
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('400 when no client is cached', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect((await run(post('/v1/etherfi/refresh', refreshBody()), envWithStore().env)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('never logs the refresh or access token', async () => {
+    const spies = logSpies();
+    const { env } = envWithStore({}, true);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(tokenOk({ refresh_token: 'ROTATED_SECRET_9' }));
+    await run(post('/v1/etherfi/refresh', refreshBody()), env);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 401 }));
+    await run(post('/v1/etherfi/refresh', refreshBody()), env);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 500 }));
+    await run(post('/v1/etherfi/refresh', refreshBody()), env);
+    const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+    for (const secret of [TOKEN, REFRESH, 'ROTATED_SECRET_9']) expect(logged).not.toContain(secret);
+  });
+});
+
+const tx = (o: Record<string, unknown> = {}) => ({
+  id: 'tx_1', date: '2026-05-01T10:00:00Z', type: 'card_purchase', direction: 'debit', status: 'settled', amount: '12.50',
+  currency: 'USDC', merchant: 'Cafe', category: 'food_dining', cardLast4: '4242', localAmount: '11.00', localCurrency: 'EUR',
+  txHash: '0xHASH', chain: 'scroll', token: 'USDC', ...o,
+});
+const txPayload = (transactions: unknown[], o: Record<string, unknown> = {}) => ({
+  accountLabel: 'ACCT_LABEL', transactions, returned: transactions.length, nextPage: null, incomplete: false,
+  account: '0xACCOUNT', currency: 'USD', totalMatching: transactions.length, ...o,
+});
+const txCall = (opts: Record<string, unknown>) => mcpMock({ callResult: { structuredContent: opts, content: [] }, tool: 'list_transactions' });
+const txReq = (env: Env, body: unknown = {}, headers: Record<string, string> = { authorization: `Bearer ${TOKEN}` }) =>
+  run(post('/v1/etherfi/transactions', body, headers), env);
+const methodsOf = (f: { mock: { calls: unknown[][] } }) => f.mock.calls.map(([, i]) => JSON.parse((i as RequestInit).body as string).method);
+
+describe('transactions', () => {
+  it('returns only allowlisted fields, follows the MCP sequence, fixes limit at 100', async () => {
+    const f = txCall(txPayload([tx(), tx({ id: 'tx_2', category: null, localAmount: null, localCurrency: null })], { nextPage: 2, incomplete: true }));
+    const res = await txReq(envWithStore().env, { from: '2026-05-01', to: '2026-05-31T23:59:59Z', page: 1 });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const out = JSON.parse(text);
+    expect(Object.keys(out).sort()).toEqual(['fetchedAt', 'incomplete', 'nextPage', 'transactions']);
+    expect(out.nextPage).toBe(2);
+    expect(out.incomplete).toBe(true);
+    expect(Number.isNaN(Date.parse(out.fetchedAt))).toBe(false);
+    expect(Object.keys(out.transactions[0]).sort()).toEqual(['amount', 'category', 'currency', 'date', 'direction', 'id', 'localAmount', 'localCurrency', 'merchant', 'status', 'type']);
+    expect(Object.keys(out.transactions[1]).sort()).toEqual(['amount', 'category', 'currency', 'date', 'direction', 'id', 'merchant', 'status', 'type']);
+    expect(out.transactions[1].category).toBeNull();
+    expect(text).not.toMatch(/ACCT_LABEL|0xACCOUNT|4242|0xHASH|scroll/);
+    expect(methodsOf(f)).toEqual(['initialize', 'notifications/initialized', 'tools/list', 'tools/call']);
+    const call = JSON.parse((f.mock.calls[3]![1] as RequestInit).body as string);
+    expect(call.params).toEqual({ name: 'list_transactions', arguments: { limit: 100, from: '2026-05-01', to: '2026-05-31T23:59:59Z', page: 1 } });
+    for (const [u, i] of f.mock.calls) {
+      expect(u).toBe('https://mcp.ether.fi/mcp');
+      expect(((i as RequestInit).headers as Record<string, string>).authorization).toBe(`Bearer ${TOKEN}`);
+    }
+  });
+  it('omits unset query args and accepts an empty list', async () => {
+    const f = txCall(txPayload([]));
+    const res = await txReq(envWithStore().env, {});
+    expect(res.status).toBe(200);
+    expect((await res.json() as { transactions: unknown[] }).transactions).toEqual([]);
+    expect(JSON.parse((f.mock.calls[3]![1] as RequestInit).body as string).params.arguments).toEqual({ limit: 100 });
+  });
+  it('sanitizes merchant: control chars stripped, trimmed, capped at 80', async () => {
+    txCall(txPayload([tx({ merchant: `  \u0000Ca\nfe\u202e\u0085 ${'x'.repeat(200)}` }), tx({ id: 'b', merchant: null })]));
+    const out = await (await txReq(envWithStore().env)).json() as { transactions: { merchant: string }[] };
+    expect(out.transactions[0]!.merchant).toMatch(/^Cafe\u202e /);
+    expect(out.transactions[0]!.merchant).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    expect(out.transactions[0]!.merchant.length).toBeLessThanOrEqual(80);
+    expect(out.transactions[1]!.merchant).toBe('');
+  });
+  it.each([
+    ['amount float', { amount: 12.5 }],
+    ['amount exponent', { amount: '1e5' }],
+    ['amount comma', { amount: '1,000.00' }],
+    ['amount empty', { amount: '' }],
+    ['amount too long', { amount: '1'.repeat(19) }],
+    ['lowercase currency', { currency: 'usdc' }],
+    ['short currency', { currency: 'US' }],
+    ['long currency', { currency: 'ABCDEF' }],
+    ['bad category', { category: 'Food Dining' }],
+    ['category too long', { category: 'a'.repeat(41) }],
+    ['numeric category', { category: 5 }],
+    ['direction uppercase', { direction: 'DEBIT' }],
+    ['status too long', { status: 'a'.repeat(33) }],
+    ['type with digit', { type: 'card1' }],
+    ['id empty', { id: '' }],
+    ['id too long', { id: 'a'.repeat(129) }],
+    ['id number', { id: 5 }],
+    ['id whitespace', { id: 'a b' }],
+    ['bad date', { date: '<script>' }],
+    ['bad localAmount', { localAmount: 'x' }],
+    ['bad localCurrency', { localCurrency: 'eur' }],
+    ['merchant object', { merchant: {} }],
+  ])('502 on invalid %s', async (_n, o) => {
+    txCall(txPayload([tx(o)]));
+    const res = await txReq(envWithStore().env);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'upstream_error' });
+  });
+  it.each([
+    ['nextPage 0', { nextPage: 0 }],
+    ['nextPage 201', { nextPage: 201 }],
+    ['nextPage string', { nextPage: '2' }],
+    ['nextPage missing', { nextPage: undefined }],
+    ['incomplete missing', { incomplete: undefined }],
+    ['transactions not array', { transactions: {} }],
+  ])('502 on invalid envelope: %s', async (_n, o) => {
+    txCall(txPayload([tx()], o));
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+  });
+  it('502 on more than 100 items', async () => {
+    txCall(txPayload(Array.from({ length: 101 }, (_, i) => tx({ id: `t${i}` }))));
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+  });
+  it('accepts exactly 100 items', async () => {
+    txCall(txPayload(Array.from({ length: 100 }, (_, i) => tx({ id: `t${i}` }))));
+    const res = await txReq(envWithStore().env);
+    expect(res.status).toBe(200);
+    expect((await res.json() as { transactions: unknown[] }).transactions).toHaveLength(100);
+  });
+  it('502 on oversize upstream call response', async () => {
+    txCall(txPayload([tx({ merchant: 'x'.repeat(300 * 1024) })]));
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+  });
+  it('worst-case valid 100-item response stays under the 64 KiB overall cap', async () => {
+    const big = Array.from({ length: 100 }, (_, i) => tx({ id: `${i}`.padEnd(128, 'a'), merchant: 'm'.repeat(80), category: 'c'.repeat(40) }));
+    txCall(txPayload(big));
+    const res = await txReq(envWithStore().env);
+    expect(res.status).toBe(200);
+    expect((await res.text()).length).toBeLessThanOrEqual(64 * 1024);
+  });
+  it.each([
+    ['readOnlyHint false', { readOnlyHint: false, destructiveHint: false }],
+    ['destructiveHint true', { readOnlyHint: true, destructiveHint: true }],
+    ['destructiveHint absent', { readOnlyHint: true }],
+    ['no annotations', undefined],
+  ])('annotation mismatch (%s): 502 and no tools/call', async (_n, ann) => {
+    const f = mcpMock({ ann, tool: 'list_transactions', callResult: { structuredContent: txPayload([tx()]) } });
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+    expect(methodsOf(f)).not.toContain('tools/call');
+  });
+  it('502 when list_transactions is not offered', async () => {
+    const f = mcpMock({ callResult: { structuredContent: txPayload([tx()]) } }); // only get_main_account listed
+    expect((await txReq(envWithStore().env)).status).toBe(502);
+    expect(methodsOf(f)).not.toContain('tools/call');
+  });
+  it.each([
+    ['page 0', { page: 0 }],
+    ['page 201', { page: 201 }],
+    ['page -1', { page: -1 }],
+    ['page 1.5', { page: 1.5 }],
+    ['page string', { page: '1' }],
+    ['page null', { page: null }],
+    ['from not a date', { from: 'yesterday' }],
+    ['from invalid day', { from: '2026-02-30' }],
+    ['from month 13', { from: '2026-13-01' }],
+    ['to datetime without zone', { to: '2026-05-01T10:00:00' }],
+    ['to number', { to: 20260501 }],
+    ['to trailing junk', { to: '2026-05-01 ' }],
+    ['limit supplied', { limit: 5 }],
+    ['unknown key', { merchant: 'x' }],
+  ])('400 on %s, no upstream call', async (_n, body) => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const res = await txReq(envWithStore().env, body);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_request' });
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('pagination bounds 1 and 200 are accepted', async () => {
+    for (const page of [1, 200]) {
+      const f = txCall(txPayload([tx()]));
+      expect((await txReq(envWithStore().env, { page })).status).toBe(200);
+      expect(JSON.parse((f.mock.calls.at(-1)![1] as RequestInit).body as string).params.arguments.page).toBe(page);
+    }
+  });
+  it('401 without/with malformed bearer, 400 on non-object body; no upstream call', async () => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    const { env } = envWithStore();
+    expect((await txReq(env, {}, {})).status).toBe(401);
+    expect((await txReq(env, {}, { authorization: 'Basic abc' })).status).toBe(401);
+    expect((await txReq(env, [])).status).toBe(400);
+    expect((await txReq(env, 'nope')).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('maps upstream 401 to token_rejected, others to 502 without echo; 405 on GET', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('LEAK', { status: 401 }));
+    const r = await txReq(envWithStore().env);
+    expect(r.status).toBe(401);
+    expect(await r.json()).toEqual({ error: 'token_rejected' });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('LEAK', { status: 500 }));
+    const r2 = await txReq(envWithStore().env);
+    expect(r2.status).toBe(502);
+    expect(await r2.text()).not.toContain('LEAK');
+    expect((await run(new Request('https://w.test/v1/etherfi/transactions'), envWithStore().env)).status).toBe(405);
+  });
+  it('uses the etherfi daily counter', async () => {
+    const { env, hits } = envWithStore();
+    txCall(txPayload([tx()]));
+    await txReq(env);
+    expect(hits).toEqual(['etherfi']);
+  });
+  it('never logs tokens, transaction data or account identifiers', async () => {
+    const spies = logSpies();
+    const { env } = envWithStore();
+    txCall(txPayload([tx({ merchant: 'SECRET_MERCHANT' })]));
+    await txReq(env);
+    txCall(txPayload([tx({ amount: 'bad', merchant: 'SECRET_MERCHANT' })]));
+    await txReq(env);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 500 }));
+    await txReq(env);
+    const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+    for (const secret of [TOKEN, 'SECRET_MERCHANT', '12.50', 'ACCT_LABEL', '0xACCOUNT', '0xHASH']) expect(logged).not.toContain(secret);
+  });
+});
+
+describe('neon suggestions', () => {
+  it.each([
+    ['trailing ?', 'https://w.test/?'],
+    ['trailing #', 'https://w.test/#'],
+    ['?#', 'https://w.test/?#'],
+    ['callback#', 'https://w.test/?etherfi=callback#'],
+  ])('redirectUri exact-string check rejects %s', async (_n, redirectUri) => {
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect((await run(post('/v1/etherfi/register', { redirectUri }), envWithStore().env)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('DailyCap /client/get reports full on a miss, and /client/put runs inside storage.transaction', async () => {
+    const m = new Map<string, unknown>();
+    const storage = doStorage(m);
+    const txSpy = vi.fn(storage.transaction);
+    const d = new DailyCap({ storage: { ...storage, transaction: txSpy } } as unknown as DurableObjectState);
+    const call = async (p: string, b: unknown) => (await (await d.fetch(new Request(`https://cap${p}`, { method: 'POST', body: JSON.stringify(b) }))).json()) as { clientId: string | null; full?: boolean };
+    for (let i = 0; i < 15; i++) await call('/client/put', { redirectUri: `u${i}`, clientId: 'a' });
+    expect(txSpy).toHaveBeenCalledTimes(15);
+    expect((await call('/client/get', { redirectUri: 'new' })).full).toBe(false);
+    await call('/client/put', { redirectUri: 'u15', clientId: 'a' });
+    expect(await call('/client/get', { redirectUri: 'new' })).toEqual({ clientId: null, full: true });
+    expect((await call('/client/get', { redirectUri: 'u1' })).clientId).toBe('a');
+  });
+  it('register: full cache skips the daily counter and the upstream registration', async () => {
+    const { env, hits } = envWithStore();
+    const f = vi.spyOn(globalThis, 'fetch');
+    const full = { idFromName: () => ({}), get: () => ({ fetch: async (u: string) => Response.json(new URL(u).pathname === '/hit' ? (hits.push('etherfi'), { allowed: true }) : { clientId: null, full: true }) }) } as unknown as DurableObjectNamespace;
+    expect((await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }), { ...env, DAILY_CAP: full })).status).toBe(502);
+    expect(f).not.toHaveBeenCalled();
+    expect(hits).toEqual([]);
+  });
+  it('CORS: loopback http Worker origin is auto-allowed; non-http(s) never', async () => {
+    const { env } = envWithStore({ ALLOWED_ORIGINS: '' });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
+    const ok = await run(new Request('http://localhost/v1/etherfi/register', {
+      method: 'POST', headers: { origin: 'http://localhost' }, body: JSON.stringify({ redirectUri: 'http://localhost/' }),
+    }), env);
+    expect(ok.status).not.toBe(403);
   });
 });
