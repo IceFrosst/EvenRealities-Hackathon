@@ -11,8 +11,8 @@ workers_dev = true
 ALLOWED_ORIGINS = ""
 # Global daily request cap (fails closed). Worst case per request is bounded by
 # max_output_tokens (200/300) and the 300-char transcript, so this is also the spend cap:
-# - Hosted OpenRouter (openai/gpt-4.1-mini, $0.40/M in, $1.60/M out): ~$0.00026 typical / ~$0.00052 worst case,
-#   so 1500 req/day ~= $0.40 typical / $0.78 worst case per day (a €3-4 balance funds ~6,500-8,500 full checkouts).
+# - Hosted OpenRouter (openai/gpt-6-luna, $0.10/M in, $0.50/M out): ~$0.00016 typical / ~$0.00030 worst case,
+#   so 1500 req/day ~= $0.24 typical / $0.45 worst case per day (a €3-4 balance funds ~20,000 requests).
 DAILY_REQUEST_CAP = "1500"
 # Separate global daily cap for /v1/connect/* (exchange/card sync). Counted once per request even though
 # Coinbase/Bybit/Bitpanda data calls make two upstream calls (permissions check + data).
@@ -35,7 +35,7 @@ run_worker_first = ["/v1/*", "/health"]
 not_found_handling = "single-page-application"
 
 # Secrets (never in this file):
-#   wrangler secret put OPENROUTER_API_KEY   # hosted demo AI (openai/gpt-4.1-mini via OpenRouter)
+#   wrangler secret put OPENROUTER_API_KEY   # hosted demo AI (openai/gpt-6-luna via OpenRouter)
 #   wrangler secret put OPENAI_API_KEY       # optional fallback OpenAI server key
 
 [[durable_objects.bindings]]

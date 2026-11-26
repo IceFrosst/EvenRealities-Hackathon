@@ -11,13 +11,15 @@ export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const ANTHROPIC_VERSION = '2026-10-21';
 /** Pinned, fast and capable. OpenRouter slug: the user cannot choose. */
 export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
-export const OPENROUTER_MODEL = 'openai/gpt-4.1-mini';
+export const OPENROUTER_MODEL = 'openai/gpt-6-luna';
+/** No hidden reasoning: keeps latency and cost low (OpenRouter unified `reasoning` parameter). */
+export const OPENROUTER_REASONING = { effort: 'none' };
 
 /** USD per 1M tokens {input, output} per provider: the prices pinned in BYOK.md (used only by the eval spend estimate). */
 export const PRICES_USD_PER_M = {
   openai: { input: 0.10, output: 0.50 },
   anthropic: { input: 0.10, output: 0.50 },
-  openrouter: { input: 0.40, output: 1.60 },
+  openrouter: { input: 0.10, output: 0.50 },
 };
 
 /**
@@ -50,6 +52,7 @@ export function buildOpenRouterInterpret(input) {
       { role: 'user', content: interpretUserMessage(input) },
     ],
     response_format: { type: 'json_schema', json_schema: { name: 'interpretation', strict: true, schema: INTERPRET_SCHEMA } },
+    reasoning: OPENROUTER_REASONING,
     provider: { require_parameters: true },
   };
 }

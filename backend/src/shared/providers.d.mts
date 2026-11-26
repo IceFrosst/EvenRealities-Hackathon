@@ -4,6 +4,7 @@ export const OPENROUTER_URL: string;
 export const ANTHROPIC_VERSION: string;
 export const ANTHROPIC_MODEL: string;
 export const OPENROUTER_MODEL: string;
+export const OPENROUTER_REASONING: { readonly effort: string };
 export const PRICES_USD_PER_M: Record<'openai' | 'anthropic' | 'openrouter', { input: number; output: number }>;
 export function buildAnthropicInterpret(input: InterpretInput): Record<string, any>;
 export function buildOpenRouterInterpret(input: InterpretInput): Record<string, any>;

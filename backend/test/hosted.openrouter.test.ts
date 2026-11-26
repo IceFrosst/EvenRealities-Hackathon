@@ -17,8 +17,8 @@ const run = (req: Request, env = makeEnv({ OPENAI_API_KEY: undefined, OPENROUTER
 afterEach(() => vi.restoreAllMocks());
 
 describe('hosted OpenRouter route (OPENROUTER_API_KEY secret)', () => {
-  it('pins OPENROUTER_MODEL to openai/gpt-4.1-mini', () => {
-    expect(OPENROUTER_MODEL).toBe('openai/gpt-4.1-mini');
+  it('pins OPENROUTER_MODEL to openai/gpt-6-luna', () => {
+    expect(OPENROUTER_MODEL).toBe('openai/gpt-6-luna');
   });
 
   it('GET /health advertises hostedAi: openrouter when OPENROUTER_API_KEY is set, openai when only OPENAI_API_KEY is set, and omits it when neither is set', async () => {
@@ -35,7 +35,7 @@ describe('hosted OpenRouter route (OPENROUTER_API_KEY secret)', () => {
     expect(await rNone.json()).toEqual({ ok: true });
   });
 
-  it('/v1/interpret without BYOK routes to OpenRouter (openai/gpt-4.1-mini) with server secret and charges openrouter daily cap', async () => {
+  it('/v1/interpret without BYOK routes to OpenRouter (openai/gpt-6-luna) with server secret and charges openrouter daily cap', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(routerJson(goodInterp));
     const capKinds: string[] = [];
     const env = makeEnv({
@@ -64,7 +64,7 @@ describe('hosted OpenRouter route (OPENROUTER_API_KEY secret)', () => {
     expect(h.authorization).toBe(`Bearer ${OR_SERVER_SECRET}`);
     expect(h['x-title']).toBe('Two Cents');
     const body = JSON.parse((init as RequestInit).body as string);
-    expect(body.model).toBe('openai/gpt-4.1-mini');
+    expect(body.model).toBe('openai/gpt-6-luna');
     expect(body.provider).toEqual({ require_parameters: true });
     expect(body.response_format.json_schema.strict).toBe(true);
   });
@@ -99,7 +99,7 @@ describe('hosted OpenRouter route (OPENROUTER_API_KEY secret)', () => {
     const [url, init] = f.mock.calls[0]!;
     expect(url).toBe(OPENROUTER_URL);
     expect(((init as RequestInit).headers as Record<string, string>).authorization).toBe(`Bearer ${OR_SERVER_SECRET}`);
-    expect(JSON.parse((init as RequestInit).body as string).model).toBe('openai/gpt-4.1-mini');
+    expect(JSON.parse((init as RequestInit).body as string).model).toBe('openai/gpt-6-luna');
 
     // Currency guard still blocks foreign currency from hosted OpenRouter.
     f.mockResolvedValueOnce(routerText('That costs $18.50, over your cap.'));
@@ -191,5 +191,16 @@ describe('hosted OpenRouter route (OPENROUTER_API_KEY secret)', () => {
     expect(await hit('openrouter', 2)).toBe(false);
     expect(await hit('openai', 2)).toBe(true);
     expect(await hit('byok', 2)).toBe(true);
+  });
+});
+
+describe('OpenRouter requests disable hidden reasoning', () => {
+  it('interpret and explain both send reasoning effort none', async () => {
+    const { buildOpenRouterInterpret, OPENROUTER_REASONING } = await import('../src/shared/providers.mjs');
+    const { buildOpenRouterExplain } = await import('../src/byok.ts');
+    expect(OPENROUTER_REASONING).toEqual({ effort: 'none' });
+    const i = buildOpenRouterInterpret({ transcript: 'coffee 3 euros', locale: 'en', allowedCategoryIds: ['dining'] } as never) as Record<string, unknown>;
+    expect(i.reasoning).toEqual({ effort: 'none' });
+    expect((buildOpenRouterExplain('en', { a: 1 }) as Record<string, unknown>).reasoning).toEqual({ effort: 'none' });
   });
 });

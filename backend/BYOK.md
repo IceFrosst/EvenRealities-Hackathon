@@ -67,12 +67,12 @@ error and the phone falls back to the local parser (ADR: validation failure → 
 | --- | --- | --- |
 | OpenAI | Responses API `text.format` json_schema, strict (unchanged) | `gpt-6-luna`, reasoning none |
 | Anthropic | **JSON outputs**: `output_config.format = {type:'json_schema', schema}` (GA, no beta header; the old `output_format` param is deprecated). Chosen over forced-tool `tool_choice` because it is the documented constrained-decoding feature for "JSON in a specific format"; strict tool use is the tool-input variant. | `claude-haiku-5-5`, `max_tokens 200`, `thinking: {type:'disabled'}`, no tools |
-| OpenRouter | `response_format: {type:'json_schema', json_schema:{name, strict:true, schema}}` plus `provider.require_parameters: true` (route only to backends that honour it) | `openai/gpt-4.1-mini`, `max_tokens 200`, `stream:false` |
+| OpenRouter | `response_format: {type:'json_schema', json_schema:{name, strict:true, schema}}` plus `provider.require_parameters: true` (route only to backends that honour it) | `openai/gpt-6-luna`, `max_tokens 200`, `stream:false` |
 
 Docs: <https://platform.claude.com/docs/en/build-with-claude/structured-outputs> (read 2026-11-26: `output_config.format`, supported
 `anyOf` for nullables when `anyOf` is not mixed with `type`, `additionalProperties:false`, `stop_reason` `refusal`/`max_tokens` may
-break the schema → treated as unusable); <https://openrouter.ai/docs/guides/features/structured-outputs>. `openai/gpt-4.1-mini`
-supports strict `response_format: json_schema` natively ($0.40 in / $1.60 out per MTok) and responds quickly without reasoning
+break the schema → treated as unusable); <https://openrouter.ai/docs/guides/features/structured-outputs>. `openai/gpt-6-luna`
+supports strict `response_format: json_schema` natively ($0.10 in / $0.50 out per MTok) and responds quickly without reasoning
 overhead; any schema deviation fails `normalizeInterpretation` → 502 `invalid_output` → CLARIFY (safe, never a wrong amount).
 
 ### Eval per provider (never run by the agent)
@@ -127,7 +127,7 @@ the explanation as plain text …", and "under 300 characters" becomes "under 16
 - Response `choices[0].message.content`, `finish_reason` (`stop`, `length`, …): chat-completion reference.
 - Errors <https://openrouter.ai/docs/api-reference/errors>: 401 invalid credentials, 402 insufficient credits,
   403 forbidden (permissions/guardrail/moderation), 429 rate limited.
-- Model slug **`openai/gpt-4.1-mini`** ($0.40 in / $1.60 out per MTok, `max_tokens` supported, native strict
+- Model slug **`openai/gpt-6-luna`** ($0.10 in / $0.50 out per MTok, `max_tokens` supported, native strict
   `response_format: json_schema`, fast non-reasoning responses). Also used when the Worker has `OPENROUTER_API_KEY`
   configured as a Wrangler secret for hosted demo AI (bounded by `RATE_LIMITER` + `DAILY_REQUEST_CAP`). The user
   cannot choose a model.
