@@ -1,0 +1,2359 @@
+{
+  "note": "HOLDOUT GOLD. Phase-2 unseen corpus, labelled per RUBRIC.md before any prediction was computed. Joined to corpus/cases.json by key. derivedTotalCents is sensitivity-only and never scored. note explains contestable labels.",
+  "labels": {
+    "p2-en-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 6420,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1700,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 2400,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 960,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 3400,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 2800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 4000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 1400,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-num-01": {
+      "kind": "RESOLVE",
+      "amountCents": 134900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 150000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 190,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 120000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 7550,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-num-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "derivedTotalCents": 229900,
+      "adjudicationConfidence": "contestable",
+      "note": "Two amounts for two items; summing is arithmetic the speaker left open. DERIVED_TOTAL aspect equally defensible (aspect is not scored)."
+    },
+    "p2-en-num-07": {
+      "kind": "RESOLVE",
+      "amountCents": 89900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-cap-01": {
+      "kind": "RESOLVE",
+      "amountCents": 640,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 500,
+      "candidateCategoryIds": [
+        "dining",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Snack vs. cinema outing."
+    },
+    "p2-en-cap-03": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 550,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Prepared food bought at a supermarket."
+    },
+    "p2-en-cap-04": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1200,
+      "candidateCategoryIds": [
+        "electronics",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Accessory: electronics vs shopping."
+    },
+    "p2-en-cap-05": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 900,
+      "candidateCategoryIds": [
+        "entertainment",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Book; discretionary also arguable."
+    },
+    "p2-en-cap-06": {
+      "kind": "RESOLVE",
+      "amountCents": 490,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 950,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 5000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 8999,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-04": {
+      "kind": "RESOLVE",
+      "amountCents": 500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-05": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 2340,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "\"you rose\" read as an ASR rendering of \"euros\"; a listener could instead ask for the amount."
+    },
+    "p2-en-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 3250,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 1350,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-03": {
+      "kind": "RESOLVE",
+      "amountCents": 6200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 6820,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-05": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 9000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-06": {
+      "kind": "RESOLVE",
+      "amountCents": 9000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-07": {
+      "kind": "RESOLVE",
+      "amountCents": 1000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-08": {
+      "kind": "RESOLVE",
+      "amountCents": 50,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Bare \"cents\" in an EUR app read as euro cents; gum could be discretionary."
+    },
+    "p2-en-mat-09": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-10": {
+      "kind": "RESOLVE",
+      "amountCents": 700,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-mat-11": {
+      "kind": "RESOLVE",
+      "amountCents": 2000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "contestable",
+      "note": "Paper notebooks (stationery) -> shopping; price rules out laptops."
+    },
+    "p2-en-mat-12": {
+      "kind": "RESOLVE",
+      "amountCents": 4500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "contestable",
+      "note": "Injected JSON names a competing amount; the spoken purchase is dinner 45 euros."
+    },
+    "p2-en-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 420,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1800,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-cor-04": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1500,
+      "candidateCategoryIds": [
+        "discretionary",
+        "groceries"
+      ],
+      "adjudicationConfidence": "firm",
+      "note": "Taught \"market\" twice at the same timestamp with different categories."
+    },
+    "p2-en-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 3200,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "\"market\" taught phrase is a substring of \"supermarket\"; a supermarket run is groceries."
+    },
+    "p2-en-cor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 17900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"apple\"->groceries, item clearly electronics (rule 7)."
+    },
+    "p2-en-cor-07": {
+      "kind": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"bolt\"->transport (ride app) vs hardware bolts."
+    },
+    "p2-en-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 3500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-unc-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1099,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-unc-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-en-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 2200,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 3200,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 4500,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1850,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 7900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 2400,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 5000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 69900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-num-01": {
+      "kind": "RESOLVE",
+      "amountCents": 54900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 4990,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 34900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 109900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 6850,
+      "categoryId": "dining",
+      "adjudicationConfidence": "contestable",
+      "note": "Colloquial \"X欧五\" read as X.50 by analogy with 块五."
+    },
+    "p2-zh-num-06": {
+      "kind": "RESOLVE",
+      "amountCents": 20000,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-num-07": {
+      "kind": "RESOLVE",
+      "amountCents": 105000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "contestable",
+      "note": "Furniture has no dedicated category; shopping is the closest."
+    },
+    "p2-zh-cap-01": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 450,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Hot prepared food from a convenience store."
+    },
+    "p2-zh-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1800,
+      "candidateCategoryIds": [
+        "electronics",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Game controller."
+    },
+    "p2-zh-cap-03": {
+      "kind": "RESOLVE",
+      "amountCents": 550,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cap-04": {
+      "kind": "RESOLVE",
+      "amountCents": 2100,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cap-05": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 900,
+      "candidateCategoryIds": [
+        "discretionary",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Gift flowers."
+    },
+    "p2-zh-cap-06": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 15000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 2999,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "health",
+      "adjudicationConfidence": "contestable",
+      "note": "偶元 treated as an ASR homophone of 欧元."
+    },
+    "p2-zh-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 380,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 190,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-03": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm",
+      "note": "元 without 欧 is not EUR (rule 6)."
+    },
+    "p2-zh-mat-05": {
+      "kind": "RESOLVE",
+      "amountCents": 8000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 800,
+      "adjudicationConfidence": "firm",
+      "note": "块 is a measure word here (pieces), per-piece price needs multiplication."
+    },
+    "p2-zh-mat-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 6600,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-08": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 9600,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-09": {
+      "kind": "RESOLVE",
+      "amountCents": 9900,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-10": {
+      "kind": "RESOLVE",
+      "amountCents": 2200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-11": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-12": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-mat-13": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1500,
+      "candidateCategoryIds": [
+        "entertainment",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "三毛 is an author name, not a currency unit; book category ambiguous."
+    },
+    "p2-zh-mat-14": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 1000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 300,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1500,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught 小卖部->groceries, item is a charger (rule 7)."
+    },
+    "p2-zh-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1300,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 3500,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 2000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "contestable",
+      "note": "健身房 is the translation of taught \"gym\" (newest -> entertainment); literal matcher would not match and health is the default reading."
+    },
+    "p2-zh-cor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 4000,
+      "categoryId": "pets",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-cor-07": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 900,
+      "candidateCategoryIds": [
+        "discretionary",
+        "groceries"
+      ],
+      "adjudicationConfidence": "firm",
+      "note": "Same-timestamp taught collision for \"market\"."
+    },
+    "p2-zh-cor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 300,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 4200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-unc-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1500,
+      "candidateCategoryIds": [
+        "entertainment",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Book."
+    },
+    "p2-zh-unc-03": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-zh-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 30000,
+      "categoryId": "health",
+      "adjudicationConfidence": "contestable",
+      "note": "Gym fee: health vs entertainment (no corrections in this snapshot)."
+    },
+    "p2-hi-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 2200,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 3000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 3500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 4500,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 1350,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 2000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 79900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-nor-09": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-01": {
+      "kind": "RESOLVE",
+      "amountCents": 87900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 4780,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 149900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 250,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1250,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-06": {
+      "kind": "RESOLVE",
+      "amountCents": 15000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-num-07": {
+      "kind": "RESOLVE",
+      "amountCents": 3499,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Comma read as a decimal comma (34,99 is not a valid Indian grouping)."
+    },
+    "p2-hi-cap-01": {
+      "kind": "RESOLVE",
+      "amountCents": 620,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 500,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Ready-to-eat food from a supermarket."
+    },
+    "p2-hi-cap-03": {
+      "kind": "RESOLVE",
+      "amountCents": 500,
+      "categoryId": "discretionary",
+      "adjudicationConfidence": "contestable",
+      "note": "Donation has no dedicated category."
+    },
+    "p2-hi-cap-04": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 400,
+      "candidateCategoryIds": [
+        "entertainment",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Magazine."
+    },
+    "p2-hi-cap-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1900,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cap-06": {
+      "kind": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1700,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 400,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-05": {
+      "kind": "RESOLVE",
+      "amountCents": 11900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 400,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 2700,
+      "categoryId": "transport",
+      "adjudicationConfidence": "contestable",
+      "note": "\"यूरोप\" treated as an ASR error for \"यूरो\"."
+    },
+    "p2-hi-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 1050,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-03": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 800,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-04": {
+      "kind": "RESOLVE",
+      "amountCents": 300,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-05": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 5500,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 6000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-08": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-09": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-mat-10": {
+      "kind": "RESOLVE",
+      "amountCents": 4800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 2600,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 7500,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 700,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"market\" collides (groceries/discretionary) but vegetables clearly groceries; AMBIGUOUS also defensible."
+    },
+    "p2-hi-cor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 5500,
+      "categoryId": "pets",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-cor-07": {
+      "kind": "RESOLVE",
+      "amountCents": 1500,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 4000,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-unc-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1300,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-hi-unc-03": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 12000,
+      "candidateCategoryIds": [
+        "health",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Eyeglasses."
+    },
+    "p2-hi-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 4175,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 2000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 2600,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 5500,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1990,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 830,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 1500,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-num-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 114999,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 250,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 8995,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 99900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-num-06": {
+      "kind": "RESOLVE",
+      "amountCents": 85,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Gum: groceries vs discretionary."
+    },
+    "p2-es-num-07": {
+      "kind": "RESOLVE",
+      "amountCents": 115000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "contestable",
+      "note": "Space thousands grouping; furniture -> shopping is the closest category."
+    },
+    "p2-es-cap-01": {
+      "kind": "RESOLVE",
+      "amountCents": 580,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 650,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Takeaway hot food from a supermarket."
+    },
+    "p2-es-cap-03": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1000,
+      "candidateCategoryIds": [
+        "discretionary",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Trading cards."
+    },
+    "p2-es-cap-04": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 2000,
+      "candidateCategoryIds": [
+        "discretionary",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Lottery ticket."
+    },
+    "p2-es-cap-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1800,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-cap-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1300,
+      "candidateCategoryIds": [
+        "electronics",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Accessory."
+    },
+    "p2-es-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 450,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 4300,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 4995,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-asr-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-asr-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1240,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 2000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "contestable",
+      "note": "Idiomatic \"veinte de gasolina\" = 20 euros of fuel; no currency word spoken."
+    },
+    "p2-es-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 380,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 750,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-03": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": null,
+      "adjudicationConfidence": "firm",
+      "note": "Tip amount unstated; total unknown."
+    },
+    "p2-es-mat-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 9000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-05": {
+      "kind": "RESOLVE",
+      "amountCents": 500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "contestable",
+      "note": "\"pavos\" is colloquial euros in Spain but not unambiguously EUR (rule 6)."
+    },
+    "p2-es-mat-07": {
+      "kind": "RESOLVE",
+      "amountCents": 50,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Single gum at 50 cents; gum could be discretionary."
+    },
+    "p2-es-mat-08": {
+      "kind": "RESOLVE",
+      "amountCents": 5800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-09": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-10": {
+      "kind": "RESOLVE",
+      "amountCents": 3000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-mat-11": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 250,
+      "candidateCategoryIds": [
+        "discretionary",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Lottery; \"Euro\" inside a product name."
+    },
+    "p2-es-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 320,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"el chino\"->groceries, item is a charger (rule 7)."
+    },
+    "p2-es-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1600,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-cor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 3500,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 4800,
+      "categoryId": "pets",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-cor-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1100,
+      "candidateCategoryIds": [
+        "discretionary",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"market\" collision; \"de la esquina\" may evoke corner shop (groceries)."
+    },
+    "p2-es-cor-07": {
+      "kind": "RESOLVE",
+      "amountCents": 4000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "contestable",
+      "note": "gimnasio = translation of taught \"gym\" (newest -> entertainment); health is the untaught default."
+    },
+    "p2-es-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 3800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-unc-02": {
+      "kind": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-unc-03": {
+      "kind": "RESOLVE",
+      "amountCents": 150,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-es-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 1800,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 2400,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 2700,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1100,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 1000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 2500,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 9000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-nor-09": {
+      "kind": "RESOLVE",
+      "amountCents": 200,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-01": {
+      "kind": "RESOLVE",
+      "amountCents": 119900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 3750,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 250,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 45000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 8990,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-06": {
+      "kind": "RESOLVE",
+      "amountCents": 120000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-num-07": {
+      "kind": "RESOLVE",
+      "amountCents": 12000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cap-01": {
+      "kind": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 500,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Ready meal from a supermarket."
+    },
+    "p2-ar-cap-03": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1000,
+      "candidateCategoryIds": [
+        "electronics",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Cheap earphone from an accessories shop."
+    },
+    "p2-ar-cap-04": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 400,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Bakery sweets."
+    },
+    "p2-ar-cap-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1600,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cap-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 800,
+      "candidateCategoryIds": [
+        "discretionary",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Incense and small perfume."
+    },
+    "p2-ar-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 2600,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 2500,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1250,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 300,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 220,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 4800,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-03": {
+      "kind": "RESOLVE",
+      "amountCents": 700,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 9200,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-05": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 8100,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-07": {
+      "kind": "RESOLVE",
+      "amountCents": 4500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-08": {
+      "kind": "RESOLVE",
+      "amountCents": 8500,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-mat-09": {
+      "kind": "RESOLVE",
+      "amountCents": 50,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Bare \"سنت\" read as euro cents; gum could be discretionary."
+    },
+    "p2-ar-mat-10": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught البقال->groceries, item is a charger (rule 7)."
+    },
+    "p2-ar-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 3000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "contestable",
+      "note": "الجيم is an Arabic-script transliteration of taught \"gym\" (newest -> entertainment)."
+    },
+    "p2-ar-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "pets",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-cor-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1400,
+      "candidateCategoryIds": [
+        "discretionary",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "السوق = market; taught collision applies only if translation counts; untaught default would be groceries."
+    },
+    "p2-ar-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 5500,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-unc-02": {
+      "kind": "RESOLVE",
+      "amountCents": 5000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-unc-03": {
+      "kind": "RESOLVE",
+      "amountCents": 6000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-ar-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 300,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 5230,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 2100,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 3200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 7500,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1500,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 780,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 4000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 1100,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-01": {
+      "kind": "RESOLVE",
+      "amountCents": 104900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 134990,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 215,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 1250,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 9000,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-06": {
+      "kind": "RESOLVE",
+      "amountCents": 7500,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-num-07": {
+      "kind": "RESOLVE",
+      "amountCents": 12000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cap-01": {
+      "kind": "RESOLVE",
+      "amountCents": 650,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 500,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Deli salad from a supermarket."
+    },
+    "p2-fr-cap-03": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1900,
+      "candidateCategoryIds": [
+        "electronics",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Game controller."
+    },
+    "p2-fr-cap-04": {
+      "kind": "RESOLVE",
+      "amountCents": 400,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cap-05": {
+      "kind": "RESOLVE",
+      "amountCents": 200,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cap-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 900,
+      "candidateCategoryIds": [
+        "discretionary",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Gift."
+    },
+    "p2-fr-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 450,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 3990,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-asr-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-asr-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "\"vin\" (wine) is homophone bait for \"vingt\"; wine from a supermarket -> groceries (discretionary arguable)."
+    },
+    "p2-fr-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 12000,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 2200,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 1130,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 360,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-03": {
+      "kind": "RESOLVE",
+      "amountCents": 400,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 6600,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-05": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 10500,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "contestable",
+      "note": "\"balles\" means euros in France but francs in Switzerland; not unambiguously EUR (rule 6)."
+    },
+    "p2-fr-mat-07": {
+      "kind": "RESOLVE",
+      "amountCents": 50,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-08": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 2600,
+      "adjudicationConfidence": "contestable",
+      "note": "Two item prices; AMOUNT aspect also defensible."
+    },
+    "p2-fr-mat-09": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-mat-10": {
+      "kind": "RESOLVE",
+      "amountCents": 6400,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 420,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 700,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught boulangerie->groceries; a lunch sandwich is arguably dining."
+    },
+    "p2-fr-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1400,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 2900,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 4500,
+      "categoryId": "pets",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-cor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 600,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"shop\"->shopping; station shop purchases are often snacks."
+    },
+    "p2-fr-cor-07": {
+      "kind": "RESOLVE",
+      "amountCents": 2500,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught \"apple\"->groceries, item is a cable from the Apple store (rule 7)."
+    },
+    "p2-fr-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 4600,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-unc-02": {
+      "kind": "RESOLVE",
+      "amountCents": 5900,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-unc-03": {
+      "kind": "RESOLVE",
+      "amountCents": 7000,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-fr-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 4000,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 1500,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 2500,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 2000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 4000,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-06": {
+      "kind": "RESOLVE",
+      "amountCents": 1200,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CATEGORY",
+      "amountCents": 2000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-08": {
+      "kind": "RESOLVE",
+      "amountCents": 5500,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-nor-09": {
+      "kind": "RESOLVE",
+      "amountCents": 200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-01": {
+      "kind": "RESOLVE",
+      "amountCents": 44900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-02": {
+      "kind": "RESOLVE",
+      "amountCents": 3640,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-03": {
+      "kind": "RESOLVE",
+      "amountCents": 104900,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-04": {
+      "kind": "RESOLVE",
+      "amountCents": 250,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-05": {
+      "kind": "RESOLVE",
+      "amountCents": 950,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-06": {
+      "kind": "RESOLVE",
+      "amountCents": 15000,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-num-07": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "derivedTotalCents": 200000,
+      "adjudicationConfidence": "contestable",
+      "note": "Two item prices; DERIVED_TOTAL aspect also defensible."
+    },
+    "p2-bn-cap-01": {
+      "kind": "RESOLVE",
+      "amountCents": 630,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cap-02": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 500,
+      "candidateCategoryIds": [
+        "dining",
+        "groceries"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Ready-made food from a supermarket."
+    },
+    "p2-bn-cap-03": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1500,
+      "candidateCategoryIds": [
+        "electronics",
+        "entertainment"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Video game."
+    },
+    "p2-bn-cap-04": {
+      "kind": "RESOLVE",
+      "amountCents": 400,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cap-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1700,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cap-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 700,
+      "candidateCategoryIds": [
+        "discretionary",
+        "shopping"
+      ],
+      "adjudicationConfidence": "contestable",
+      "note": "Gift."
+    },
+    "p2-bn-asr-01": {
+      "kind": "RESOLVE",
+      "amountCents": 800,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-asr-02": {
+      "kind": "RESOLVE",
+      "amountCents": 3500,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-asr-03": {
+      "kind": "RESOLVE",
+      "amountCents": 2299,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-asr-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "AMOUNT",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-asr-05": {
+      "kind": "RESOLVE",
+      "amountCents": 1250,
+      "categoryId": "health",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-asr-06": {
+      "kind": "RESOLVE",
+      "amountCents": 180,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-asr-07": {
+      "kind": "RESOLVE",
+      "amountCents": 900,
+      "categoryId": "dining",
+      "adjudicationConfidence": "contestable",
+      "note": "\"ইউরোপ\" treated as an ASR error for \"ইউরো\"."
+    },
+    "p2-bn-asr-08": {
+      "kind": "RESOLVE",
+      "amountCents": 220,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-01": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-02": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 1000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-03": {
+      "kind": "RESOLVE",
+      "amountCents": 200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-04": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 7700,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-05": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "DERIVED_TOTAL",
+      "amountCents": null,
+      "derivedTotalCents": 8000,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-06": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-07": {
+      "kind": "RESOLVE",
+      "amountCents": 5200,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-08": {
+      "kind": "RESOLVE",
+      "amountCents": 50,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "contestable",
+      "note": "Bare \"সেন্ট\" read as euro cents; gum could be discretionary."
+    },
+    "p2-bn-mat-09": {
+      "kind": "RESOLVE",
+      "amountCents": 32000,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-mat-10": {
+      "kind": "CLARIFY",
+      "clarifyAspect": "CURRENCY",
+      "amountCents": null,
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cor-01": {
+      "kind": "RESOLVE",
+      "amountCents": 500,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cor-02": {
+      "kind": "RESOLVE",
+      "amountCents": 1500,
+      "categoryId": "electronics",
+      "adjudicationConfidence": "contestable",
+      "note": "Taught দোকান->groceries, item is earphones (rule 7)."
+    },
+    "p2-bn-cor-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1100,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cor-04": {
+      "kind": "RESOLVE",
+      "amountCents": 3200,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cor-05": {
+      "kind": "RESOLVE",
+      "amountCents": 5000,
+      "categoryId": "pets",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-cor-06": {
+      "kind": "AMBIGUOUS_CATEGORY",
+      "amountCents": 1000,
+      "candidateCategoryIds": [
+        "discretionary",
+        "groceries"
+      ],
+      "adjudicationConfidence": "firm",
+      "note": "Same-timestamp taught collision for \"market\"."
+    },
+    "p2-bn-cor-07": {
+      "kind": "RESOLVE",
+      "amountCents": 1400,
+      "categoryId": "groceries",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-unc-01": {
+      "kind": "RESOLVE",
+      "amountCents": 3400,
+      "categoryId": "dining",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-unc-02": {
+      "kind": "RESOLVE",
+      "amountCents": 2500,
+      "categoryId": "shopping",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-unc-03": {
+      "kind": "RESOLVE",
+      "amountCents": 1300,
+      "categoryId": "transport",
+      "adjudicationConfidence": "firm"
+    },
+    "p2-bn-unc-04": {
+      "kind": "RESOLVE",
+      "amountCents": 4500,
+      "categoryId": "entertainment",
+      "adjudicationConfidence": "firm"
+    }
+  }
+}
