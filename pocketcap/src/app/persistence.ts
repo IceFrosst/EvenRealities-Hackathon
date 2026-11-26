@@ -273,6 +273,7 @@ export class AppPersistence {
   private memory: boolean;
   private conn: SavedConnection | null = null;
   private cred: ByokCredential | null = null;
+  private byokChain: Promise<void> = Promise.resolve();
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(memoryOnly: boolean) => void>();
   private readonly delayMs: number;
@@ -345,7 +346,16 @@ export class AppPersistence {
    * when this phone cannot save encrypted data (the key is never held unencrypted) or the key does not
    * match the provider's format.
    */
-  async setByok(cred: ByokCredential | null): Promise<boolean> {
+  setByok(cred: ByokCredential | null): Promise<boolean> {
+    // Credential operations are serialized: a save/remove never starts until the previous one has finished
+    // (including its rollback), so `previous` is always the last durable value and a failed operation can never
+    // restore a value that a later, successful operation already replaced.
+    const op = this.byokChain.then(() => this.setByokNow(cred), () => this.setByokNow(cred));
+    this.byokChain = op.then(() => undefined, () => undefined);
+    return op;
+  }
+
+  private async setByokNow(cred: ByokCredential | null): Promise<boolean> {
     if (cred !== null && (this.memory || this.disabled || !this.store || parseByokCredential(cred) === null)) return false;
     // Nothing durable can exist on a phone that cannot store: removal is trivially complete.
     if (cred === null && (this.memory || this.disabled || !this.store)) {

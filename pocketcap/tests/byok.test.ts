@@ -384,6 +384,39 @@ describe('BYOK: durable-write failure is reported and rolled back', () => {
     expect(await p.setByok(null)).toBe(true);
     expect((await persistence(storage, keys).load()).byok).toBeNull();
   });
+  it('concurrent save (failing) + remove: removal really removes, nothing is resurrected', async () => {
+    class FailNext extends Mem {
+      failNext = 0;
+      setItem(k: string, v: string) {
+        if (this.failNext > 0) { this.failNext--; throw new Error('quota'); }
+        super.setItem(k, v);
+      }
+    }
+    const storage = new FailNext();
+    const keys = new Keys();
+    const p = persistence(storage, keys);
+    await p.load();
+    expect(await p.setByok(CRED)).toBe(true); // A saved
+    storage.failNext = 1; // the next write (save B) fails
+    const saveB = p.setByok({ provider: 'claude', key: KEYS.claude });
+    const remove = p.setByok(null); // started before save B has finished
+    expect(await saveB).toBe(false);
+    expect(await remove).toBe(true);
+    expect(p.byok()).toBeNull();
+    expect((await persistence(storage, keys).load()).byok).toBeNull();
+  });
+  it('concurrent save + save: the last one wins in memory and on disk', async () => {
+    const storage = new FailingMem();
+    const keys = new Keys();
+    const p = persistence(storage, keys);
+    await p.load();
+    const a = p.setByok(CRED);
+    const b = p.setByok({ provider: 'claude', key: KEYS.claude });
+    expect(await a).toBe(true);
+    expect(await b).toBe(true);
+    expect(p.byok()?.provider).toBe('claude');
+    expect((await persistence(storage, keys).load()).byok?.provider).toBe('claude');
+  });
   it('removal on a phone that cannot store is trivially complete', async () => {
     const memOnly = new AppPersistence(null, () => collectSaved(new SyntheticSessionState(), null));
     expect(await memOnly.setByok(null)).toBe(true);
