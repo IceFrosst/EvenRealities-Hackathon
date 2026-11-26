@@ -66,7 +66,7 @@ export interface CheckoutFixturePhrase {
 /** Labeled fixture phrases (simulated speech, not recognized audio). */
 export const CHECKOUT_FIXTURE_PHRASES: readonly CheckoutFixturePhrase[] = [
   { id: 'no', label: 'Headphones €150 (expect NO)', transcript: 'Headphones for 150 euros' },
-  { id: 'yes', label: 'Groceries €18.50 (expect YES)', transcript: 'Groceries eighteen fifty euros' },
+  { id: 'yes', label: 'Groceries €18.50 (expect YES)', transcript: 'Groceries eighteen euros fifty' },
   { id: 'clarify', label: 'Missing category (expect CLARIFY)', transcript: '35 euros' },
 ];
 

@@ -46,11 +46,11 @@ describe('M3 amount parsing is exact integer cents', () => {
   it.each([
     ['€18.50 for lunch', 1850],
     ['18 euros 50 for lunch', 1850],
-    ['eighteen fifty groceries', 1850],
+    ['groceries eighteen euros fifty', 1850],
     ['one hundred and fifty euros', 15000],
     ['two thousand five hundred euros', 250000],
     ['fifty cents', 50],
-    ['2 coffees for 5 euros', 500],
+    ['coffees for 5 euros', 500],
     ['1,500 euros laptop', 150000],
     ['18.5 euros', 1850],
     ['twenty five euros', 2500],
@@ -76,7 +76,7 @@ describe('M3 amount parsing is exact integer cents', () => {
 
 describe('M3 scenarios', () => {
   it('YES: groceries within safe spend, deterministic verdict before any explanation', () => {
-    const out = runCheckout(session, { transcript: 'Groceries eighteen fifty', requestId: 'r-yes', nowIso: NOW });
+    const out = runCheckout(session, { transcript: 'Groceries eighteen euros fifty', requestId: 'r-yes', nowIso: NOW });
     expect(out.decision).toBe('YES');
     expect(out.verdict).toMatchObject({ verdict: 'YES', reasonCode: 'WITHIN_SAFE_SPEND', amountCents: 1850, categoryId: 'groceries' });
     expect(out.saveForLaterEligible).toBe(false);
@@ -460,8 +460,9 @@ describe('M3 review fixes: parser never misparses silently', () => {
     expect(parseAmountEur('one thousand and fifty euros')).toEqual({ ok: true, amountCents: 105000 });
     expect(parseAmountEur('one thousand fifty euros')).toEqual({ ok: true, amountCents: 105000 });
     expect(parseAmountEur('€0.50')).toEqual({ ok: true, amountCents: 50 });
-    expect(parseAmountEur('three coffees for twelve euros')).toEqual({ ok: true, amountCents: 1200 });
-    expect(parseAmountEur('eighteen fifty euros')).toEqual({ ok: true, amountCents: 1850 });
+    expect(parseAmountEur('three coffees for twelve euros')).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' }); // count + price (round 5)
+    expect(parseAmountEur('coffees for twelve euros')).toEqual({ ok: true, amountCents: 1200 });
+    expect(parseAmountEur('eighteen euros fifty')).toEqual({ ok: true, amountCents: 1850 });
   });
 
   it('two remembered corrections of equal length for different categories are AMBIGUOUS', () => {
@@ -575,5 +576,48 @@ describe('M3 review fixes: wishlist recheck never returns a stale YES', () => {
       expect(store.save(o, { nowIso: NOW })).toEqual({ status: 'NOT_ELIGIBLE', reason: 'VERDICT_IS_NOT_NO' });
     }
     expect(store.list()).toHaveLength(0);
+  });
+});
+
+describe('M3 spoken price forms (spelled out)', () => {
+  it.each([
+    ['a euro fifty', 150],
+    ['one euro fifty', 150],
+    ['six euros fifty', 650],
+    ['twelve euros and thirty cents', 1230],
+  ])('%s -> %i', (t, cents) => {
+    expect(parseAmountEur(t)).toEqual({ ok: true, amountCents: cents });
+  });
+  // ROUND 6: ANY self-correction cue clarifies (never a retracted price).
+  it.each([['fifty euros no wait seventy euros'], ['fifty euros actually seventy']])('self-correction "%s" -> AMBIGUOUS_AMOUNT', (t) => {
+    expect(parseAmountEur(t)).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+  });
+  // LOCKED POLICY: unmarked spoken pairs are 100x magnitude-ambiguous (18.50 vs 1,850) -> always clarify.
+  it.each([
+    ['six fifty'], ['coffee six fifty'], ['nine ninety nine'], ['eighteen fifty'], ['eighteen fifty euros'],
+    ['laptop for eighteen fifty'], ['eighteen fifty groceries'], ['Groceries eighteen fifty'],
+  ])('unmarked spoken pair "%s" -> AMBIGUOUS_AMOUNT', (t) => {
+    expect(parseAmountEur(t)).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+    const out = runCheckout(session, { transcript: t, requestId: 'r-pair', nowIso: NOW });
+    expect(out.decision).toBe('CLARIFY');
+  });
+  it.each([['2x coffee 3 euros'], ['coffee x2 3 euros']])('ASCII multiplier "%s" -> AMBIGUOUS_AMOUNT', (t) => {
+    expect(parseAmountEur(t)).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
+  });
+  it.each(['coffee 50 yuan', 'coffee 50 taka', 'coffee 50 rmb', 'coffee 50 pesos', 'coffee 50 cad', 'coffee 50 dirham', 'coffee 50 lira', 'coffee 50 sterling'])(
+    'foreign currency word "%s" -> NON_EUR_CURRENCY',
+    (t) => {
+      expect(parseAmountEur(t)).toEqual({ ok: false, reason: 'NON_EUR_CURRENCY' });
+    },
+  );
+  it.each([
+    ['one fifty'],
+    ['five fifty euros'],
+    ['fifty euros then seventy euros'],
+    ['fifty euros no seventy euros'],
+    ['fifty euros rather than seventy euros'],
+    ['a euro fifty euros'],
+  ])('%s stays AMBIGUOUS_AMOUNT', (t) => {
+    expect(parseAmountEur(t)).toEqual({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
   });
 });

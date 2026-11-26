@@ -199,6 +199,13 @@ describe('M6 integration: glasses session and lens', () => {
     for (const locale of steps) {
       await shell.renderSevenScriptSpike(locale);
       const view = await session.submitTranscript(locale === 'en' ? english : plain);
+      if (locale === 'en') {
+        // Round 8: "|" is outside the closed-world character whitelist, so the English utterance clarifies (never a wrong YES/NO),
+        // and it must not be served the other locale's cached result for the same words.
+        expect(view.result, locale).toMatchObject({ decision: 'CLARIFY', locale });
+        expect(view.canSave, locale).toBe(false);
+        continue;
+      }
       expect(view.result, locale).toMatchObject({ decision: 'NO', locale, amountCents: 15000, categoryId: 'transport' });
       expect(view.saveStatus, locale).toBe('NONE');
       expect(view.canSave, locale).toBe(true);
