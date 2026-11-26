@@ -1,5 +1,5 @@
 import {
-  CURRENCY_SYMBOLS, OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
+  OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
   normalizeInterpretation,
 } from './shared/openai.mjs';
 import {
@@ -8,6 +8,7 @@ import {
 } from './etherfi.ts';
 import { MAX_CONNECT_BODY_BYTES, parseConnectBody, runConnect } from './connect.ts';
 import { FxError, getFxRates } from './fx.ts';
+import { explainTextAllowed } from './guard.ts';
 import { discard, readCapped } from './limits.ts';
 import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
@@ -217,10 +218,9 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
   if (typeof text !== 'string' || text.trim() === '' || text.length > 600) {
     return json(502, { error: 'upstream_error' }, cors);
   }
-  // Closed-world guard: only the home currency's symbol may appear.
+  // Closed-world guard: only the home currency (symbol, code, words) may appear.
   const home = String(input.facts.currency);
-  const foreign = Object.entries(CURRENCY_SYMBOLS).filter(([c]) => c !== home).map(([, sym]) => sym as string);
-  if (foreign.some((sym) => text.includes(sym))) return json(502, { error: 'upstream_error' }, cors);
+  if (!explainTextAllowed(text, home)) return json(502, { error: 'upstream_error' }, cors);
   return json(200, {
     schemaVersion: '1', provider: 'openai', locale: input.locale, explanationText: text.trim(), source: 'provider',
   }, cors);
