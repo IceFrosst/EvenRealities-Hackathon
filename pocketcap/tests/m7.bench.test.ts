@@ -91,6 +91,13 @@ class HoldAdapter extends BrowserHarnessBridgeAdapter {
     }
     return super.rebuildPageContainer(c);
   }
+  override async textContainerUpgrade(c: Parameters<BrowserHarnessBridgeAdapter['textContainerUpgrade']>[0]): Promise<boolean> {
+    if (this.hold > 0) {
+      this.hold -= 1;
+      await new Promise<void>((r) => this.releases.push(r));
+    }
+    return super.textContainerUpgrade(c);
+  }
 }
 
 // ------------------------------------------------------------- loopback BFF + guard
@@ -434,8 +441,10 @@ describe('d. trials that never reach a card are recorded, not dropped', () => {
     rig.recorder.markInput();
     const p = rig.session.submitTranscript(phrase('no'), 'fixture');
     await tick(2);
-    expect(await rig.controller.startPttListening()).toBe(true); // capture opens while the render is held
+    const started = rig.controller.startPttListening(); // capture opens; its card queues behind the held render
+    await tick(2);
     rig.adapter.releases.shift()!();
+    expect(await started).toBe(true);
     await p;
     rig.recorder.settle();
     const [t] = rig.recorder.trials();

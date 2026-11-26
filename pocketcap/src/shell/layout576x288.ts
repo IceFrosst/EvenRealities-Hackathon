@@ -273,14 +273,26 @@ export function buildG2RebuildPageContainer(card: G2CardViewModel): RebuildPageC
   return container;
 }
 
+/** In-place full replacement of the body text (documented: contentOffset 0, contentLength 0; max 2000 chars). */
 export function buildG2BodyTextUpgrade(card: G2CardViewModel): TextContainerUpgrade {
-  const content = clipUtf8Bytes(card.bodyText, MAX_TEXT_CONTAINER_BYTES);
   return new TextContainerUpgrade({
     containerID: BODY_CONTAINER_ID,
     containerName: BODY_CONTAINER_NAME,
     contentOffset: 0,
-    contentLength: utf8ByteLength(content),
-    content,
+    contentLength: 0,
+    content: clipUtf8Bytes(card.bodyText, MAX_TEXT_CONTAINER_BYTES),
     textColor: 4,
+  });
+}
+
+/** In-place full replacement of the banner text. */
+export function buildG2BannerTextUpgrade(card: G2CardViewModel): TextContainerUpgrade {
+  return new TextContainerUpgrade({
+    containerID: BANNER_CONTAINER_ID,
+    containerName: BANNER_CONTAINER_NAME,
+    contentOffset: 0,
+    contentLength: 0,
+    content: clipUtf8Bytes(card.bannerLine, MAX_TEXT_CONTAINER_BYTES),
+    textColor: 2,
   });
 }

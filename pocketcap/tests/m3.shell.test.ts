@@ -41,6 +41,12 @@ class DeferredRebuildAdapter extends StrictBridgeAdapter {
     await new Promise<void>((resolve) => this.pending.push(resolve));
     return ok;
   }
+  override async textContainerUpgrade(upgrade: Parameters<BrowserHarnessBridgeAdapter['textContainerUpgrade']>[0]): Promise<boolean> {
+    const ok = await super.textContainerUpgrade(upgrade);
+    if (!this.hold) return ok;
+    await new Promise<void>((resolve) => this.pending.push(resolve));
+    return ok;
+  }
   releaseAll(): void {
     for (const r of this.pending.splice(0)) r();
   }
@@ -93,11 +99,11 @@ describe('M3 shell checkout integration (simulated transcript, keyless, read-onl
     expect(adapter.callLog.filter((c) => c.method === 'audioControl')).toEqual([]);
   });
 
-  it('keeps the startup invariant: one startup page first, later cards only via rebuild', async () => {
+  it('keeps the startup invariant: one startup page first, later cards only via in-place text upgrade', async () => {
     const { adapter, session } = await setup();
     await session.submitTranscript(phrase('yes'), 'fixture');
     const methods = adapter.callLog.map((c) => c.method);
-    expect(methods).toEqual(['connect', 'createStartUpPageContainer', 'rebuildPageContainer']);
+    expect(methods).toEqual(['connect', 'createStartUpPageContainer', 'textContainerUpgrade']);
   });
 
   it('displays the authoritative NO with exact amount, simulated label and read-only notice', async () => {
@@ -331,9 +337,12 @@ describe('M3 shell checkout integration (simulated transcript, keyless, read-onl
       const pending = session.submitTranscript(phrase('no'), 'fixture');
       await tick();
       adapter.hold = false;
-      expect(await controller.startPttListening()).toBe(true);
-      expect(controller.getSnapshot().state).toBe('LISTENING');
+      // Bridge calls are serialized: the PTT card queues behind the held card write.
+      const started = controller.startPttListening();
+      await tick();
       adapter.releaseAll();
+      expect(await started).toBe(true);
+      expect(controller.getSnapshot().state).toBe('LISTENING');
       const view = await pending;
       expect(controller.getSnapshot().state).toBe('LISTENING');
       expect(controller.getSnapshot().card?.headlineLine).not.toContain('NO');
@@ -348,11 +357,13 @@ describe('M3 shell checkout integration (simulated transcript, keyless, read-onl
       const pending = session.submitTranscript(phrase('yes'), 'fixture');
       await tick();
       adapter.hold = false;
-      await controller.startPttListening();
+      const started = controller.startPttListening();
+      await tick();
+      adapter.releaseAll(); // serialized: the held write resolves before the PTT card is sent
+      await started;
       adapter.emitSyntheticPcmFrame(3200);
       await controller.stopPttListening();
       expect(controller.getSnapshot().state).toBe('CAPTURED');
-      adapter.releaseAll();
       await pending;
       expect(controller.getSnapshot().state).toBe('CAPTURED');
 
@@ -413,12 +424,12 @@ describe('M3 shell checkout integration (simulated transcript, keyless, read-onl
       expect(session.getView()).toMatchObject({ saveStatus: 'SAVED', savedCount: 1 });
       expect(controller.getSnapshot().card?.actionHintLine).toMatch(/Saved/);
       // duplicate lens taps are ignored: no state change, no extra render
-      const renders = adapter.callLog.filter((c) => c.method === 'rebuildPageContainer').length;
+      const renders = adapter.callLog.filter((c) => c.method === 'textContainerUpgrade').length;
       adapter.emitTestEvent(clickEvent());
       adapter.emitTestEvent(clickEvent());
       await tick();
       expect(session.getView()).toMatchObject({ saveStatus: 'SAVED', savedCount: 1 });
-      expect(adapter.callLog.filter((c) => c.method === 'rebuildPageContainer').length).toBe(renders);
+      expect(adapter.callLog.filter((c) => c.method === 'textContainerUpgrade').length).toBe(renders);
     });
 
     it('rejects save and lens taps while LISTENING / CAPTURED / SPIKE_PREVIEW after an old NO', async () => {
