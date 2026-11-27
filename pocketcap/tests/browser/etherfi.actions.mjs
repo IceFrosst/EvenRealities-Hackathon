@@ -132,7 +132,7 @@ async function mockFlow(browser, scheme) {
   c('Money source fits 390x844', await fits(page));
   await shot('01-source-default');
   await page.tap(T('source-etherfi'));
-  c('ether.fi path shows 5 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '5');
+  c('ether.fi path shows 6 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '6');
   await page.tap(T('onboarding-next'));
   c('Connect step: heading focused, step 2 of 5', (await step(page)) === 'connect' && (await focusedOn(page, 'onboarding-heading')) && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '2');
   c('Connect: what it reads, three short steps, 90-day note, sample note', /reads your ether\.fi balance/.test(await txt(T('etherfi-reads'))) && (await page.locator(`${T('etherfi-guide')} li`).count()) === 3 && /read-only Balances/.test(await txt(T('etherfi-guide'))) && /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))) && /not your money/.test(await txt(T('etherfi-sample-note'))));
@@ -153,7 +153,9 @@ async function mockFlow(browser, scheme) {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(CUR_SHOTS, `${scheme}-onboarding-currency-picker.png`) });
   await page.tap(T('onboarding-next'));
-  c('Payday and goal fits 390x844', (await step(page)) === 'month' && (await fits(page)));
+  c('Goal fits 390x844', (await step(page)) === 'goal' && (await fits(page)));
+  await page.tap(T('onboarding-next'));
+  c('Limits fits 390x844', (await step(page)) === 'limits' && (await fits(page)));
   await page.tap(T('onboarding-next'));
   c('glasses tip fits 390x844', (await step(page)) === 'tip' && (await fits(page)));
   await page.tap(T('onboarding-finish'));
@@ -313,6 +315,7 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       } else {
         c('EUR account, EUR home: no exchange rate is ever requested', log.fx === 0, `fx=${log.fx}`);
       }
+      await page.tap(T('onboarding-next'));
       await page.tap(T('onboarding-next'));
       await page.tap(T('onboarding-next'));
       await page.tap(T('onboarding-finish'));
@@ -475,6 +478,7 @@ async function usdHomeFlow(browser, scheme) {
   await shot('onboarding-currency-picker-usd');
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-finish'));
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
@@ -540,6 +544,7 @@ async function rejectedFlow(browser) {
   await page.tap(T('onboarding-next'));
   await page.tap(T('etherfi-connect'));
   await page.waitForFunction(() => /Connected/.test(document.querySelector('[data-testid="etherfi-status"]')?.textContent ?? ''), null, { timeout: 10000 });
+  await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));

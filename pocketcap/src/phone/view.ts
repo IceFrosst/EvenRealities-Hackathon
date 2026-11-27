@@ -406,7 +406,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   homeEditPayday.replaceChildren(el('span', { className: 'visually-hidden', text: 'Edit payday' }));
   const goalLine = el('p', { className: 'pc-goal-line' }, el('span', { className: 'pc-goal-name' }), el('span', { className: 'pc-money' }));
   const goalFill = el('div', { className: 'pc-bar-fill' });
-  const goalNote = el('p', { className: 'pc-note' });
   const homeEditGoal = button('Edit goal', 'home-edit-goal', () => {
     openSetting(profileDetails);
     pGoalTarget.focus({ preventScroll: true });
@@ -417,7 +416,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     { className: 'pc-goal', testId: 'home-goal' },
     goalLine,
     el('div', { className: 'pc-bar-track', attrs: { 'aria-hidden': 'true' } }, goalFill),
-    goalNote,
     homeEditGoal,
   );
 
@@ -2145,7 +2143,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setText(name!, goal.name);
       setText(money!, `${eur(goal.allocatedCents)} of ${eur(goal.targetCents)}`);
       goalFill.style.width = `${goal.targetCents > 0 ? Math.min(100, Math.floor((goal.allocatedCents * 100) / goal.targetCents)) : 0}%`;
-      setText(goalNote, 'Protected: answers never spend what this goal needs.');
     }
 
     // Setup nudge (quiet, dismissible, never says "sample")

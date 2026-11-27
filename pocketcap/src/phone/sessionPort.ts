@@ -120,6 +120,22 @@ export class SessionPhonePort implements PhonePort {
         return fail('INVALID_SETUP', 'Goal amounts are not valid. Nothing changed.');
       }
     }
+    const created = edit.newGoal;
+    if (created) {
+      if (goal) return fail('INVALID_SETUP', 'Edit the goal or add a new one, not both. Nothing changed.');
+      if (s.protectedGoals.some((g) => g.protected)) return fail('INVALID_SETUP', 'There is already a goal. Nothing changed.');
+      const name = typeof created.name === 'string' ? created.name.trim() : '';
+      if (name.length === 0 || name.length > 40) return fail('INVALID_SETUP', 'Goal name: use 1 to 40 characters. Nothing changed.');
+      if (
+        !Number.isSafeInteger(created.targetCents) ||
+        !Number.isSafeInteger(created.allocatedCents) ||
+        created.targetCents <= 0 ||
+        created.allocatedCents < 0 ||
+        created.allocatedCents > created.targetCents
+      ) {
+        return fail('INVALID_SETUP', 'Goal amounts are not valid. Nothing changed.');
+      }
+    }
     // A live balance from a connected source is read-only here: the sample bank balance under it
     // is kept as it was, so disconnecting brings back exactly the sample numbers.
     const live = this.state.liveBank() !== null;
@@ -129,6 +145,19 @@ export class SessionPhonePort implements PhonePort {
       accounts: s.accounts.map((a) => (a.id === edit.bankAccountId && !live ? { ...a, balanceCents: edit.bankBalanceCents } : { ...a })),
       protectedGoals: s.protectedGoals.map((g) =>
         goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : { ...g },
+      ).concat(
+        created
+          ? [
+              {
+                id: 'goal-user',
+                name: created.name.trim(),
+                targetCents: created.targetCents,
+                allocatedCents: created.allocatedCents,
+                dueAtIso: edit.nextPaydayIso,
+                protected: true,
+              },
+            ]
+          : [],
       ),
     };
     // The typed bank balance is what the form showed, i.e. it already includes any labelled

@@ -28,6 +28,7 @@ import {
   PhoneController,
   SessionPhonePort,
   centsToInput,
+  deriveCategories,
   deriveProfile,
   firstSentence,
   isoToDateInput,
@@ -37,6 +38,9 @@ import {
   type PhoneMount,
 } from './phone/index.ts';
 import { cloneLockup } from './app/brand.ts';
+
+/** The common categories offered on the optional Limits step of the first run (more in Settings). */
+const ONBOARDING_LIMIT_IDS = ['groceries', 'dining', 'transport', 'entertainment', 'shopping'] as const;
 import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
 import {
   createEtherfiConnector,
@@ -411,8 +415,12 @@ function renderCheckoutPanel(
     panel.dataset.decision = r ? r.decision : 'NONE';
     verdictEl.textContent = r
       ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${titleCase(r.categoryId)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
-      : 'No result yet';
-    reasonEl.textContent = r ? firstSentence(r.detailText) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : 'Pick a situation or type one above.';
+      : '';
+    reasonEl.textContent = r ? firstSentence(r.detailText) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : '';
+    // No placeholder card: the result card exists only once there is an answer (or a saved item to recheck).
+    verdictEl.hidden = r === null;
+    reasonEl.hidden = reasonEl.textContent === '';
+    result.hidden = r === null && !v.canRecheck;
     guidance.textContent = r?.decision === 'CLARIFY' ? 'Add the amount and a category (for example, groceries), then ask again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
     const fromSpeech = r !== null && v.inputSource === 'speech';
     inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
@@ -562,6 +570,23 @@ function renderApp(
       // connected balance and card spending again into the new home currency.
       if (state.setHomeCurrency(currency).ok) etherfi.rehome();
     },
+    initialLimits: () => {
+      const caps = deriveCategories(state.snapshot());
+      return ONBOARDING_LIMIT_IDS.flatMap((id) => {
+        const c = caps.find((x) => x.id === id);
+        return c ? [{ categoryId: c.id, label: c.label, currentText: c.monthlyLimitCents !== undefined ? centsToInput(c.monthlyLimitCents) : '' }] : [];
+      });
+    },
+    onLimits: async (inputs) => {
+      if (!phone.getState().data) await phone.load();
+      for (const i of inputs) {
+        if (!(await phone.saveCategoryCap({ categoryId: i.categoryId, label: i.label, limitText: i.limitText }))) {
+          const op = phone.getState().ops.cap;
+          return op?.kind === 'FAILED' ? op.failure.message : 'Could not save the limit.';
+        }
+      }
+      return null;
+    },
     initialProfile: () => {
       const p = deriveProfile(state.snapshot());
       return {
@@ -584,7 +609,7 @@ function renderApp(
               goalTargetText: input.goalTargetText || centsToInput(p.goal.targetCents),
               goalSavedText: centsToInput(p.goal.allocatedCents),
             }
-          : {}),
+          : { goalName: input.goalName, goalTargetText: input.goalTargetText }),
       });
       if (ok) return null;
       const op = phone.getState().ops.profile;
@@ -714,7 +739,7 @@ function renderApp(
   const demoBrand = el('div', { className: 'demo-brand' });
   const icon = cloneLockup('icon', 'demo-icon');
   if (icon) demoBrand.append(icon);
-  demoBrand.append(el('span', { className: 'demo-name', text: 'two cents' }), el('span', { className: 'demo-label', text: 'Demo mode' }));
+  demoBrand.append(el('span', { className: 'demo-name', text: 'two cents' }));
   const exit = el('button', { className: 'demo-exit', text: 'Exit demo', testId: 'demo-exit', attrs: { type: 'button' } });
   exit.addEventListener('click', () => {
     window.location.hash = hashForMode('app');

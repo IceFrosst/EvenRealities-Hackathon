@@ -234,13 +234,18 @@ export class FixturePhonePort implements PhonePort {
     if (!s.accounts.some((a) => a.id === edit.bankAccountId && a.type === 'BANK_EUR')) return fail('NOT_FOUND', 'bank');
     const goal = edit.goal;
     if (goal && !s.protectedGoals.some((g) => g.id === goal.goalId)) return fail('NOT_FOUND', 'goal');
+    const created = edit.newGoal;
     return this.commit({
       ...s,
       nextPaydayIso: edit.nextPaydayIso,
       accounts: s.accounts.map((a) => (a.id === edit.bankAccountId ? { ...a, balanceCents: edit.bankBalanceCents } : a)),
-      protectedGoals: s.protectedGoals.map((g) =>
-        goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : g,
-      ),
+      protectedGoals: s.protectedGoals
+        .map((g) => (goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : g))
+        .concat(
+          created
+            ? [{ id: 'goal-user', name: created.name, targetCents: created.targetCents, allocatedCents: created.allocatedCents, dueAtIso: edit.nextPaydayIso, protected: true }]
+            : [],
+        ),
     });
   }
 

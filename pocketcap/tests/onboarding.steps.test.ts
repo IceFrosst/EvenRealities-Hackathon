@@ -1,6 +1,6 @@
 /**
  * Static checks for the stepped first run (one decision per screen): Welcome -> Money source ->
- * Connect (ether.fi or wallet only) -> Home currency -> glasses tip. The live, rendered walk of every
+ * Connect (ether.fi or wallet only) -> Home currency -> Goal -> Limits -> glasses tip. The live, rendered walk of every
  * path is in tests/browser/onboarding.actions.mjs, etherfi.actions.mjs and shell-ui.actions.mjs.
  */
 import fs from 'node:fs';
@@ -27,18 +27,43 @@ const summary = block('const renderSummary = (): void =>', 'const back = (): voi
 
 describe('first run: one decision per step', () => {
   it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths', () => {
-    expect(view).toContain("type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'month' | 'tip';");
+    expect(view).toContain("type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
     expect(view).toContain("const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';");
-    expect(view).toContain("needsConnect() ? ['source', 'connect', 'currency', 'month', 'tip'] : ['source', 'currency', 'month', 'tip']");
+    expect(view).toContain("needsConnect() ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip']");
   });
 
-  it('Payday and goal step has payday, optional goal fields, and Continue pinned at bottom', () => {
-    const monthStep = block('const month = (): HTMLElement =>', 'const tip = (): HTMLElement =>');
-    for (const id of ["'ob-payday'", "'ob-goal-name'", "'ob-goal-target'", "'ob-month-error'"]) expect(monthStep).toContain(id);
-    expect(monthStep).toContain('foot(nextButton())');
-    expect(COPY.monthTitle).toBe('Payday and goal');
+  it('Goal and Limits are separate, optional steps, each with a Not now action', () => {
+    const goalStep = block('const goal = (): HTMLElement =>', 'const limits = (): HTMLElement =>');
+    const limitsStep = block('const limits = (): HTMLElement =>', 'const tip = (): HTMLElement =>');
+    for (const id of ["'ob-payday'", "'ob-goal-name'", "'ob-goal-target'", "'ob-month-error'", "'onboarding-goal-skip'"]) expect(goalStep).toContain(id);
+    for (const id of ['`ob-limit-${r.categoryId}`', "'ob-limits-error'", "'onboarding-limits-skip'"]) expect(limitsStep).toContain(id);
+    expect(goalStep).not.toContain('limits-fields');
+    expect(limitsStep).not.toContain('ob-goal-');
+    // Empty fields continue without saving anything.
+    expect(goalStep).toMatch(/payday === '' && goalName === '' && goalTargetText === ''\) \{\s*go\('limits'\)/);
+    expect(limitsStep).toMatch(/entries\.length === 0 \|\| !options\.onLimits\) \{\s*go\('tip'\)/);
+    expect(COPY.notNow).toBe('Not now');
+  });
+
+  it('every onboarding text input shows an example as a native placeholder and keeps a visible label', () => {
+    expect(COPY.goalNamePlaceholder).toBe('e.g. New laptop');
+    expect(COPY.goalAmountPlaceholder).toBe('e.g. 600');
+    expect(COPY.limitPlaceholderGroceries).toBe('e.g. 300');
+    expect(view).toContain("i.setAttribute('placeholder', placeholder);");
+    expect(view).toContain("l.append(document.createTextNode(label));");
+    // Fields start empty (placeholder, not prefilled values).
+    expect(view).toContain("monthDraft = { paydayDate: '', goalName: '', goalTargetText: '' };");
+    expect(view).toContain("limitsDraft = {};");
+    expect(view).toContain("inp.setAttribute('placeholder', selected?.placeholder ?? '');");
+  });
+
+  it('the removed onboarding lines are gone', () => {
+    expect(view).not.toContain('You can change this later in Settings.');
+    expect(view).not.toContain("'demo-note'");
+    expect(JSON.stringify(COPY)).not.toContain('You can change this later in Settings.');
+    expect(JSON.stringify(COPY)).not.toContain('sample money data');
   });
 
   it('progress shows the real number of steps for the chosen path and stays decorative', () => {

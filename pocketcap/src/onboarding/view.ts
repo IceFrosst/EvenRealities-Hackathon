@@ -146,6 +146,18 @@ export interface OnboardingPaydayGoalInput {
   readonly goalTargetText: string;
 }
 
+export interface OnboardingLimitRow {
+  readonly categoryId: string;
+  readonly label: string;
+  readonly currentText: string;
+}
+
+export interface OnboardingLimitInput {
+  readonly categoryId: string;
+  readonly label: string;
+  readonly limitText: string;
+}
+
 export interface OnboardingOptions {
   /** Where the finished setup is summarised (Settings > Money source). */
   readonly summaryHost?: HTMLElement;
@@ -165,18 +177,22 @@ export interface OnboardingOptions {
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
   /** Current profile defaults for the Payday and goal step. */
   readonly initialProfile?: () => OnboardingProfileDefaults | null;
-  /** Saves edited payday/goal values via the phone controller; returns an error message or null on success. */
+  /** Category rows for the Limits step (a few common categories, each with its current limit text if any). */
+  readonly initialLimits?: () => readonly OnboardingLimitRow[];
+  /** Saves the filled limits via the phone controller; returns an error message or null on success. */
+  readonly onLimits?: (inputs: readonly OnboardingLimitInput[]) => Promise<string | null>;
+  /** Saves edited payday/goal values (empty fields keep the current value); returns an error message or null on success. */
   readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => Promise<string | null>;
 }
 
 /** The first-run screens, in order. Connect appears only for ether.fi or a wallet. */
-type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'month' | 'tip';
+type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';
 
 /**
  * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Money source ->
- * Connect (ether.fi or wallet only) -> Home currency -> Payday and goal -> glasses tip, with Back
+ * Connect (ether.fi or wallet only) -> Home currency -> Goal -> Limits -> glasses tip, with Back
  * and Skip on every step and one primary button pinned at the bottom. The model stays on step 1
- * through Money source, Connect and Home currency and moves to step 2 on Payday and goal / tip.
+ * through Money source, Connect and Home currency and moves to step 2 on Goal / Limits / tip.
  * Explanations are made on this phone, so there is no step for them. Performs no network or storage
  * access itself; the host remembers the finished choice through `onSetupChange`. A model that is
  * already done (a remembered setup) shows no first run, only the Settings summary.
@@ -191,7 +207,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const isLive = (): boolean => liveStatus()?.phase === 'connected';
   const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const path = (): Screen[] => (needsConnect() ? ['source', 'connect', 'currency', 'month', 'tip'] : ['source', 'currency', 'month', 'tip']);
+  const path = (): Screen[] => (needsConnect() ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip']);
   // Returning from ether.fi lands back on its Connect step.
   let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
@@ -199,6 +215,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let monthDraft: { paydayDate: string; goalName: string; goalTargetText: string } | null = null;
   let monthInitial: OnboardingProfileDefaults | null = null;
   let monthError = '';
+  let limitsDraft: Record<string, string> | null = null;
+  let limitsInitial: readonly OnboardingLimitRow[] = [];
+  let limitsError = '';
   let monthSaving = false;
   let focusAfter: string | null = options.startAtSource ? 'onboarding-heading' : null;
   /** The screen drawn last: a new screen gets the (motion-safe) step transition, a redraw does not. */
@@ -323,6 +342,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         monthDraft = null;
         monthInitial = null;
         monthError = '';
+        limitsDraft = null;
+        limitsError = '';
         screen = 'source';
         focusAfter = 'onboarding-heading';
         options.onRestart?.();
@@ -345,6 +366,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       monthDraft = null;
       monthInitial = null;
       monthError = '';
+      limitsDraft = null;
+      limitsError = '';
       errors = {};
       etherfiError = false;
       fromRobinhood = true;
@@ -366,8 +389,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     etherfiError = false;
     monthError = '';
     if (screen === 'tip') {
-      go('month');
-    } else if (screen === 'month') {
+      go('limits');
+    } else if (screen === 'limits') {
+      go('goal');
+    } else if (screen === 'goal') {
       model.back();
       go('currency');
     } else if (screen === 'currency') go(needsConnect() ? 'connect' : 'source');
@@ -416,9 +441,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
             ? connect()
             : screen === 'currency'
               ? currency()
-              : screen === 'month'
-                ? month()
-                : tip();
+              : screen === 'goal'
+                ? goal()
+                : screen === 'limits'
+                  ? limits()
+                  : tip();
     if (drawn !== screen) body.classList.add('ob-enter');
     drawn = screen;
     host.replaceChildren(top, body);
@@ -469,8 +496,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const mark = el('div', 'ob-mark');
     if (lockup) mark.append(lockup);
     mark.append(el('span', 'visually-hidden', 'Two Cents'));
-    const sample = el('p', 'ob-sample', COPY.welcomeSample, 'welcome-sample-note');
-    b.append(welcomeBackdrop(), mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody), sample);
+    b.append(welcomeBackdrop(), mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody));
     b.append(foot(btn(COPY.start, 'onboarding-start', 'primary', () => go('source'))));
     return b;
   };
@@ -507,7 +533,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     fs.append(etherOpt);
     fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet'), undefined, undefined, 'key'));
     f.append(fs);
-    f.append(el('p', 'ob-note', 'You can change this later in Settings.', 'demo-note'));
     f.append(foot(nextButton()));
     return f;
   };
@@ -571,7 +596,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         monthDraft = null;
         monthInitial = null;
         monthError = '';
-        go('month');
+        limitsDraft = null;
+        limitsError = '';
+        go('goal');
       } else {
         // The wallet draft no longer validates: back to where it is fixed.
         errors = model.validateSource();
@@ -717,15 +744,31 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return w;
   };
 
-  /** Step: optional payday and protected goal, pre-filled with current defaults. */
-  const month = (): HTMLElement => {
+  /** A labelled text field whose example is a native placeholder: it disappears as soon as the user types. */
+  const field = (label: string, testId: string, placeholder: string, value: string, onInput: (v: string) => void, numeric = false, hint?: string): HTMLLabelElement => {
+    const l = el('label', 'pc-field');
+    l.append(document.createTextNode(label));
+    const i = el('input', undefined, undefined, testId);
+    i.type = 'text';
+    if (numeric) i.inputMode = 'decimal';
+    i.autocomplete = 'off';
+    i.setAttribute('placeholder', placeholder);
+    i.value = value;
+    i.addEventListener('input', () => onInput(i.value));
+    l.append(i);
+    if (hint) l.append(el('span', 'ob-field-hint', hint));
+    return l;
+  };
+
+  /** A step's pinned actions: the primary Continue and a quiet, always-available "Not now". */
+  const optionalFoot = (skipTestId: string, onSkip: () => void): HTMLDivElement =>
+    foot(nextButton(), btn(COPY.notNow, skipTestId, 'ob-quiet ob-notnow', onSkip));
+
+  /** Step: optional savings goal (name, amount) and an optional next payday. Nothing is required. */
+  const goal = (): HTMLElement => {
     if (monthDraft === null) {
       monthInitial = options.initialProfile?.() ?? null;
-      monthDraft = {
-        paydayDate: monthInitial?.paydayDate ?? '',
-        goalName: monthInitial?.goalName ?? '',
-        goalTargetText: monthInitial?.goalTargetText ?? '',
-      };
+      monthDraft = { paydayDate: '', goalName: '', goalTargetText: '' };
     }
     const draft = monthDraft;
     const f = stepForm(() => {
@@ -735,47 +778,48 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       const goalName = draft.goalName.trim();
       const goalTargetText = draft.goalTargetText.trim();
       const init = monthInitial;
-      const paydayChanged = init ? payday !== init.paydayDate : payday !== '';
-      const goalChanged = init
-        ? (goalName !== '' && goalName !== init.goalName) || (goalTargetText !== '' && goalTargetText !== init.goalTargetText)
-        : goalName !== '' || goalTargetText !== '';
-      if (!paydayChanged && !goalChanged) {
-        go('tip');
+      if (payday === '' && goalName === '' && goalTargetText === '') {
+        go('limits');
         return;
       }
-      if (!payday || (init?.todayDate && payday <= init.todayDate)) {
+      if ((goalName === '') !== (goalTargetText === '')) {
+        monthError = 'Enter both a goal name and an amount, or tap Not now.';
+        focusAfter = goalName === '' ? 'ob-goal-name' : 'ob-goal-target';
+        render();
+        return;
+      }
+      if (payday !== '' && init?.todayDate && payday <= init.todayDate) {
         monthError = 'Choose a payday after today.';
         focusAfter = 'ob-payday';
         render();
         return;
       }
       if (!options.onPaydayGoal) {
-        go('tip');
+        go('limits');
         return;
       }
       monthSaving = true;
       void options
-        .onPaydayGoal({
-          paydayDate: payday,
-          goalName: goalName || init?.goalName || '',
-          goalTargetText: goalTargetText || init?.goalTargetText || '',
-        })
+        .onPaydayGoal({ paydayDate: payday, goalName, goalTargetText })
         .then((err) => {
           monthSaving = false;
           if (err) {
             monthError = err;
-            focusAfter = 'ob-payday';
+            focusAfter = 'ob-goal-name';
             render();
             return;
           }
-          go('tip');
+          go('limits');
         });
     });
 
     const fields = el('div', 'ob-month-fields');
-
+    fields.append(
+      field('Goal name', 'ob-goal-name', COPY.goalNamePlaceholder, draft.goalName, (v) => (draft.goalName = v)),
+      field(`Amount (${CURRENCY_SYMBOLS[model.homeCurrency]})`, 'ob-goal-target', COPY.goalAmountPlaceholder, draft.goalTargetText, (v) => (draft.goalTargetText = v), true),
+    );
     const paydayLabel = el('label', 'pc-field');
-    paydayLabel.append(document.createTextNode('Next payday'));
+    paydayLabel.append(document.createTextNode('Next payday (optional)'));
     const paydayInput = el('input', undefined, undefined, 'ob-payday');
     paydayInput.type = 'date';
     paydayInput.value = draft.paydayDate;
@@ -785,44 +829,64 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     paydayLabel.append(paydayInput);
     fields.append(paydayLabel);
 
-    fields.append(el('p', 'ob-legend', COPY.monthGoalLegend));
-
-    const goalNameLabel = el('label', 'pc-field');
-    goalNameLabel.append(document.createTextNode('Name'));
-    const goalNameInput = el('input', undefined, undefined, 'ob-goal-name');
-    goalNameInput.type = 'text';
-    goalNameInput.autocomplete = 'off';
-    goalNameInput.value = draft.goalName;
-    goalNameInput.addEventListener('input', () => {
-      draft.goalName = goalNameInput.value;
-    });
-    goalNameLabel.append(goalNameInput);
-    fields.append(goalNameLabel);
-
-    const goalTargetLabel = el('label', 'pc-field');
-    goalTargetLabel.append(document.createTextNode(`Amount (${CURRENCY_SYMBOLS[model.homeCurrency]})`));
-    const goalTargetInput = el('input', undefined, undefined, 'ob-goal-target');
-    goalTargetInput.type = 'text';
-    goalTargetInput.inputMode = 'decimal';
-    goalTargetInput.autocomplete = 'off';
-    goalTargetInput.value = draft.goalTargetText;
-    goalTargetInput.addEventListener('input', () => {
-      draft.goalTargetText = goalTargetInput.value;
-    });
-    goalTargetLabel.append(goalTargetInput);
-    fields.append(goalTargetLabel);
-
     const errEl = el('p', 'ob-error', monthError, 'ob-month-error');
     if (monthError) errEl.setAttribute('role', 'alert');
 
-    f.append(
-      heading(COPY.monthTitle),
-      el('p', 'ob-lede', COPY.monthBody),
-      fields,
-      errEl,
-      el('p', 'ob-note', COPY.monthNote),
-      foot(nextButton()),
-    );
+    f.append(heading(COPY.goalTitle), el('p', 'ob-lede', COPY.goalBody), fields, errEl, optionalFoot('onboarding-goal-skip', () => go('limits')));
+    return f;
+  };
+
+  const limitPlaceholder = (id: string): string =>
+    id === 'groceries'
+      ? COPY.limitPlaceholderGroceries
+      : id === 'dining'
+        ? COPY.limitPlaceholderDining
+        : id === 'transport'
+          ? COPY.limitPlaceholderTransport
+          : id === 'entertainment'
+            ? COPY.limitPlaceholderEntertainment
+            : id === 'shopping'
+              ? COPY.limitPlaceholderShopping
+              : COPY.limitPlaceholder;
+
+  /** Step: optional monthly limits for a few common categories. Nothing is required. */
+  const limits = (): HTMLElement => {
+    if (limitsDraft === null) {
+      limitsInitial = options.initialLimits?.() ?? [];
+      limitsDraft = {};
+    }
+    const draft = limitsDraft;
+    const rows = limitsInitial;
+    const f = stepForm(() => {
+      if (monthSaving) return;
+      limitsError = '';
+      const entries = rows.filter((r) => (draft[r.categoryId] ?? '').trim() !== '').map((r) => ({ categoryId: r.categoryId, label: r.label, limitText: (draft[r.categoryId] ?? '').trim() }));
+      if (entries.length === 0 || !options.onLimits) {
+        go('tip');
+        return;
+      }
+      monthSaving = true;
+      void options.onLimits(entries).then((err) => {
+        monthSaving = false;
+        if (err) {
+          limitsError = err;
+          focusAfter = 'ob-limits-error';
+          render();
+          return;
+        }
+        go('tip');
+      });
+    });
+    const fields = el('div', 'ob-month-fields', undefined, 'ob-limits-fields');
+    for (const r of rows) {
+      fields.append(
+        field(`${r.label} (${CURRENCY_SYMBOLS[model.homeCurrency]} a month)`, `ob-limit-${r.categoryId}`, limitPlaceholder(r.categoryId), draft[r.categoryId] ?? '', (v) => (draft[r.categoryId] = v), true),
+      );
+    }
+    const errEl = el('p', 'ob-error', limitsError, 'ob-limits-error');
+    errEl.tabIndex = -1;
+    if (limitsError) errEl.setAttribute('role', 'alert');
+    f.append(heading(COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), fields, errEl, optionalFoot('onboarding-limits-skip', () => go('tip')));
     return f;
   };
 

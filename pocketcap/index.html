@@ -101,9 +101,6 @@
       .demo-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
       .demo-icon { width: 28px; height: 28px; border-radius: 7px; flex: 0 0 auto; }
       .demo-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; }
-      .demo-label {
-        font-size: 13px; font-weight: 650; color: var(--tc-pending); background: var(--tc-pending-bg); border-radius: 999px; padding: 3px 10px;
-      }
       .demo-note { margin: 0; color: var(--tc-muted); font-size: 14px; flex: 1 1 200px; }
       .walkthrough {
         list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0;
@@ -214,7 +211,6 @@
         border-left: 4px solid var(--decision); padding-left: 13px;
       }
       .verdict { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; color: var(--decision, var(--tc-ink)); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-      .checkout[data-decision='NONE'] .verdict { font-size: 16px; font-weight: 600; color: var(--tc-muted); }
       .reason { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
       .guidance { margin: 0; font-size: 15px; font-weight: 550; overflow-wrap: anywhere; }
       .guidance:empty, .result .meta:empty, .result .detail:empty { display: none; }
@@ -302,8 +298,8 @@
           position: sticky; top: 0; z-index: 10; margin: 0 -16px; padding: 6px 12px 6px 16px; gap: 8px;
           background: var(--tc-pending-bg); border-bottom: 1px solid var(--tc-pending); flex-wrap: nowrap;
         }
-        .demo-icon, .demo-name, .demo-note { display: none; }
-        .demo-label { background: none; padding: 0; font-size: 14px; letter-spacing: 0; }
+        .demo-icon, .demo-note { display: none; }
+        .demo-name { font-size: 15px; color: var(--tc-pending); }
         .demo-bar .demo-exit { margin-left: auto; background: transparent; border-color: var(--tc-pending); color: var(--tc-pending); padding: 8px 14px; }
         .lens-bezel { padding: 7px; border-radius: 20px; }
         .g2-lens { padding: 12px 14px; border-radius: 14px; gap: 10px; }

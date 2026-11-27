@@ -256,3 +256,22 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(PHONE_CSS).not.toMatch(/dashed/);
   });
 });
+
+describe('owner UI cleanup: removed texts stay removed', () => {
+  const read = (f: string): string => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
+  it('no goal-protected line, demo placeholder card text or Demo mode badge', () => {
+    const view = read('src/phone/view.ts');
+    const main = read('src/main.ts');
+    const index = read('index.html');
+    expect(view).not.toContain('Protected: answers never spend what this goal needs.');
+    expect(main).not.toContain('No result yet');
+    expect(main).not.toContain('Pick a situation or type one above.');
+    expect(main).not.toContain("text: 'Demo mode'");
+    expect(index).not.toContain('.demo-label');
+  });
+  it('the Log cash button is not covered on Home: enough bottom padding for the floating button and tab bar', () => {
+    const css = read('src/phone/styles.ts');
+    const m = css.match(/\[data-tab='home'\] \.pc-screens \{ padding-bottom: calc\((\d+)px/);
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(176);
+  });
+});

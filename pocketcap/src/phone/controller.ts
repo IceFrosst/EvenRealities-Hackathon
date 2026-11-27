@@ -409,12 +409,28 @@ export class PhoneController {
       if (saved.cents > target.cents) return this.fail(key, 'Saved so far cannot be more than the goal target.');
       goal = { goalId: profile.goal.id, name, targetCents: target.cents, allocatedCents: saved.cents };
     }
+    let newGoal: { name: string; targetCents: number; allocatedCents: number } | undefined;
+    if (!profile.goal) {
+      const name = (form.goalName ?? '').trim();
+      const targetText = (form.goalTargetText ?? '').trim();
+      if (name !== '' || targetText !== '') {
+        if (name === '' || targetText === '') return this.fail(key, 'Enter both a goal name and an amount.');
+        if (name.length > 40) return this.fail(key, 'Goal name: use 1 to 40 characters.');
+        const target = parseMoneyInput(targetText, currency);
+        if (!target.ok) return this.fail(key, `Goal target: ${target.message}`);
+        const saved = parseMoneyInput(form.goalSavedText ?? '', currency, { allowZero: true });
+        const savedCents = saved.ok ? saved.cents : 0;
+        if (savedCents > target.cents) return this.fail(key, 'Saved so far cannot be more than the goal target.');
+        newGoal = { name, targetCents: target.cents, allocatedCents: savedCents };
+      }
+    }
     return this.write(key, 'Profile saved.', () =>
       this.port.saveProfile({
         bankAccountId: profile.bank!.id,
         bankBalanceCents: bank.cents,
         nextPaydayIso: paydayIso,
         ...(goal ? { goal } : {}),
+        ...(newGoal ? { newGoal } : {}),
       }),
     );
   }

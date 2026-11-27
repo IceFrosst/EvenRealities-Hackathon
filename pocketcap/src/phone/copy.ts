@@ -5,13 +5,13 @@
 import type { NoVerdictReasonCode } from '../contracts/index.ts';
 
 /** Bottom tab bar, in order. */
-export const PHONE_TABS = ['home', 'saved', 'spending', 'settings'] as const;
+export const PHONE_TABS = ['home', 'spending', 'saved', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
 
 export const TAB_LABELS: Readonly<Record<PhoneTab, string>> = {
   home: 'Home',
-  saved: 'Saved',
   spending: 'Spending',
+  saved: 'Saved',
   settings: 'Settings',
 };
 

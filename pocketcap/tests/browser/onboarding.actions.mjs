@@ -85,13 +85,13 @@ async function flow(browser, label, viewport, touch) {
   const inOb = (id) => page.locator(`${T('onboarding')} ${T(id)}`).count();
 
   c('starts full-screen on Welcome, app hidden', (await step()) === 'welcome' && !(await page.isVisible(T('tabbar'))));
-  c('Welcome: one sample-data sentence', /sample money data/.test(await txt(T('welcome-sample-note'))));
+  c('Welcome: no sample-data sentence (the Sample data chip discloses it later)', (await page.locator(T('welcome-sample-note')).count()) === 0 && !/sample money data|Nothing is connected/.test(await txt(T('onboarding'))));
   c('skip control visible', await page.isVisible(T('onboarding-skip')));
   c('Welcome has no progress dots', (await inOb('onboarding-progress')) === 0);
   await press('onboarding-start');
   c('Money source: Sample data first and checked', (await step()) === 'source' && (await page.isChecked(T('source-demo'))) && (await focused('onboarding-heading')));
   let d = await dots();
-  c('Sample data path shows 4 steps (Money source, Home currency, Payday and goal, tip)', d.total === '4' && d.at === '1' && d.n === 4, JSON.stringify(d));
+  c('Sample data path shows 5 steps (Money source, Home currency, Goal, Limits, tip)', d.total === '5' && d.at === '1' && d.n === 5, JSON.stringify(d));
   c('Money source asks one thing: no currency group, no connect panel, no Robinhood row', (await inOb('currency-picker')) === 0 && (await page.locator(`${T('onboarding')} input[name="home-currency"]`).count()) === 0 && (await inOb('etherfi-guide')) === 0 && (await inOb('wallet-draft')) === 0 && (await inOb('source-robinhood')) === 0);
   c('three one-line source cards', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && /Connect ether\.fi \(read-only\)/.test(await txt(`label:has(${T('source-etherfi')})`)));
   // Without the Two Cents server (this static page has no /health) ether.fi is visible but disabled.
@@ -99,7 +99,7 @@ async function flow(browser, label, viewport, touch) {
 
   await page.check(T('source-wallet'));
   d = await dots();
-  c('wallet path shows 5 steps (Money source, Connect, Home currency, Payday and goal, tip)', d.total === '5' && d.at === '1' && d.n === 5, JSON.stringify(d));
+  c('wallet path shows 6 steps (Money source, Connect, Home currency, Goal, Limits, tip)', d.total === '6' && d.at === '1' && d.n === 6, JSON.stringify(d));
   c('choosing a wallet still shows no network list on Money source', (await inOb('wallet-draft')) === 0);
   await page.click(T('onboarding-next'));
   c('Connect step: wallet network and address, heading focused', (await step()) === 'connect' && (await page.isVisible(T('wallet-draft'))) && (await focused('onboarding-heading')) && (await dots()).at === '2');
@@ -162,26 +162,31 @@ async function flow(browser, label, viewport, touch) {
   c('picking a currency keeps focus on it', (await page.isChecked(T('currency-GBP'))) && (await focused('currency-GBP')));
   await pick('currency-EUR');
   await press('onboarding-next');
-  c('Continue on Home currency shows Payday and goal', (await step()) === 'month' && (await focused('onboarding-heading')));
+  c('Continue on Home currency shows Goal', (await step()) === 'goal' && (await focused('onboarding-heading')));
   await press('onboarding-next');
-  c('Continue on Payday and goal shows the glasses tip', (await step()) === 'tip' && (await focused('onboarding-heading')));
+  c('Continue on empty Goal shows Limits (nothing is required)', (await step()) === 'limits' && (await focused('onboarding-heading')));
+  await press('onboarding-next');
+  c('Continue on empty Limits shows the glasses tip (nothing is required)', (await step()) === 'tip' && (await focused('onboarding-heading')));
   c('Skip is offered on the tip too', await page.isVisible(T('onboarding-skip')));
   d = await dots();
-  c('five-step progress on the wallet path, all filled on the tip', d.total === '5' && d.at === '5' && d.n === 5, JSON.stringify(d));
+  c('six-step progress on the wallet path, all filled on the tip', d.total === '6' && d.at === '6' && d.n === 6, JSON.stringify(d));
   c('no plan price in the first run', !/\$\d/.test(await txt(T('onboarding'))) && (await page.locator(`${T('onboarding')} ${T('plan-managed')}`).count()) === 0);
   c('no link or payment control in onboarding', (await page.locator(`${T('onboarding')} a, ${T('onboarding')} [href]`).count()) === 0);
   c('ChatGPT / OpenRouter are not offered at all', !/ChatGPT|OpenRouter/.test(await txt(T('onboarding'))) && (await page.locator('[data-testid^="ai-"]').count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
 
   await page.click(T('onboarding-back'));
-  c('Back from the tip returns to Payday and goal', (await step()) === 'month' && (await focused('onboarding-heading')));
+  c('Back from the tip returns to Limits', (await step()) === 'limits' && (await focused('onboarding-heading')));
   await page.click(T('onboarding-back'));
-  c('Back from Payday and goal returns to Home currency', (await step()) === 'currency' && (await focused('onboarding-heading')));
+  c('Back from Limits returns to Goal', (await step()) === 'goal' && (await focused('onboarding-heading')));
+  await page.click(T('onboarding-back'));
+  c('Back from Goal returns to Home currency', (await step()) === 'currency' && (await focused('onboarding-heading')));
   await page.click(T('onboarding-back'));
   c('Back to Connect keeps chain and address', (await step()) === 'connect' && (await page.isChecked(T('chain-arbitrum'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
   await page.click(T('onboarding-back'));
   c('Back to Money source keeps the wallet choice', (await step()) === 'source' && (await page.isChecked(T('source-wallet'))));
   await page.click(T('onboarding-next'));
   await page.check(T('chain-base'));
+  await page.click(T('onboarding-next'));
   await page.click(T('onboarding-next'));
   await page.click(T('onboarding-next'));
   await page.click(T('onboarding-next'));
@@ -219,7 +224,9 @@ async function flow(browser, label, viewport, touch) {
   await press('onboarding-next');
   c('valid wallet reaches Home currency', (await step()) === 'currency');
   await press('onboarding-next');
-  c('…then Payday and goal', (await step()) === 'month');
+  c('…then Goal', (await step()) === 'goal');
+  await press('onboarding-next');
+  c('…then Limits', (await step()) === 'limits');
   await press('onboarding-next');
   c('…then the tip', (await step()) === 'tip');
   await press('onboarding-skip');
@@ -236,6 +243,56 @@ async function flow(browser, label, viewport, touch) {
   await press('onboarding-next');
   await press('onboarding-next');
   await press('onboarding-skip');
+
+  // ---- Optional Goal and Limits steps: placeholders, Not now on both, fill one.
+  const toGoal = async () => {
+    await freshLaunch(page);
+    await page.waitForSelector(T('onboarding'));
+    await press('onboarding-start');
+    await press('onboarding-next');
+    await press('onboarding-next');
+  };
+  await toGoal();
+  c('Goal is its own step with its own Not now', (await step()) === 'goal' && (await page.isVisible(T('onboarding-goal-skip'))) && (await inOb('ob-limits-fields')) === 0);
+  const ph = (id) => page.getAttribute(T(id), 'placeholder');
+  c('Goal fields show example placeholders and start empty', (await ph('ob-goal-name')) === 'e.g. New laptop' && (await ph('ob-goal-target')) === 'e.g. 600' && (await page.inputValue(T('ob-goal-name'))) === '' && (await page.inputValue(T('ob-goal-target'))) === '');
+  c('Goal fields keep visible labels', /Goal name/.test(await txt('label:has([data-testid="ob-goal-name"])')) && /Amount/.test(await txt('label:has([data-testid="ob-goal-target"])')));
+  await page.fill(T('ob-goal-name'), 'Weekend trip');
+  c('the placeholder disappears as soon as the user types', await page.evaluate(() => !document.querySelector('[data-testid="ob-goal-name"]').matches(':placeholder-shown')));
+  await page.fill(T('ob-goal-name'), '');
+  c('…and returns when the field is empty again', await page.evaluate(() => document.querySelector('[data-testid="ob-goal-name"]').matches(':placeholder-shown')));
+  await press('onboarding-goal-skip');
+  c('Not now on Goal moves to Limits, focus on its heading', (await step()) === 'limits' && (await focused('onboarding-heading')));
+  const PH = { groceries: 'e.g. 300', dining: 'e.g. 150', transport: 'e.g. 80', entertainment: 'e.g. 60', shopping: 'e.g. 200' };
+  let phOk = true;
+  for (const [id, want] of Object.entries(PH)) phOk = phOk && (await ph(`ob-limit-${id}`)) === want;
+  c('each limit field has its own realistic placeholder, with visible labels', phOk && /Transport/.test(await txt('label:has([data-testid="ob-limit-transport"])')));
+  c('no "Sample limit" hint lines under the fields', !/Sample limit/.test(await txt(T('ob-limits-fields'))));
+  await page.fill(T('ob-limit-transport'), '90');
+  c('limit placeholder disappears on input', await page.evaluate(() => !document.querySelector('[data-testid="ob-limit-transport"]').matches(':placeholder-shown')));
+  await page.fill(T('ob-limit-transport'), '');
+  await press('onboarding-limits-skip');
+  c('Not now on Limits moves to the tip', (await step()) === 'tip');
+  await press('onboarding-finish');
+  await page.waitForSelector(T('home-safe'));
+  c('skipping both leaves the sample goal and no new limit', /Laptop/.test(await txt(T('home-goal'))) && !/Weekend trip/.test(await txt(T('home-goal'))) && /No limit/.test((await page.textContent(T('cap-row-transport'))) ?? ''));
+  await toGoal();
+  await page.fill(T('ob-goal-name'), 'Weekend trip');
+  await press('onboarding-next');
+  c('a name without an amount shows an inline message and stays on Goal', (await step()) === 'goal' && /both a goal name and an amount/i.test(await txt(T('ob-month-error'))));
+  await page.fill(T('ob-goal-name'), '');
+  await page.fill(T('ob-goal-target'), '600');
+  await press('onboarding-next');
+  c('an amount without a name shows the same message', (await step()) === 'goal' && /both a goal name and an amount/i.test(await txt(T('ob-month-error'))));
+  await page.fill(T('ob-goal-name'), 'Weekend trip');
+  await press('onboarding-next');
+  c('filling only the goal saves it and moves to Limits', (await step()) === 'limits');
+  await page.fill(T('ob-limit-transport'), '90');
+  await press('onboarding-next');
+  c('filling one limit moves to the tip', (await step()) === 'tip');
+  await press('onboarding-finish');
+  await page.waitForSelector(T('home-safe'));
+  c('the filled goal and limit persist in the app', /Weekend trip/.test(await txt(T('home-goal'))) && /Limit €90\.00 a month/.test((await page.textContent(T('cap-row-transport'))) ?? ''));
 
   // Skip path from a fresh load: straight to Home; Change in Settings reopens the first run.
   await freshLaunch(page);
@@ -333,7 +390,7 @@ async function fitFlow(browser, scheme) {
   await page.goto(appUrl());
   await page.waitForSelector(T('onboarding'));
   await fits('welcome');
-  // Sample data: Money source -> Home currency -> Payday and goal -> tip.
+  // Sample data: Money source -> Home currency -> Goal -> Limits -> tip.
   await page.tap(T('onboarding-start'));
   await fits('sample: Money source');
   c('Money source has no home-currency group', (await page.locator(`${T('onboarding')} ${T('currency-picker')}, ${T('onboarding')} input[name="home-currency"]`).count()) === 0);
@@ -341,10 +398,13 @@ async function fitFlow(browser, scheme) {
   c('Sample data skips Connect', (await page.getAttribute(T('onboarding'), 'data-step')) === 'currency');
   await fits('sample: Home currency');
   await page.tap(T('onboarding-next'));
-  await fits('sample: Payday and goal');
+  await fits('sample: Goal');
+  await page.tap(T('onboarding-next'));
+  await fits('sample: Limits');
   await page.tap(T('onboarding-next'));
   await fits('sample: tip');
-  // Wallet: back to Money source, then Connect -> Home currency -> Payday and goal -> tip.
+  // Wallet: back to Money source, then Connect -> Home currency -> Goal -> Limits -> tip.
+  await page.tap(T('onboarding-back'));
   await page.tap(T('onboarding-back'));
   await page.tap(T('onboarding-back'));
   await page.tap(T('onboarding-back'));
@@ -362,7 +422,9 @@ async function fitFlow(browser, scheme) {
   await page.tap(T('onboarding-next'));
   await fits('wallet: Home currency');
   await page.tap(T('onboarding-next'));
-  await fits('wallet: Payday and goal');
+  await fits('wallet: Goal');
+  await page.tap(T('onboarding-next'));
+  await fits('wallet: Limits');
   await page.tap(T('onboarding-next'));
   await fits('wallet: tip');
   c('no console/page errors', errors.length === 0, errors.join(' | '));

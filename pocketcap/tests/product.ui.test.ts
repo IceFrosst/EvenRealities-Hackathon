@@ -103,19 +103,20 @@ describe('routing: production app vs Demo mode', () => {
 });
 
 describe('phone tabs', () => {
-  it('Home, Saved, Spending, Settings, in that order', () => {
-    expect([...PHONE_TABS]).toEqual(['home', 'saved', 'spending', 'settings']);
-    expect(PHONE_TABS.map((t) => TAB_LABELS[t])).toEqual(['Home', 'Saved', 'Spending', 'Settings']);
+  it('Home, Spending, Saved, Settings, in that order', () => {
+    expect([...PHONE_TABS]).toEqual(['home', 'spending', 'saved', 'settings']);
+    expect(PHONE_TABS.map((t) => TAB_LABELS[t])).toEqual(['Home', 'Spending', 'Saved', 'Settings']);
     expect(isPhoneTab('saved')).toBe(true);
     expect(isPhoneTab('demo')).toBe(false);
   });
 
   it('arrow, Home and End keys move between tabs and wrap around', () => {
-    expect(tabForKey(PHONE_TABS, 'home', 'ArrowRight')).toBe('saved');
+    expect(tabForKey(PHONE_TABS, 'home', 'ArrowRight')).toBe('spending');
+    expect(tabForKey(PHONE_TABS, 'spending', 'ArrowRight')).toBe('saved');
     expect(tabForKey(PHONE_TABS, 'home', 'ArrowLeft')).toBe('settings');
     expect(tabForKey(PHONE_TABS, 'settings', 'ArrowRight')).toBe('home');
-    expect(tabForKey(PHONE_TABS, 'spending', 'Home')).toBe('home');
-    expect(tabForKey(PHONE_TABS, 'saved', 'End')).toBe('settings');
+    expect(tabForKey(PHONE_TABS, 'saved', 'Home')).toBe('home');
+    expect(tabForKey(PHONE_TABS, 'spending', 'End')).toBe('settings');
     expect(tabForKey(PHONE_TABS, 'saved', 'Enter')).toBe('saved');
     expect(tabForKey(['month', 'bills'] as const, 'month', 'ArrowRight')).toBe('bills');
   });
@@ -208,10 +209,10 @@ describe('sample data is disclosed once per surface', () => {
   const onboardingView = read('src/onboarding/view.ts');
   const main = read('src/main.ts');
 
-  it('Welcome: one sentence', () => {
-    expect(COPY.welcomeSample).toBe('This preview uses sample money data. Nothing is connected.');
-    expect(onboardingView.match(/COPY\.welcomeSample/g)?.length).toBe(1);
-    expect(onboardingView).toContain("'welcome-sample-note'");
+  it('Welcome has no sample-data line (the Sample data chip and About this data disclose it)', () => {
+    expect(COPY).not.toHaveProperty('welcomeSample');
+    expect(onboardingView).not.toContain('welcome-sample-note');
+    expect(onboardingView).not.toContain('sample money data');
   });
 
   it('Home: one quiet "Sample data" chip that opens a short data-status sheet with a Money source shortcut', () => {

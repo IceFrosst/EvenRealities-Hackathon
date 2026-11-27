@@ -81,6 +81,12 @@ export interface ProfileEdit {
     readonly targetCents: number;
     readonly allocatedCents: number;
   };
+  /** Creates the first protected goal when the profile has none (mutually exclusive with `goal`). */
+  readonly newGoal?: {
+    readonly name: string;
+    readonly targetCents: number;
+    readonly allocatedCents: number;
+  };
 }
 
 export interface CategoryCapEdit {
