@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error plain mjs script without types
 import { CONCURRENCY, PROVIDER_SPECS, costUsd, estimateInputTokens, loadRequests, parseArgs, runLive } from '../scripts/eval-holdout.mjs';
 
 const script = resolve(__dirname, '../scripts/eval-holdout.mjs');
@@ -25,7 +24,7 @@ describe('eval script', () => {
   it('builds 360 requests with correct input and no answers/holdout', () => {
     const reqs = loadRequests();
     expect(reqs).toHaveLength(360);
-    expect(JSON.stringify(reqs[0].body)).not.toMatch(/holdout|gold/);
+    expect(JSON.stringify(reqs[0]!.body)).not.toMatch(/holdout|gold/);
     expect(CONCURRENCY).toBe(4);
   });
   it('runLive honours concurrency, spend guard and records usage (mocked fetch)', async () => {
