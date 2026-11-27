@@ -43,7 +43,7 @@ import { categoryBadge, icon, neutralBadge, tabIcon, toneFor, type IconName } fr
 import { billStrip, burnUp, dayCalendar, milledRing, miniRing, ringChart } from './charts.ts';
 import {
   EXPLANATION_OPTIONS,
-  HOW_TO_ASK,
+  howToAsk,
   NOT_ADVICE,
   PHONE_LIMITATIONS,
   PLAN_DETAIL,
@@ -326,6 +326,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   let privacy = false;
   const eur = (cents: number): string => (privacy ? maskMoney(cur) : formatMoney(cents, cur));
   const moneyLabels: Array<{ readonly node: Text; readonly base: string }> = [];
+  const howtoNodes: HTMLElement[] = [];
   /** A field whose label carries the home currency symbol, e.g. "Amount ($)". */
   const moneyField = (base: string, control: HTMLElement): HTMLLabelElement => {
     const node = document.createTextNode(`${base} (${CURRENCY_SYMBOLS[cur]})`);
@@ -382,7 +383,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       const start = options.sampleCheck;
       return el('div', { className: 'pc-actions pc-empty-actions' }, button('Try a sample check', `${prefix}-try`, () => start()));
     }
-    return el('p', { className: 'pc-howto', testId: `${prefix}-howto`, text: HOW_TO_ASK });
+    const node = el('p', { className: 'pc-howto', testId: `${prefix}-howto`, text: howToAsk(cur) });
+    howtoNodes.push(node);
+    return node;
   };
 
   // ------------------------------------------------------------ Home
@@ -3101,6 +3104,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
 
     cur = snapshotCurrency(data.snapshot);
     for (const l of moneyLabels) l.node.data = `${l.base} (${CURRENCY_SYMBOLS[cur]})`;
+    for (const n of howtoNodes) n.textContent = howToAsk(cur);
     const categories = deriveCategories(data.snapshot);
     renderHome(data);
     renderCash(state, data, categories);

@@ -5,15 +5,15 @@
  *   1. strict schema + allowed category IDs;
  *   2. amount grounding to a transcript substring (locale numeral normalization, single price unit unless a
  *      self-correction cue) AND the multilingual derived-total guard (each/per/tip/%/discount...);
- *   3. strict EUR currency guard (foreign symbols/words; zh 块/塊/毛/角 without an explicit EUR marker);
+ *   3. strict home-currency guard (EUR by default; any other currency's marker clarifies) (foreign symbols/words; zh 块/塊/毛/角 without an explicit EUR marker);
  *   4. deterministic correction precedence (longest > newest > exact tie -> AMBIGUOUS_CATEGORY);
  *   5. taught-phrase vs item-category conflict -> AMBIGUOUS_CATEGORY (never a blind taught override).
  * FAIL CLOSED: any failure returns CLARIFY. There is NO fallback to the local parser after the model has
  * answered (a caught error must never be converted into a silent commit). Verdicts are never produced here.
  */
 import type { PurchaseIntent, SupportedLocale, UserCategoryCorrection } from '../contracts/index.ts';
-import { validatePurchaseIntent } from '../contracts/index.ts';
-import type { ClarifyReason } from '../checkout/parse.ts';
+import { validatePurchaseIntent, type SupportedCurrency } from '../contracts/index.ts';
+import type { ParserReason as ClarifyReason } from '../checkout/parse.ts';
 import { groundAmount, hasCurrencyViolation, hasDerivedTotalCue, hasInjectionCue } from './guards.ts';
 import { matchTaughtCategory } from './corrections.ts';
 import { parseModelOutput } from './schema.ts';
@@ -49,6 +49,8 @@ export interface ValidatorContext {
   readonly allowedCategoryIds: readonly string[];
   /** Full local correction list (precedence runs locally, uncapped). */
   readonly userCategoryCorrections: readonly UserCategoryCorrection[];
+  /** Currency of the user's budget (default EUR). Amounts are read and labelled in it; any other currency's marker clarifies. */
+  readonly homeCurrency?: SupportedCurrency;
   /** tools/matcher-ab legacy replay only: predictions that predate amountSpan. Never set in the app. */
   readonly legacyNoSpan?: boolean;
 }
@@ -61,7 +63,7 @@ const clarify = (reason: InterpretClarifyReason, candidateCategoryIds: readonly 
 });
 
 export function buildIntent(
-  ctx: Pick<ValidatorContext, 'requestId' | 'nowIso' | 'locale' | 'transcript'>,
+  ctx: Pick<ValidatorContext, 'requestId' | 'nowIso' | 'locale' | 'transcript'> & { readonly homeCurrency?: SupportedCurrency },
   amountCents: number,
   categoryId: string,
   candidates: readonly string[],
@@ -71,7 +73,7 @@ export function buildIntent(
     schemaVersion: '1',
     intentId: ctx.requestId,
     amountCents,
-    currency: 'EUR',
+    currency: ctx.homeCurrency ?? 'EUR',
     categoryId: ambiguous ? candidates[0]! : categoryId,
     categoryConfidence: ambiguous ? 'AMBIGUOUS' : 'HIGH',
     ...(ambiguous ? { candidateCategoryIds: [...candidates] } : {}),
@@ -99,11 +101,11 @@ export function validateModelOutput(raw: unknown, ctx: ValidatorContext): Interp
   // Prompt-injection phrasing in the utterance: fail closed (structural gates below are the main defence).
   if (hasInjectionCue(ctx.transcript)) return clarify('INJECTION_SUSPECTED');
   // Gate 3 (checked before grounding so a currency trap always reports CURRENCY): strict EUR guard.
-  if (hasCurrencyViolation(ctx.transcript, ctx.locale)) return clarify('CURRENCY');
+  if (hasCurrencyViolation(ctx.transcript, ctx.locale, ctx.homeCurrency ?? 'EUR')) return clarify('CURRENCY');
   // Gate 2b: derived-total guard.
-  if (hasDerivedTotalCue(ctx.transcript, ctx.locale)) return clarify('DERIVED_TOTAL');
+  if (hasDerivedTotalCue(ctx.transcript, ctx.locale, ctx.homeCurrency ?? 'EUR')) return clarify('DERIVED_TOTAL');
   // Gate 2a: amount grounding.
-  const g = groundAmount(ctx.transcript, out.amountSpan, amount, ctx.locale);
+  const g = groundAmount(ctx.transcript, out.amountSpan, amount, ctx.locale, ctx.homeCurrency ?? 'EUR');
   if (!g.ok) return clarify(g.reason ?? 'UNGROUNDED_AMOUNT');
 
   // Gates 4 + 5: deterministic correction precedence and taught-vs-item conflict.

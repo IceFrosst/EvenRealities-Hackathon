@@ -7,14 +7,13 @@
  * price instead of retracting the earlier one) and a bare "no".
  */
 import type { SupportedLocale } from '../../contracts/index.ts';
+import { LEGACY_FOREIGN_UNIVERSAL } from './currencies.ts';
 
-/** Non-EUR currency words/codes (lowercase). Locale-specific scripts stay in `lexicons.ts` (`foreign`). */
-export const FOREIGN_CURRENCY_WORDS: readonly string[] = [
-  'usd', 'gbp', 'jpy', 'cny', 'rmb', 'inr', 'chf', 'pln', 'sek', 'nok', 'dkk', 'cad', 'aud', 'brl', 'mxn', 'rs',
-  'dollar', 'dollars', 'pound', 'pounds', 'sterling', 'quid', 'bucks', 'yen', 'yuan', 'rupee', 'rupees', 'zloty',
-  'zlotys', 'krona', 'kronor', 'franc', 'francs', 'peso', 'pesos', 'dolares', 'dólares', 'rand', 'lira', 'riyal',
-  'dirham', 'dinar', 'taka', 'livres',
-];
+/**
+ * Currency words/codes that are foreign to EVERY home currency unless they are that home's own marker. The lists now live
+ * in the single registry (`currencies.ts`); kept here as the legacy export name.
+ */
+export const FOREIGN_CURRENCY_WORDS: readonly string[] = LEGACY_FOREIGN_UNIVERSAL;
 
 /** ASCII quantity multipliers: "2x coffee", "x2". */
 export const MULTIPLIER_RE = /(?<![\p{L}\p{M}\p{Nd}])(?:\d+\s*x\s*\d+|\d+\s*x|x\s*\d+)(?![\p{L}\p{M}\p{Nd}])/u;

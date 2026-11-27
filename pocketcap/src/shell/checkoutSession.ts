@@ -120,6 +120,26 @@ export const CHECKOUT_FIXTURE_PHRASES_BY_LOCALE: Record<SupportedLocale, readonl
   ],
 };
 
+/** The spoken currency word per (home currency, locale) used by the Demo chips (all parse in their locale, see m6.multicurrency tests). */
+const SPOKEN_WORD: Readonly<Record<'USD' | 'GBP', Readonly<Record<SupportedLocale, string>>>> = {
+  USD: { en: 'dollars', es: 'dólares', fr: 'dollars', zh: '美元', hi: 'डॉलर', bn: 'ডলার', ar: 'دولار' },
+  GBP: { en: 'pounds', es: 'libras', fr: 'livres sterling', zh: '英镑', hi: 'पाउंड', bn: 'পাউন্ড', ar: 'باوند' },
+};
+const EURO_SPOKEN_RE = /euros?|यूरो|欧元|يورو|ইউরো/gu;
+const SYMBOL_OF = { EUR: '€', USD: '$', GBP: '£' } as const;
+
+/** The Demo chips of a locale spoken in the HOME currency (EUR returns the fixture list unchanged). */
+export function fixturePhrasesFor(locale: SupportedLocale, home: 'EUR' | 'USD' | 'GBP'): readonly CheckoutFixturePhrase[] {
+  const base = CHECKOUT_FIXTURE_PHRASES_BY_LOCALE[locale];
+  if (home === 'EUR') return base;
+  const word = SPOKEN_WORD[home][locale];
+  return base.map((p) => ({
+    id: p.id,
+    label: p.label.replaceAll('€', SYMBOL_OF[home]),
+    transcript: p.transcript.replace(EURO_SPOKEN_RE, word),
+  }));
+}
+
 /**
  * ADD_CASH (+€200 cash on hand) exists only in the standalone M3 session. In the shared M4
  * session cash on hand moves only through a confirmed cash entry, so the labelled synthetic
@@ -958,14 +978,13 @@ export class PocketCapCheckoutSession {
   private byokProvider(): { readonly provider: ExplainProvider; readonly hosted?: boolean } | null {
     const cfg = this.interpretConfig;
     if (!cfg || !(cfg.enabled ?? BYOK_INTERPRET_ENABLED)) return null;
-    if (snapshotCurrency(this.snapshot) !== 'EUR') return null; // the voice parsers are EUR-only: keep today's CLARIFY
     return cfg.credential();
   }
 
   /**
    * Evaluates an already-validated interpretation on the CURRENT snapshot. The currency check is repeated: a model
-   * intent is EUR, so if the home currency is no longer EUR it becomes the same CLARIFY the EUR-only voice path gives
-   * (and the engine is never called with a mismatched currency).
+   * intent is labelled in the home currency it was validated for, so if the home currency changed meanwhile it becomes a
+   * non-home-currency CLARIFY (and the engine is never called with a mismatched currency).
    */
   private reevaluateOnCurrentState(
     input: { readonly transcript: string; readonly requestId: string; readonly nowIso: string; readonly locale: SupportedLocale },
@@ -974,7 +993,7 @@ export class PocketCapCheckoutSession {
     const snap = this.snapshot;
     if (res.kind === 'INTENT' && res.intent.currency !== snapshotCurrency(snap)) {
       return checkoutFromInterpretation(snap, input, {
-        kind: 'CLARIFY', reason: 'NON_EUR_CURRENCY', candidateCategoryIds: [], source: res.source,
+        kind: 'CLARIFY', reason: 'CURRENCY', candidateCategoryIds: [], source: res.source,
       });
     }
     return checkoutFromInterpretation(snap, input, res);
@@ -1004,6 +1023,7 @@ export class PocketCapCheckoutSession {
       requestId: input.requestId,
       nowIso: input.nowIso,
       userCategoryCorrections: snap.userCategoryCorrections,
+      homeCurrency: snapshotCurrency(snap),
     });
     return {
       outcome: checkoutFromInterpretation(snap, input, res),

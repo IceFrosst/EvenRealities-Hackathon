@@ -1,7 +1,7 @@
 /**
  * Multi-currency Phase 1a: a profile has ONE home currency (EUR | USD | GBP); the engine, the ledger
  * and every contract stay strictly single-currency and throw / refuse CURRENCY_MISMATCH; checkout
- * fails closed for voice amounts until the parsers are parameterised (pass 1b); formatting and the
+ * reads voice amounts in the home currency (pass 1b); formatting and the
  * explanation guard use the home symbol only; persistence keeps and checks the currency.
  */
 import fs from 'node:fs';
@@ -159,32 +159,33 @@ describe('ledger: CURRENCY_MISMATCH refusal', () => {
   });
 });
 
-describe('checkout: voice amounts fail closed when the home currency is not EUR (until pass 1b)', () => {
+describe('checkout: voice amounts are read in the home currency (pass 1b)', () => {
   const run = (snap: BudgetSnapshot, transcript: string, locale: 'en' | 'es' = 'en') =>
     runCheckout(snap, { transcript, requestId: 'fc', nowIso: NOW, locale });
   for (const currency of ['USD', 'GBP'] as const) {
     const snap = retag(SYNTHETIC_SESSION_SNAPSHOT, currency);
-    it.each([
-      ['euro marker', 'groceries 20 euros'],
-      ['unmarked English amount', 'groceries 20'],
-      ['dollar marker', 'groceries 20 dollars'],
-      ['symbol', 'groceries $20'],
-      ['pound marker', 'groceries 20 pounds'],
-    ])(`${currency} home: %s is CLARIFY / NON_HOME_CURRENCY, never relabelled and never evaluated`, (_label, text) => {
-      const out = run(snap, text);
-      // A parser-level currency rejection (dollars/pounds) or the new fail-closed rule: either way CLARIFY, no verdict.
-      expect(out.decision).toBe('CLARIFY');
-      expect(out.verdict).toBeUndefined();
-      expect(out.intent).toBeUndefined();
-      expect(out.facts).toBeUndefined();
-      expect(out.saveForLaterEligible).toBe(false);
+    const mine = currency === 'USD' ? 'dollars' : 'pounds';
+    const other = currency === 'USD' ? 'pounds' : 'dollars';
+    it(`${currency} home: an unmarked or home-marked amount evaluates in ${currency}`, () => {
+      for (const text of ['groceries 20', `groceries 20 ${mine}`, `groceries ${currency === 'USD' ? '$' : '£'}20`]) {
+        const out = run(snap, text);
+        expect(out.decision, text).not.toBe('CLARIFY');
+        expect(out.intent!.currency).toBe(currency);
+        expect(out.intent!.amountCents).toBe(2000);
+      }
     });
-    it(`${currency} home: a parsed EUR amount is rejected with the NON_HOME_CURRENCY reason`, () => {
-      const out = run(snap, 'groceries 20 euros');
-      expect(out.clarification).toMatchObject({ source: 'PARSER', reason: 'NON_HOME_CURRENCY' });
-      expect(out.templateText).toMatch(/home currency/);
+    it(`${currency} home: euro and ${other} markers are CLARIFY / NON_HOME_CURRENCY, never relabelled and never evaluated`, () => {
+      for (const text of ['groceries 20 euros', `groceries 20 ${other}`, 'groceries €20']) {
+        const out = run(snap, text);
+        expect(out.decision, text).toBe('CLARIFY');
+        expect(out.clarification).toMatchObject({ source: 'PARSER', reason: 'NON_HOME_CURRENCY' });
+        expect(out.verdict).toBeUndefined();
+        expect(out.intent).toBeUndefined();
+        expect(out.facts).toBeUndefined();
+        expect(out.saveForLaterEligible).toBe(false);
+      }
     });
-    it(`${currency} home: other locales fail closed the same way`, () => {
+    it(`${currency} home: other locales behave the same way`, () => {
       expect(run(snap, 'supermercado 20 euros', 'es').clarification).toMatchObject({ reason: 'NON_HOME_CURRENCY' });
     });
   }
@@ -193,12 +194,12 @@ describe('checkout: voice amounts fail closed when the home currency is not EUR 
     expect(out.decision).toBe('YES');
     expect(out.intent!.currency).toBe('EUR');
   });
-  it('the only place checkout.ts builds an intent keeps the parsed currency and compares it with the home currency', () => {
+  it('checkout.ts builds the intent in exactly one place, in the home currency, with no hard-coded currency', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../src/checkout/checkout.ts'), 'utf8');
     expect(src.match(/validatePurchaseIntent\(\{/g)?.length).toBe(1);
-    expect(src).toMatch(/PARSER_AMOUNT_CURRENCY !== homeCurrency/);
-    expect(src).toMatch(/currency: PARSER_AMOUNT_CURRENCY,/);
+    expect(src).toMatch(/currency: homeCurrency,/);
     expect(src).not.toMatch(/currency: 'EUR',/);
+    expect(src).not.toMatch(/PARSER_AMOUNT_CURRENCY/);
   });
 });
 

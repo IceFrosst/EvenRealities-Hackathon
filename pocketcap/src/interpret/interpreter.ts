@@ -4,7 +4,7 @@
  * phrases. The output is a PurchaseIntent (or CLARIFY) for the unchanged `evaluatePurchase`.
  * LocalOnly makes ZERO network calls. The model-backed variant takes an INJECTED client (the BYOK /v1/interpret client).
  */
-import type { SupportedLocale, UserCategoryCorrection } from '../contracts/index.ts';
+import type { SupportedCurrency, SupportedLocale, UserCategoryCorrection } from '../contracts/index.ts';
 import { parseTranscript } from '../checkout/parse.ts';
 import { parseLocaleTranscript } from '../i18n/checkout/index.ts';
 import { buildEgressDto, EgressRejectedError, type EgressDto } from './egress.ts';
@@ -19,6 +19,8 @@ export interface InterpretRequest {
   readonly requestId: string;
   readonly nowIso: string;
   readonly userCategoryCorrections: readonly UserCategoryCorrection[];
+  /** Home currency of the budget (default EUR). Never sent to a model: it only parameterises the local parsers/guards. */
+  readonly homeCurrency?: SupportedCurrency;
 }
 
 export interface Interpreter {
@@ -39,14 +41,15 @@ export function createLocalOnlyInterpreter(): Interpreter {
 export function interpretLocally(req: InterpretRequest): InterpretOutcome {
   const fail = (reason: Extract<InterpretOutcome, { kind: 'CLARIFY' }>['reason'], c: readonly string[] = []): InterpretOutcome =>
     ({ kind: 'CLARIFY', reason, candidateCategoryIds: c, source: 'LOCAL_ONLY' });
-  if (hasCurrencyViolation(req.transcript, req.locale)) return fail('CURRENCY');
-  if (hasDerivedTotalCue(req.transcript, req.locale)) return fail('DERIVED_TOTAL');
+  const home = req.homeCurrency ?? 'EUR';
+  if (hasCurrencyViolation(req.transcript, req.locale, home)) return fail('CURRENCY');
+  if (hasDerivedTotalCue(req.transcript, req.locale, home)) return fail('DERIVED_TOTAL');
   // Closed-world gate first: one modelled amount expression in the whole utterance, else AMBIGUOUS_AMOUNT.
-  if (!closedWorldAmountGate(req.transcript, req.locale).ok) return fail('AMBIGUOUS_AMOUNT');
+  if (!closedWorldAmountGate(req.transcript, req.locale, home).ok) return fail('AMBIGUOUS_AMOUNT');
   const parsed =
     req.locale === 'en'
-      ? parseTranscript(req.transcript, req.locale, req.userCategoryCorrections)
-      : parseLocaleTranscript(req.transcript, req.locale, req.userCategoryCorrections);
+      ? parseTranscript(req.transcript, req.locale, req.userCategoryCorrections, home)
+      : parseLocaleTranscript(req.transcript, req.locale, req.userCategoryCorrections, home);
   if (!parsed.ok) return fail(parsed.reason, parsed.candidateCategoryIds);
   const cat = parsed.category;
   try {
@@ -116,6 +119,7 @@ export function createModelValidatedInterpreter(args: {
         nowIso: req.nowIso,
         allowedCategoryIds: dto.allowedCategoryIds,
         userCategoryCorrections: req.userCategoryCorrections,
+        ...(req.homeCurrency !== undefined ? { homeCurrency: req.homeCurrency } : {}),
       });
     },
   };

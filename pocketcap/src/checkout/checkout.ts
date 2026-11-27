@@ -28,19 +28,13 @@ import { isKnownCategoryId } from './categories.ts';
 import { parseLocaleTranscript } from '../i18n/checkout/index.ts';
 import { explain, type ExplainOptions, type ExplanationResult } from './explain.ts';
 import { projectVerifiedFacts } from './facts.ts';
-import { normalizePhrase, parseTranscript, type ClarifyReason } from './parse.ts';
-import { CLARIFY_PROMPTS, renderFactsTemplate } from './templates.ts';
+import { nonHomeReason, normalizePhrase, parseTranscript, type ParserReason } from './parse.ts';
+import { clarifyPromptFor, renderFactsTemplate } from './templates.ts';
 import { deepFreeze, fingerprintOf } from './util.ts';
 import type { InterpretOutcome } from '../interpret/validator.ts';
 
 /** Parser reasons plus the currency fail-closed rule applied in `runCheckout`. */
-export type CheckoutClarifyReason = ClarifyReason | 'NON_HOME_CURRENCY';
-
-/**
- * Currency the voice parsers emit. Until they are parameterised by home currency (pass 1b) every
- * parsed amount is EUR, so a non-EUR home currency must fail closed instead of relabelling it.
- */
-const PARSER_AMOUNT_CURRENCY = 'EUR' as const;
+export type CheckoutClarifyReason = ParserReason;
 
 export interface CheckoutInput {
   /** Speech-to-text result. Kept local; never egressed. */
@@ -125,9 +119,10 @@ export function outcomeFromVerdict(args: {
 export function runCheckout(snapshot: BudgetSnapshot, input: CheckoutInput): CheckoutOutcome {
   const snap = validateBudgetSnapshot(snapshot);
   const locale = input.locale ?? 'en';
+  const homeCurrency = snapshotCurrency(snap);
   const parsed = locale === 'en'
-    ? parseTranscript(input.transcript, locale, snap.userCategoryCorrections)
-    : parseLocaleTranscript(input.transcript, locale, snap.userCategoryCorrections);
+    ? parseTranscript(input.transcript, locale, snap.userCategoryCorrections, homeCurrency)
+    : parseLocaleTranscript(input.transcript, locale, snap.userCategoryCorrections, homeCurrency);
 
   if (!parsed.ok) {
     return deepFreeze({
@@ -138,32 +133,18 @@ export function runCheckout(snapshot: BudgetSnapshot, input: CheckoutInput): Che
       snapshotFingerprint: snapshotFingerprint(snap),
       locale,
       clarification: { source: 'PARSER', reason: parsed.reason, candidateCategoryIds: parsed.candidateCategoryIds },
-      templateText: CLARIFY_PROMPTS[parsed.reason] ?? CLARIFY_PROMPTS.MISSING_AMOUNT!,
+      templateText: clarifyPromptFor(parsed.reason, homeCurrency),
       saveForLaterEligible: false,
     });
   }
 
-  // The single place the intent is built: a parsed amount keeps the currency it was parsed in and
-  // is never silently relabelled as the home currency.
-  const homeCurrency = snapshotCurrency(snap);
-  if (PARSER_AMOUNT_CURRENCY !== homeCurrency) {
-    return deepFreeze({
-      schemaVersion: '1',
-      requestId: input.requestId,
-      decision: 'CLARIFY',
-      snapshotId: snap.snapshotId,
-      snapshotFingerprint: snapshotFingerprint(snap),
-      locale,
-      clarification: { source: 'PARSER', reason: 'NON_HOME_CURRENCY', candidateCategoryIds: parsed.category.candidateCategoryIds },
-      templateText: CLARIFY_PROMPTS.NON_HOME_CURRENCY!,
-      saveForLaterEligible: false,
-    });
-  }
+  // The single place the intent is built: the parsers read unmarked amounts in the home currency and reject every other
+  // currency's marker, so the parsed amount is in the home currency.
   const intent = validatePurchaseIntent({
     schemaVersion: '1',
     intentId: input.requestId,
     amountCents: parsed.amountCents,
-    currency: PARSER_AMOUNT_CURRENCY,
+    currency: homeCurrency,
     categoryId: parsed.category.categoryId,
     categoryConfidence: parsed.category.confidence,
     ...(parsed.category.candidateCategoryIds.length > 0
@@ -183,14 +164,19 @@ export function runCheckout(snapshot: BudgetSnapshot, input: CheckoutInput): Che
   });
 }
 
+type HomeCurrencyCode = ReturnType<typeof snapshotCurrency>;
+
 /** Model/validator clarify reasons mapped onto the reasons the clarify copy (every locale) already has. */
-const CLARIFY_FROM_INTERPRET: Readonly<Record<string, ClarifyReason>> = {
-  CURRENCY: 'NON_EUR_CURRENCY',
+const CLARIFY_FROM_INTERPRET: Readonly<Record<string, ParserReason>> = {
   UNKNOWN_CATEGORY: 'MISSING_CATEGORY',
 };
-const KNOWN_CLARIFY: ReadonlySet<string> = new Set(['EMPTY_INPUT', 'UNSUPPORTED_LOCALE', 'MISSING_AMOUNT', 'AMBIGUOUS_AMOUNT', 'NON_EUR_CURRENCY', 'MISSING_CATEGORY']);
-const clarifyReasonFor = (reason: string): ClarifyReason =>
-  KNOWN_CLARIFY.has(reason) ? (reason as ClarifyReason) : (CLARIFY_FROM_INTERPRET[reason] ?? 'AMBIGUOUS_AMOUNT');
+const KNOWN_CLARIFY: ReadonlySet<string> = new Set(['EMPTY_INPUT', 'UNSUPPORTED_LOCALE', 'MISSING_AMOUNT', 'AMBIGUOUS_AMOUNT', 'NON_EUR_CURRENCY', 'NON_HOME_CURRENCY', 'MISSING_CATEGORY']);
+const clarifyReasonFor = (reason: string, home: HomeCurrencyCode): ParserReason =>
+  reason === 'CURRENCY'
+    ? nonHomeReason(home)
+    : KNOWN_CLARIFY.has(reason)
+      ? (reason as ParserReason)
+      : (CLARIFY_FROM_INTERPRET[reason] ?? 'AMBIGUOUS_AMOUNT');
 
 /**
  * Checkout from an interpreter outcome (Arm B: model proposal already through the deterministic validator and the
@@ -201,7 +187,8 @@ export function checkoutFromInterpretation(snapshot: BudgetSnapshot, input: Chec
   const snap = validateBudgetSnapshot(snapshot);
   const locale = input.locale ?? 'en';
   if (interp.kind === 'CLARIFY') {
-    const reason = clarifyReasonFor(interp.reason);
+    const homeCurrency = snapshotCurrency(snap);
+    const reason = clarifyReasonFor(interp.reason, homeCurrency);
     return deepFreeze({
       schemaVersion: '1',
       requestId: input.requestId,
@@ -210,7 +197,7 @@ export function checkoutFromInterpretation(snapshot: BudgetSnapshot, input: Chec
       snapshotFingerprint: snapshotFingerprint(snap),
       locale,
       clarification: { source: 'PARSER', reason, candidateCategoryIds: interp.candidateCategoryIds },
-      templateText: CLARIFY_PROMPTS[reason] ?? CLARIFY_PROMPTS.MISSING_AMOUNT!,
+      templateText: clarifyPromptFor(reason, homeCurrency),
       saveForLaterEligible: false,
     });
   }

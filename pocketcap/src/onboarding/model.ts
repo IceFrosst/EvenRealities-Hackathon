@@ -162,6 +162,9 @@ export const COPY = Object.freeze({
   tipTitle: 'Ask from your glasses',
   tipBody: 'Hold the temple or ring, then say what it is and the price.',
   tipExample: '“Headphones, 150 euros”',
+  /** The same example in the home currency (EUR keeps `tipExample`). */
+  tipExampleUsd: '“Headphones, 150 dollars”',
+  tipExampleGbp: '“Headphones, 150 pounds”',
   tipAfter: 'When the answer is no, save it and recheck after payday.',
   start: 'Get started',
   next: 'Continue',

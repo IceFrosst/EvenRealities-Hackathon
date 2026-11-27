@@ -20,7 +20,7 @@ export const LOCALE_CLARIFY_LINES: Readonly<Record<SupportedLocale, Readonly<Rec
     MISSING_AMOUNT: 'Say the price in euros',
     AMBIGUOUS_AMOUNT: 'Unsure of the price. Say it again',
     NON_EUR_CURRENCY: 'Euro prices only, please',
-    NON_HOME_CURRENCY: 'Voice price not supported here yet',
+    NON_HOME_CURRENCY: 'Say it in your own currency',
     MISSING_CATEGORY: 'What is it for?',
   },
   zh: {

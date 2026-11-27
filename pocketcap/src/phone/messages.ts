@@ -30,8 +30,16 @@ export const RESET_QUESTION = 'Erase everything saved on this phone (setup, edit
 /** Home, under the figure, when the numbers are past their freshness limit (answers say "needs fresh data"). */
 export const STALE_NOTE = 'Balances are out of date; refresh before relying on this number.';
 
+/** The English spoken currency word of each home currency (voice examples). */
+export const SPOKEN_EXAMPLE_WORD = { EUR: 'euros', USD: 'dollars', GBP: 'pounds' } as const;
+
 /** Empty states inside the Even app: how to ask on the glasses (no Demo mode there). */
-export const HOW_TO_ASK = 'On your glasses, hold the temple or ring and say the item and the price, like “Headphones, 150 euros”. Or use Check a purchase on Home.';
+export const HOW_TO_ASK = howToAsk('EUR');
+
+/** The same line with an example in the home currency ("150 dollars", "150 pounds"). */
+export function howToAsk(currency: 'EUR' | 'USD' | 'GBP'): string {
+  return `On your glasses, hold the temple or ring and say the item and the price, like “Headphones, 150 ${SPOKEN_EXAMPLE_WORD[currency]}”. Or use Check a purchase on Home.`;
+}
 
 /** Where the bank balance on the phone comes from (set by main.ts from the shared session state). */
 export type DataSourceView =

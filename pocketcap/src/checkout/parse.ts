@@ -18,7 +18,6 @@
 import type { UserCategoryCorrection } from '../contracts/index.ts';
 import { ENGLISH_CATEGORY_LEXICON, KNOWN_CATEGORY_IDS } from './categories.ts';
 import {
-  FOREIGN_CURRENCY_WORDS as SHARED_FOREIGN,
   MAGNITUDE_SUFFIXES,
   MAGNITUDE_WORDS,
   MULTIPLIER_RE,
@@ -28,6 +27,8 @@ import {
   EN_CENT_WORDS,
 } from '../i18n/checkout/cues.ts';
 import { closedWorldAmountGate } from '../i18n/checkout/closedWorld.ts';
+import { DEFAULT_HOME_CURRENCY, HOME_CODE, HOME_SYMBOL, normalizeUsPrefix, type HomeCurrency } from '../i18n/checkout/currencies.ts';
+import { collapseCompoundMarkers, englishVocabulary, hasForeignPhrase, normalizeText } from '../i18n/checkout/lexicons.ts';
 
 export const CLARIFY_REASONS = [
   'EMPTY_INPUT',
@@ -41,9 +42,18 @@ export type ClarifyReason = (typeof CLARIFY_REASONS)[number];
 
 export const MAX_AMOUNT_CENTS = 99_999_999;
 
+/**
+ * Reason a parser reports for a marker of ANOTHER currency. EUR home keeps the historical `NON_EUR_CURRENCY`; every other home
+ * currency reports `NON_HOME_CURRENCY` (a CLARIFY; phase 2 conversion is out of scope).
+ */
+export type NonHomeReason = 'NON_EUR_CURRENCY' | 'NON_HOME_CURRENCY';
+export const nonHomeReason = (home: HomeCurrency): NonHomeReason => (home === 'EUR' ? 'NON_EUR_CURRENCY' : 'NON_HOME_CURRENCY');
+/** Parser clarify reasons: the shared list plus the non-EUR-home currency reason. */
+export type ParserReason = ClarifyReason | 'NON_HOME_CURRENCY';
+
 export type AmountParse =
   | { readonly ok: true; readonly amountCents: number }
-  | { readonly ok: false; readonly reason: ClarifyReason };
+  | { readonly ok: false; readonly reason: ParserReason };
 
 export type CategoryParse =
   | {
@@ -61,7 +71,7 @@ export type TranscriptParse =
       readonly amountCents: number;
       readonly category: Extract<CategoryParse, { ok: true }>;
     }
-  | { readonly ok: false; readonly reason: ClarifyReason; readonly candidateCategoryIds: readonly string[] };
+  | { readonly ok: false; readonly reason: ParserReason; readonly candidateCategoryIds: readonly string[] };
 
 // ---------------------------------------------------------------- tokenizing
 
@@ -77,6 +87,51 @@ const TENS: Record<string, number> = {
 };
 export const EURO_WORDS = EN_EURO_WORDS;
 export const CENT_WORDS = EN_CENT_WORDS;
+
+interface EnHome {
+  readonly home: HomeCurrency;
+  readonly majorWords: ReadonlySet<string>;
+  readonly minorWords: ReadonlySet<string>;
+  readonly foreign: ReadonlySet<string>;
+  /** The code word the home symbol is read as ("eur", "usd", "gbp"): a PREFIX marker. */
+  readonly code: string;
+  /** Plural major word used to re-mark a bare spelled number after a correction cue. */
+  readonly spokenWord: string;
+  /** A home major marker (word or symbol) anywhere in the text. */
+  readonly markRe: RegExp;
+  /** Regex source: major words / minor words / symbol (escaped) of the home currency. */
+  readonly words: string;
+  readonly cents: string;
+  readonly sym: string;
+  readonly foreignSymbolRe: RegExp;
+}
+const homeCache = new Map<HomeCurrency, EnHome>();
+function enHome(home: HomeCurrency): EnHome {
+  let h = homeCache.get(home);
+  if (h === undefined) {
+    const v = englishVocabulary(home);
+    const major = new Set(v.euro.filter((w) => !/[\s€$£]/u.test(w)));
+    const minor = new Set(v.cent.filter((w) => !/\s/u.test(w)));
+    const words = [...major].sort((a, b) => b.length - a.length).join('|');
+    const cents = [...minor].sort((a, b) => b.length - a.length).join('|');
+    const sym = HOME_SYMBOL[home] === '$' ? '\\$' : HOME_SYMBOL[home];
+    h = {
+      home,
+      majorWords: major,
+      minorWords: minor,
+      foreign: new Set([...v.foreign, 'zlotys']),
+      code: HOME_CODE[home],
+      spokenWord: home === 'EUR' ? 'euros' : home === 'USD' ? 'dollars' : 'pounds',
+      markRe: new RegExp(`(?<![a-z])(?:${words})(?![a-z])|${sym}`),
+      words,
+      cents,
+      sym,
+      foreignSymbolRe: new RegExp(`(?![${sym}])\\p{Sc}`, 'u'),
+    };
+    homeCache.set(home, h);
+  }
+  return h;
+}
 /** Words that change a number's magnitude/sign in ways this parser does not model: never guess. */
 const UNMODELLED_NUMBER_WORDS = new Set([
   ...MAGNITUDE_WORDS.en,
@@ -88,15 +143,13 @@ const UNMODELLED_NUMBER_WORDS = new Set([
 const PAIR_TAIL_WORDS = new Set(SHARED_TAIL.en);
 /** Words that join/alternate two numbers ("20 or 30", "between 20 and 30"). */
 const CONNECTOR_WORDS = new Set(['or', 'to', 'and', 'plus', 'between', 'through', 'till', 'until', 'either', 'from']);
-/** Shared with the locale parser and the guards (i18n/checkout/cues.ts) so the arms cannot drift. */
-const FOREIGN_CURRENCY_WORDS = new Set([...SHARED_FOREIGN, 'zlotys']);
+/** Foreign currency words now come from the registry per home currency (`enHome(home).foreign`). */
 
 /** Lowercases, NFKC-normalizes and splits to word / number tokens. Exported for tests and corrections. */
-export function tokenize(text: string, symbolWord = 'euro'): string[] {
-  const prepared = text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/€/g, ` ${symbolWord} `)
+export function tokenize(text: string, symbolWord = 'euro', home: HomeCurrency = DEFAULT_HOME_CURRENCY): string[] {
+  const sym = HOME_SYMBOL[home];
+  const prepared = normalizeUsPrefix(text.normalize('NFKC').toLowerCase())
+    .replaceAll(sym, ` ${symbolWord} `)
     .replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   return prepared.match(/\d+(?:[.,]\d+)?|[a-z]+(?:'[a-z]+)?/g) ?? [];
 }
@@ -173,7 +226,7 @@ function wordNumber(t: readonly string[], i: number): { value: number; next: num
   return head;
 }
 
-function toItems(tokens: readonly string[]): Item[] | { error: ClarifyReason } {
+function toItems(tokens: readonly string[], h: EnHome): Item[] | { error: ParserReason } {
   const items: Item[] = [];
   let i = 0;
   while (i < tokens.length) {
@@ -194,7 +247,7 @@ function toItems(tokens: readonly string[]): Item[] | { error: ClarifyReason } {
       continue;
     }
     // "a euro fifty": the article before a euro word is the number one (never "a" + a stray fifty euros).
-    if (tok === 'a' && EURO_WORDS.has(tokens[i + 1] ?? '')) {
+    if (tok === 'a' && h.majorWords.has(tokens[i + 1] ?? '')) {
       items.push({ kind: 'num', cents: 100, decimal: false, words: true, whole: 1 });
       i += 1;
       continue;
@@ -205,10 +258,10 @@ function toItems(tokens: readonly string[]): Item[] | { error: ClarifyReason } {
       i = wn.next;
       continue;
     }
-    if (EURO_WORDS.has(tok)) items.push({ kind: 'euro', prefix: tok === 'eur' });
-    else if (CENT_WORDS.has(tok)) items.push({ kind: 'cent' });
+    if (h.majorWords.has(tok)) items.push({ kind: 'euro', prefix: tok === h.code });
+    else if (h.minorWords.has(tok)) items.push({ kind: 'cent' });
     else if (tok === 'and') items.push({ kind: 'and' });
-    else if (FOREIGN_CURRENCY_WORDS.has(tok)) return { error: 'NON_EUR_CURRENCY' };
+    else if (h.foreign.has(tok)) return { error: nonHomeReason(h.home) };
     else if (UNMODELLED_NUMBER_WORDS.has(tok)) return { error: 'AMBIGUOUS_AMOUNT' };
     else items.push({ kind: 'word', text: tok });
     i += 1;
@@ -219,17 +272,17 @@ function toItems(tokens: readonly string[]): Item[] | { error: ClarifyReason } {
 // -------------------------------------------------------------------- amount
 
 /** Syntax that must never be silently "cleaned up" into a positive amount. */
-function malformedAmountSyntax(normalized: string): boolean {
+function malformedAmountSyntax(normalized: string, h: EnHome): boolean {
   const n = normalized.toLowerCase();
   if (/\p{Nd}/u.test(n.replace(/[0-9]/g, ''))) return true; // non-ASCII digits: unverifiable
-  if (/[-\u2010-\u2015\u2212]/.test(n) && /(\d|€)\s*[-\u2010-\u2015\u2212]|[-\u2010-\u2015\u2212]\s*(\d|€)/.test(n)) return true; // negative, range, "18-50"
+  if (/[-\u2010-\u2015\u2212]/.test(n) && /(\d|[€$£])\s*[-\u2010-\u2015\u2212]|[-\u2010-\u2015\u2212]\s*(\d|[€$£])/.test(n)) return true; // negative, range, "18-50"
   if (/(^|\s)[-\u2010-\u2015\u2212]\s?[a-z]/.test(n)) return true; // "-twenty euros"
   if (/[%+*\u00d7\u00f7=\/]/.test(n)) return true; // percentages, discounts, arithmetic, alternatives
   if (MULTIPLIER_RE.test(n)) return true; // "2x coffee", "x2"
   if (new RegExp(`(?<![a-z])\\d+(?:\\.\\d+)?\\s*(?:${MAGNITUDE_SUFFIXES.join('|')})(?![a-z])`).test(n)) return true; // "5k", "2bn", "3mio"
   // Clause punctuation between a price and the next number ("5 euros, 20", "5 euros. 20", "5, 20"): the digits are
   // separate mentions, never one price (tokenize() drops punctuation, so it must be checked on the raw text).
-  if (/(?:euros?|eur|cents?|€)\s*[,;:.!?]\s*\d(?!\d*\s*cents?(?![a-z]))|\d\s*[,;:.!?]\s+\d/.test(n)) return true;
+  if (new RegExp(`(?:${h.words}|${h.cents}|[${h.sym}])\\s*[,;:.!?]\\s*\\d(?!\\d*\\s*(?:${h.cents})(?![a-z]))|\\d\\s*[,;:.!?]\\s+\\d`).test(n)) return true;
   if (/(^|[^\d])[.,]\d/.test(n)) return true; // ".50", ",5"
   if (/\d[.,]\d+[.,]\d/.test(n.replace(/(\d),(?=\d{3}(?!\d))/g, '$1'))) return true; // "18.50.25", "1.5.2"
   return false;
@@ -243,13 +296,13 @@ const EN_CORRECTION_CUE_RE = new RegExp(
   `(?<![a-z])(?:${SELF_CORRECTION_CUES.en.map((c) => c.replace(/ /g, '\\s+')).join('|')})(?![a-z])`,
   'g',
 );
-const EN_EURO_MARK_RE = /(?<![a-z])(?:euros?|eur)(?![a-z])|€/;
 
 /**
  * Digitless input only: when several spelled amounts clash and a self-correction cue separates them, the LAST
  * marked (euro word) amount wins. Both halves must themselves be clean single amounts; otherwise unchanged.
  */
-function resolveSpelledCorrection(transcript: string): AmountParse | null {
+function resolveSpelledCorrection(transcript: string, home: HomeCurrency): AmountParse | null {
+  const h = enHome(home);
   const lower = transcript.normalize('NFKC').toLowerCase();
   if (/\p{Nd}/u.test(lower)) return null;
   let last: RegExpMatchArray | null = null;
@@ -258,44 +311,56 @@ function resolveSpelledCorrection(transcript: string): AmountParse | null {
   const left = lower.slice(0, last.index!);
   const right = lower.slice(last.index! + last[0].length);
   let r: AmountParse;
-  if (EN_EURO_MARK_RE.test(right)) {
-    r = parseAmountEur(right);
+  if (h.markRe.test(right)) {
+    r = parseAmountEur(right, home);
   } else {
     // "fifty euros no wait seventy": a bare spelled number alone after the cue replaces a marked amount.
-    if (!EN_EURO_MARK_RE.test(left)) return null;
-    const rt = tokenize(right);
+    if (!h.markRe.test(left)) return null;
+    const rt = tokenize(right, 'euro', home);
     for (let i = 0; i < rt.length; ) {
       const wn = wordNumber(rt, i);
       if (wn === null) return null;
       i = wn.next;
     }
     if (rt.length === 0) return null;
-    r = parseAmountEur(`${right} euros`);
+    r = parseAmountEur(`${right} ${h.spokenWord}`, home);
   }
   if (!r.ok) return null;
-  const l = parseAmountEur(left);
-  if (!l.ok && !(l.reason === 'MISSING_AMOUNT' && tokenize(left).some((t) => /^\d/.test(t) || wordNumber([t], 0) !== null))) {
+  const l = parseAmountEur(left, home);
+  if (!l.ok && !(l.reason === 'MISSING_AMOUNT' && tokenize(left, 'euro', home).some((t) => /^\d/.test(t) || wordNumber([t], 0) !== null))) {
     return null;
   }
   return r;
 }
 
-export function parseAmountEur(transcript: string): AmountParse {
-  const r = parseAmountCore(transcript);
-  const out = r.ok || r.reason !== 'AMBIGUOUS_AMOUNT' ? r : (resolveSpelledCorrection(transcript) ?? r);
+/**
+ * Exact English amount in the HOME currency (default EUR, unchanged). Unmarked numbers mean the home currency; a marker of
+ * any other currency clarifies. Kept under its historical name; `parseAmount` is the same function.
+ */
+export function parseAmountEur(transcript: string, homeCurrency: HomeCurrency = DEFAULT_HOME_CURRENCY): AmountParse {
+  const r = parseAmountCore(transcript, homeCurrency);
+  const out = r.ok || r.reason !== 'AMBIGUOUS_AMOUNT' ? r : (resolveSpelledCorrection(transcript, homeCurrency) ?? r);
   // Closed-world gate (shared with the locale parser and the validator): never OK unless the WHOLE utterance is one
   // modelled amount expression. Reasons that already explain the failure (currency, empty...) are kept.
-  if (out.ok && !closedWorldAmountGate(transcript, 'en').ok) return { ok: false, reason: 'AMBIGUOUS_AMOUNT' };
+  if (out.ok && !closedWorldAmountGate(transcript, 'en', homeCurrency).ok) return { ok: false, reason: 'AMBIGUOUS_AMOUNT' };
   return out;
 }
+export const parseAmount = parseAmountEur;
 
-function parseAmountCore(transcript: string): AmountParse {
+function parseAmountCore(transcript: string, home: HomeCurrency): AmountParse {
+  const h = enHome(home);
   const normalized = transcript.normalize('NFKC');
-  if (/(?!€)\p{Sc}/u.test(normalized)) return { ok: false, reason: 'NON_EUR_CURRENCY' };
-  const tokens = tokenize(transcript, 'eur'); // a symbol is a PREFIX marker: only it (and "eur") may mark the NEXT number
+  // Another currency's symbol, a non-US "$" prefix ("C$50"), a country-qualified dollar/pound or a weight phrase
+  // ("2 pounds of coffee"): never the home currency.
+  if (h.foreignSymbolRe.test(normalizeUsPrefix(normalized)) || hasForeignPhrase(normalized)) {
+    return { ok: false, reason: nonHomeReason(home) };
+  }
+  // A symbol is a PREFIX marker: only it (and the ISO code) may mark the NEXT number.
+  const collapsed = collapseCompoundMarkers(normalizeText(transcript, 'en'), home, 'en', (t) => normalizeText(t, 'en'));
+  const tokens = tokenize(collapsed, h.code, home);
   if (tokens.length === 0) return { ok: false, reason: 'EMPTY_INPUT' };
-  if (malformedAmountSyntax(normalized)) return { ok: false, reason: 'AMBIGUOUS_AMOUNT' };
-  const items = toItems(tokens);
+  if (malformedAmountSyntax(normalized, h)) return { ok: false, reason: 'AMBIGUOUS_AMOUNT' };
+  const items = toItems(tokens, h);
   if ('error' in items) return { ok: false, reason: items.error };
   // One price carries at most one euro marker: "20 euros and 30 euros", "€20, €30",
   // "€20 euros" are several/repeated/double-marked prices, never merged into cents.
@@ -485,9 +550,10 @@ export function parseTranscript(
   transcript: string,
   locale: string,
   corrections: readonly UserCategoryCorrection[] = [],
+  homeCurrency: HomeCurrency = DEFAULT_HOME_CURRENCY,
 ): TranscriptParse {
   if (locale !== 'en') return { ok: false, reason: 'UNSUPPORTED_LOCALE', candidateCategoryIds: [] };
-  const amount = parseAmountEur(transcript);
+  const amount = parseAmountEur(transcript, homeCurrency);
   if (!amount.ok) return { ok: false, reason: amount.reason, candidateCategoryIds: [] };
   const category = matchCategory(transcript, corrections);
   if (!category.ok) return { ok: false, reason: category.reason, candidateCategoryIds: [] };
