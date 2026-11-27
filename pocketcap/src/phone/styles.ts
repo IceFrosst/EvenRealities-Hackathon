@@ -972,6 +972,13 @@ ${categoryClasses}
 .pc-phone .pc-disclosure-body .pc-empty { padding: 0; background: none; border: 0; box-shadow: none; font-size: 14px; }
 .pc-phone .pc-options li[data-status='current'] .pc-tag { color: var(--pc-ok); }
 .pc-phone .pc-plan { display: flex; flex-direction: column; gap: 2px; }
+.pc-phone .pc-plan[data-testid='plan-live'] { gap: 10px; }
+.pc-phone .pc-plan-notice {
+  display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px;
+  background: var(--pc-surface); border: 1px solid var(--pc-rule); font-size: 15px;
+}
+.pc-phone .pc-plan-notice[hidden] { display: none; }
+.pc-phone .pc-plan-notice > p { margin: 0; overflow-wrap: anywhere; }
 .pc-phone .pc-about { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .pc-phone section.pc-setting-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 16px; }
 .pc-phone .pc-setting-lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -1019,6 +1026,18 @@ ${categoryClasses}
 }
 .pc-phone .onboarding .ob-option > input[type='radio'] { order: 2; }
 .pc-phone .onboarding .ob-option:has(input:checked) { border-color: var(--pc-accent); background: var(--pc-raised); box-shadow: inset 0 0 0 2px var(--pc-accent); }
+.pc-phone .onboarding .ob-plan { gap: 14px; }
+.pc-phone .onboarding .ob-plancard {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 16px;
+}
+.pc-phone .onboarding .ob-plancard:first-of-type { border-color: var(--pc-accent); box-shadow: inset 0 0 0 2px var(--pc-accent); }
+.pc-phone .onboarding .ob-plancard h2 { margin: 0; }
+.pc-phone .onboarding .ob-plan-price { margin: 0; font-size: 28px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pc-phone .onboarding .ob-nowrap { white-space: nowrap; }
+.pc-phone .onboarding .ob-plan-test { color: var(--pc-ink); background: var(--pc-track); border-radius: 10px; padding: 8px 10px; }
+.pc-phone .onboarding .ob-plancard > button { width: 100%; min-height: 48px; font-size: 16px; }
+.pc-phone .onboarding .ob-plancard > button.primary { min-height: 52px; border-radius: 999px; }
+.pc-phone .onboarding .ob-plancard > button[aria-disabled='true'] { opacity: 0.6; }
 .pc-phone .onboarding .ob-option-soon { background: transparent; cursor: default; }
 .pc-phone .onboarding .ob-option-compact { min-height: 56px; }
 .pc-phone .onboarding .ob-option:has(input:disabled) { cursor: default; }

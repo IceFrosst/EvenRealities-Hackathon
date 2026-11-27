@@ -16,6 +16,7 @@ import {
   BYOK_BILLING_NAME, BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, VOICE_TEXT, byokSupportsStt, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
 } from '../app/byok.ts';
 import type { HostedAiHooks } from '../app/hostedAi.ts';
+import { PLAN_COPY, describePlan, planIsUsable, type PlanHooks } from '../app/plan.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
 import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
 import {
@@ -115,6 +116,8 @@ export interface MountOptions {
   readonly byok?: ByokHooks;
   /** Optional server-funded demo AI discovered via /health. Hidden when unavailable. */
   readonly hostedAi?: HostedAiHooks;
+  /** The Two Cents plan (Settings > Plan, and the one-time notices). Hidden until the server says billing is set up. */
+  readonly plan?: PlanHooks;
 }
 
 export interface PhoneMount {
@@ -125,6 +128,10 @@ export interface PhoneMount {
   readonly moneySourceHost: HTMLElement;
   showFirstRun(show: boolean): void;
   goTo(tab: PhoneTab): void;
+  /** Opens Settings > Explanation style on the "Use my own AI key" input and focuses it. */
+  openByok(): void;
+  /** Opens Settings > Plan. */
+  openPlan(): void;
   setDemoMode(on: boolean): void;
   /** Focuses the heading of whatever is showing (the first run or the current tab). */
   focusHeading(): void;
@@ -370,6 +377,22 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const retryLoad = button('Reload data', 'load-retry', () => void controller.load());
   retryLoad.hidden = true;
   screens.append(el('div', { className: 'pc-row pc-loadrow' }, loadStatus, retryLoad));
+
+  // One quiet, dismissible plan notice (trial started, or the included AI needs a plan). Shown once, in context.
+  const planNoticeText = el('p', { testId: 'plan-notice-text' });
+  const planNoticeBar = el(
+    'div',
+    { className: 'pc-plan-notice', testId: 'plan-notice', attrs: { role: 'status' } },
+    planNoticeText,
+    el(
+      'div',
+      { className: 'pc-actions' },
+      button(PLAN_COPY.requiredAction, 'plan-notice-open', () => openPlan(), 'pc-quiet'),
+      button(PLAN_COPY.dismiss, 'plan-notice-dismiss', () => options.plan?.dismissNotice(), 'pc-quiet'),
+    ),
+  );
+  planNoticeBar.hidden = true;
+  screens.append(planNoticeBar);
 
   const screen = (tab: PhoneTab, ...children: Node[]): HTMLElement =>
     el('section', { className: 'pc-screen', testId: `screen-${tab}`, attrs: { 'aria-label': TAB_LABELS[tab] } }, ...children);
@@ -1395,6 +1418,96 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   renderByok();
   const unsubscribeHostedAi = options.hostedAi?.subscribe(renderExplainMode);
 
+  // ------------------------------------------------------------ Settings > Plan (Stripe Checkout; no card data here)
+  const planHooks = options.plan;
+  const planMeta = el('span', { className: 'pc-summary-meta', testId: 'plan-overview', text: 'Not started' });
+  const planHeadline = el('p', { className: 'pc-item-title', testId: 'plan-headline' });
+  const planDetail = el('p', { className: 'pc-item-meta', testId: 'plan-detail' });
+  const planTestNote = el('p', { className: 'pc-note', testId: 'plan-test-note' });
+  planTestNote.append(document.createTextNode(PLAN_COPY.testModeParts[0]), el('span', { className: 'pc-nowrap', text: PLAN_COPY.testModeParts[1] }), document.createTextNode(PLAN_COPY.testModeParts[2]));
+  const planStatus = el('p', { className: 'pc-status', testId: 'plan-status', attrs: { role: 'status' } });
+  const planStart = button(PLAN_COPY.start, 'plan-settings-start', () => void planHooks?.startCheckout(), 'pc-primary');
+  const planRefresh = button(PLAN_COPY.checkAgain, 'plan-refresh', () => void planHooks?.refresh());
+  const planManage = button(PLAN_COPY.manageCard, 'plan-manage', () => void planHooks?.manageCard());
+  const planCancelKeep = button(PLAN_COPY.cancelKeep, 'plan-cancel-keep', () => {
+    planCancelPanel.hidden = true;
+    planCancelStart.hidden = false;
+    planCancelStart.focus({ preventScroll: true });
+  });
+  const planCancelStart = button(PLAN_COPY.cancelPlan, 'plan-cancel', () => {
+    planCancelPanel.hidden = false;
+    planCancelStart.hidden = true;
+    planCancelKeep.focus({ preventScroll: true });
+  });
+  const planCancelPanel = el(
+    'div',
+    { className: 'pc-reset-confirm', testId: 'plan-cancel-panel', attrs: { role: 'group', 'aria-labelledby': 'pc-plan-cancel-q' } },
+    el('p', { className: 'pc-reset-q', text: PLAN_COPY.cancelQuestion, attrs: { id: 'pc-plan-cancel-q' } }),
+    el(
+      'div',
+      { className: 'pc-actions pc-wide' },
+      button(PLAN_COPY.cancelConfirm, 'plan-cancel-confirm', () => {
+        planCancelPanel.hidden = true;
+        void planHooks?.cancel();
+      }, 'pc-danger'),
+      planCancelKeep,
+    ),
+  );
+  planCancelPanel.hidden = true;
+  const planOwnKey = button(PLAN_COPY.switchToKey, 'plan-own-key', () => openByok());
+  const planOwnKeyNote = el('p', { className: 'pc-note', text: PLAN_COPY.switchNote, testId: 'plan-own-key-note' });
+  const planBody = el(
+    'div',
+    { className: 'pc-plan', testId: 'plan-live' },
+    planHeadline,
+    planDetail,
+    planTestNote,
+    el('div', { className: 'pc-actions pc-wide' }, planStart, planRefresh, planManage, planCancelStart),
+    planCancelPanel,
+    planStatus,
+    el('div', { className: 'pc-actions pc-wide' }, planOwnKey),
+    planOwnKeyNote,
+  );
+  const planSection = el(
+    'section',
+    { className: 'pc-section pc-static', testId: 'section-plan', attrs: { 'aria-labelledby': 'pc-h-plan' } },
+    disclosure('settings-plan', 'pc-h-plan', PLAN_COPY.settingsTitle, planMeta, 'key', planBody),
+  );
+  const planDetails = planSection.querySelector('details') as HTMLDetailsElement;
+  const renderPlan = (): void => {
+    const v = planHooks?.view();
+    const live = v?.config?.configured === true;
+    // The Plan row exists in Settings only while the server offers billing (nothing to count or tab through otherwise).
+    if (live && !planSection.isConnected) planHost?.prepend(planSection);
+    if (!live && planSection.isConnected) planSection.remove();
+    // Until billing is set up on the server the older "coming soon" line stays.
+    plan.hidden = live;
+    const showBar = live && v?.notice != null && (v.notice.kind === 'trial' || v.notice.kind === 'required');
+    planNoticeBar.hidden = !showBar;
+    setText(planNoticeText, showBar && v?.notice ? v.notice.text : '');
+    const openBtn = planNoticeBar.querySelector('[data-testid="plan-notice-open"]') as HTMLElement;
+    openBtn.hidden = v?.notice?.kind !== 'required';
+    if (!live || !v) return;
+    const d = describePlan(v.plan, v.config, Date.now());
+    const usable = planIsUsable(v.plan, Date.now());
+    setText(planMeta, d.overview);
+    setText(planHeadline, d.headline);
+    setText(planDetail, d.detail);
+    planTestNote.hidden = v.config?.mode !== 'test';
+    planStart.hidden = usable;
+    planRefresh.hidden = v.plan === null;
+    planManage.hidden = v.plan === null;
+    planCancelStart.hidden = !(usable && v.plan?.cancelAtPeriodEnd !== true) || !planCancelPanel.hidden;
+    if (!(usable && v.plan?.cancelAtPeriodEnd !== true)) planCancelPanel.hidden = true;
+    const busy = v.busy !== null;
+    for (const b of [planStart, planRefresh, planManage, planCancelStart]) setBlocked(b, busy);
+    setText(planStart, v.busy === 'checkout' ? PLAN_COPY.starting : PLAN_COPY.start);
+    setText(planStatus, v.notice && v.notice.kind !== 'required' ? v.notice.text : v.busy === 'status' ? 'Checking…' : '');
+    planOwnKeyNote.hidden = false;
+  };
+  let planHost: HTMLElement | null = null;
+  const unsubscribePlan = planHooks?.onChange(renderPlan);
+
   const explainSection = el(
     'section',
     { className: 'pc-section pc-static', testId: 'section-explain', attrs: { 'aria-labelledby': 'pc-h-explain' } },
@@ -1577,6 +1690,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       group('about', 'About', aboutSection),
     ),
   );
+  planHost = settingsScreen.querySelector('[data-testid="settings-group-explain"] .pc-settings-list');
+  renderPlan();
   screens.append(homeScreen, savedScreen, spendingScreen, settingsScreen);
 
   // ------------------------------------------------------------ tab bar
@@ -1648,6 +1763,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const summary = details.querySelector('summary') as HTMLElement;
     summary.focus({ preventScroll: true });
     details.scrollIntoView({ block: 'nearest' });
+  }
+  const explainDetails = explainSection.querySelector('details') as HTMLDetailsElement;
+  function openByok(): void {
+    goTo('settings', false);
+    explainDetails.open = true;
+    byokInput.scrollIntoView({ block: 'center' });
+    byokInput.focus({ preventScroll: true });
+  }
+  function openPlan(): void {
+    openSetting(planDetails);
   }
   function openAbout(): void {
     openSetting(aboutDetails);
@@ -3205,6 +3330,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     moneySourceHost,
     showFirstRun: (show) => showFirstRun(show, true),
     goTo: (tab) => goTo(tab, true),
+    openByok,
+    openPlan,
     setDemoMode,
     focusHeading: () => {
       const h = !firstRunHost.hidden ? firstRunHost.querySelector('h1') : screenFor[currentTab].querySelector('h1');
@@ -3219,6 +3346,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       unsubscribe();
       unsubscribeAnswer?.();
       unsubscribeHostedAi?.();
+      unsubscribePlan?.();
       app.remove();
     },
   };

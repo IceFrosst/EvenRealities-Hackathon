@@ -22,7 +22,7 @@ import {
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
 import { BYOK_BILLING_NAME, VOICE_TEXT, byokSupportsStt, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
-import { createHostedAiController, probeHostedAi, type HostedAiHooks } from './app/hostedAi.ts';
+import { createHostedAiController, probeHealth, type HostedAiHooks } from './app/hostedAi.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
 import {
@@ -55,6 +55,7 @@ import { EtherfiSource } from './sources/moneySource.ts';
 import { ExchangeSource } from './sources/exchangeSource.ts';
 import { isExchangeChoice } from './onboarding/exchangeCopy.ts';
 import { fetchFxRates } from './fx/client.ts';
+import { PlanController, SUB_HEADER, createBillingClient, readBillingReturn, stripBillingParams, parseBillingConfig, type BillingReturn, type PlanHooks } from './app/plan.ts';
 import { DEMO_SCENARIO_LABELS, fixtureChipLabel } from './app/demoCopy.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -198,6 +199,8 @@ interface AppMemory {
   readonly byok: ByokHooks;
   /** Optional server-funded demo AI discovered via /health. */
   readonly hostedAi: HostedAiHooks;
+  /** The Two Cents plan (Stripe Checkout); billing is offered only when the server says it is set up. */
+  readonly plan: PlanController;
   /** True when the server-funded demo AI is currently handling AI requests (no BYOK key saved). */
   isHostedAiActive(): boolean;
   remember(onboarding: SavedOnboarding): void;
@@ -487,6 +490,19 @@ function renderCheckoutPanel(
   return { panel, advanced, controls, metaEl };
 }
 
+/** The controller as the plain hooks the screens use (bound, so they can be spread). */
+function hooksOf(c: PlanController): PlanHooks {
+  return {
+    view: () => c.view(),
+    onChange: (l) => c.onChange(l),
+    startCheckout: () => c.startCheckout(),
+    cancel: () => c.cancel(),
+    manageCard: () => c.manageCard(),
+    refresh: () => c.refresh(),
+    dismissNotice: () => c.dismissNotice(),
+  };
+}
+
 function renderApp(
   root: HTMLElement,
   state: SyntheticSessionState,
@@ -498,6 +514,7 @@ function renderApp(
   exchange: ExchangeSource,
   returning: boolean,
   memory: AppMemory,
+  billingReturn: BillingReturn | null,
 ): void {
   const adapter = controller.getAdapter();
   // Demo mode exists only in the browser harness: inside the Even app WebView (native bridge) the
@@ -526,7 +543,9 @@ function renderApp(
     say?.focus({ preventScroll: true });
   };
   // A remembered first run is never shown again; returning from ether.fi resumes at its Connect step.
-  const firstRunDone = memory.onboarding !== null && !returning;
+  // A canceled checkout returns to the last first-run step (How should Two Cents think?).
+  const backToPlan = billingReturn?.kind === 'cancel' && memory.onboarding !== null && !returning;
+  const firstRunDone = memory.onboarding !== null && !returning && !backToPlan;
   const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
     firstRun: !firstRunDone,
     lastAnswer,
@@ -539,6 +558,7 @@ function renderApp(
     resetData: () => memory.reset(),
     byok: memory.byok,
     hostedAi: memory.hostedAi,
+    plan: hooksOf(memory.plan),
     ...(browserHarness
       ? {
           demoMode: {
@@ -553,7 +573,10 @@ function renderApp(
   });
   const onboardingModel = new OnboardingModel();
   if (returning) onboardingModel.setSource('etherfi');
-  else if (memory.onboarding) onboardingModel.restore({ ...memory.onboarding, homeCurrency: state.homeCurrency() });
+  else if (memory.onboarding) {
+    onboardingModel.restore({ ...memory.onboarding, homeCurrency: state.homeCurrency() });
+    if (backToPlan) onboardingModel.back(); // done -> the last step again
+  }
   else onboardingModel.initHomeCurrency(state.homeCurrency());
   // The Home chip, its sheet, About this data and the profile follow the real source.
   mount.setSaveStatus(!memory.memoryOnly);
@@ -605,6 +628,8 @@ function renderApp(
     live: etherfi,
     exchange,
     startAtSource: returning,
+    startAtPlan: backToPlan,
+    plan: { ...hooksOf(memory.plan), useOwnKey: () => mount.openByok() },
     summaryHost: mount.moneySourceHost,
     onFinish: () => mount.showFirstRun(false),
     onRestart: () => mount.showFirstRun(true),
@@ -918,9 +943,25 @@ async function boot(root: HTMLElement): Promise<void> {
   // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain and /v1/interpret.
   let byokCred: ByokCredential | null = null;
   const hostedAi = createHostedAiController();
-  const isHostedActive = (): boolean => byokCred === null && hostedAi.provider() !== null && hostedAi.enabled();
-  const activeInterpretCred = () => (byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true } : null);
-  const transport = createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }));
+  // The Two Cents plan: created once the encrypted store is read (below). Until then (and in builds without a server) the
+  // included AI behaves exactly as before.
+  let planCtl: PlanController | null = null;
+  const hostedWanted = (): boolean => byokCred === null && hostedAi.provider() !== null && hostedAi.enabled();
+  // With the server asking for a plan and none usable here, the included AI is not used at all (no request, no 402):
+  // the local reader answers, and the plan is mentioned once, in context.
+  const isHostedActive = (): boolean => hostedWanted() && (planCtl?.hostedAllowed() ?? true);
+  const activeInterpretCred = () => {
+    if (hostedWanted() && planCtl !== null && !planCtl.hostedAllowed()) planCtl.noteRequired();
+    return byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true } : null;
+  };
+  // Hosted-AI requests (no own key) carry the subscription id; a 402 plan_required means the plan is missing or ended.
+  const transport = createFetchTransport('', async (url, init) => {
+    const hostedCall = /^\/v1\/(?:interpret|explain)$/.test(url) && !('x-user-ai-key' in init.headers);
+    const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
+    const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
+    if (hostedCall && res.status === 402) planCtl?.noteRequired();
+    return res;
+  });
   const explainClient = createExplainClient(transport, () => byokCred);
   // The same key (or the server-funded demo AI when /health advertises it and no key is saved) also reads what the
   // person says (Arm B): /v1/interpret, validated on the phone. Without either, no request is made (local parser).
@@ -966,6 +1007,17 @@ async function boot(root: HTMLElement): Promise<void> {
   const loaded = await persistence.load();
   byokCred = persistence.byok();
   if (byokCred !== null) syncAiRoute();
+  planCtl = new PlanController(
+    {
+      client: createBillingClient((input, init) => window.fetch(input, init)),
+      persist: (p) => persistence.setPlan(p),
+      navigate: (url) => window.location.assign(url),
+      returnUrl: () => `${window.location.origin}/`,
+      now: () => Date.now(),
+    },
+    persistence.plan(),
+  );
+  planCtl.onChange(syncAiRoute); // a trial starting, ending or being canceled changes who answers
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
@@ -1011,6 +1063,7 @@ async function boot(root: HTMLElement): Promise<void> {
           }),
     },
     hostedAi,
+    plan: planCtl,
     isHostedAiActive: isHostedActive,
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
@@ -1055,11 +1108,20 @@ async function boot(root: HTMLElement): Promise<void> {
     const rest = stripCallbackParams(window.location.search);
     window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
   }
-  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, memory);
+  // Back from Stripe (?billing=success&session_id=…, ?billing=cancel, ?billing=portal): read it, then take it out of the address bar.
+  const billingReturn = readBillingReturn(window.location.search);
+  if (new URLSearchParams(window.location.search).has('billing')) {
+    window.history.replaceState(null, '', `${window.location.pathname}${stripBillingParams(window.location.search)}${window.location.hash}`);
+  }
+  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, memory, billingReturn);
   // Discover optional server-funded demo AI (no key on this phone; skipped in mock-route test builds).
   if (!MOCK_ROUTES) {
-    void probeHostedAi((input, init) => window.fetch(input, init)).then((provider) => {
-      if (provider !== null) hostedAi.setAvailable(provider);
+    // One GET /health tells us both the hosted AI and (when the server has it) the plan flags: no extra request.
+    void probeHealth((input, init) => window.fetch(input, init)).then(async (health) => {
+      if (health.hostedAi !== null) hostedAi.setAvailable(health.hostedAi);
+      await planCtl.setConfig(parseBillingConfig(health.billing));
+      if (billingReturn?.kind === 'success') await planCtl.confirmSession(billingReturn.sessionId);
+      else if (billingReturn?.kind === 'cancel') planCtl.noteCancelledCheckout();
     });
   }
   // A saved exchange key is used only when the remembered first run chose that provider; otherwise it is deleted.

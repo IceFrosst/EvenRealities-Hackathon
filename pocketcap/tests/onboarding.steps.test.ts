@@ -29,7 +29,7 @@ const summary = block('const renderSummary = (): void =>', 'const back = (): voi
 
 describe('first run: one decision per step', () => {
   it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths', () => {
-    expect(view).toContain("type Screen = 'welcome' | 'source' | 'provider' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';");
+    expect(view).toContain("type Screen = 'welcome' | 'source' | 'provider' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip' | 'plan';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
     expect(view).toContain("const needsConnect = (): boolean => model.source === 'wallet' || inGroup();");
@@ -116,7 +116,7 @@ describe('first run: one decision per step', () => {
 
   it('each step moves focus to its heading; ether.fi returns to its Connect step', () => {
     expect(view).toMatch(/const go = \(next: Screen\): void => \{\s*screen = next;\s*focusAfter = 'onboarding-heading';/);
-    expect(view).toContain("let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';");
+    expect(view).toContain("let screen: Screen = options.startAtPlan ? 'plan' : options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';");
     expect(main).toContain("if (returning) onboardingModel.setSource('etherfi');");
     expect(main).toContain('startAtSource: returning,');
   });

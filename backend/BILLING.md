@@ -1,0 +1,59 @@
+# Two Cents plan: $2/month, 14 days free (Stripe Checkout)
+
+Hackathon setup: Stripe **test mode**. No real charge; use card `4242 4242 4242 4242`. Card data is typed on Stripe's
+hosted pages only; this Worker and the app never see it. Sources: docs.stripe.com (Checkout Sessions, Subscriptions,
+Billing Portal sessions, Prices). Nothing here was run against Stripe (keys are added later); tests use a mocked `fetch`
+(`test/billing.test.ts`).
+
+## Config (one flag)
+| Name | Kind | Meaning |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | **wrangler secret** | `sk_test_…` or `sk_live_…` (a restricted `rk_…` key also works). Never in a file, never logged. |
+| `STRIPE_PRICE_ID` | var | printed by `scripts/stripe-setup.mjs` |
+| `STRIPE_MODE` | var | `test` (default) or `live`. The **only** flag behind the app's "Test mode — no real charge. Use card 4242 4242 4242 4242." line. A key that does not match the mode (live key + `test`) disables billing, so a real charge can never sit behind a "no real charge" label. |
+| `PLAN_GATE` | var | `1` = hosted AI needs a trial/plan (below). Default `0` in `wrangler.toml`. |
+| `BILLING_DAILY_CAP` | var | separate `billing` daily counter (default 2000) for every Stripe call |
+
+Billing is **off** until the secret and price id are both set and match the mode. Exposure for the app: `GET /health`
+adds `"billing": {mode, planRequired, trialDays, priceCents, currency}` **only when configured** (old body otherwise);
+`GET /v1/billing/config` returns the same flags plus `configured`. The app reads `/health` (the one probe it already
+makes), so a keyless app makes no extra request.
+
+## Routes (all: POST JSON, body ≤ 1 KiB, exact key set, origin/CORS gate, per-IP rate limiter, `billing` daily counter; unknown keys → 400; no ids or bodies are logged)
+Errors: 400 `invalid_request` · 403 origin · 404 `not_found` (unknown **or not ours**) · 409 · 413 · 429 · 502 `upstream_error` · 503 `unavailable` (unconfigured / limiter down) · 504 `upstream_timeout`. Stripe calls: pinned `https://api.stripe.com`, 4 s timeout, `redirect: 'manual'`, no retry, response ≤ 512 KiB.
+
+| Route | Body | Does | 200 body |
+|---|---|---|---|
+| `POST /v1/billing/checkout` | `{returnUrl?}` (string ≤ 512, **ignored**) | `POST /v1/checkout/sessions`: `mode=subscription`, `line_items[0][price]=STRIPE_PRICE_ID`, `quantity=1`, `subscription_data[trial_period_days]=14`, `subscription_data[metadata][app]=two-cents`, `payment_method_collection=always`, `success_url=<self origin>/?billing=success&session_id={CHECKOUT_SESSION_ID}`, `cancel_url=<self origin>/?billing=cancel`. Both URLs use the Worker's own origin; client hosts are never used. | `{url}` (must start `https://checkout.stripe.com/`, else 502) |
+| `POST /v1/billing/confirm` | `{sessionId}` `cs_(test\|live)_…` matching the mode | `GET /v1/checkout/sessions/{id}?expand[]=subscription`; needs `status=complete`, `mode=subscription`, an expanded subscription with `metadata.app=two-cents` and status `trialing`\|`active` (else 409 `session_incomplete` / `subscription_inactive`) | `{subscriptionId, status, trialEndIso, currentPeriodEndIso, cancelAtPeriodEnd}` |
+| `POST /v1/billing/status` | `{subscriptionId}` `sub_…` | `GET /v1/subscriptions/{id}`; refused (404) unless `metadata.app=two-cents` | same fields (an ended plan is returned with its status) |
+| `POST /v1/billing/cancel` | `{subscriptionId}` | same check, 409 if not trialing/active, then `POST /v1/subscriptions/{id}` `cancel_at_period_end=true` | same fields |
+| `POST /v1/billing/portal` | `{subscriptionId, returnUrl}` (returnUrl ignored) | same check, then `POST /v1/billing_portal/sessions` `customer=<the subscription's customer>`, `return_url=<self origin>/?billing=portal` | `{url}` (must start `https://billing.stripe.com/`) |
+| `GET /v1/billing/config` | – | no Stripe call | `{configured, mode, planRequired, trialDays, priceCents, currency}` |
+
+`currentPeriodEndIso` is read from the subscription or, on newer API versions, from its first item. During the trial it equals `trialEndIso`.
+
+A subscription id is bearer-like, so `status`/`cancel`/`portal` (and the AI gate) only accept subscriptions whose `metadata.app == 'two-cents'`; anything else looks like an unknown id.
+
+## What is gated (exactly)
+Gate (`planGate` in `src/index.ts`) is active **only when** billing is configured **and** `PLAN_GATE=1`. It applies to the
+server-funded AI key, nothing else:
+- `POST /v1/interpret` without BYOK headers (hosted OpenRouter or OpenAI key);
+- `POST /v1/explain` without BYOK headers when it would use the server key (`provider: openrouter` or `openai`).
+
+Needs header `x-two-cents-sub: sub_…` of a Two Cents subscription that is `trialing` or `active`; otherwise `402 {"error":"plan_required"}` (a missing/malformed header, an unknown/foreign/ended subscription). Stripe failure while checking → 502/504. The gate runs before the daily-cap counter, so refused requests do not use the AI cap. Status is cached **10 minutes** in `caches.default` (positive and negative; a Stripe call only on a miss, counted on the `billing` counter); `status`, `confirm` and `cancel` refresh the cache.
+
+Never gated: requests with the user's own key (BYOK headers), `/v1/stt` (BYOK only today), `/v1/fx/rates`, `/v1/etherfi/*`, `/v1/connect/*`, `/health`, and the app's local reader / sample data (no request at all).
+**Judge demo:** the code has no separate "judge" route; the free/demo path is the hosted demo AI above. It stays fully open while `PLAN_GATE` is not `1` (the default), and judges can also just start the test-mode trial with 4242. The app itself never calls the hosted AI when `planRequired` is true and no usable plan is stored (it uses the local reader), so users do not see 402s.
+
+## Deploy
+1. `cd backend && STRIPE_SECRET_KEY=sk_test_… node scripts/stripe-setup.mjs` → prints only the price id (idempotent; finds/creates Product "Two Cents plan" and a USD 200-cent monthly Price with lookup key `two-cents-monthly`; refuses an existing price with other terms).
+2. `wrangler secret put STRIPE_SECRET_KEY`; set vars `STRIPE_PRICE_ID` (from step 1) and `STRIPE_MODE=test` in `wrangler.toml` (or the dashboard).
+3. Stripe dashboard (test mode): Settings > Billing > Customer portal: save a configuration (allow payment-method updates; cancellation is done in-app), else `portal` fails with 502.
+4. Optionally `PLAN_GATE=1` once the plan should be required for the hosted AI. `npm --prefix ../pocketcap run build && wrangler deploy`.
+5. Going live later: new live key + `node scripts/stripe-setup.mjs` with it, secret, `STRIPE_PRICE_ID`, `STRIPE_MODE=live` (the label disappears; tax/terms/refund policy are outside this change).
+
+## Known limits
+- No webhook: entitlement is the live subscription status (10-minute cache), so a cancel/expiry reaches the gate within 10 minutes. Failed renewals show as `past_due`/`unpaid` (not entitled).
+- The phone keeps the subscription id encrypted; losing it (Reset app data) loses the plan handle (the subscription itself stays in Stripe).
+- Trial abuse (new card = new trial) is not addressed.

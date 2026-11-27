@@ -21,6 +21,7 @@ import type { WishlistRecord } from '../checkout/index.ts';
 import { SyntheticSessionState } from '../shell/sessionState.ts';
 import { ENVELOPE_KEY, type SecureStore } from './secureStore.ts';
 import { isByokKey, parseByokCredential, type ByokCredential } from './byokKeys.ts';
+import { parseStoredPlan, type StoredPlan } from './plan.ts';
 import { parseExchangeCredential, type ExchangeCredential } from './exchangeKeys.ts';
 
 /** The one key (its name carries the format version, and so does the value). */
@@ -161,6 +162,11 @@ export interface SavedDocument {
    * signatures/headers to our /v1/connect routes.
    */
   readonly exchange: ExchangeCredential | null;
+  /**
+   * The Two Cents plan handle `{subscriptionId, status, trialEnd, …}` (never card data: there is none on this phone).
+   * Present only when a plan is kept, so documents without one read exactly as before.
+   */
+  readonly plan?: StoredPlan;
 }
 
 /** `{provider, key}`; a document from the OpenAI-only version holds a bare `openaiKey` string, migrated to provider openai. */
@@ -194,7 +200,8 @@ export function parseDocument(plaintext: string | null): SavedDocument {
   if (!isObj(v)) return none;
   if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, byok: null, exchange: null };
   if (v.v !== DOCUMENT_VERSION) return none;
-  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v), exchange: parseExchangeCredential(v.exchange) };
+  const plan = parseStoredPlan(v.plan);
+  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v), exchange: parseExchangeCredential(v.exchange), ...(plan ? { plan } : {}) };
 }
 
 /** What would be written for this state right now (pure read; no live balance by construction). */
@@ -281,6 +288,8 @@ export class AppPersistence {
   private conn: SavedConnection | null = null;
   private cred: ByokCredential | null = null;
   private xcred: ExchangeCredential | null = null;
+  private splan: StoredPlan | null = null;
+  private planChain: Promise<void> = Promise.resolve();
   private xchain: Promise<void> = Promise.resolve();
   private byokChain: Promise<void> = Promise.resolve();
   private chain: Promise<unknown> = Promise.resolve();
@@ -326,6 +335,7 @@ export class AppPersistence {
     this.conn = this.memory ? null : doc.connection;
     this.cred = this.memory ? null : doc.byok;
     this.xcred = this.memory ? null : doc.exchange;
+    this.splan = this.memory ? null : (doc.plan ?? null);
     // One-time migration: rewrite the OpenAI-only field as {provider, key} so the old field does not linger.
     if (this.cred && hasLegacyKey(opened.plaintext)) this.schedule();
     return doc;
@@ -377,6 +387,39 @@ export class AppPersistence {
     }
     if (await this.enqueue()) return true;
     this.xcred = previous;
+    return false;
+  }
+
+  /** The kept plan handle (null when none). */
+  plan(): StoredPlan | null {
+    return this.splan;
+  }
+
+  /**
+   * Keeps (or with null deletes) the plan handle and writes at once, encrypted. False when this phone cannot save it
+   * (the session keeps it in memory only); a failed write restores the last durable value. Serialised like `setByok`.
+   */
+  setPlan(plan: StoredPlan | null): Promise<boolean> {
+    const op = this.planChain.then(() => this.setPlanNow(plan), () => this.setPlanNow(plan));
+    this.planChain = op.then(() => undefined, () => undefined);
+    return op;
+  }
+
+  private async setPlanNow(plan: StoredPlan | null): Promise<boolean> {
+    const clean = plan === null ? null : parseStoredPlan(plan);
+    if (plan !== null && clean === null) return false;
+    if (this.memory || this.disabled || !this.store) {
+      if (plan === null) this.splan = null;
+      return false;
+    }
+    const previous = this.splan;
+    this.splan = clean;
+    if (this.timer !== null) {
+      this.clearTimer(this.timer);
+      this.timer = null;
+    }
+    if (await this.enqueue()) return true;
+    this.splan = previous;
     return false;
   }
 
@@ -445,6 +488,7 @@ export class AppPersistence {
     this.conn = null;
     this.cred = null;
     this.xcred = null;
+    this.splan = null;
     await this.chain.catch(() => undefined);
     await this.store?.erase();
   }
@@ -455,7 +499,7 @@ export class AppPersistence {
     const run = async (): Promise<boolean> => {
       if (this.disabled || this.memory || !this.store) return false;
       try {
-        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred, exchange: this.xcred };
+        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred, exchange: this.xcred, ...(this.splan ? { plan: this.splan } : {}) };
         // SecureStore.write reports failure by returning false (encrypt/storage error), not by throwing.
         return (await this.store.write(JSON.stringify(doc))) === true;
       } catch {
