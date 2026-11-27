@@ -143,7 +143,7 @@ export async function run({ page, viewport }) {
   check('Why? shows the transcript with the provider', (await text(T('heard-transcript'))) === `Heard by OpenAI: "${PHRASE}"`, await text(T('heard-transcript')));
   check('input-source label says heard with your key, not mock/scripted', /Heard by OpenAI with your key/.test(await text(T('input-source'))) && !/MOCK|scripted/.test(await text(T('input-source'))));
   await page.click(T('tab-home'));
-  check('Home "Last answer" also shows what was heard', (await text(T('home-answer-heard'))).includes(`Heard by OpenAI: “${PHRASE}”`), await text(T('home-answer-heard')));
+  check('Home no longer has a Last answer card', (await page.locator(T('home-answer')).count()) === 0);
   await shot('3-heard');
   const dom = await page.evaluate(() => document.documentElement.outerHTML);
   check('the key is not in the DOM', !dom.includes('TESTONLY'));

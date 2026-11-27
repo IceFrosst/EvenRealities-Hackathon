@@ -103,21 +103,21 @@ describe('routing: production app vs Demo mode', () => {
 });
 
 describe('phone tabs', () => {
-  it('Home, Spending, Saved, Settings, in that order', () => {
-    expect([...PHONE_TABS]).toEqual(['home', 'spending', 'saved', 'settings']);
-    expect(PHONE_TABS.map((t) => TAB_LABELS[t])).toEqual(['Home', 'Spending', 'Saved', 'Settings']);
+  it('Home, Spending, Settings, in that order', () => {
+    expect([...PHONE_TABS]).toEqual(['home', 'spending', 'settings']);
+    expect(PHONE_TABS.map((t) => TAB_LABELS[t])).toEqual(['Home', 'Spending', 'Settings']);
     expect(isPhoneTab('saved')).toBe(true);
     expect(isPhoneTab('demo')).toBe(false);
   });
 
   it('arrow, Home and End keys move between tabs and wrap around', () => {
     expect(tabForKey(PHONE_TABS, 'home', 'ArrowRight')).toBe('spending');
-    expect(tabForKey(PHONE_TABS, 'spending', 'ArrowRight')).toBe('saved');
+    expect(tabForKey(PHONE_TABS, 'spending', 'ArrowRight')).toBe('settings');
     expect(tabForKey(PHONE_TABS, 'home', 'ArrowLeft')).toBe('settings');
     expect(tabForKey(PHONE_TABS, 'settings', 'ArrowRight')).toBe('home');
-    expect(tabForKey(PHONE_TABS, 'saved', 'Home')).toBe('home');
+    expect(tabForKey(PHONE_TABS, 'settings', 'Home')).toBe('home');
     expect(tabForKey(PHONE_TABS, 'spending', 'End')).toBe('settings');
-    expect(tabForKey(PHONE_TABS, 'saved', 'Enter')).toBe('saved');
+    expect(tabForKey(PHONE_TABS, 'spending', 'Enter')).toBe('spending');
     expect(tabForKey(['month', 'bills'] as const, 'month', 'ArrowRight')).toBe('bills');
   });
 });

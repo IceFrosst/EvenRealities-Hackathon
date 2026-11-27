@@ -367,8 +367,8 @@ ${categoryClasses}
 /* Home quick actions: Check a purchase (quiet, never pc-primary) and Log cash (the one primary), two inline
    tiles in one row under the hero. They share the spare width evenly on top of their label width, so neither
    label wraps at 390px. Nothing floats over the Home list. */
-.pc-phone .pc-quick { display: flex; gap: 12px; }
-.pc-phone .pc-quick > button { flex: 1 1 auto; }
+.pc-phone .pc-quick { display: flex; gap: 8px; }
+.pc-phone .pc-quick > button { flex: 1 1 0; min-width: 0; }
 .pc-phone .pc-quick:not(:has(> button:not([hidden]))) { display: none; }
 .pc-phone button.pc-checkbar {
   background: var(--pc-surface); border: 1px solid var(--pc-control-border); color: var(--pc-ink);
@@ -378,7 +378,7 @@ ${categoryClasses}
   .pc-phone button.pc-checkbar:hover { background: var(--pc-raised); }
 }
 
-/* Home set-up nudge (Make it yours). */
+/* Home personalize entry (one button that reveals Payday, Goal, A limit). */
 .pc-phone .pc-nudge {
   display: flex; flex-direction: column; gap: 10px;
   background: var(--pc-surface); border: var(--pc-card-border); box-shadow: var(--pc-card-inset);
@@ -386,22 +386,27 @@ ${categoryClasses}
 }
 .pc-phone .pc-nudge-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* The 44px dismiss target overhangs the card padding so it does not push the body text down. */
-.pc-phone .pc-nudge-head > button { margin: -10px -10px -10px 0; }
-.pc-phone .pc-nudge-head h2 { font-size: 15px; font-weight: 650; color: var(--pc-ink); }
+.pc-phone button.pc-nudge-toggle {
+  display: flex; flex-direction: row; align-items: center; flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 8px 4px; justify-content: flex-start; gap: 10px;
+  background: transparent; border: 0; box-shadow: none; color: var(--pc-ink); font-size: 15px; font-weight: 650; text-align: left;
+}
+.pc-phone button.pc-nudge-toggle::after {
+  content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--pc-muted); border-bottom: 2px solid var(--pc-muted);
+  transform: rotate(45deg) translateY(-2px); transition: transform 160ms var(--pc-ease); flex: 0 0 auto;
+}
+.pc-phone button.pc-nudge-toggle[aria-expanded='true']::after { transform: rotate(-135deg) translateY(-2px); }
+.pc-phone .pc-nudge { padding-top: 8px; padding-bottom: 8px; }
+.pc-phone .pc-nudge[data-open='true'] { padding-bottom: 14px; }
+.pc-phone .pc-nudge-head > button.pc-nudge-toggle { margin: 0; }
+@media (hover: hover) { .pc-phone button.pc-nudge-toggle:hover, .pc-phone button.pc-nudge-toggle:active { background: transparent; } }
+.pc-phone .pc-nudge-head > button.pc-iconbtn { margin: 0 -10px 0 0; }
 .pc-phone .pc-nudge-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-phone button.pc-nudge-pill {
   min-height: 44px; padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
   background: var(--pc-raised); border: 1px solid var(--pc-control-border); color: var(--pc-ink);
 }
 
-/* Home review banner & round 44px confirm/dismiss buttons. */
-.pc-phone .pc-review-banner {
-  background: var(--pc-surface); border: var(--pc-card-border); border-left: 3px solid var(--pc-pending);
-  box-shadow: var(--pc-card-inset); border-radius: 20px; padding: 14px 16px;
-  display: flex; flex-direction: column; gap: 10px;
-}
-.pc-phone .pc-review-banner-head { font-size: 14px; font-weight: 650; color: var(--pc-pending); }
-.pc-phone .pc-review-banner-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* Round 44px confirm/dismiss buttons. */
 .pc-phone button.pc-round {
   position: relative; overflow: hidden;
   width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 999px;
@@ -446,19 +451,8 @@ ${categoryClasses}
   border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
 }
 .pc-phone .pc-card > h2 { font-size: 14px; font-weight: 600; color: var(--pc-muted); letter-spacing: 0; }
-.pc-phone .pc-answer { --pc-decision: var(--pc-ink); }
-.pc-phone .pc-answer[data-decision='YES'] { --pc-decision: var(--pc-ok); }
-.pc-phone .pc-answer[data-decision='NO'] { --pc-decision: var(--pc-fail); }
-.pc-phone .pc-answer[data-decision='CLARIFY'], .pc-phone .pc-answer[data-decision='REFRESH_REQUIRED'] { --pc-decision: var(--pc-pending); }
-.pc-phone .pc-answer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pc-phone .pc-answer-origin { font-size: 13px; color: var(--pc-muted); }
-.pc-phone .pc-answer-verdict { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; color: var(--pc-decision); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.pc-phone .pc-answer-reason { font-size: 15px; overflow-wrap: anywhere; }
-.pc-phone .pc-answer .pc-actions { margin-top: 8px; align-items: center; }
 .pc-phone .pc-saved-note { font-weight: 600; color: var(--pc-ok); font-size: 15px; }
 .pc-phone .pc-row-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pc-phone .pc-review-row .pc-item-meta { color: var(--pc-pending); }
-.pc-phone .pc-row-item + .pc-review-row,
 .pc-phone .pc-row-item + .pc-balance-after { padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--pc-rule); }
 .pc-phone .pc-balance-after { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .pc-phone .pc-balance-after .pc-money { font-weight: 650; color: var(--pc-ink); }
@@ -554,7 +548,7 @@ ${categoryClasses}
 .pc-phone .pc-tabbar {
   position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 3;
   max-width: 520px; margin: 0 auto;
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px;
   border-radius: 999px;
   background: var(--pc-frosted);
   -webkit-backdrop-filter: saturate(140%) blur(18px);
@@ -598,11 +592,39 @@ ${categoryClasses}
 
 /* Quick-action tile shape (after .pc-block / .pc-primary so it wins on equal specificity). */
 .pc-phone button.pc-quick-tile {
-  width: auto; min-width: 0; min-height: 76px; padding: 14px 16px; border-radius: 20px;
+  width: auto; min-width: 0; min-height: 76px; padding: 14px 12px; border-radius: 20px;
   display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px;
   text-align: left; font-size: 15px; font-weight: 600; line-height: 1.25;
 }
+@media (max-width: 360px) {
+  .pc-phone .pc-quick { gap: 6px; }
+  .pc-phone button.pc-quick-tile { padding: 12px 9px; font-size: 14px; gap: 8px; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+}
 .pc-phone button.pc-quick-tile.pc-primary { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+
+/* Saved for later: the third Home quick action opens its list in place below the row. */
+.pc-phone .pc-quick-glyph { position: relative; display: inline-flex; width: 22px; height: 22px; }
+.pc-phone .pc-quick-glyph .pc-badge-dot { top: -3px; right: -5px; }
+.pc-phone button.pc-quick-tile[aria-expanded='true'] { background: var(--pc-raised); }
+.pc-phone .pc-saved-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; scroll-margin-top: 12px; }
+.pc-phone .pc-saved-panel > .pc-saved-head h2 { font-size: 19px; }
+.pc-phone .pc-saved-fit { font-size: 14px; font-weight: 600; color: var(--pc-ok); }
+
+/* Spending header: title plus the small Review renewals count-trigger; decisions live in its sheet. */
+.pc-phone .pc-spending-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pc-phone .pc-spending-head > h1 { min-width: 0; }
+.pc-phone button.pc-renewals-trigger {
+  display: inline-flex; align-items: center; flex: 0 0 auto; min-height: 44px; padding: 6px 12px; border-radius: 999px; gap: 8px; font-size: 14px; font-weight: 600;
+  background: var(--pc-surface); border: 1px solid var(--pc-control-border); color: var(--pc-ink); box-shadow: var(--pc-card-inset);
+}
+.pc-phone .pc-renewals-count {
+  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--pc-pending); color: var(--pc-surface);
+  font-size: 12px; font-weight: 700; line-height: 22px; text-align: center;
+}
+.pc-phone ul.pc-renewals-list > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pc-phone ul.pc-renewals-list > li > .pc-item { flex: 1 1 140px; min-width: 0; }
+.pc-phone ul.pc-renewals-list .pc-actions { flex: 0 0 auto; }
+.pc-phone button.pc-renewal-btn { min-height: 44px; min-width: 44px; padding: 8px 16px; }
 
 /* Spending: Month | Bills segmented control & Month summary visualizations. */
 .pc-phone .pc-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--pc-track); }

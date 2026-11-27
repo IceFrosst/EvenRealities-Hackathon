@@ -9,7 +9,6 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Outlined tab icons (inactive tabs). */
 export const ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
   home: ['M4 10.5 12 4l8 6.5', 'M6 9v10h4.5v-5h3v5H18V9'],
-  saved: ['M7 4h10v16l-5-3.6L7 20z'],
   spending: ['M5 20V11', 'M10 20V5', 'M15 20v-7', 'M20 20V8'],
   settings: ['M4 7h10', 'M18 7h2', 'M4 17h4', 'M12 17h8', 'M16 5v4', 'M10 15v4'],
 };
@@ -17,7 +16,6 @@ export const ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
 /** Filled tab icons (the active tab). */
 export const FILLED_ICONS: Readonly<Record<PhoneTab, readonly string[]>> = {
   home: ['M3.6 10.3 12 3.6l8.4 6.7V20h-6.1v-5.4h-4.6V20H3.6z'],
-  saved: ['M6.2 3.2h11.6v18l-5.8-4.2-5.8 4.2z'],
   spending: ['M3.6 10.4h2.8v10H3.6z', 'M8.6 4.2h2.8v16.2H8.6z', 'M13.6 12h2.8v8.4h-2.8z', 'M18.6 7.2h2.8v13.2h-2.8z'],
   settings: ['M3.5 6h11v2.2h-11z', 'M17.5 6h3v2.2h-3z', 'M14.4 4h3.2v6.2h-3.2z', 'M3.5 15.8h3.6V18H3.5z', 'M11 15.8h9.5V18H11z', 'M7.9 13.8h3.2V20H7.9z'],
 };
@@ -87,6 +85,7 @@ const UI_GLYPHS = {
   key: 'M14.5 9.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z M13.2 12.7 20 19.5 M17 16.5l2-2 M15.5 15l1.5-1.5',
   explain: 'M4 6h16 M4 12h12 M4 18h8',
   preview: 'M4 6h16v12H4Z M8 10h4 M8 14h8',
+  bookmark: 'M7 4h10v16l-5-3.6L7 20z',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 11v5 M12 8h.01',
 } as const;
 

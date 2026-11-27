@@ -6,8 +6,8 @@
  * ignores taps that are not allowed, so a duplicate tap is always harmless.
  *
  * Layout: an optional full-screen first run, then a compact app bar (its data chip opens a short
- * data-status sheet), four screens (Home, Saved, Spending, Settings) behind a bottom tab bar, and a
- * Log cash bottom sheet: amount + live impact, one explicit "Log X cash" button (nothing is logged
+ * data-status sheet), three tabs (Home, Spending, Settings), and an inline Saved for later panel on Home.
+ * Log cash uses a bottom sheet: amount + live impact, one explicit "Log X cash" button (nothing is logged
  * without it), then an Undo toast. The logged-cash history lives on Spending.
  */
 import { CURRENCY_SYMBOLS, snapshotCurrency, type CashEntry, type SupportedCurrency, type VerdictDecision, type WishlistItem } from '../contracts/index.ts';
@@ -18,7 +18,7 @@ import {
 import type { HostedAiHooks } from '../app/hostedAi.ts';
 import { PLAN_COPY, describePlan, planIsUsable, type PlanHooks } from '../app/plan.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
-import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab } from './copy.ts';
+import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab, type PhoneTarget } from './copy.ts';
 import {
   buildMonthlySummary,
   categoryLabel,
@@ -31,7 +31,6 @@ import {
   deriveDailyAllowance,
   deriveDailySpend,
   deriveLimitPace,
-  deriveNextBill,
   deriveProfile,
   deriveSafeBreakdown,
   deriveSafeToSpend,
@@ -99,7 +98,7 @@ export interface MountOptions {
   readonly injectStyles?: boolean;
   /** Start on the full-screen first run (its content is mounted into `firstRunHost`). */
   readonly firstRun?: boolean;
-  /** Feeds the "Last answer" card on Home and the Check a purchase sheet. */
+  /** Feeds the Check a purchase sheet. */
   readonly lastAnswer?: LastAnswerSource;
   /** Phone-native "Check a purchase" wired to the same checkout session as the glasses. */
   readonly checkPurchase?: { readonly submit: (text: string) => Promise<void> };
@@ -127,7 +126,8 @@ export interface PhoneMount {
   /** Body of Settings > Money source (filled by the first-run module). */
   readonly moneySourceHost: HTMLElement;
   showFirstRun(show: boolean): void;
-  goTo(tab: PhoneTab): void;
+  /** Opens a tab; 'saved' opens Home with Saved for later expanded. */
+  goTo(tab: PhoneTarget): void;
   /** Opens Settings > Explanation style on the "Use my own AI key" input and focuses it. */
   openByok(): void;
   /** Opens Settings > Plan. */
@@ -454,13 +454,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   homeCheck.setAttribute('aria-haspopup', 'dialog');
   homeCheck.hidden = !options.checkPurchase;
 
-  // Quiet dismissible set-up nudge (no word "sample" here — Home discloses sample data once in the app-bar chip).
+  // One concise entry button (no "sample" wording: Home discloses sample data once in the app-bar chip).
+  // It reveals the three things worth personalising; each opens the same place the old pills did.
   let nudgeDismissed = false;
   const nudgeEdited = { payday: false, goal: false, limit: false };
   const nudgeDismiss = setIconButton(
-    button('Dismiss tips', 'home-nudge-dismiss', () => {
+    button('Dismiss personalization', 'home-nudge-dismiss', () => {
       nudgeDismissed = true;
       homeNudge.hidden = true;
+      homeCheck.focus({ preventScroll: true });
     }, 'pc-iconbtn'),
     'close',
     18,
@@ -478,46 +480,31 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setSpending('month');
     openCategorySheet(null);
   }, 'pc-nudge-pill');
+  const nudgeOptions = el(
+    'div',
+    { className: 'pc-nudge-chips', testId: 'home-nudge-options', attrs: { id: 'pc-nudge-options', role: 'group', 'aria-label': 'Personalize your experience' } },
+    nudgePaydayBtn,
+    nudgeGoalBtn,
+    nudgeLimitBtn,
+  );
+  nudgeOptions.hidden = true;
+  const nudgeToggle = button('Personalize your experience', 'home-nudge-toggle', () => {
+    const open = nudgeOptions.hidden;
+    nudgeOptions.hidden = !open;
+    nudgeToggle.setAttribute('aria-expanded', String(open));
+    homeNudge.dataset.open = String(open);
+  }, 'pc-nudge-toggle');
+  nudgeToggle.prepend(icon('limits', { size: 20 }));
+  nudgeToggle.setAttribute('aria-expanded', 'false');
+  nudgeToggle.setAttribute('aria-controls', 'pc-nudge-options');
   const homeNudge = el(
     'section',
-    { className: 'pc-nudge', testId: 'home-nudge', attrs: { 'aria-labelledby': 'pc-h-nudge' } },
-    el('div', { className: 'pc-nudge-head' }, el('h2', { text: 'Make it yours', attrs: { id: 'pc-h-nudge' } }), nudgeDismiss),
-    el('p', { className: 'pc-note', text: 'Set your own payday, goal or a category limit so answers fit your month.' }),
-    el('div', { className: 'pc-nudge-chips' }, nudgePaydayBtn, nudgeGoalBtn, nudgeLimitBtn),
+    { className: 'pc-nudge', testId: 'home-nudge', attrs: { 'aria-label': 'Personalize' } },
+    el('div', { className: 'pc-nudge-head' }, nudgeToggle, nudgeDismiss),
+    nudgeOptions,
   );
+  homeNudge.dataset.open = 'false';
   homeNudge.hidden = true;
-
-  // 1-tap suggested bill review banner on Home.
-  let reviewBannerBillId: string | null = null;
-  const homeReviewHead = el('p', { className: 'pc-review-banner-head' });
-  const homeReviewTitle = el('span', { className: 'pc-item-title' });
-  const homeReviewMeta = el('span', { className: 'pc-item-meta' });
-  const homeReviewDismiss = setIconButton(
-    button('Not a bill', 'home-review-dismiss', () => {
-      if (reviewBannerBillId) void controller.decideBill(reviewBannerBillId, 'DISMISS');
-    }, 'pc-round pc-round-no'),
-    'close',
-    18,
-  );
-  const homeReviewConfirm = setIconButton(
-    button('Confirm bill', 'home-review-confirm', () => {
-      if (reviewBannerBillId) void controller.decideBill(reviewBannerBillId, 'CONFIRM');
-    }, 'pc-round pc-round-yes'),
-    'plus',
-    18,
-  );
-  const homeReview = el(
-    'section',
-    { className: 'pc-review-banner', testId: 'home-review', attrs: { 'aria-label': 'Bill to confirm' } },
-    homeReviewHead,
-    el(
-      'div',
-      { className: 'pc-review-banner-row' },
-      el('div', { className: 'pc-item' }, homeReviewTitle, homeReviewMeta),
-      el('div', { className: 'pc-actions' }, homeReviewDismiss, homeReviewConfirm),
-    ),
-  );
-  homeReview.hidden = true;
 
   // Category pace strip (top 3 capped categories ranked by spent/limit).
   const homePaceList = el('ul', { className: 'pc-pace-list', testId: 'home-pace-list' });
@@ -537,47 +524,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   homePace.hidden = true;
 
-  const answerOrigin = el('span', { className: 'pc-answer-origin', testId: 'home-answer-origin' });
-  answerOrigin.hidden = true;
-  const answerVerdict = el('p', { className: 'pc-answer-verdict', testId: 'home-answer-verdict' });
-  const answerReason = el('p', { className: 'pc-answer-reason', testId: 'home-answer-reason' });
-  const answerAi = el('p', { className: 'pc-note', testId: 'home-answer-ai' });
-  answerAi.hidden = true;
-  const answerEmpty = el(
-    'div',
-    { className: 'pc-empty-block', testId: 'home-answer-empty' },
-    el('p', { className: 'pc-empty', text: 'Ask your glasses “Can I afford this?” and the answer shows up here.' }),
-    emptyNext('home-answer'),
-  );
-  const answerHeard = el('p', { className: 'pc-answer-reason', testId: 'home-answer-heard' });
-  const answerSave = button('Save for later', 'home-answer-save', () => options.lastAnswer?.save(), 'pc-primary');
-  const answerSavedNote = el('span', { className: 'pc-saved-note', text: 'Saved for later ✓', testId: 'home-answer-saved' });
-  const answerOpenSaved = button('See saved', 'home-answer-open-saved', () => goTo('saved', true), 'pc-quiet');
-  const answerActions = el('div', { className: 'pc-actions' }, answerSave, answerSavedNote, answerOpenSaved);
-  const answerCard = el(
-    'section',
-    { className: 'pc-card pc-answer', testId: 'home-answer', attrs: { 'aria-labelledby': 'pc-h-answer', 'aria-live': 'polite' } },
-    el('div', { className: 'pc-answer-head' }, el('h2', { text: 'Last answer', attrs: { id: 'pc-h-answer' } }), answerOrigin),
-    answerEmpty,
-    answerVerdict,
-    answerReason,
-    answerAi,
-    answerHeard,
-    answerActions,
-  );
-
-  // Next bill: the bill row, and (when one needs it) a suggested-bill row that carries Review.
+  // Home previews only confirmed bills. Renewal decisions belong to Spending.
   const nextBillTitle = el('span', { className: 'pc-item-title' });
   const nextBillMeta = el('span', { className: 'pc-item-meta' });
   const nextBillRow = el('div', { className: 'pc-row-item', testId: 'home-next-bill-row' }, el('div', { className: 'pc-item' }, nextBillTitle, nextBillMeta));
-  const nextBillReview = button('Review', 'home-bill-review', () => {
-    goTo('spending', false);
-    setSpending('bills');
-    billsHeading.focus({ preventScroll: true });
-  });
-  const reviewTitle = el('span', { className: 'pc-item-title' });
-  const reviewMeta = el('span', { className: 'pc-item-meta' });
-  const billsToReview = el('div', { className: 'pc-row-item pc-review-row', testId: 'home-bills-review' }, el('div', { className: 'pc-item' }, reviewTitle, reviewMeta));
   const homeBalanceAfterAmount = el('span', { className: 'pc-money' });
   const homeBalanceAfter = el(
     'p',
@@ -591,16 +541,55 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     { className: 'pc-card pc-next-bill', testId: 'home-next-bill', attrs: { 'aria-labelledby': 'pc-h-nextbill' } },
     el('h2', { text: 'Next bill', attrs: { id: 'pc-h-nextbill' } }),
     nextBillRow,
-    billsToReview,
     homeBalanceAfter,
   );
   const logCashBtn = button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block');
   logCashBtn.classList.add('pc-quick-tile');
   logCashBtn.prepend(icon('plus', { size: 22 }));
   logCashBtn.setAttribute('aria-haspopup', 'dialog');
-  // Two equal quick actions under the hero: ask (quiet) and log (the one primary). Inline, never floating,
-  // so nothing on Home sits under a button.
-  const homeQuick = el('div', { className: 'pc-quick' }, homeCheck, logCashBtn);
+  // Three inline quick actions; Saved for later expands its list below the row.
+  const savedBadge = el('span', { className: 'pc-badge-dot', testId: 'home-saved-badge', attrs: { 'aria-hidden': 'true' } });
+  savedBadge.hidden = true;
+  const homeSavedBtn = button('Saved for later', 'home-saved', () => setSavedOpen(!savedOpen, false), 'pc-checkbar pc-quick-tile');
+  homeSavedBtn.prepend(el('span', { className: 'pc-quick-glyph' }, icon('bookmark', { size: 22 }), savedBadge));
+  homeSavedBtn.setAttribute('aria-expanded', 'false');
+  homeSavedBtn.setAttribute('aria-controls', 'pc-saved-panel');
+  const homeQuick = el('div', { className: 'pc-quick', testId: 'home-quick' }, homeCheck, logCashBtn, homeSavedBtn);
+
+  // ------------------------------------------------------------ Saved
+  const wishRecheckAll = button('Recheck all', 'wish-recheck-all', () => void controller.recheckAll(), 'pc-quiet');
+  wishRecheckAll.hidden = true;
+  const wishList = el('ul', { className: 'pc-list pc-cards', testId: 'wishlist', attrs: { 'aria-label': 'Saved for later' } });
+  const wishEmpty = el(
+    'div',
+    { className: 'pc-empty-block', testId: 'wishlist-empty' },
+    el('p', { className: 'pc-empty', text: 'When your glasses say no, save it here and recheck after payday.' }),
+    emptyNext('wishlist'),
+  );
+  const wishHeading = el('h2', { text: 'Saved for later', attrs: { id: 'pc-h-wish', tabindex: '-1' } });
+  const wishFitStatus = el('p', { className: 'pc-saved-fit', testId: 'wish-fit-status', attrs: { role: 'status' } });
+  wishFitStatus.hidden = true;
+  const savedPanel = el(
+    'section',
+    { className: 'pc-saved-panel', testId: 'section-wishlist', attrs: { id: 'pc-saved-panel', 'aria-labelledby': 'pc-h-wish' } },
+    el('div', { className: 'pc-saved-head' }, wishHeading, wishRecheckAll),
+    el('p', { className: 'pc-lede', text: 'Recheck any time to see if the answer has changed.' }),
+    wishFitStatus,
+    wishEmpty,
+    wishList,
+  );
+  savedPanel.hidden = true;
+  let savedOpen = false;
+  function setSavedOpen(open: boolean, focusHeading: boolean): void {
+    savedOpen = open;
+    savedPanel.hidden = !open;
+    homeSavedBtn.setAttribute('aria-expanded', String(open));
+    app.dataset.saved = String(open);
+    if (open && focusHeading) {
+      wishHeading.focus({ preventScroll: true });
+      savedPanel.scrollIntoView({ block: 'nearest' });
+    }
+  }
 
   const homeScreen = screen(
     'home',
@@ -620,10 +609,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       homeEditPayday,
     ),
     homeQuick,
+    savedPanel,
     homeNudge,
-    homeReview,
     homePace,
-    answerCard,
     homeNextBill,
   );
   const homeHero = homeScreen.firstElementChild as HTMLElement;
@@ -800,26 +788,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
   });
 
-  // ------------------------------------------------------------ Saved
-  const wishRecheckAll = button('Recheck all', 'wish-recheck-all', () => void controller.recheckAll(), 'pc-quiet');
-  wishRecheckAll.hidden = true;
-  const wishList = el('ul', { className: 'pc-list pc-cards', testId: 'wishlist', attrs: { 'aria-label': 'Saved for later' } });
-  const wishEmpty = el(
-    'div',
-    { className: 'pc-empty-block', testId: 'wishlist-empty' },
-    el('p', { className: 'pc-empty', text: 'When your glasses say no, save it here and recheck after payday.' }),
-    emptyNext('wishlist'),
-  );
-  const wishSection = el(
-    'section',
-    { className: 'pc-section', testId: 'section-wishlist', attrs: { 'aria-labelledby': 'pc-h-wish' } },
-    el('div', { className: 'pc-saved-head' }, el('h1', { text: 'Saved for later', attrs: { id: 'pc-h-wish', tabindex: '-1' } }), wishRecheckAll),
-    el('p', { className: 'pc-lede', text: 'Recheck any time to see if the answer has changed.' }),
-    wishEmpty,
-    wishList,
-  );
-  const savedScreen = screen('saved', wishSection);
-
   // Saved-item remove undo toast (6-second window).
   let lastRemovedToken: unknown = undefined;
   let wishToastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -962,7 +930,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     billsBalanceDetails,
   );
   const billsStripHost = el('div', { testId: 'bills-calendar' });
-  const billsSuggestedHeading = el('h3', { text: 'Confirm suggested bills', testId: 'bills-suggested-heading' });
+  const billsSuggestedHeading = el('h3', { text: 'Suggested bills', testId: 'bills-suggested-heading' });
   billsSuggestedHeading.hidden = true;
   const billsList = el('ul', { className: 'pc-list pc-bills-list', testId: 'bills' });
   const billsEmpty = el('p', { className: 'pc-empty', text: 'No recurring bills in this profile.' });
@@ -1020,9 +988,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     for (const [k, panel] of segPanels) panel.hidden = k !== v;
     app.dataset.spending = v;
   };
+  // A small count-trigger for suggested bills ("renewals") waiting for a decision. Hidden when none.
+  const renewalsCount = el('span', { className: 'pc-renewals-count', testId: 'renewals-count', attrs: { 'aria-hidden': 'true' } });
+  const renewalsTrigger = button('Review renewals', 'renewals-review', () => openRenewalsSheet(), 'pc-renewals-trigger');
+  renewalsTrigger.append(renewalsCount);
+  renewalsTrigger.setAttribute('aria-haspopup', 'dialog');
+  renewalsTrigger.hidden = true;
+  const spendingHeading = el('h1', { text: 'Spending', attrs: { id: 'pc-h-spending', tabindex: '-1' } });
   const spendingScreen = screen(
     'spending',
-    el('h1', { text: 'Spending', attrs: { id: 'pc-h-spending', tabindex: '-1' } }),
+    el('div', { className: 'pc-spending-head' }, spendingHeading, renewalsTrigger),
     segmented,
     ...segPanels.values(),
   );
@@ -1707,7 +1682,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   planHost = settingsScreen.querySelector('[data-testid="settings-group-explain"] .pc-settings-list');
   renderPlan();
-  screens.append(homeScreen, savedScreen, spendingScreen, settingsScreen);
+  screens.append(homeScreen, spendingScreen, settingsScreen);
 
   // ------------------------------------------------------------ tab bar
   const tabButtons = new Map<PhoneTab, HTMLButtonElement>();
@@ -1716,8 +1691,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   // accessible name carries it).
   const spendingBadge = el('span', { className: 'pc-badge', testId: 'tab-spending-badge', attrs: { 'aria-hidden': 'true' } });
   spendingBadge.hidden = true;
-  const savedBadge = el('span', { className: 'pc-badge-dot', testId: 'tab-saved-badge', attrs: { 'aria-hidden': 'true' } });
-  savedBadge.hidden = true;
   for (const t of PHONE_TABS) {
     const b = el(
       'button',
@@ -1727,7 +1700,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         { className: 'pc-tab-glyph' },
         tabIcon(t),
         tabIcon(t, true),
-        ...(t === 'spending' ? [spendingBadge] : t === 'saved' ? [savedBadge] : []),
+        ...(t === 'spending' ? [spendingBadge] : []),
       ),
       el('span', { text: TAB_LABELS[t] }),
     );
@@ -1744,13 +1717,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
   const setSavedYesCount = (n: number): void => {
     savedBadge.hidden = n === 0;
-    const b = tabButtons.get('saved')!;
-    if (n === 0) b.removeAttribute('aria-label');
-    else b.setAttribute('aria-label', `Saved, ${n === 1 ? '1 item fits' : `${n} items fit`} now`);
+    if (n === 0) homeSavedBtn.removeAttribute('aria-label');
+    else homeSavedBtn.setAttribute('aria-label', `Saved for later, ${n === 1 ? '1 item fits' : `${n} items fit`} now`);
+    wishFitStatus.hidden = n === 0;
+    setText(wishFitStatus, n === 0 ? '' : n === 1 ? '1 saved item now fits your safe to spend.' : `${n} saved items now fit your safe to spend.`);
   };
-  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, saved: savedScreen, spending: spendingScreen, settings: settingsScreen };
+  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, spending: spendingScreen, settings: settingsScreen };
   let currentTab: PhoneTab = 'home';
-  function goTo(tab: PhoneTab, focusHeading: boolean): void {
+  function goTo(target: PhoneTarget, focusHeading: boolean): void {
+    const tab: PhoneTab = target === 'saved' ? 'home' : target;
     const changed = tab !== currentTab;
     currentTab = tab;
     app.dataset.tab = tab;
@@ -1767,6 +1742,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       const s = scroller(app);
       if (s !== document.documentElement && s !== document.scrollingElement) s.scrollTop = 0;
       else if (app.getBoundingClientRect().top < 0) app.scrollIntoView({ block: 'start' });
+    }
+    if (target === 'saved') {
+      // Saved for later lives on Home: open it in place (never recreate a tab) and land on its heading.
+      setSavedOpen(true, focusHeading);
+      return;
     }
     if (focusHeading) (screenFor[tab].querySelector('h1') as HTMLElement | null)?.focus({ preventScroll: true });
   }
@@ -2107,11 +2087,35 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
   });
 
+  // ------------------------------------------------------------ Review renewals sheet
+  // The one place suggested bills are decided: compact name, value and due date, explicit Confirm / Dismiss.
+  const renewalsHeading = el('h2', { text: 'Review renewals', attrs: { id: 'pc-h-renewals', tabindex: '-1' } });
+  const renewalsList = el('ul', { className: 'pc-list pc-renewals-list', testId: 'renewals-list', attrs: { 'aria-labelledby': 'pc-h-renewals' } });
+  const renewalsSheet = el(
+    'div',
+    { className: 'pc-sheet', testId: 'renewals-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pc-h-renewals' } },
+    grabber(() => closeExtraSheet(renewalsSheet)),
+    el('div', { className: 'pc-sheet-head' }, renewalsHeading, button('Close', 'renewals-sheet-close', () => closeExtraSheet(renewalsSheet), 'pc-quiet')),
+    el(
+      'section',
+      { className: 'pc-section pc-sheet-body', attrs: { 'aria-labelledby': 'pc-h-renewals' } },
+      el('p', { className: 'pc-note', text: 'Confirm a bill and Two Cents sets it aside before saying yes.' }),
+      renewalsList,
+    ),
+  );
+  renewalsSheet.hidden = true;
+  renewalsSheet.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      closeExtraSheet(renewalsSheet);
+    }
+  });
+
   // ------------------------------------------------------------ sheets: open/close (one at a time)
   let sheetOpener: HTMLElement | null = null;
   let statusOpener: HTMLElement | null = null;
   const extraSheetOpener = new WeakMap<HTMLElement, HTMLElement>();
-  const extraSheets = [safeSheet, checkSheet, categorySheet, billSheet] as const;
+  const extraSheets = [safeSheet, checkSheet, categorySheet, billSheet, renewalsSheet] as const;
   const setInert = (on: boolean): void => {
     for (const n of [appbar, screens, tabbar, cashToast, wishToast]) {
       if (on) n.setAttribute('inert', '');
@@ -2163,6 +2167,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     activeCategoryId = categoryId;
     if (profileData) renderCategorySheet(profileData, true);
     openExtraSheet(categorySheet, categoryId === null ? catSheetName : catSheetTitle, spendingAddBudget);
+  }
+  function openRenewalsSheet(): void {
+    if (renewalsTrigger.hidden) return;
+    openExtraSheet(renewalsSheet, renewalsHeading, renewalsTrigger);
   }
   function openBillSheet(): void {
     const data = controller.getState().data;
@@ -2237,7 +2245,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     true,
   );
 
-  app.append(firstRunHost, appbar, screens, tabbar, cashToast, wishToast, sheetScrim, sheet, statusSheet, safeSheet, checkSheet, categorySheet, billSheet);
+  app.append(firstRunHost, appbar, screens, tabbar, cashToast, wishToast, sheetScrim, sheet, statusSheet, safeSheet, checkSheet, categorySheet, billSheet, renewalsSheet);
   root.replaceChildren(app);
 
   const showFirstRun = (show: boolean, focus = true): void => {
@@ -2340,21 +2348,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     // Setup nudge (quiet, dismissible, never says "sample")
     homeNudge.hidden = dataSource.kind !== 'sample' || nudgeDismissed || (nudgeEdited.payday && nudgeEdited.goal && nudgeEdited.limit);
 
-    // Bills & 1-tap review banner
-    const next = deriveNextBill(data.snapshot);
-    const suggested = deriveBills(data.snapshot).filter((r) => r.state === 'SUGGESTED');
-    const toReview = next?.state === 'SUGGESTED' ? next : suggested[0];
-    const bannerBill = suggested[0];
-    homeReview.hidden = !bannerBill;
-    reviewBannerBillId = bannerBill?.bill.id ?? null;
-    if (bannerBill) {
-      setText(homeReviewHead, suggested.length === 1 ? '1 suggested bill to confirm' : `${suggested.length} suggested bills to confirm`);
-      setText(homeReviewTitle, `${displayLabel(bannerBill.bill.label)} · ${eur(bannerBill.bill.amountCents)}`);
-      setText(homeReviewMeta, `Due ${shortDay(bannerBill.bill.dueAtIso)} · confirm to set it aside before payday`);
-      const bannerOp = controller.op(`bill:${bannerBill.bill.id}`);
-      setBlocked(homeReviewConfirm, bannerOp.kind === 'PENDING');
-      setBlocked(homeReviewDismiss, bannerOp.kind === 'PENDING');
-    }
+    // Bills (suggested ones are decided in the Review renewals sheet on Spending, not on Home)
+    const bills = deriveBills(data.snapshot);
+    const next = bills.find((r) => r.state === 'RESERVED' && r.beforePayday);
+    const suggested = bills.filter((r) => r.state === 'SUGGESTED');
 
     // Category pace strip (top 3 capped categories ranked by spent/limit)
     const summary = buildMonthlySummary(data.snapshot, data.cashEntries, data.liveSpending);
@@ -2388,23 +2385,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       },
     );
 
-    homeNextBill.hidden = !next && !toReview;
-    nextBillRow.hidden = !next || next === toReview;
+    homeNextBill.hidden = !next;
     if (next) {
       setText(nextBillTitle, `${displayLabel(next.bill.label)} · ${eur(next.bill.amountCents)}`);
-      setText(nextBillMeta, `Due ${shortDay(next.bill.dueAtIso)}${next.state === 'SUGGESTED' ? ' · needs review' : ' · set aside'}`);
-      homeNextBill.dataset.state = next.state;
-    }
-    billsToReview.hidden = !toReview;
-    if (toReview) {
-      const more = suggested.length - 1;
-      setText(reviewTitle, `${displayLabel(toReview.bill.label)} · ${eur(toReview.bill.amountCents)}`);
-      setText(
-        reviewMeta,
-        `Suggested bill, due ${shortDay(toReview.bill.dueAtIso)} · confirm it so answers are sure${more > 0 ? ` · ${more} more to review` : ''}`,
-      );
-      if (nextBillReview.parentElement !== billsToReview) billsToReview.append(nextBillReview);
-      nextBillReview.setAttribute('aria-label', `Review ${displayLabel(toReview.bill.label)}`);
+      setText(nextBillMeta, `Due ${shortDay(next.bill.dueAtIso)} · set aside`);
     }
     const outlook = deriveBillsOutlook(data.snapshot, nowIso);
     homeBalanceAfter.hidden = outlook.toPayCount === 0 && outlook.paidCount === 0;
@@ -2724,10 +2708,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
         ? dataSource.kind === 'exchange'
           ? 'Only settled card purchases count. Pending ones are shown but not counted; declined, refunded and other activity never counts.'
           : 'Only completed card purchases count. Top-ups, withdrawals, borrows, repayments and cashback never do.'
-        : s.ownTransfersCents > 0
-        ? `${eur(s.ownTransfersCents)} moved between your own accounts, like ATM withdrawals, isn’t counted as spending.`
-        : 'Moves between your own accounts never count as spending.',
+        : '',
     );
+    summaryTransfers.hidden = !data.liveSpending;
 
     syncList<SummaryRow>(
       summaryBars,
@@ -2787,12 +2770,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       );
       setText(
         monthCalendarNote,
-        daily.days.length === 0
-          ? 'No dated purchases recorded this month yet.'
-          : daily.reconciles
-            ? 'Every day with card or cash spending this month.'
-            : 'Dated card and cash entries. Category totals above may also include undated spend.',
+        daily.days.length === 0 ? 'No dated purchases recorded this month yet.' : '',
       );
+      monthCalendarNote.hidden = daily.days.length > 0;
     }
   };
 
@@ -2896,7 +2876,54 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const rows = deriveBills(data.snapshot);
     const outlook = deriveBillsOutlook(data.snapshot, nowIso);
     billsEmpty.hidden = rows.length > 0;
-    billsSuggestedHeading.hidden = !rows.some((r) => r.state === 'SUGGESTED');
+    const suggestedRows = rows.filter((r) => r.state === 'SUGGESTED');
+    billsSuggestedHeading.hidden = suggestedRows.length === 0;
+    renewalsTrigger.hidden = suggestedRows.length === 0;
+    setText(renewalsCount, String(suggestedRows.length));
+    renewalsTrigger.setAttribute('aria-label', `Review renewals, ${suggestedRows.length === 1 ? '1 bill' : `${suggestedRows.length} bills`} to confirm`);
+    const renewalsHadFocus = renewalsList.contains(document.activeElement);
+    syncList<BillRow>(
+      renewalsList,
+      suggestedRows,
+      (r) => r.bill.id,
+      (r) => {
+        const name = displayLabel(r.bill.label);
+        const dismiss = button('Dismiss', `renewal-dismiss-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'), 'pc-renewal-btn');
+        dismiss.setAttribute('aria-label', `Dismiss ${name}`);
+        const confirm = button('Confirm', `renewal-confirm-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'CONFIRM'), 'pc-renewal-btn pc-primary');
+        confirm.setAttribute('aria-label', `Confirm ${name}`);
+        return el(
+          'li',
+          { testId: `renewal-${r.bill.id}` },
+          el(
+            'div',
+            { className: 'pc-item' },
+            el('span', { className: 'pc-item-title' }),
+            el('span', { className: 'pc-item-meta' }),
+            el('span', { className: 'pc-status', attrs: { role: 'status' } }),
+          ),
+          el('div', { className: 'pc-actions' }, dismiss, confirm),
+        );
+      },
+      (row, r) => {
+        const [item, actions] = Array.from(row.children) as HTMLElement[];
+        const [title, meta, status] = Array.from(item!.children) as HTMLElement[];
+        setText(title!, displayLabel(r.bill.label));
+        setText(meta!, `${eur(r.bill.amountCents)} · due ${shortDay(r.bill.dueAtIso)}`);
+        const op = controller.op(`bill:${r.bill.id}`);
+        renderOp(status!, op, 'Saving…');
+        for (const b of Array.from(actions!.children)) setBlocked(b as HTMLElement, op.kind === 'PENDING');
+      },
+    );
+    if (!renewalsSheet.hidden) {
+      if (suggestedRows.length === 0) {
+        // Everything is decided: the sheet has nothing left to ask, so it closes onto the Spending heading.
+        closeExtraSheet(renewalsSheet, false);
+        spendingHeading.focus({ preventScroll: true });
+      } else if (renewalsHadFocus && !renewalsList.contains(document.activeElement)) {
+        renewalsHeading.focus({ preventScroll: true });
+      }
+    }
 
     // Bills summary card
     setText(billsPaidAmount, eur(outlook.paidCents));
@@ -2943,16 +2970,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       rows,
       (r) => r.bill.id,
       (r) => {
-        const confirm = setIconButton(
-          button('Confirm bill', `bill-confirm-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'CONFIRM'), 'pc-round pc-round-yes'),
-          'plus',
-          18,
-        );
-        const dismiss = setIconButton(
-          button('Not a bill', `bill-dismiss-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'), 'pc-round pc-round-no'),
-          'close',
-          18,
-        );
         const paidMark = el('span', { className: 'pc-bill-paid-mark', attrs: { 'aria-hidden': 'true' } }, icon('check', { size: 18 }));
         const removeUser = button('Remove', `bill-remove-${r.bill.id}`, () => void controller.decideBill(r.bill.id, 'DISMISS'), 'pc-quiet');
         const trail = el('div', { className: 'pc-actions' }, paidMark, removeUser);
@@ -2968,24 +2985,18 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
             el('span', { className: 'pc-status', attrs: { role: 'status' } }),
             categoryBadge(r.bill.categoryId, 36),
           ),
-          el('div', { className: 'pc-actions' }, dismiss, confirm),
           trail,
         );
       },
       (row, r) => {
         row.dataset.state = r.state;
-        const [item, actions, trail] = Array.from(row.children) as HTMLElement[];
+        const [item, trail] = Array.from(row.children) as HTMLElement[];
         const [title, meta, tag, status] = Array.from(item!.children) as HTMLElement[];
         setText(title!, displayLabel(r.bill.label));
         setText(meta!, `${eur(r.bill.amountCents)} · due ${shortDay(r.bill.dueAtIso)}${r.beforePayday ? '' : ' · after payday'}`);
-        setText(tag!, r.state === 'SUGGESTED' ? 'Suggested · not set aside yet' : r.state === 'RESERVED' ? 'Set aside before payday' : 'Paid this cycle');
+        setText(tag!, r.state === 'SUGGESTED' ? 'Suggested · review renewals to decide' : r.state === 'RESERVED' ? 'Set aside before payday' : 'Paid this cycle');
         const op = controller.op(`bill:${r.bill.id}`);
         renderOp(status!, op, 'Saving…');
-        const hadFocus = actions!.contains(document.activeElement);
-        actions!.hidden = r.state !== 'SUGGESTED';
-        // The decided row keeps focus, so its new state is what is read out next.
-        if (hadFocus && actions!.hidden) row.focus({ preventScroll: true });
-        for (const b of Array.from(actions!.children)) setBlocked(b as HTMLElement, op.kind === 'PENDING');
         const [paidMark, removeUser] = Array.from(trail!.children) as HTMLElement[];
         const isUserBill = r.state === 'RESERVED' && r.bill.id.startsWith('bill-user-');
         paidMark!.hidden = r.state !== 'PAID';
@@ -3234,12 +3245,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     app.dataset.load = load.kind;
     const data = state.data;
     for (const s of Array.from(app.querySelectorAll<HTMLElement>('section.pc-section:not(.pc-static)'))) s.hidden = !data;
-    answerCard.hidden = !data;
     logCashBtn.hidden = !data;
     if (!data) {
       homeNextBill.hidden = true;
       homeNudge.hidden = true;
-      homeReview.hidden = true;
       homePace.hidden = true;
       return;
     }
@@ -3288,29 +3297,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const maskInline = (text: string): string => (privacy ? text.replace(/[€$£]\d[\d,.]*/g, maskMoney(cur)) : text);
   const renderAnswer = (a: LastAnswer | null): void => {
     lastAnswerState = a;
-    answerCard.dataset.decision = a ? a.decision : 'NONE';
-    answerEmpty.hidden = a !== null;
-    answerOrigin.hidden = a === null;
-    answerVerdict.hidden = a === null;
-    answerReason.hidden = a === null || a.reason === '';
-    answerAi.hidden = a === null || !a.aiLabel;
-    answerActions.hidden = a === null || (!a.canSave && !a.saved);
-    answerHeard.hidden = a === null || a.heard === undefined;
     if (a) {
-      setText(answerHeard, a.heard ?? '');
-      setText(answerOrigin, a.origin === 'phone' ? 'From this phone' : 'From your glasses');
       const verdictText = maskInline(`${DECISION_WORDS[a.decision]}${a.title ? ` · ${a.title}` : ''}`);
       const reasonText = maskInline(a.reason);
-      setText(answerVerdict, verdictText);
-      setText(answerReason, reasonText);
-      if (a.aiLabel) setText(answerAi, a.aiLabel);
-      const answerSaveHadFocus = document.activeElement === answerSave;
-      answerSave.hidden = !a.canSave || a.saved;
-      answerSavedNote.hidden = !a.saved;
-      answerOpenSaved.hidden = !a.saved;
-      if (answerSaveHadFocus && answerSave.hidden && !answerOpenSaved.hidden) {
-        answerOpenSaved.focus({ preventScroll: true });
-      }
 
       if (checkSubmittedHere && !checkSheet.hidden) {
         const checkSaveHadFocus = document.activeElement === checkResultSave;
