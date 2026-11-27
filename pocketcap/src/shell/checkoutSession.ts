@@ -760,6 +760,20 @@ export class PocketCapCheckoutSession {
     this.emit();
   }
 
+  /**
+   * For the opt-in local ChatGPT-plan mode only (never called by the default app): the strict verified
+   * facts of the CURRENTLY shown, non-stale, English, synthetic YES/NO checkout, plus an identity token.
+   * A caller must re-read this and compare tokens before publishing anything: a new result, recheck
+   * or situation change yields a different token (or null), which fences stale answers.
+   */
+  explainableFacts(): { readonly facts: NonNullable<CheckoutOutcome['facts']>; readonly token: object } | null {
+    const shown = this.shown;
+    const facts = shown?.outcome.facts;
+    if (!shown || !facts || shown.kind !== 'CHECKOUT' || (shown.outcome.decision !== 'YES' && shown.outcome.decision !== 'NO')
+      || shown.outcome.locale !== 'en' || this.shownStateKey !== this.stateKey() || this.state.hasLiveBalance?.() === true) return null;
+    return { facts, token: shown.outcome };
+  }
+
   getView(): CheckoutView {
     const shown = this.shown;
     const v = shown?.outcome.verdict;

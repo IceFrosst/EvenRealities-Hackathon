@@ -1408,6 +1408,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       explainRows,
       byokBlock,
       plan,
+      // Empty by default; filled only by the opt-in local ChatGPT-plan mode (owner-run dev server).
+      el('div', { testId: 'slot-explain-settings', attrs: { hidden: '' } }),
     ),
   );
 

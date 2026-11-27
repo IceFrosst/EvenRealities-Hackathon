@@ -32,6 +32,6 @@ All commands run from `pocketcap/` once scaffolded in M1+.
 
 ## Local ChatGPT-plan mode
 
-- **SIWC-01 — pending:** Offline callback/PKCE/ID-token/scope tests, replay and loopback protection, no credential egress, approved fixed Responses request, bounded terminal-stream verification, and unchanged verdict/fallback under disconnect and failure. Command: `npm --prefix pocketcap run test:siwc`.
-- **SIWC-02 — pending:** Default bundle contains no SIWC endpoints and does not call providers; mock checkout still works. Commands: `env -u VITE_POCKETCAP_BFF -u POCKETCAP_BFF_PROXY_TARGET npm --prefix pocketcap run build` and `npm --prefix pocketcap run test:privacy`.
+- **SIWC-01 — pending:** Offline callback/PKCE/ID-token/scope tests, replay and loopback protection, no credential egress, approved fixed Responses request, bounded terminal-stream verification, and unchanged verdict/fallback under disconnect and failure. Command: `npm --prefix pocketcap run test:siwc`. Offline implementation and tests exist (`pocketcap/scripts/siwc/README.md`); still pending the owner live check.
+- **SIWC-02 — pending:** Default bundle contains no SIWC endpoints and does not call providers; mock checkout still works. Commands: `env -u VITE_POCKETCAP_BFF -u POCKETCAP_BFF_PROXY_TARGET npm --prefix pocketcap run build` and `npm --prefix pocketcap run test:privacy` (bundle scan: `tests/m5.siwc.bundle.test.ts`).
 - **SIWC-03 — pending / owner only:** Start `npm --prefix pocketcap run dev:chatgpt`; after policy/eligibility and loopback preflight, the owner completes sign-in, requests one synthetic panel explanation, verifies fallback and disconnects. This must never run in CI.

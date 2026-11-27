@@ -1,0 +1,36 @@
+{
+  "model": "gpt-6-luna",
+  "requested": 1,
+  "attempted": 1,
+  "valid": 1,
+  "invalidOutput": 0,
+  "failures": {},
+  "stoppedBy": null,
+  "concurrency": 1,
+  "latencyMs": {
+    "p50": 2503,
+    "p95": 2503,
+    "max": 2503
+  },
+  "wallSeconds": 2.5,
+  "cases": [
+    {
+      "id": "tc-007c075f7cc5",
+      "status": "completed",
+      "latencyMs": 2503
+    }
+  ],
+  "stage": "done",
+  "catalogModels": [
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.1-terra",
+    "gpt-6.1-sol",
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna"
+  ]
+}

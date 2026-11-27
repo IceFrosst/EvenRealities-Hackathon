@@ -357,6 +357,8 @@ function renderCheckoutPanel(
   recheckBtn.addEventListener('click', () => void session.recheck());
   actions.append(saveBtn, recheckBtn);
   result.append(verdictEl, reasonEl, guidance, actions, why);
+  // Empty and hidden; filled only by the opt-in local ChatGPT-plan mode (owner-run dev server).
+  why.before(el('div', { testId: 'slot-result-extra', attrs: { hidden: '' } }));
 
   const savedRow = el('div', { className: 'saved-row' });
   const savedEl = el('p', { className: 'meta', testId: 'saved' });
@@ -1065,6 +1067,8 @@ async function boot(root: HTMLElement): Promise<void> {
     if (rememberedOnboarding?.source === storedExchange.provider) void exchange.resume();
     else void exchange.disconnect();
   }
+  // Dead code (and no import) in every build except the owner-run `dev:chatgpt` server.
+  if (import.meta.env.VITE_POCKETCAP_SIWC === 'local') void import('./siwc/localMode.ts').then((m) => m.mountChatgptLocal(document, session));
   if (callback) void etherfi.handleCallback(callback);
   else if (etherfi.canResume() && rememberedOnboarding?.source === 'etherfi') void etherfi.resume();
   else {

@@ -92,7 +92,7 @@ export const costUsd = (inTok, outTok, provider = 'openai') =>
 
 const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] : null);
 
-function toPrediction(id, n) {
+export function toPrediction(id, n) {
   if (!n.ok) return { id, action: 'CLARIFY', amountCents: null, amountSpan: null, error: n.error };
   const v = n.value;
   return {

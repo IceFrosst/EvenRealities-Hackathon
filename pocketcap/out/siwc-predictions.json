@@ -1,0 +1,12 @@
+{
+  "label": "gpt-6-luna-siwc-plan",
+  "predictions": [
+    {
+      "id": "tc-007c075f7cc5",
+      "action": "RESOLVE",
+      "amountCents": 2000,
+      "amountSpan": "20 euros",
+      "categoryId": "transport"
+    }
+  ]
+}
