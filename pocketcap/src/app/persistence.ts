@@ -21,6 +21,7 @@ import type { WishlistRecord } from '../checkout/index.ts';
 import { SyntheticSessionState } from '../shell/sessionState.ts';
 import { ENVELOPE_KEY, type SecureStore } from './secureStore.ts';
 import { isByokKey, parseByokCredential, type ByokCredential } from './byokKeys.ts';
+import { parseExchangeCredential, type ExchangeCredential } from './exchangeKeys.ts';
 
 /** The one key (its name carries the format version, and so does the value). */
 export const STORAGE_KEY = ENVELOPE_KEY;
@@ -30,8 +31,8 @@ export const STORAGE_VERSION = 1;
 export const DOCUMENT_VERSION = 2;
 export const SAVE_DELAY_MS = 300;
 
-export type SavedSource = 'demo' | 'etherfi' | 'wallet';
-const SOURCES: readonly SavedSource[] = ['demo', 'etherfi', 'wallet'];
+export type SavedSource = 'demo' | 'etherfi' | 'bitpanda' | 'coinbase' | 'bybit' | 'wallet';
+const SOURCES: readonly SavedSource[] = ['demo', 'etherfi', 'bitpanda', 'coinbase', 'bybit', 'wallet'];
 const CHAIN_IDS = ['ethereum', 'base', 'arbitrum', 'avalanche', 'robinhood', 'solana', 'ton'] as const;
 export type SavedChain = (typeof CHAIN_IDS)[number];
 
@@ -154,6 +155,12 @@ export interface SavedDocument {
   readonly connection: SavedConnection | null;
   /** The tester's own API provider + key (BYOK), encrypted with the rest. Never sent anywhere but our /v1/explain headers. */
   readonly byok: ByokCredential | null;
+  /**
+   * The read-only exchange/card credential (Bitpanda API key, Coinbase key name + EC private key PEM, or Bybit key +
+   * secret + region), a separate encrypted field like `byok`. Never shown except masked, never sent anywhere except as
+   * signatures/headers to our /v1/connect routes.
+   */
+  readonly exchange: ExchangeCredential | null;
 }
 
 /** `{provider, key}`; a document from the OpenAI-only version holds a bare `openaiKey` string, migrated to provider openai. */
@@ -176,7 +183,7 @@ function hasLegacyKey(plaintext: string | null): boolean {
 
 /** Parses a decrypted document, or a migrated plaintext v1 value (which is just the app part). */
 export function parseDocument(plaintext: string | null): SavedDocument {
-  const none: SavedDocument = { app: null, connection: null, byok: null };
+  const none: SavedDocument = { app: null, connection: null, byok: null, exchange: null };
   if (plaintext === null || plaintext.length === 0 || plaintext.length > 2_000_000) return none;
   let v: unknown;
   try {
@@ -185,9 +192,9 @@ export function parseDocument(plaintext: string | null): SavedDocument {
     return none;
   }
   if (!isObj(v)) return none;
-  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, byok: null };
+  if (v.v === STORAGE_VERSION) return { app: parseSavedValue(v), connection: null, byok: null, exchange: null };
   if (v.v !== DOCUMENT_VERSION) return none;
-  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v) };
+  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v), exchange: parseExchangeCredential(v.exchange) };
 }
 
 /** What would be written for this state right now (pure read; no live balance by construction). */
@@ -273,6 +280,8 @@ export class AppPersistence {
   private memory: boolean;
   private conn: SavedConnection | null = null;
   private cred: ByokCredential | null = null;
+  private xcred: ExchangeCredential | null = null;
+  private xchain: Promise<void> = Promise.resolve();
   private byokChain: Promise<void> = Promise.resolve();
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(memoryOnly: boolean) => void>();
@@ -305,7 +314,7 @@ export class AppPersistence {
 
   /** The saved document (decrypted; migrated once from v1), or empty. Never throws. */
   async load(): Promise<SavedDocument> {
-    if (!this.store) return { app: null, connection: null, byok: null };
+    if (!this.store) return { app: null, connection: null, byok: null, exchange: null };
     let opened;
     try {
       opened = await this.store.open();
@@ -316,6 +325,7 @@ export class AppPersistence {
     const doc = parseDocument(opened.plaintext);
     this.conn = this.memory ? null : doc.connection;
     this.cred = this.memory ? null : doc.byok;
+    this.xcred = this.memory ? null : doc.exchange;
     // One-time migration: rewrite the OpenAI-only field as {provider, key} so the old field does not linger.
     if (this.cred && hasLegacyKey(opened.plaintext)) this.schedule();
     return doc;
@@ -334,6 +344,40 @@ export class AppPersistence {
       this.timer = null;
     }
     return this.enqueue().then(() => undefined);
+  }
+
+  /** The saved exchange/card credential (null when none). */
+  exchange(): ExchangeCredential | null {
+    return this.xcred;
+  }
+
+  /**
+   * Keeps (or with null deletes) the exchange/card credential and writes at once, encrypted. False, and nothing kept,
+   * when this phone cannot save encrypted data (a credential is never held unencrypted) or it is not a valid credential.
+   * Serialised like `setByok`: a failed save restores the last durable value.
+   */
+  setExchange(cred: ExchangeCredential | null): Promise<boolean> {
+    const op = this.xchain.then(() => this.setExchangeNow(cred), () => this.setExchangeNow(cred));
+    this.xchain = op.then(() => undefined, () => undefined);
+    return op;
+  }
+
+  private async setExchangeNow(cred: ExchangeCredential | null): Promise<boolean> {
+    const clean = cred === null ? null : parseExchangeCredential(cred);
+    if (cred !== null && (clean === null || this.memory || this.disabled || !this.store)) return false;
+    if (cred === null && (this.memory || this.disabled || !this.store)) {
+      this.xcred = null;
+      return true;
+    }
+    const previous = this.xcred;
+    this.xcred = clean;
+    if (this.timer !== null) {
+      this.clearTimer(this.timer);
+      this.timer = null;
+    }
+    if (await this.enqueue()) return true;
+    this.xcred = previous;
+    return false;
   }
 
   /** The saved provider + API key (null when none). */
@@ -400,6 +444,7 @@ export class AppPersistence {
     this.disabled = true;
     this.conn = null;
     this.cred = null;
+    this.xcred = null;
     await this.chain.catch(() => undefined);
     await this.store?.erase();
   }
@@ -410,7 +455,7 @@ export class AppPersistence {
     const run = async (): Promise<boolean> => {
       if (this.disabled || this.memory || !this.store) return false;
       try {
-        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred };
+        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred, exchange: this.xcred };
         // SecureStore.write reports failure by returning false (encrypt/storage error), not by throwing.
         return (await this.store.write(JSON.stringify(doc))) === true;
       } catch {

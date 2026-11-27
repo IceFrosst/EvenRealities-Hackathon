@@ -51,6 +51,8 @@ import {
   type EtherfiConnector,
 } from './sources/etherfi.ts';
 import { EtherfiSource } from './sources/moneySource.ts';
+import { ExchangeSource } from './sources/exchangeSource.ts';
+import { isExchangeChoice } from './onboarding/exchangeCopy.ts';
 import { fetchFxRates } from './fx/client.ts';
 import { DEMO_SCENARIO_LABELS, fixtureChipLabel } from './app/demoCopy.ts';
 
@@ -195,7 +197,7 @@ interface AppMemory {
 /** The finished choice to remember: never an address, never a connection. */
 function savedChoice(model: OnboardingModel): SavedOnboarding {
   const s = model.summary();
-  const source = s.skipped || (s.source !== 'etherfi' && s.source !== 'wallet') ? 'demo' : s.source;
+  const source = s.skipped || !(s.source === 'etherfi' || s.source === 'wallet' || isExchangeChoice(s.source)) ? 'demo' : s.source;
   return { source, chain: source === 'wallet' ? s.chain : null, skipped: s.skipped };
 }
 
@@ -468,6 +470,7 @@ function renderApp(
   phone: PhoneController,
   speech: PocketCapSpeechCheckout | undefined,
   etherfi: EtherfiSource,
+  exchange: ExchangeSource,
   returning: boolean,
   memory: AppMemory,
 ): void {
@@ -526,11 +529,26 @@ function renderApp(
   const onboardingModel = new OnboardingModel();
   if (returning) onboardingModel.setSource('etherfi');
   else if (memory.onboarding) onboardingModel.restore({ ...memory.onboarding, homeCurrency: state.homeCurrency() });
-  else onboardingModel.setHomeCurrency(state.homeCurrency());
+  else onboardingModel.initHomeCurrency(state.homeCurrency());
   // The Home chip, its sheet, About this data and the profile follow the real source.
   mount.setSaveStatus(!memory.memoryOnly);
   memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
   const showSource = (): void => {
+    const xs = exchange.status();
+    if (xs.phase === 'connected' && xs.provider !== null) {
+      // A Bitpanda Card / Coinbase / Bybit Card key: "Live · <Provider>", its card spending on the Spending screen only.
+      const xCard = exchange.cardSpending();
+      mount.setDataSource({
+        kind: 'exchange',
+        provider: xs.provider,
+        spending: xs.spending === 'ready' && xCard !== null,
+        ...(xs.updatedAtIso ? { updated: exchange.formatUpdated(xs.updatedAtIso) } : {}),
+      });
+      mount.setCardSpending(
+        xs.spending === 'ready' && xCard ? { state: 'ready', spending: xCard, message: xs.spendingMessage } : xs.spending === 'error' ? { state: 'error', message: xs.spendingMessage ?? '' } : { state: 'none' },
+      );
+      return;
+    }
     const st = etherfi.status();
     const connected = st.phase === 'connected';
     const card = etherfi.cardSpending();
@@ -556,9 +574,11 @@ function renderApp(
     );
   };
   etherfi.onChange(showSource);
+  exchange.onChange(showSource);
   showSource();
   mountOnboarding(mount.firstRunHost, onboardingModel, {
     live: etherfi,
+    exchange,
     startAtSource: returning,
     summaryHost: mount.moneySourceHost,
     onFinish: () => mount.showFirstRun(false),
@@ -568,7 +588,10 @@ function renderApp(
     onHomeCurrencyChange: (currency) => {
       // Re-tags the sample profile (refused once cash or saved items exist) and converts the
       // connected balance and card spending again into the new home currency.
-      if (state.setHomeCurrency(currency).ok) etherfi.rehome();
+      if (state.setHomeCurrency(currency).ok) {
+        etherfi.rehome();
+        exchange.rehome();
+      }
     },
     initialLimits: () => {
       const caps = deriveCategories(state.snapshot());
@@ -953,18 +976,38 @@ async function boot(root: HTMLElement): Promise<void> {
         onConnection: (c) => void persistence.setConnection(c),
       });
   const etherfi = new EtherfiSource(connector, state, { fetchFxRates: () => fetchFxRates((input, init) => window.fetch(input, init)) });
+  // Bitpanda Card / Coinbase / Bybit Card (read-only key): the credential is decrypted from the encrypted document, kept
+  // in memory only inside the source, and each request is signed on this phone for /v1/connect/*.
+  const storedExchange = persistence.exchange();
+  const exchange = new ExchangeSource(
+    { fetch: (input, init) => window.fetch(input, init) },
+    state,
+    {
+      // Refuse to save (and so to connect) when this phone cannot keep the key encrypted.
+      canSave: () => !persistence.memoryOnly,
+      save: (cred) => persistence.setExchange(cred),
+      remove: () => persistence.setExchange(null),
+    },
+    storedExchange,
+    { fetchFxRates: () => fetchFxRates((input, init) => window.fetch(input, init)) },
+  );
   const callback: CallbackParams | null = useSample ? null : readCallbackParams(window.location.search);
   if (callback) {
     // Take the one-time code out of the address bar before anything else runs.
     const rest = stripCallbackParams(window.location.search);
     window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
   }
-  renderApp(root, state, controller, session, phone, speech, etherfi, callback !== null, memory);
+  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, memory);
   // Discover optional server-funded demo AI (no key on this phone; skipped in mock-route test builds).
   if (!MOCK_ROUTES) {
     void probeHostedAi((input, init) => window.fetch(input, init)).then((provider) => {
       if (provider !== null) hostedAi.setAvailable(provider);
     });
+  }
+  // A saved exchange key is used only when the remembered first run chose that provider; otherwise it is deleted.
+  if (storedExchange) {
+    if (rememberedOnboarding?.source === storedExchange.provider) void exchange.resume();
+    else void exchange.disconnect();
   }
   if (callback) void etherfi.handleCallback(callback);
   else if (etherfi.canResume() && rememberedOnboarding?.source === 'etherfi') void etherfi.resume();

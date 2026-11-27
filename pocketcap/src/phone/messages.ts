@@ -22,6 +22,8 @@ export const PHONE_LIMITATIONS: readonly string[] = [
 /** Shown once, in Settings > About this data. */
 export const NOT_ADVICE = 'Budget arithmetic only, not financial advice.';
 
+import { PROVIDER_NAME, PROVIDER_SHORT, type ExchangeProvider } from '../sources/exchangeAuth.ts';
+
 /** The in-app confirm behind Settings > About this data > Reset app data. */
 export const RESET_QUESTION = 'Erase everything saved on this phone (setup, edits, bills, saved items, logged cash and your ether.fi connection) and start over?';
 
@@ -41,6 +43,13 @@ export type DataSourceView =
       readonly updated?: string;
       /** This month's card spending is in use (not shared, failed or still loading: false). */
       readonly spending?: boolean;
+    }
+  | {
+      /** Bitpanda Card, Coinbase or Bybit Card (read-only key). */
+      readonly kind: 'exchange';
+      readonly provider: ExchangeProvider;
+      readonly updated?: string;
+      readonly spending?: boolean;
     };
 
 /** `persist` false: nothing can be saved on this phone, so the encryption claim is not made. */
@@ -51,6 +60,17 @@ export function statusLines(source: DataSourceView, persist = true): readonly st
   const saved = savedLine(persist);
   if (source.kind === 'sample') {
     return ['Answers use a sample month: balances, bills and a savings goal. Nothing is connected.', saved];
+  }
+  if (source.kind === 'exchange') {
+    const name = PROVIDER_NAME[source.provider];
+    const at = source.updated ? `, updated ${source.updated}` : '';
+    return [
+      `Balance: your ${name} account${at}.`,
+      source.spending
+        ? `Card spending this month comes from ${name}. Bills, payday and goals are still a sample month. The balance and card spending are never saved.`
+        : 'Bills, payday and goals are still a sample month. The balance is never saved.',
+      saved,
+    ];
   }
   const when = source.updated ? `, updated ${source.updated}` : '';
   return [
@@ -65,6 +85,20 @@ export function statusLines(source: DataSourceView, persist = true): readonly st
 /** About this data, for the current source: which parts are real and which are sample. */
 export function aboutLines(source: DataSourceView, persist = true): readonly string[] {
   if (source.kind === 'sample') return persist ? PHONE_LIMITATIONS : PHONE_LIMITATIONS.map((t) => (t === ENCRYPTED_LINE ? NOT_SAVED_LINE : t));
+  if (source.kind === 'exchange') {
+    const name = PROVIDER_NAME[source.provider];
+    return [
+      `Balance is the available fiat and USDC/USDT in your ${name} account (USDC and USDT count as USD). Other crypto is not counted.`,
+      ...(source.spending
+        ? [`Card spending is this month’s ${name} card activity. Only settled card purchases count; pending ones are shown but not counted, and declined, refunded and other activity never counts.`]
+        : []),
+      'Bills, payday, goals and limits are still a sample month until you change them.',
+      'The balance and card activity are read through the Two Cents server, never saved and never sent to an AI. Your read-only key is kept encrypted on this phone, and each request is signed here.',
+      ...(source.provider === 'bitpanda' ? [] : [`${PROVIDER_SHORT[source.provider]} support is beta: not yet tested with a real account.`]),
+      savedLine(persist),
+      'Asking your glasses about a price never logs spending.',
+    ];
+  }
   return [
     source.sample
       ? 'Bank balance comes from a sample ether.fi account for this preview, not your money.'
@@ -86,12 +120,16 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
 /** The Home chip (and its short form in About this data). */
 export function sourceChipText(source: DataSourceView): string {
   if (source.kind === 'sample') return 'Sample data';
+  if (source.kind === 'exchange') return `Live · ${PROVIDER_SHORT[source.provider]}`;
   // Short on purpose: the header pill must stay on one line on a 390 px phone.
   return source.sample ? 'Sample · ether.fi' : 'Live · ether.fi';
 }
 
 export function aboutMetaText(source: DataSourceView): string {
   if (source.kind === 'sample') return 'Sample month, nothing connected';
+  if (source.kind === 'exchange') {
+    return source.spending ? `Live balance and card spending · ${PROVIDER_SHORT[source.provider]}` : `Live ${PROVIDER_SHORT[source.provider]} balance, sample bills and goals`;
+  }
   if (source.sample) return source.spending ? 'Sample ether.fi balance and spending, sample bills and goals' : 'Sample ether.fi balance, sample bills and goals';
   return source.spending ? 'Live balance and card spending · ether.fi' : 'Live ether.fi balance, sample bills and goals';
 }
@@ -99,6 +137,7 @@ export function aboutMetaText(source: DataSourceView): string {
 /** Settings > Sample profile note. */
 export function profileNoteText(source: DataSourceView): string {
   if (source.kind === 'sample') return 'Made-up numbers. Change them to see how answers on your glasses change.';
+  if (source.kind === 'exchange') return `Bank balance comes from ${PROVIDER_NAME[source.provider]} and can’t be edited here. Payday and goal are made up; change them freely.`;
   return source.sample
     ? 'Bank balance comes from the sample ether.fi account. Payday and goal are made up; change them freely.'
     : 'Bank balance comes from ether.fi and can’t be edited here. Payday and goal are made up; change them freely.';

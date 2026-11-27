@@ -3,6 +3,9 @@ import { CHAINS, COPY, HOME_CURRENCIES, OnboardingModel, chainById, suggestedHom
 import { CURRENCY_SYMBOLS, type SupportedCurrency } from '../contracts/money.ts';
 import { neutralBadge, type IconName } from '../phone/icons.ts';
 import type { LiveSourceStatus, LiveSourceUi } from '../sources/moneySource.ts';
+import type { ExchangeStatus, ExchangeUi } from '../sources/exchangeSource.ts';
+import { BYBIT_KEY_RE, BYBIT_SECRET_RE, parseExchangeCredential, type ExchangeCredential, type ExchangeProvider } from '../app/exchangeKeys.ts';
+import { BETA_NOTE, EXCHANGE_COPY, PROVIDER_CHOICES, PROVIDER_COPY, isExchangeChoice, isProviderChoice, providerName } from './exchangeCopy.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let backdropSeq = 0;
@@ -169,6 +172,8 @@ export interface OnboardingOptions {
   readonly onSummary?: (text: string) => void;
   /** The ether.fi connection (absent: ether.fi is shown as needing the server). */
   readonly live?: LiveSourceUi;
+  /** The Bitpanda Card / Coinbase / Bybit Card connection (absent: those are not offered). */
+  readonly exchange?: ExchangeUi;
   /** Open on the Connect step (returning from ether.fi) instead of Welcome. */
   readonly startAtSource?: boolean;
   /** The finished setup changed (finished, skipped, or the source was disconnected): remember it. */
@@ -186,7 +191,7 @@ export interface OnboardingOptions {
 }
 
 /** The first-run screens, in order. Connect appears only for ether.fi or a wallet. */
-type Screen = 'welcome' | 'source' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';
+type Screen = 'welcome' | 'source' | 'provider' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';
 
 /**
  * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Money source ->
@@ -205,9 +210,35 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const live = options.live;
   const liveStatus = (): LiveSourceStatus | null => (live ? live.status() : null);
   const isLive = (): boolean => liveStatus()?.phase === 'connected';
-  const needsConnect = (): boolean => model.source === 'etherfi' || model.source === 'wallet';
+  const exchange = options.exchange;
+  const xStatus = (): ExchangeStatus | null => (exchange ? exchange.status() : null);
+  /** The "Crypto card or exchange" group: ether.fi, Bitpanda Card, Coinbase, Bybit Card (or none picked yet). */
+  const inGroup = (): boolean => model.source === 'exchange' || model.source === 'etherfi' || isExchangeChoice(model.source);
+  const xConnectedNow = (): boolean => {
+    const x = xStatus();
+    return x !== null && x.phase === 'connected' && x.provider === model.source;
+  };
+  const needsConnect = (): boolean => model.source === 'wallet' || inGroup();
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const path = (): Screen[] => (needsConnect() ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip']);
+  const path = (): Screen[] => (inGroup() ? ['source', 'provider', 'connect', 'currency', 'goal', 'limits', 'tip'] : model.source === 'wallet' ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip']);
+  /** What the Connect step asks for while no key is saved: held in memory only, wiped on success, Back and Skip. */
+  const draft: { apiKey: string; apiSecret: string; keyName: string; pem: string; region: 'eu' | 'global' | null } = { apiKey: '', apiSecret: '', keyName: '', pem: '', region: null };
+  const clearDraft = (): void => {
+    draft.apiKey = draft.apiSecret = draft.keyName = draft.pem = '';
+    draft.region = null;
+  };
+  /** After an attempt only the secrets are wiped; the region and the key name (not secrets) stay for a retry. */
+  const wipeSecrets = (): void => {
+    draft.apiKey = draft.apiSecret = draft.pem = '';
+  };
+  let exchangeError: string | null = null;
+  let providerError = false;
+  /** The connected provider other than the chosen one is dropped (one money source at a time). */
+  const dropOtherSources = (): void => {
+    if (model.source !== 'etherfi' && isLive()) live?.disconnect();
+    const x = xStatus();
+    if (x !== null && x.provider !== null && x.provider !== model.source && (x.phase === 'connected' || x.saved)) void exchange?.disconnect();
+  };
   // Returning from ether.fi lands back on its Connect step.
   let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
@@ -240,8 +271,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     else {
       model.skip();
       address = '';
+      clearDraft();
       // Skipping means sample data: a connection made on the way is dropped.
       if (isLive()) live?.disconnect();
+      if (xStatus()?.saved) void exchange?.disconnect();
     }
     errors = {};
     fromRobinhood = false;
@@ -262,13 +295,86 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const connected = !model.skipped && model.source === 'etherfi' && st !== null && st.phase === 'connected' && st.updatedAtIso !== null;
     const updated = connected && live && st?.updatedAtIso ? live.formatUpdated(st.updatedAtIso) : '';
     const reconnectNeeded = !connected && !model.skipped && model.source === 'etherfi';
+    const xs = xStatus();
+    const xProv: ExchangeProvider | null = !model.skipped && isExchangeChoice(model.source) ? model.source : null;
+    const xConnected = xProv !== null && xs !== null && xs.phase === 'connected' && xs.provider === xProv && xs.updatedAtIso !== null;
+    const xUpdated = xConnected && exchange && xs?.updatedAtIso ? exchange.formatUpdated(xs.updatedAtIso) : '';
+    const xWaiting = xProv !== null && !xConnected && exchange !== undefined;
     options.onSummary?.(
-      connected ? `${st?.sample ? 'Sample ether.fi' : 'ether.fi'} · Updated ${updated}` : reconnectNeeded ? 'Sample data · reconnect ether.fi' : wallet && chain ? `Sample data · wallet on ${chain.label}` : 'Sample data',
+      xConnected && xProv
+        ? `${providerName(xProv)} · Updated ${xUpdated}`
+        : xWaiting && xProv
+          ? `Sample data · reconnect ${providerName(xProv)}`
+          : connected
+            ? `${st?.sample ? 'Sample ether.fi' : 'ether.fi'} · Updated ${updated}`
+            : reconnectNeeded
+              ? 'Sample data · reconnect ether.fi'
+              : wallet && chain
+                ? `Sample data · wallet on ${chain.label}`
+                : 'Sample data',
     );
     if (!target) return;
     const done = el('div', 'ob-summary', undefined, 'onboarding-done');
     const waiting = !connected && !model.skipped && model.source === 'etherfi' && live !== undefined;
-    if (connected && st && live) {
+    if (xConnected && xs && exchange && xProv) {
+      const sum = el('p', 'ob-summary-text', `${providerName(xProv)} · Updated ${xUpdated}`, 'onboarding-summary');
+      sum.tabIndex = -1;
+      done.append(sum);
+      if (xs.masked) done.append(el('p', 'ob-summary-meta', `${xs.masked} · saved encrypted on this phone`, 'exchange-masked'));
+      done.append(el('p', 'ob-summary-meta', EXCHANGE_COPY.balanceNote, 'exchange-summary-note'));
+      if (xs.notCounted.length > 0) done.append(el('p', 'ob-summary-meta', `Not counted: ${xs.notCounted.join(', ')}.`, 'exchange-not-counted'));
+      const spendingText = xs.spending === 'ready' ? EXCHANGE_COPY.spendingNote : xs.spending === 'loading' ? 'Loading card spending…' : xs.spendingMessage;
+      if (spendingText) done.append(el('p', 'ob-summary-meta', spendingText, 'exchange-spending-note'));
+      if (PROVIDER_COPY[xProv].beta) done.append(el('p', 'ob-summary-meta', BETA_NOTE, 'exchange-beta'));
+      if (xs.message) {
+        const m = el('p', 'ob-error', xs.message, 'exchange-error');
+        m.setAttribute('role', 'alert');
+        done.append(m);
+      }
+      const row = el('div', 'ob-actions');
+      const refresh = btn(xs.refreshing ? 'Refreshing…' : 'Refresh', 'exchange-refresh', undefined, () => exchange.refresh());
+      refresh.disabled = xs.refreshing;
+      row.append(
+        refresh,
+        btn('Disconnect', 'exchange-disconnect', undefined, () => {
+          // Disconnecting deletes the saved key and goes back to sample data, and that choice is remembered.
+          const previous = model.source;
+          model.setSource('demo');
+          void exchange.disconnect().then((ok) => {
+            if (ok) options.onSetupChange?.();
+            else {
+              model.setSource(previous);
+              renderSummary();
+            }
+          });
+        }),
+      );
+      done.append(row, el('p', 'ob-summary-meta', EXCHANGE_COPY.signingNote, 'exchange-disconnect-note'));
+    } else if (xWaiting && xProv && exchange) {
+      const name = providerName(xProv);
+      const sum = el('p', 'ob-summary-text', EXCHANGE_COPY.reconnectSummary(name), 'onboarding-summary');
+      sum.tabIndex = -1;
+      done.append(sum);
+      if (xs?.message) {
+        const m = el('p', 'ob-error', xs.message, 'exchange-error');
+        m.setAttribute('role', 'alert');
+        done.append(m);
+      }
+      // A key that is still saved (a temporary failure) can simply be tried again; otherwise connect again.
+      const again = xs?.saved === true;
+      const reconnect = btn(xs?.phase === 'connecting' ? EXCHANGE_COPY.connecting : again ? EXCHANGE_COPY.tryAgain : EXCHANGE_COPY.reconnect(name), 'exchange-reconnect', 'primary', () => {
+        if (again) void exchange.resume();
+        else {
+          model.reset();
+          screen = 'connect';
+          focusAfter = 'onboarding-heading';
+          options.onRestart?.();
+          render();
+        }
+      });
+      reconnect.disabled = xs?.phase === 'connecting';
+      done.append(reconnect);
+    } else if (connected && st && live) {
       const sum = el('p', 'ob-summary-text', `${st.sample ? 'Sample ether.fi account' : 'ether.fi'} · Updated ${updated}`, 'onboarding-summary');
       sum.tabIndex = -1;
       done.append(
@@ -388,6 +494,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     errors = {};
     etherfiError = false;
     monthError = '';
+    exchangeError = null;
+    providerError = false;
+    clearDraft();
     if (screen === 'tip') {
       go('limits');
     } else if (screen === 'limits') {
@@ -396,7 +505,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       model.back();
       go('currency');
     } else if (screen === 'currency') go(needsConnect() ? 'connect' : 'source');
-    else if (screen === 'connect') go('source');
+    else if (screen === 'connect') go(inGroup() ? 'provider' : 'source');
+    else if (screen === 'provider') go('source');
     else go('welcome');
   };
 
@@ -437,7 +547,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         ? welcome()
         : screen === 'source'
           ? source()
-          : screen === 'connect'
+          : screen === 'provider'
+            ? provider()
+            : screen === 'connect'
             ? connect()
             : screen === 'currency'
               ? currency()
@@ -506,15 +618,16 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const f = stepForm(() => {
       errors = {};
       etherfiError = false;
-      // Sample data or a wallet means sample balances: drop any ether.fi connection.
-      if (model.source !== 'etherfi' && isLive()) live?.disconnect();
-      go(needsConnect() ? 'connect' : 'currency');
+      // Sample data or a wallet means sample balances: drop any connection (ether.fi or exchange).
+      if (!inGroup()) dropOtherSources();
+      go(inGroup() ? 'provider' : model.source === 'wallet' ? 'connect' : 'currency');
     });
     f.append(heading(COPY.sourceTitle));
     const fs = el('fieldset', 'ob-group');
     fs.append(el('legend', 'visually-hidden', 'Money source'));
     const pick = (s: SourceChoice) => (): void => {
-      model.setSource(s);
+      // The group card keeps a provider that is already chosen; otherwise the next step asks.
+      model.setSource(s === 'exchange' && inGroup() ? model.source : s);
       errors = {};
       etherfiError = false;
       fromRobinhood = false;
@@ -522,23 +635,64 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       render();
     };
     fs.append(option('source', 'demo', COPY.demoLabel, COPY.demoNote, 'source-demo', model.source === 'demo', pick('demo'), 'Recommended', undefined, 'discretionary'));
-    const st = liveStatus();
-    const usable = st !== null && (st.phase === 'available' || st.phase === 'connecting' || st.phase === 'connected');
-    const etherDetail = !st || st.phase === 'unavailable' ? COPY.etherfiNeedsServer : st.phase === 'checking' ? COPY.etherfiChecking : COPY.etherfiDetail;
-    const etherOpt = option('source', 'etherfi', COPY.etherfiLabel, etherDetail, 'source-etherfi', model.source === 'etherfi' && usable, pick('etherfi'), st?.sample ? COPY.etherfiSampleTag : undefined, undefined, 'link');
-    if (!usable) {
-      (etherOpt.querySelector('input') as HTMLInputElement).disabled = true;
-      etherOpt.classList.add('ob-option-soon');
-    }
-    fs.append(etherOpt);
+    // One card for the four crypto card / exchange options: the next step picks one.
+    fs.append(option('source', 'exchange', EXCHANGE_COPY.groupLabel, EXCHANGE_COPY.groupDetail, 'source-exchange', inGroup(), pick('exchange'), undefined, undefined, 'link'));
     fs.append(option('source', 'wallet', COPY.walletLabel, COPY.walletDetail, 'source-wallet', model.source === 'wallet', pick('wallet'), undefined, undefined, 'key'));
     f.append(fs);
     f.append(foot(nextButton()));
     return f;
   };
 
-  /** Step (ether.fi or wallet only): connect ether.fi, or add the wallet address. */
+  /** Step (crypto card or exchange only): which one. */
+  const provider = (): HTMLElement => {
+    const f = stepForm(() => {
+      if (!isProviderPicked()) {
+        providerError = true;
+        focusAfter = 'provider-etherfi';
+        render();
+        return;
+      }
+      providerError = false;
+      dropOtherSources();
+      go('connect');
+    });
+    f.append(heading(EXCHANGE_COPY.providerTitle));
+    const fs = el('fieldset', 'ob-group');
+    fs.append(el('legend', 'visually-hidden', EXCHANGE_COPY.groupLabel));
+    const st = liveStatus();
+    const etherUsable = st !== null && (st.phase === 'available' || st.phase === 'connecting' || st.phase === 'connected');
+    for (const id of PROVIDER_CHOICES) {
+      const c = PROVIDER_COPY[id];
+      const detail = id === 'etherfi' ? (!st || st.phase === 'unavailable' ? COPY.etherfiNeedsServer : st.phase === 'checking' ? COPY.etherfiChecking : c.detail) : c.detail;
+      const tag = id === 'etherfi' ? (st?.sample ? COPY.etherfiSampleTag : undefined) : c.beta ? 'Beta' : undefined;
+      const opt = option('provider', id, c.label, detail, `provider-${id}`, model.source === id && (id !== 'etherfi' || etherUsable), () => {
+        model.setSource(id);
+        providerError = false;
+        focusAfter = `provider-${id}`;
+        render();
+      }, tag);
+      const unavailable = id === 'etherfi' ? !etherUsable : exchange === undefined;
+      if (unavailable) {
+        (opt.querySelector('input') as HTMLInputElement).disabled = true;
+        opt.classList.add('ob-option-soon');
+      }
+      fs.append(opt);
+    }
+    f.append(fs);
+    if (providerError) {
+      const e = el('p', 'ob-error', EXCHANGE_COPY.providerRequired, 'provider-error');
+      e.setAttribute('role', 'alert');
+      f.append(e);
+    }
+    f.append(el('p', 'ob-note', EXCHANGE_COPY.providerNote, 'provider-note'), foot(nextButton()));
+    return f;
+  };
+
+  const isProviderPicked = (): boolean => isProviderChoice(model.source);
+
+  /** Step (crypto card, exchange or wallet): connect the provider, or add the wallet address. */
   const connect = (): HTMLElement => {
+    if (isExchangeChoice(model.source) && exchange) return exchangeStep(model.source);
     if (model.source === 'wallet') {
       const f = stepForm(() => {
         errors = model.validateSource();
@@ -608,9 +762,16 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       }
     });
     const st = liveStatus();
-    const suggested = st?.phase === 'connected' && model.source === 'etherfi' ? suggestedHomeCurrency(st.sourceCurrency) : null;
+    const xs = xStatus();
+    const suggested =
+      st?.phase === 'connected' && model.source === 'etherfi'
+        ? suggestedHomeCurrency(st.sourceCurrency)
+        : xs !== null && xs.phase === 'connected' && xs.provider === model.source && isExchangeChoice(model.source)
+          ? suggestedHomeCurrency(xs.sourceCurrency)
+          : null;
+    const srcName = isExchangeChoice(model.source) ? providerName(model.source) : 'ether.fi';
     const fromSource = suggested !== null && suggested === model.homeCurrency;
-    f.append(heading(COPY.currencyTitle), el('p', 'ob-lede', fromSource ? `${COPY.currencyFromSource} ${COPY.currencyBody}` : COPY.currencyBody, 'currency-lede'));
+    f.append(heading(COPY.currencyTitle), el('p', 'ob-lede', fromSource ? `Picked from your ${srcName} account. ${COPY.currencyBody}` : COPY.currencyBody, 'currency-lede'));
     const cf = el('fieldset', 'ob-group ob-currency', undefined, 'currency-picker');
     cf.append(el('legend', 'visually-hidden', COPY.currencyTitle));
     for (const c of HOME_CURRENCIES) {
@@ -627,7 +788,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
           focusAfter = `currency-${c.id}`;
           render();
         },
-        suggested === c.id ? COPY.currencyFromSourceTag : undefined,
+        suggested === c.id ? `From ${srcName}` : undefined,
         suggested === c.id ? 'currency-from-source' : undefined,
       );
       card.classList.add('ob-option-compact');
@@ -677,6 +838,140 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (msg) err.setAttribute('role', 'alert');
     w.append(err);
     return w;
+  };
+
+  /** One labelled input; the typed value lives in `draft` only until the key is saved. */
+  const keyField = (id: string, label: string, testId: string, kind: 'password' | 'text' | 'pem', get: () => string, set: (v: string) => void, hint?: string): HTMLElement => {
+    const w = el('div', 'ob-field');
+    const lab = el('label', 'ob-legend', label);
+    lab.htmlFor = id;
+    const inp = kind === 'pem' ? el('textarea', 'ob-secret', undefined, testId) : el('input', kind === 'password' ? 'ob-secret' : undefined, undefined, testId);
+    inp.id = id;
+    if (inp instanceof HTMLInputElement) inp.type = kind === 'password' ? 'password' : 'text';
+    if (inp instanceof HTMLTextAreaElement) inp.rows = 4;
+    inp.value = get();
+    inp.setAttribute('autocomplete', kind === 'text' ? 'off' : 'new-password');
+    inp.setAttribute('autocapitalize', 'none');
+    inp.setAttribute('autocorrect', 'off');
+    inp.spellcheck = false;
+    inp.addEventListener('input', () => {
+      set(inp.value);
+      exchangeError = null;
+    });
+    w.append(lab, inp);
+    if (hint) w.append(el('p', 'ob-note', hint));
+    return w;
+  };
+
+  const exchangeStep = (p: ExchangeProvider): HTMLElement => {
+    const copy = PROVIDER_COPY[p];
+    const x = xStatus();
+    const connected = x !== null && x.phase === 'connected' && x.provider === p && x.updatedAtIso !== null;
+    const connecting = x !== null && x.phase === 'connecting';
+    const f = stepForm(() => {
+      if (connected) {
+        go('currency');
+        return;
+      }
+      if (connecting) return;
+      const cred = assembleCredential(p);
+      if (typeof cred === 'string') {
+        exchangeError = cred;
+        focusAfter = 'exchange-connect';
+        render();
+        return;
+      }
+      exchangeError = null;
+      focusAfter = 'exchange-connect';
+      // The values are wiped as soon as they are handed over; they are never put back into the page.
+      const handed = cred;
+      wipeSecrets();
+      void exchange!.connect(handed);
+    });
+    f.append(heading(connected ? `${copy.label} is connected` : `Connect ${copy.label}`));
+    const w = el('div', 'ob-panel', undefined, 'exchange-panel');
+    w.dataset.provider = p;
+    if (copy.beta) w.append(el('p', 'ob-note ob-beta', BETA_NOTE, 'exchange-beta'));
+    if (!connected) {
+      const g = el('div', 'ob-guide', undefined, 'exchange-guide');
+      const ol = el('ol', 'ob-steps');
+      for (const t of copy.steps) ol.append(el('li', undefined, t));
+      g.append(el('p', 'ob-lede', copy.reads, 'exchange-reads'), ol);
+      w.append(g);
+      if (p === 'bitpanda') w.append(keyField('ob-x-key', EXCHANGE_COPY.apiKey, 'exchange-field-apikey', 'password', () => draft.apiKey, (v) => (draft.apiKey = v)));
+      if (p === 'coinbase') {
+        w.append(
+          keyField('ob-x-name', EXCHANGE_COPY.keyName, 'exchange-field-keyname', 'text', () => draft.keyName, (v) => (draft.keyName = v), EXCHANGE_COPY.keyNameHint),
+          keyField('ob-x-pem', EXCHANGE_COPY.privateKey, 'exchange-field-pem', 'pem', () => draft.pem, (v) => (draft.pem = v), EXCHANGE_COPY.privateKeyHint),
+        );
+      }
+      if (p === 'bybit') {
+        const rf = el('fieldset', 'ob-group ob-region', undefined, 'exchange-region');
+        rf.append(el('legend', 'ob-legend', EXCHANGE_COPY.regionLabel));
+        for (const [id, text] of [['eu', EXCHANGE_COPY.regionEu], ['global', EXCHANGE_COPY.regionGlobal]] as const) {
+          const l = el('label', 'ob-choice');
+          const i = el('input');
+          i.type = 'radio';
+          i.name = 'bybit-region';
+          i.value = id;
+          i.checked = draft.region === id;
+          i.dataset.testid = `exchange-region-${id}`;
+          i.addEventListener('change', () => {
+            draft.region = id;
+            exchangeError = null;
+          });
+          l.append(i, el('span', 'ob-chain-name', text));
+          rf.append(l);
+        }
+        w.append(
+          rf,
+          el('p', 'ob-note', EXCHANGE_COPY.bybitEuNote, 'exchange-bybit-note'),
+          keyField('ob-x-key', EXCHANGE_COPY.apiKey, 'exchange-field-apikey', 'password', () => draft.apiKey, (v) => (draft.apiKey = v)),
+          keyField('ob-x-secret', EXCHANGE_COPY.apiSecret, 'exchange-field-secret', 'password', () => draft.apiSecret, (v) => (draft.apiSecret = v)),
+        );
+      }
+      w.append(el('p', 'ob-note', EXCHANGE_COPY.storedNote, 'exchange-stored-note'));
+    }
+    const statusText = connected
+      ? `Connected · ${x?.masked ?? ''} · Updated ${exchange?.formatUpdated(x?.updatedAtIso ?? '') ?? ''}. Continue to use it.`
+      : connecting
+        ? EXCHANGE_COPY.connecting
+        : EXCHANGE_COPY.statusIdle;
+    const status = el('p', connected ? 'ob-status' : 'ob-note', statusText, 'exchange-status');
+    status.dataset.state = connected ? 'connected' : connecting ? 'connecting' : 'idle';
+    status.setAttribute('aria-live', 'polite');
+    if (connected) w.prepend(status);
+    else w.append(status);
+    const msg = (connecting ? null : x?.message) ?? exchangeError ?? '';
+    const err = el('p', 'ob-error', msg, 'exchange-error');
+    if (msg) err.setAttribute('role', 'alert');
+    w.append(err);
+    f.append(w);
+    if (connected) f.append(foot(nextButton()));
+    else {
+      const c = el('button', 'primary', connecting ? EXCHANGE_COPY.connecting : EXCHANGE_COPY.connect, 'exchange-connect');
+      c.type = 'submit';
+      if (connecting) c.setAttribute('aria-disabled', 'true');
+      f.append(foot(c));
+    }
+    return f;
+  };
+
+  /** Typed fields -> a credential, or one plain sentence saying what is missing. Never echoes input. */
+  const assembleCredential = (p: ExchangeProvider): ExchangeCredential | string => {
+    if (p === 'bybit' && draft.region === null) return EXCHANGE_COPY.regionRequired;
+    const fields = p === 'bitpanda' ? [draft.apiKey] : p === 'coinbase' ? [draft.keyName, draft.pem] : [draft.apiKey, draft.apiSecret];
+    if (fields.some((v) => v.trim() === '')) return EXCHANGE_COPY.fieldsMissing;
+    const raw =
+      p === 'bitpanda'
+        ? { provider: p, apiKey: draft.apiKey.trim() }
+        : p === 'coinbase'
+          ? { provider: p, keyName: draft.keyName.trim(), privateKeyPem: draft.pem }
+          : { provider: p, apiKey: draft.apiKey.trim(), apiSecret: draft.apiSecret.trim(), region: draft.region };
+    const cred = parseExchangeCredential(raw);
+    if (cred) return cred;
+    if (p === 'bybit' && (!BYBIT_KEY_RE.test(draft.apiKey.trim()) || !BYBIT_SECRET_RE.test(draft.apiSecret.trim()))) return 'That key or secret does not look right. Check you pasted all of it.';
+    return 'That key does not look right. Check you pasted all of it.';
   };
 
   const walletPanel = (): HTMLElement => {
@@ -912,10 +1207,13 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
 
   render();
-  live?.onChange(() => {
+  const onLiveChange = (): void => {
     // A connected account suggests its own currency until the person picks one.
     const st = liveStatus();
-    if (st?.phase === 'connected' && model.suggestHomeCurrency(suggestedHomeCurrency(st.sourceCurrency))) {
+    if (st?.phase === 'connected' && model.source === 'etherfi' && model.suggestHomeCurrency(suggestedHomeCurrency(st.sourceCurrency))) {
+      options.onHomeCurrencyChange?.(model.homeCurrency);
+    }
+    if (xConnectedNow() && model.suggestHomeCurrency(suggestedHomeCurrency(xStatus()?.sourceCurrency ?? null))) {
       options.onHomeCurrencyChange?.(model.homeCurrency);
     }
     if (model.step === 'done') {
@@ -927,5 +1225,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const active = document.activeElement;
     if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
     render();
-  });
+  };
+  live?.onChange(onLiveChange);
+  exchange?.onChange(onLiveChange);
 }

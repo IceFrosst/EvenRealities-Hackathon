@@ -7,7 +7,8 @@ import { isSupportedCurrency, type SupportedCurrency } from '../contracts/money.
 import { fxCurrencyOf, isConvertibleSourceCurrency } from '../fx/convert.ts';
 
 export type OnboardingStep = 1 | 2 | 'done';
-export type SourceChoice = 'demo' | 'etherfi' | 'robinhood' | 'wallet';
+/** `exchange` = the group card "Crypto card or exchange" before one provider is picked. */
+export type SourceChoice = 'demo' | 'etherfi' | 'bitpanda' | 'coinbase' | 'bybit' | 'exchange' | 'robinhood' | 'wallet';
 export type ChainId = 'ethereum' | 'base' | 'arbitrum' | 'avalanche' | 'robinhood' | 'solana' | 'ton';
 export type ChainFamily = 'evm' | 'solana' | 'ton';
 
@@ -365,6 +366,11 @@ export class OnboardingModel {
     this.homeCurrency = c;
     this.#currencyChosen = true;
     return true;
+  }
+
+  /** The profile's current currency at start-up: shown as the default, but not a choice (a connected source may still suggest one). */
+  initHomeCurrency(c: SupportedCurrency): void {
+    if (!this.homeCurrencyLocked && isSupportedCurrency(c)) this.homeCurrency = c;
   }
 
   /** A connected source suggests a currency: used only while the person has not picked one. */

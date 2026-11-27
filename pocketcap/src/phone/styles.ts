@@ -1052,6 +1052,13 @@ ${categoryClasses}
   border-bottom: 1px solid var(--pc-rule); overflow-wrap: anywhere;
 }
 .pc-phone .onboarding .ob-chain-detail { color: var(--pc-muted); font-size: 14px; }
+.pc-phone .onboarding .ob-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pc-phone .onboarding .ob-field :is(input, textarea) {
+  width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--pc-ink);
+  background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 12px;
+}
+.pc-phone .onboarding .ob-field textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; resize: vertical; -webkit-text-security: disc; }
+.pc-phone .onboarding .ob-beta { color: var(--pc-ink); font-weight: 550; }
 .pc-phone .onboarding .ob-error { color: var(--pc-fail); font-size: 14px; font-weight: 500; }
 .pc-phone .onboarding .ob-error:empty { display: none; }
 .pc-phone .onboarding .ob-status {

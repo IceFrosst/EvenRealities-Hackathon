@@ -93,9 +93,16 @@ async function flow(browser, label, viewport, touch) {
   let d = await dots();
   c('Sample data path shows 5 steps (Money source, Home currency, Goal, Limits, tip)', d.total === '5' && d.at === '1' && d.n === 5, JSON.stringify(d));
   c('Money source asks one thing: no currency group, no connect panel, no Robinhood row', (await inOb('currency-picker')) === 0 && (await page.locator(`${T('onboarding')} input[name="home-currency"]`).count()) === 0 && (await inOb('etherfi-guide')) === 0 && (await inOb('wallet-draft')) === 0 && (await inOb('source-robinhood')) === 0);
-  c('three one-line source cards', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && /Connect ether\.fi \(read-only\)/.test(await txt(`label:has(${T('source-etherfi')})`)));
-  // Without the Two Cents server (this static page has no /health) ether.fi is visible but disabled.
-  c('ether.fi disabled with "Needs the Two Cents server" when /health is unavailable', (await page.isDisabled(T('source-etherfi'))) && /Needs the Two Cents server/.test(await txt(`label:has(${T('source-etherfi')})`)));
+  c('three one-line source cards: Sample data, Crypto card or exchange (ether.fi, Bitpanda, Coinbase, Bybit), Public wallet address', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && /Crypto card or exchange/.test(await txt(`label:has(${T('source-exchange')})`)) && (await inOb('source-etherfi')) === 0);
+  // The four crypto card / exchange options sit behind one card and a picker step. Without the Two Cents server
+  // (this static page has no /health) ether.fi is visible there but disabled.
+  await page.check(T('source-exchange'));
+  d = await dots();
+  c('crypto card or exchange path shows 7 steps (Money source, which one, Connect, Home currency, Goal, Limits, tip)', d.total === '7' && d.at === '1' && d.n === 7, JSON.stringify(d));
+  await press('onboarding-next');
+  c('picker step: ether.fi disabled with "Needs the Two Cents server" when /health is unavailable; the key-based providers are offered', (await step()) === 'provider' && (await page.isDisabled(T('provider-etherfi'))) && /Needs the Two Cents server/.test(await txt(`label:has(${T('provider-etherfi')})`)) && !(await page.isDisabled(T('provider-bitpanda'))) && (await page.locator(`${T('onboarding')} input[data-testid^="provider-"]`).count()) === 4);
+  await press('onboarding-back');
+  c('Back to Money source keeps the group card chosen', (await step()) === 'source' && (await page.isChecked(T('source-exchange'))));
 
   await page.check(T('source-wallet'));
   d = await dots();
