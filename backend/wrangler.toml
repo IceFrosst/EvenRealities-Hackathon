@@ -26,6 +26,7 @@ BYOK_DAILY_CAP = "20000"
 # (Not set here on purpose: leave unset until billing exists.)
 # Two Cents plan ($2/month, 14-day trial) via Stripe Checkout; see BILLING.md. Secret (never here): wrangler secret put STRIPE_SECRET_KEY
 # STRIPE_PRICE_ID comes from `STRIPE_SECRET_KEY=... node scripts/stripe-setup.mjs`. Billing is OFF until both are set.
+# The id below is the TEST-mode (sandbox) price of the hackathon Stripe account; another account or live mode needs its own (see BILLING.md).
 STRIPE_PRICE_ID = "price_1UgK1TBukmpPdavaCAf8bJGW"
 # "test" shows "Test mode - no real charge" in the app and refuses a live key; set "live" with a live key and price to hide it.
 STRIPE_MODE = "test"

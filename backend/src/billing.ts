@@ -53,7 +53,7 @@ export function billingConfigured(env: BillingEnv): boolean {
   const k = env.STRIPE_SECRET_KEY;
   if (!k || !/^(?:sk|rk)_(?:test|live)_[A-Za-z0-9]{8,400}$/.test(k)) return false;
   if (!env.STRIPE_PRICE_ID || !PRICE_RE.test(env.STRIPE_PRICE_ID)) return false;
-  const keyMode: StripeMode = k.includes('_live_') ? 'live' : 'test';
+  const keyMode: StripeMode = k.startsWith('sk_live_') || k.startsWith('rk_live_') ? 'live' : 'test';
   return keyMode === stripeMode(env);
 }
 
@@ -128,7 +128,8 @@ export function toPlanStatus(sub: unknown): PlanStatus | null {
     status: s.status,
     trialEndIso: iso(s.trial_end),
     currentPeriodEndIso: iso(s.current_period_end) ?? iso(item?.current_period_end),
-    cancelAtPeriodEnd: s.cancel_at_period_end === true,
+    // Flexible billing records a portal/dashboard cancellation as cancel_at with cancel_at_period_end false.
+    cancelAtPeriodEnd: s.cancel_at_period_end === true || iso(s.cancel_at) !== null,
   };
 }
 
@@ -165,23 +166,35 @@ const cacheStore = (): Cache | null => {
   const c = (globalThis as { caches?: { default?: Cache } }).caches;
   return c?.default ?? null;
 };
-const cacheKey = (id: string): Request => new Request(`https://billing-cache.two-cents.invalid/s/${id}`);
+const cacheKey = (mode: StripeMode, id: string): Request => new Request(`https://billing-cache.two-cents.invalid/${mode}/s/${id}`);
+/** How long an unknown/foreign subscription id is remembered so repeats do not spend the billing counter. */
+export const MISSING_CACHE_SECONDS = 300;
 
-export async function cacheGetStatus(id: string): Promise<PlanStatus | null> {
+/** A cached status, 'missing' (a remembered unknown/foreign id), or null (no entry). The key includes the Stripe mode. */
+export async function cacheGetStatus(mode: StripeMode, id: string): Promise<PlanStatus | 'missing' | null> {
   try {
-    const hit = await cacheStore()?.match(cacheKey(id));
+    const hit = await cacheStore()?.match(cacheKey(mode, id));
     if (!hit) return null;
-    const v = (await hit.json()) as PlanStatus;
+    const v = (await hit.json()) as (PlanStatus & { missing?: boolean }) | null;
+    if (v && v.missing === true) return 'missing';
     return v && v.subscriptionId === id && typeof v.status === 'string' ? v : null;
   } catch {
     return null;
   }
 }
 
-export async function cachePutStatus(s: PlanStatus): Promise<void> {
+export async function cachePutStatus(mode: StripeMode, s: PlanStatus): Promise<void> {
+  await cachePut(cacheKey(mode, s.subscriptionId), s, STATUS_CACHE_SECONDS);
+}
+
+export async function cachePutMissing(mode: StripeMode, id: string): Promise<void> {
+  await cachePut(cacheKey(mode, id), { missing: true }, MISSING_CACHE_SECONDS);
+}
+
+async function cachePut(key: Request, body: unknown, seconds: number): Promise<void> {
   try {
-    await cacheStore()?.put(cacheKey(s.subscriptionId), new Response(JSON.stringify(s), {
-      headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${STATUS_CACHE_SECONDS}` },
+    await cacheStore()?.put(key, new Response(JSON.stringify(body), {
+      headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${seconds}` },
     }));
   } catch {
     /* cache is best effort */

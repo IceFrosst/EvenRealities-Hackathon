@@ -2,8 +2,10 @@
 
 Hackathon setup: Stripe **test mode**. No real charge; use card `4242 4242 4242 4242`. Card data is typed on Stripe's
 hosted pages only; this Worker and the app never see it. Sources: docs.stripe.com (Checkout Sessions, Subscriptions,
-Billing Portal sessions, Prices). Nothing here was run against Stripe (keys are added later); tests use a mocked `fetch`
-(`test/billing.test.ts`).
+Billing Portal sessions, Prices). The test-mode Product/Price exists (`STRIPE_PRICE_ID` in `wrangler.toml` is that sandbox
+price); the Worker code has still not been run against live Stripe traffic, and the tests use a mocked `fetch`
+(`test/billing.test.ts`). The committed price id belongs to **one** Stripe account: deploying against another account (or live
+mode) needs `scripts/stripe-setup.mjs` run with that account's key and the printed id set as `STRIPE_PRICE_ID`, otherwise checkout fails with 502.
 
 ## Config (one flag)
 | Name | Kind | Meaning |
@@ -25,7 +27,7 @@ Errors: 400 `invalid_request` · 403 origin · 404 `not_found` (unknown **or not
 | Route | Body | Does | 200 body |
 |---|---|---|---|
 | `POST /v1/billing/checkout` | `{returnUrl?}` (string ≤ 512, **ignored**) | `POST /v1/checkout/sessions`: `mode=subscription`, `line_items[0][price]=STRIPE_PRICE_ID`, `quantity=1`, `subscription_data[trial_period_days]=14`, `subscription_data[metadata][app]=two-cents`, `payment_method_collection=always`, `success_url=<self origin>/?billing=success&session_id={CHECKOUT_SESSION_ID}`, `cancel_url=<self origin>/?billing=cancel`. Both URLs use the Worker's own origin; client hosts are never used. | `{url}` (must start `https://checkout.stripe.com/`, else 502) |
-| `POST /v1/billing/confirm` | `{sessionId}` `cs_(test\|live)_…` matching the mode | `GET /v1/checkout/sessions/{id}?expand[]=subscription`; needs `status=complete`, `mode=subscription`, an expanded subscription with `metadata.app=two-cents` and status `trialing`\|`active` (else 409 `session_incomplete` / `subscription_inactive`) | `{subscriptionId, status, trialEndIso, currentPeriodEndIso, cancelAtPeriodEnd}` |
+| `POST /v1/billing/confirm` | `{sessionId}` `cs_(test\|live)_…` matching the mode | `GET /v1/checkout/sessions/{id}?expand[]=subscription`; needs `status=complete`, `mode=subscription`, a session **created within the last 24 h** (else 409 `session_expired`), an expanded subscription with `metadata.app=two-cents` (a subscription that is not ours is 404 `not_found`, like the other routes) and status `trialing`\|`active` (else 409 `session_incomplete` / `subscription_inactive`) | `{subscriptionId, status, trialEndIso, currentPeriodEndIso, cancelAtPeriodEnd}` |
 | `POST /v1/billing/status` | `{subscriptionId}` `sub_…` | `GET /v1/subscriptions/{id}`; refused (404) unless `metadata.app=two-cents` | same fields (an ended plan is returned with its status) |
 | `POST /v1/billing/cancel` | `{subscriptionId}` | same check, 409 if not trialing/active, then `POST /v1/subscriptions/{id}` `cancel_at_period_end=true` | same fields |
 | `POST /v1/billing/portal` | `{subscriptionId, returnUrl}` (returnUrl ignored) | same check, then `POST /v1/billing_portal/sessions` `customer=<the subscription's customer>`, `return_url=<self origin>/?billing=portal` | `{url}` (must start `https://billing.stripe.com/`) |
@@ -33,17 +35,27 @@ Errors: 400 `invalid_request` · 403 origin · 404 `not_found` (unknown **or not
 
 `currentPeriodEndIso` is read from the subscription or, on newer API versions, from its first item. During the trial it equals `trialEndIso`.
 
+`cancelAtPeriodEnd` is true when Stripe reports `cancel_at_period_end` **or** a `cancel_at` date (flexible billing records Customer Portal / dashboard cancellations that way).
+
+### The bearer-handle model (no accounts)
+There are no user accounts. The subscription id (`sub_…`) **is** the credential: whoever holds it can read the plan status, cancel it, open the Customer Portal (which shows billing details and allows card changes) and use the hosted AI on that plan. It lives only in the phone's encrypted document and is sent only to our own `/v1/billing/*` routes and as `x-two-cents-sub`; it is never logged. Consequences, accepted for this design:
+- Copying it to another device shares the plan; there is no per-device binding.
+- The checkout `session_id` in the return URL is only a short-lived way to learn the handle: `confirm` refuses sessions older than 24 h, and the app removes `session_id` from the address bar (`history.replaceState`) before anything else. A session id captured earlier (history, proxy logs) works for at most 24 h after checkout.
+- Losing the phone's data loses the handle, not the subscription (it stays in Stripe; cancel it there).
+- Possession of a handle is checked against Stripe on every gated call (cached 10 min), so a cancelled or ended plan stops working even though the id is still known.
+
 A subscription id is bearer-like, so `status`/`cancel`/`portal` (and the AI gate) only accept subscriptions whose `metadata.app == 'two-cents'`; anything else looks like an unknown id.
 
 ## What is gated (exactly)
 Gate (`planGate` in `src/index.ts`) is active **only when** billing is configured **and** `PLAN_GATE=1`. It applies to the
 server-funded AI key, nothing else:
 - `POST /v1/interpret` without BYOK headers (hosted OpenRouter or OpenAI key);
-- `POST /v1/explain` without BYOK headers when it would use the server key (`provider: openrouter` or `openai`).
+- `POST /v1/explain` without BYOK headers when it would use the server key (`provider: openrouter` or `openai`);
+- `POST /v1/stt` on its server-key branch, which exists only if `STT_SERVER_KEY_ENABLED=1` (off by default; BYOK speech is never gated).
 
-Needs header `x-two-cents-sub: sub_…` of a Two Cents subscription that is `trialing` or `active`; otherwise `402 {"error":"plan_required"}` (a missing/malformed header, an unknown/foreign/ended subscription). Stripe failure while checking → 502/504. The gate runs before the daily-cap counter, so refused requests do not use the AI cap. Status is cached **10 minutes** in `caches.default` (positive and negative; a Stripe call only on a miss, counted on the `billing` counter); `status`, `confirm` and `cancel` refresh the cache.
+Needs header `x-two-cents-sub: sub_…` of a Two Cents subscription that is `trialing` or `active`; otherwise `402 {"error":"plan_required"}` (a missing/malformed header, an unknown/foreign/ended subscription). Stripe failure while checking → 502/504. The gate runs before the daily-cap counter, so refused requests do not use the AI cap. Status is cached **10 minutes** in `caches.default`, keyed by Stripe mode and subscription id (so a test-mode entry is never used in live mode). An unknown or foreign id is remembered as a **negative entry for 5 minutes**, so repeating a bogus `x-two-cents-sub` makes one Stripe call, not one per request. A Stripe call happens only on a miss and is counted on the `billing` counter; `status`, `confirm` and `cancel` refresh the cache. Note `caches.default` is a no-op on `*.workers.dev` hostnames; it caches only on a custom domain, where the cap above is otherwise the only limit.
 
-Never gated: requests with the user's own key (BYOK headers), `/v1/stt` (BYOK only today), `/v1/fx/rates`, `/v1/etherfi/*`, `/v1/connect/*`, `/health`, and the app's local reader / sample data (no request at all).
+Never gated: requests with the user's own key (BYOK headers, including BYOK `/v1/stt`), `/v1/fx/rates`, `/v1/etherfi/*`, `/v1/connect/*`, `/health`, and the app's local reader / sample data (no request at all).
 **Judge demo:** the code has no separate "judge" route; the free/demo path is the hosted demo AI above. It stays fully open while `PLAN_GATE` is not `1` (the default), and judges can also just start the test-mode trial with 4242. The app itself never calls the hosted AI when `planRequired` is true and no usable plan is stored (it uses the local reader), so users do not see 402s.
 
 ## Deploy

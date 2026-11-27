@@ -178,7 +178,7 @@ export interface OnboardingOptions {
   /** Open on the Connect step (returning from ether.fi) instead of Welcome. */
   readonly startAtSource?: boolean;
   /** The finished setup changed (finished, skipped, or the source was disconnected): remember it. */
-  readonly onSetupChange?: () => void;
+  readonly onSetupChange?: () => void | Promise<void>;
   /** The home currency was picked or suggested by a connected source: apply it to the session. */
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
   /** Current profile defaults for the Payday and goal step. */
@@ -228,7 +228,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
   const needsConnect = (): boolean => model.source === 'wallet' || inGroup();
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const planOffered = (): boolean => options.plan?.view().config?.configured === true;
+  const planOffered = (): boolean => options.plan?.view().config?.configured === true || screen === 'plan';
   const path = (): Screen[] => {
     const base: Screen[] = inGroup() ? ['source', 'provider', 'connect', 'currency', 'goal', 'limits', 'tip'] : model.source === 'wallet' ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip'];
     return planOffered() ? [...base, 'plan'] : base;
@@ -1211,32 +1211,37 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     };
     b.append(heading(PLAN_COPY.stepTitle), el('p', 'ob-lede', PLAN_COPY.stepLede));
 
-    const cardA = el('section', 'ob-plancard', undefined, 'plan-card');
-    cardA.setAttribute('aria-labelledby', 'ob-plan-a');
-    const headA = el('div', 'ob-option-head');
-    const titleA = el('h2', 'ob-option-title', PLAN_COPY.title);
-    titleA.id = 'ob-plan-a';
-    headA.append(titleA, el('span', 'ob-tag', PLAN_COPY.tag));
-    cardA.append(headA, el('p', 'ob-plan-price', priceText(v.config), 'plan-card-price'), el('p', 'ob-option-detail', PLAN_COPY.detail, 'plan-card-detail'));
-    if (v.config?.mode === 'test') {
-      const t = el('p', 'ob-note ob-plan-test', undefined, 'plan-card-test-note');
-      const [a, num, z] = PLAN_COPY.testModeParts;
-      t.append(document.createTextNode(a), el('span', 'ob-nowrap', num), document.createTextNode(z));
-      cardA.append(t);
-    }
-    const start = el('button', 'primary', v.busy === 'checkout' ? PLAN_COPY.starting : PLAN_COPY.start, 'plan-start');
-    start.type = 'button';
-    if (v.busy !== null) start.setAttribute('aria-disabled', 'true');
-    start.addEventListener('click', () => {
-      if (hooks.view().busy !== null) return;
-      void hooks.startCheckout().then((started) => {
-        if (!started) return;
-        // The first run is finished before leaving for Stripe, so coming back lands on the app, not on Welcome.
-        choose();
-        options.onSetupChange?.();
+    const cardA = el('section', 'ob-plancard', undefined, v.config?.configured === true ? 'plan-card' : 'plan-loading');
+    if (v.config?.configured !== true) {
+      // Before the server answered (/health) there is nothing to price yet; if it answered "no plan", say so.
+      cardA.append(el('p', 'ob-note', v.ready ? PLAN_COPY.unavailable : PLAN_COPY.loading, 'plan-loading-text'));
+      cardA.firstElementChild?.setAttribute('role', 'status');
+    } else {
+      cardA.setAttribute('aria-labelledby', 'ob-plan-a');
+      const headA = el('div', 'ob-option-head');
+      const titleA = el('h2', 'ob-option-title', PLAN_COPY.title);
+      titleA.id = 'ob-plan-a';
+      headA.append(titleA, el('span', 'ob-tag', PLAN_COPY.tag));
+      cardA.append(headA, el('p', 'ob-plan-price', priceText(v.config), 'plan-card-price'), el('p', 'ob-option-detail', PLAN_COPY.detail, 'plan-card-detail'));
+      if (v.config.mode === 'test') {
+        const t = el('p', 'ob-note ob-plan-test', undefined, 'plan-card-test-note');
+        const [a, num, z] = PLAN_COPY.testModeParts;
+        t.append(document.createTextNode(a), el('span', 'ob-nowrap', num), document.createTextNode(z));
+        cardA.append(t);
+      }
+      const start = el('button', 'primary', v.busy === 'checkout' ? PLAN_COPY.starting : PLAN_COPY.start, 'plan-start');
+      start.type = 'button';
+      if (v.busy !== null) start.setAttribute('aria-disabled', 'true');
+      start.addEventListener('click', () => {
+        if (hooks.view().busy !== null) return;
+        // The first run is finished and SAVED before leaving for Stripe (the hook awaits this), so coming back lands on the app, not on Welcome.
+        void hooks.startCheckout(async () => {
+          choose();
+          await options.onSetupChange?.();
+        });
       });
-    });
-    cardA.append(start);
+      cardA.append(start);
+    }
 
     const cardB = el('section', 'ob-plancard', undefined, 'plan-own-card');
     cardB.setAttribute('aria-labelledby', 'ob-plan-b');
@@ -1313,7 +1318,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
   // The plan arrives after the page loads (and Stripe answers in the background): redraw its step in place.
   options.plan?.onChange(() => {
-    if (model.step !== 'done' && screen === 'plan') {
+    if (model.step !== 'done' && (screen === 'plan' || screen === 'tip')) {
       const active = document.activeElement;
       if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
       render();

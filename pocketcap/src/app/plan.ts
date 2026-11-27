@@ -49,10 +49,14 @@ export const PLAN_COPY = {
   notNowNote: 'Without either, Two Cents reads what you say on this phone only. You can add the plan later in Settings.',
   checkoutFailed: 'The secure checkout could not be opened. Try again in a moment.',
   cancelledReturn: 'No problem, nothing was charged. Pick how Two Cents should think, or tap Not now.',
-  confirmFailed: 'We could not confirm the trial yet. If you finished checkout, open Settings > Plan and tap Check again.',
+  confirmFailed: 'We could not confirm the trial yet. If you finished checkout, tap Check again.',
+  confirmExpired: 'That checkout link is too old to confirm. Open Settings > Plan to start again, or use your own key.',
   confirmedNotActive: 'The trial did not start, so nothing was charged. You can try again in Settings > Plan.',
   settingsTitle: 'Plan',
   checkAgain: 'Check again',
+  loading: 'Checking what is available…',
+  unavailable: 'The plan is not available right now. You can still use your own key, or tap Not now.',
+  checking: 'Checking…',
   manageCard: 'Manage card',
   cancelPlan: 'Cancel plan',
   cancelQuestion: 'Cancel your plan? It keeps working until the end of the current period and then stops. Nothing more is charged.',
@@ -115,15 +119,15 @@ export function describePlan(plan: StoredPlan | null, cfg: BillingConfig | null,
   if (plan.status === 'trialing' && usable) {
     const until = formatPlanDate(plan.trialEnd ?? plan.currentPeriodEnd);
     return {
-      headline: `Trial active until ${until}`,
+      headline: until ? `Trial active until ${until}` : 'Trial active',
       detail: plan.cancelAtPeriodEnd ? 'Canceled: you will not be charged.' : `Then ${price} unless you cancel.`,
-      overview: `Trial until ${until}`,
+      overview: until ? `Trial until ${until}` : 'Trial',
     };
   }
   if (plan.status === 'active' && usable) {
     const when = formatPlanDate(plan.currentPeriodEnd);
     return plan.cancelAtPeriodEnd
-      ? { headline: `Plan active until ${when}`, detail: 'Canceled: it will not renew.', overview: `Ends ${when}` }
+      ? { headline: when ? `Plan active until ${when}` : 'Plan active', detail: 'Canceled: it will not renew.', overview: when ? `Ends ${when}` : 'Ends soon' }
       : { headline: 'Plan active', detail: when ? `Next charge ${when}: ${price}.` : `${price}, renews monthly.`, overview: when ? `Renews ${when}` : 'Active' };
   }
   if (plan.status === 'past_due' || plan.status === 'unpaid') {
@@ -232,9 +236,34 @@ export function stripBillingParams(search: string): string {
   return s === '' ? '' : `?${s}`;
 }
 
+/** Where checkout was started from, kept only for this tab (sessionStorage) so a canceled checkout returns to the same place. */
+export type CheckoutOrigin = 'onboarding' | 'settings';
+export const CHECKOUT_FROM_KEY = 'two-cents:checkout-from';
+type OriginStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function markCheckoutOrigin(storage: OriginStorage | null, origin: CheckoutOrigin): void {
+  try {
+    storage?.setItem(CHECKOUT_FROM_KEY, origin);
+  } catch {
+    /* unavailable: a canceled checkout then simply returns to Home */
+  }
+}
+
+/** Reads and clears the origin (null when absent, unknown or storage is unavailable). */
+export function takeCheckoutOrigin(storage: OriginStorage | null): CheckoutOrigin | null {
+  try {
+    const v = storage?.getItem(CHECKOUT_FROM_KEY) ?? null;
+    storage?.removeItem(CHECKOUT_FROM_KEY);
+    return v === 'onboarding' || v === 'settings' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 // ------------------------------------------------------------------------------------------ controller
 export type PlanBusy = 'checkout' | 'confirm' | 'status' | 'cancel' | 'portal';
-export type PlanNoticeKind = 'trial' | 'info' | 'error' | 'required';
+/** 'retry' = the trial could not be confirmed yet (a transient failure); the notice offers Check again. */
+export type PlanNoticeKind = 'trial' | 'info' | 'error' | 'required' | 'retry';
 export interface PlanNotice {
   readonly kind: PlanNoticeKind;
   readonly text: string;
@@ -243,6 +272,10 @@ export interface PlanNotice {
 export interface PlanView {
   /** Null until the server answered (or when there is no server): no plan UI is offered. */
   readonly config: BillingConfig | null;
+  /** True once the server has answered (or failed to): before that, plan screens show a short loading state. */
+  readonly ready: boolean;
+  /** A completed checkout whose confirmation failed transiently; Check again retries it. */
+  readonly hasPendingConfirm: boolean;
   readonly plan: StoredPlan | null;
   readonly busy: PlanBusy | null;
   readonly notice: PlanNotice | null;
@@ -252,7 +285,8 @@ export interface PlanView {
 export interface PlanHooks {
   view(): PlanView;
   onChange(listener: () => void): () => void;
-  startCheckout(): Promise<boolean>;
+  /** `beforeNavigate` runs (and is awaited) after the Checkout Session exists and before leaving for Stripe. */
+  startCheckout(beforeNavigate?: () => Promise<void> | void): Promise<boolean>;
   cancel(): Promise<boolean>;
   manageCard(): Promise<boolean>;
   refresh(): Promise<void>;
@@ -270,6 +304,8 @@ export interface PlanDeps {
 
 export class PlanController implements PlanHooks {
   private config: BillingConfig | null = null;
+  private ready = false;
+  private pendingSessionId: string | null = null;
   private plan: StoredPlan | null;
   private busy: PlanBusy | null = null;
   private notice: PlanNotice | null = null;
@@ -281,7 +317,7 @@ export class PlanController implements PlanHooks {
   }
 
   view(): PlanView {
-    return { config: this.config, plan: this.plan, busy: this.busy, notice: this.notice };
+    return { config: this.config, ready: this.ready, hasPendingConfirm: this.pendingSessionId !== null, plan: this.plan, busy: this.busy, notice: this.notice };
   }
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -320,11 +356,16 @@ export class PlanController implements PlanHooks {
    */
   async setConfig(config: BillingConfig | null): Promise<void> {
     this.config = config;
+    this.ready = true;
     this.emit();
     if (this.config?.configured && this.plan !== null) await this.refresh(true);
   }
 
   async refresh(quiet = false): Promise<void> {
+    if (this.pendingSessionId !== null) {
+      if (!quiet && this.busy === null) await this.confirmSession(this.pendingSessionId);
+      return;
+    }
     if (this.plan === null) return;
     if (!quiet) this.set({ busy: 'status', notice: null });
     try {
@@ -347,11 +388,17 @@ export class PlanController implements PlanHooks {
   }
 
   /** Creates a Checkout Session and goes there. Resolves true when the redirect was started. */
-  async startCheckout(): Promise<boolean> {
+  async startCheckout(beforeNavigate?: () => Promise<void> | void): Promise<boolean> {
     if (this.busy !== null) return false;
     this.set({ busy: 'checkout', notice: null });
     try {
       const url = await this.deps.client.checkout(this.deps.returnUrl());
+      try {
+        // Whatever must survive the page leaving (the finished first run) is saved BEFORE navigating away.
+        await beforeNavigate?.();
+      } catch {
+        /* best effort: still go to Stripe */
+      }
       this.set({ busy: null });
       this.deps.navigate(url);
       return true;
@@ -368,20 +415,28 @@ export class PlanController implements PlanHooks {
       const next = await this.deps.client.confirm(sessionId);
       const saved = await this.deps.persist(next);
       this.plan = next;
+      this.pendingSessionId = null;
       const until = formatPlanDate(next.trialEnd ?? next.currentPeriodEnd);
       this.set({
         busy: null,
         notice: {
           kind: 'trial',
-          text: `${next.status === 'trialing' ? `Trial active until ${until}` : 'Plan active'}.${saved ? '' : ' It could not be saved on this phone, so it lasts until you close the app.'}`,
+          text: `${next.status === 'trialing' ? (until ? `Trial active until ${until}` : 'Trial active') : 'Plan active'}.${saved ? '' : ' It could not be saved on this phone, so it lasts until you close the app.'}`,
         },
       });
       return true;
     } catch (e) {
-      this.set({
-        busy: null,
-        notice: { kind: 'error', text: e instanceof BillingError && e.status === 409 ? PLAN_COPY.confirmedNotActive : PLAN_COPY.confirmFailed },
-      });
+      // Only a transient failure (network, 5xx, rate limit) is worth retrying with the same session id.
+      const retryable = !(e instanceof BillingError) || e.status === 0 || e.status === 429 || e.status >= 500 || e.code === 'bad_response';
+      this.pendingSessionId = retryable ? sessionId : null;
+      const text = retryable
+        ? PLAN_COPY.confirmFailed
+        : e instanceof BillingError && e.code === 'session_expired'
+          ? PLAN_COPY.confirmExpired
+          : e instanceof BillingError && e.status === 409
+            ? PLAN_COPY.confirmedNotActive
+            : PLAN_COPY.confirmFailed;
+      this.set({ busy: null, notice: { kind: retryable ? 'retry' : 'error', text } });
       return false;
     }
   }

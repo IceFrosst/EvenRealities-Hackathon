@@ -20,7 +20,7 @@ import {
 import { discard, readCapped, readCappedBytes } from './limits.ts';
 import {
   MAX_BILLING_BODY_BYTES, SESSION_RE, SUB_RE, StripeError, billingConfigured, billingPublicConfig, cacheGetStatus,
-  cachePutStatus, checkoutForm, fetchPlanStatus, isEntitled, isStripeUrl, planRequired, stripeCall, stripeMode, toPlanStatus,
+  cachePutMissing, cachePutStatus, checkoutForm, fetchPlanStatus, isEntitled, isStripeUrl, planRequired, stripeCall, stripeMode, toPlanStatus,
   type BillingEnv,
 } from './billing.ts';
 import {
@@ -218,16 +218,21 @@ async function planGate(request: Request, env: Env, cors: Record<string, string>
   const denied = () => json(402, { error: 'plan_required' }, cors);
   const id = request.headers.get('x-two-cents-sub');
   if (id === null || !SUB_RE.test(id)) return denied();
-  const hit = await cacheGetStatus(id);
+  const mode = stripeMode(env);
+  const hit = await cacheGetStatus(mode, id);
+  if (hit === 'missing') return denied();
   if (hit) return isEntitled(hit) ? null : denied();
   const capped = await dailyCap(env, cors, 'billing');
   if (capped) return capped;
   try {
     const { status } = await fetchPlanStatus(env, id);
-    await cachePutStatus(status);
+    await cachePutStatus(mode, status);
     return isEntitled(status) ? null : denied();
   } catch (e) {
-    if (e instanceof StripeError && e.kind === 'not_found') return denied();
+    if (e instanceof StripeError && e.kind === 'not_found') {
+      await cachePutMissing(mode, id);
+      return denied();
+    }
     return stripeFailure(e, cors);
   }
 }
@@ -241,6 +246,9 @@ const planBody = (s: NonNullable<ReturnType<typeof toPlanStatus>>) => ({
   subscriptionId: s.subscriptionId, status: s.status, trialEndIso: s.trialEndIso,
   currentPeriodEndIso: s.currentPeriodEndIso, cancelAtPeriodEnd: s.cancelAtPeriodEnd,
 });
+
+/** A checkout session is confirmed only within this long of its creation. */
+const CONFIRM_MAX_AGE_SECONDS = 24 * 3600;
 
 type BillingRoute = 'config' | 'checkout' | 'confirm' | 'status' | 'cancel' | 'portal';
 const BILLING_KEYS: Record<Exclude<BillingRoute, 'config'>, string> = {
@@ -283,23 +291,32 @@ async function handleBilling(
     if (route === 'confirm') {
       const s = await stripeCall(env, 'GET', `/v1/checkout/sessions/${b.sessionId as string}?expand[]=subscription`);
       if (s.status !== 'complete' || s.mode !== 'subscription') return json(409, { error: 'session_incomplete' }, cors);
+      // A session older than 24 h is not confirmed: the session id is only a short-lived way to learn the plan handle.
+      const created = typeof s.created === 'number' ? s.created : 0;
+      if (!(created > 0) || Date.now() / 1000 - created > CONFIRM_MAX_AGE_SECONDS) return json(409, { error: 'session_expired' }, cors);
       const plan = toPlanStatus(s.subscription); // an unexpanded (string) subscription or a foreign one is null
-      if (!plan) return json(502, { error: 'upstream_error' }, cors);
+      if (!plan) {
+        const sub = s.subscription;
+        const foreign = typeof sub === 'object' && sub !== null && !Array.isArray(sub)
+          && (sub as { object?: unknown; metadata?: { app?: unknown } | null }).object === 'subscription'
+          && (sub as { metadata?: { app?: unknown } | null }).metadata?.app !== 'two-cents';
+        return foreign ? json(404, { error: 'not_found' }, cors) : json(502, { error: 'upstream_error' }, cors);
+      }
       if (!isEntitled(plan)) return json(409, { error: 'subscription_inactive' }, cors);
-      await cachePutStatus(plan);
+      await cachePutStatus(stripeMode(env), plan);
       return json(200, planBody(plan), cors);
     }
     const id = b.subscriptionId as string;
     const { status, customer } = await fetchPlanStatus(env, id);
     if (route === 'status') {
-      await cachePutStatus(status);
+      await cachePutStatus(stripeMode(env), status);
       return json(200, planBody(status), cors);
     }
     if (route === 'cancel') {
       if (!isEntitled(status)) return json(409, { error: 'subscription_inactive' }, cors);
       const updated = toPlanStatus(await stripeCall(env, 'POST', `/v1/subscriptions/${id}`, { cancel_at_period_end: 'true' }));
       if (!updated || updated.subscriptionId !== id) return json(502, { error: 'upstream_error' }, cors);
-      await cachePutStatus(updated);
+      await cachePutStatus(stripeMode(env), updated);
       return json(200, planBody(updated), cors);
     }
     // portal
@@ -516,6 +533,8 @@ async function handleStt(request: Request, env: Env, cors: Record<string, string
     const g = await byokGate(request, env, cors);
     if (g) return g;
   } else {
+    const planned = await planGate(request, env, cors); // only reachable once STT_SERVER_KEY_ENABLED=1
+    if (planned) return planned;
     const capped = await dailyCap(env, cors, 'openai');
     if (capped) return capped;
   }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index.ts';
-import { toPlanStatus } from '../src/billing.ts';
+import { billingConfigured, toPlanStatus } from '../src/billing.ts';
 import { setup } from '../scripts/stripe-setup.mjs';
 import { ORIGIN, interpretBody, explainBody, makeEnv, post } from './helpers.ts';
 
@@ -114,7 +114,7 @@ describe('POST /v1/billing/checkout', () => {
 });
 
 describe('POST /v1/billing/confirm', () => {
-  const session = (over: Record<string, unknown> = {}) => ({ id: SESSION, object: 'checkout.session', status: 'complete', mode: 'subscription', subscription: sub(), ...over });
+  const session = (over: Record<string, unknown> = {}) => ({ id: SESSION, object: 'checkout.session', status: 'complete', mode: 'subscription', created: Math.floor(Date.now() / 1000) - 60, subscription: sub(), ...over });
   it('expands the subscription and returns the plan status', async () => {
     const f = fetchSpy().mockResolvedValue(stripeJson(session()));
     const res = await run('/v1/billing/confirm', { sessionId: SESSION });
@@ -142,11 +142,22 @@ describe('POST /v1/billing/confirm', () => {
   });
   it('rejects a subscription that is not ours, an unexpanded one, and a payment-mode session', async () => {
     fetchSpy().mockResolvedValueOnce(stripeJson(session({ subscription: sub({ metadata: {} }) })));
-    expect((await run('/v1/billing/confirm', { sessionId: SESSION })).status).toBe(502);
+    expect((await run('/v1/billing/confirm', { sessionId: SESSION })).status).toBe(404); // not ours, like status/cancel/portal
     fetchSpy().mockResolvedValueOnce(stripeJson(session({ subscription: SUB })));
     expect((await run('/v1/billing/confirm', { sessionId: SESSION })).status).toBe(502);
     fetchSpy().mockResolvedValueOnce(stripeJson(session({ mode: 'payment' })));
     expect((await run('/v1/billing/confirm', { sessionId: SESSION })).status).toBe(409);
+  });
+  it('409 session_expired when the session is older than 24 h (or has no created time); 23 h is accepted', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    fetchSpy().mockResolvedValueOnce(stripeJson(session({ created: now - 25 * 3600 })));
+    const r = await run('/v1/billing/confirm', { sessionId: SESSION });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: 'session_expired' });
+    fetchSpy().mockResolvedValueOnce(stripeJson(session({ created: undefined })));
+    expect((await run('/v1/billing/confirm', { sessionId: SESSION })).status).toBe(409);
+    fetchSpy().mockResolvedValueOnce(stripeJson(session({ created: now - 23 * 3600 })));
+    expect((await run('/v1/billing/confirm', { sessionId: SESSION })).status).toBe(200);
   });
   it('validates the session id format and that it matches the mode', async () => {
     const f = fetchSpy();
@@ -320,6 +331,37 @@ describe('hosted-AI plan gate (x-two-cents-sub)', () => {
       vi.unstubAllGlobals();
     }
   });
+  it('remembers an unknown/foreign id (negative cache), so repeats make one Stripe call', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', { default: {
+      match: async (r: Request) => store.get(r.url)?.clone(),
+      put: async (r: Request, res: Response) => { store.set(r.url, res.clone()); },
+    } });
+    try {
+      const f = fetchSpy().mockImplementation(async () => stripeJson(sub({ metadata: {} })));
+      for (let i = 0; i < 3; i++) expect((await interpret(gated(), { 'x-two-cents-sub': SUB })).status).toBe(402);
+      expect(hostsCalled(f).filter((h) => h === 'api.stripe.com')).toHaveLength(1);
+      expect([...store.values()][0]!.headers.get('cache-control')).toBe('public, max-age=300');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('keys the cache by Stripe mode: a status cached in test mode is not used in live mode', async () => {
+    const store = new Map<string, Response>();
+    vi.stubGlobal('caches', { default: {
+      match: async (r: Request) => store.get(r.url)?.clone(),
+      put: async (r: Request, res: Response) => { store.set(r.url, res.clone()); },
+    } });
+    try {
+      const f = fetchSpy().mockImplementation(async (u) => (String(u).startsWith('https://api.stripe.com') ? stripeJson(sub()) : orOk()));
+      await interpret(gated(), { 'x-two-cents-sub': SUB });
+      await interpret(gated({ STRIPE_MODE: 'live', STRIPE_SECRET_KEY: 'sk_live_' + 'b'.repeat(24) }), { 'x-two-cents-sub': SUB });
+      expect(hostsCalled(f).filter((h) => h === 'api.stripe.com')).toHaveLength(2);
+      expect(store.size).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('charges only the billing counter for Stripe checks, then the openrouter counter for the AI call', async () => {
     const kinds: string[] = [];
     const env = gated({ DAILY_CAP: { idFromName: () => ({}), get: () => ({ fetch: async (_u: string, i: RequestInit) => {
@@ -348,6 +390,20 @@ describe('toPlanStatus', () => {
     expect(toPlanStatus(sub({ id: 'sub_' }))).toBeNull();
     expect(toPlanStatus(sub({ metadata: { app: 'two-cents-other' } }))).toBeNull();
     expect(toPlanStatus(null)).toBeNull();
+  });
+  it('marks a cancellation recorded as cancel_at (flexible billing) as cancelAtPeriodEnd', () => {
+    expect(toPlanStatus(sub())!.cancelAtPeriodEnd).toBe(false);
+    expect(toPlanStatus(sub({ cancel_at: 1_800_000_000 }))!.cancelAtPeriodEnd).toBe(true);
+    expect(toPlanStatus(sub({ cancel_at_period_end: true }))!.cancelAtPeriodEnd).toBe(true);
+  });
+});
+
+describe('billingConfigured', () => {
+  it('matches the key prefix to the mode (sk_/rk_ live only with STRIPE_MODE=live)', () => {
+    expect(billingConfigured(billingEnv({ STRIPE_SECRET_KEY: 'rk_live_' + 'b'.repeat(24) }))).toBe(false);
+    expect(billingConfigured(billingEnv({ STRIPE_SECRET_KEY: 'rk_live_' + 'b'.repeat(24), STRIPE_MODE: 'live' }))).toBe(true);
+    expect(billingConfigured(billingEnv({ STRIPE_SECRET_KEY: 'rk_test_' + 'b'.repeat(24), STRIPE_MODE: 'live' }))).toBe(false);
+    expect(billingConfigured(billingEnv())).toBe(true);
   });
 });
 

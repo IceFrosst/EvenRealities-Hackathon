@@ -379,15 +379,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   screens.append(el('div', { className: 'pc-row pc-loadrow' }, loadStatus, retryLoad));
 
   // One quiet, dismissible plan notice (trial started, or the included AI needs a plan). Shown once, in context.
-  const planNoticeText = el('p', { testId: 'plan-notice-text' });
+  const planNoticeText = el('p', { testId: 'plan-notice-text', attrs: { role: 'status' } });
   const planNoticeBar = el(
     'div',
-    { className: 'pc-plan-notice', testId: 'plan-notice', attrs: { role: 'status' } },
+    { className: 'pc-plan-notice', testId: 'plan-notice' },
     planNoticeText,
     el(
       'div',
       { className: 'pc-actions' },
       button(PLAN_COPY.requiredAction, 'plan-notice-open', () => openPlan(), 'pc-quiet'),
+      button(PLAN_COPY.checkAgain, 'plan-notice-retry', () => void options.plan?.refresh(), 'pc-quiet'),
       button(PLAN_COPY.dismiss, 'plan-notice-dismiss', () => options.plan?.dismissNotice(), 'pc-quiet'),
     ),
   );
@@ -1311,19 +1312,24 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const renderExplainMode = (): void => {
     const saved = options.byok?.saved() ?? null;
     const hostedProv = options.hostedAi?.provider() ?? null;
-    const hostedOn = hostedProv !== null && (options.hostedAi?.enabled() ?? false);
+    const pv = options.plan?.view();
+    // PLAN_GATE: the included AI is paused (answers are read on this phone) until a trial/plan or the person's own key.
+    const planPaused = pv?.config?.planRequired === true && !planIsUsable(pv.plan, Date.now());
+    const hostedOn = hostedProv !== null && (options.hostedAi?.enabled() ?? false) && !planPaused;
     hostedAiRow.hidden = hostedProv === null;
     if (hostedProv !== null) {
       const activeHosted = saved === null && hostedOn;
       hostedAiRow.dataset.status = activeHosted ? 'current' : 'soon';
       hostedAiSwitch.setAttribute('aria-checked', String(activeHosted));
       setBlocked(hostedAiSwitch, saved !== null);
-      setText(hostedAiSwitch, saved !== null ? 'Paused' : hostedOn ? 'On' : 'Off');
+      setText(hostedAiSwitch, saved !== null ? 'Paused' : planPaused ? 'Needs plan' : hostedOn ? 'On' : 'Off');
       setText(
         hostedAiMeta,
         saved !== null
           ? 'Paused while your own key is saved.'
-          : hostedOn
+          : planPaused
+            ? 'Needs the Two Cents plan or your own key. Until then answers are read on this phone.'
+            : hostedOn
             ? 'Funded for this demo. Reads what you say and words sample explanations; your numbers still decide.'
             : 'Off. Everything stays on this phone.',
       );
@@ -1447,6 +1453,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       'div',
       { className: 'pc-actions pc-wide' },
       button(PLAN_COPY.cancelConfirm, 'plan-cancel-confirm', () => {
+        // Keep keyboard focus on a control that stays visible when the confirm panel closes.
+        planManage.focus({ preventScroll: true });
         planCancelPanel.hidden = true;
         void planHooks?.cancel();
       }, 'pc-danger'),
@@ -1482,11 +1490,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     if (!live && planSection.isConnected) planSection.remove();
     // Until billing is set up on the server the older "coming soon" line stays.
     plan.hidden = live;
-    const showBar = live && v?.notice != null && (v.notice.kind === 'trial' || v.notice.kind === 'required');
+    const showBar = live && v?.notice != null && (v.notice.kind === 'trial' || v.notice.kind === 'required' || v.notice.kind === 'retry');
     planNoticeBar.hidden = !showBar;
     setText(planNoticeText, showBar && v?.notice ? v.notice.text : '');
     const openBtn = planNoticeBar.querySelector('[data-testid="plan-notice-open"]') as HTMLElement;
     openBtn.hidden = v?.notice?.kind !== 'required';
+    const retryBtn = planNoticeBar.querySelector('[data-testid="plan-notice-retry"]') as HTMLElement;
+    retryBtn.hidden = v?.notice?.kind !== 'retry';
+    setBlocked(retryBtn, v?.busy != null);
     if (!live || !v) return;
     const d = describePlan(v.plan, v.config, Date.now());
     const usable = planIsUsable(v.plan, Date.now());
@@ -1495,18 +1506,21 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(planDetail, d.detail);
     planTestNote.hidden = v.config?.mode !== 'test';
     planStart.hidden = usable;
-    planRefresh.hidden = v.plan === null;
+    planRefresh.hidden = v.plan === null && !v.hasPendingConfirm;
     planManage.hidden = v.plan === null;
     planCancelStart.hidden = !(usable && v.plan?.cancelAtPeriodEnd !== true) || !planCancelPanel.hidden;
     if (!(usable && v.plan?.cancelAtPeriodEnd !== true)) planCancelPanel.hidden = true;
     const busy = v.busy !== null;
     for (const b of [planStart, planRefresh, planManage, planCancelStart]) setBlocked(b, busy);
     setText(planStart, v.busy === 'checkout' ? PLAN_COPY.starting : PLAN_COPY.start);
-    setText(planStatus, v.notice && v.notice.kind !== 'required' ? v.notice.text : v.busy === 'status' ? 'Checking…' : '');
+    setText(planStatus, v.notice && v.notice.kind !== 'required' ? v.notice.text : v.busy === 'status' || v.busy === 'confirm' ? PLAN_COPY.checking : '');
     planOwnKeyNote.hidden = false;
   };
   let planHost: HTMLElement | null = null;
-  const unsubscribePlan = planHooks?.onChange(renderPlan);
+  const unsubscribePlan = planHooks?.onChange(() => {
+    renderPlan();
+    renderExplainMode(); // a plan starting or ending changes whether the included AI is on
+  });
 
   const explainSection = el(
     'section',

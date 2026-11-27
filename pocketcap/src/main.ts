@@ -55,7 +55,7 @@ import { EtherfiSource } from './sources/moneySource.ts';
 import { ExchangeSource } from './sources/exchangeSource.ts';
 import { isExchangeChoice } from './onboarding/exchangeCopy.ts';
 import { fetchFxRates } from './fx/client.ts';
-import { PlanController, SUB_HEADER, createBillingClient, readBillingReturn, stripBillingParams, parseBillingConfig, type BillingReturn, type PlanHooks } from './app/plan.ts';
+import { PlanController, SUB_HEADER, createBillingClient, readBillingReturn, stripBillingParams, markCheckoutOrigin, takeCheckoutOrigin, type CheckoutOrigin, parseBillingConfig, type BillingReturn, type PlanHooks } from './app/plan.ts';
 import { DEMO_SCENARIO_LABELS, fixtureChipLabel } from './app/demoCopy.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -204,6 +204,8 @@ interface AppMemory {
   /** True when the server-funded demo AI is currently handling AI requests (no BYOK key saved). */
   isHostedAiActive(): boolean;
   remember(onboarding: SavedOnboarding): void;
+  /** Like remember, but resolves only after the encrypted copy is written (used right before leaving for Stripe). */
+  rememberNow(onboarding: SavedOnboarding): Promise<void>;
   reset(): void;
   /** Nothing can be saved on this phone this session (no encryption available, key missing, unreadable value). */
   readonly memoryOnly: boolean;
@@ -491,16 +493,32 @@ function renderCheckoutPanel(
 }
 
 /** The controller as the plain hooks the screens use (bound, so they can be spread). */
-function hooksOf(c: PlanController): PlanHooks {
+function hooksOf(c: PlanController, origin: CheckoutOrigin): PlanHooks {
   return {
     view: () => c.view(),
     onChange: (l) => c.onChange(l),
-    startCheckout: () => c.startCheckout(),
+    // The caller's pre-navigation work (the finished first run) is awaited, then the origin is noted for a canceled return.
+    startCheckout: (before) =>
+      c.startCheckout(async () => {
+        try {
+          await before?.();
+        } finally {
+          markCheckoutOrigin(safeSessionStorage(), origin);
+        }
+      }),
     cancel: () => c.cancel(),
     manageCard: () => c.manageCard(),
     refresh: () => c.refresh(),
     dismissNotice: () => c.dismissNotice(),
   };
+}
+
+function safeSessionStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 function renderApp(
@@ -515,6 +533,7 @@ function renderApp(
   returning: boolean,
   memory: AppMemory,
   billingReturn: BillingReturn | null,
+  checkoutFrom: CheckoutOrigin | null,
 ): void {
   const adapter = controller.getAdapter();
   // Demo mode exists only in the browser harness: inside the Even app WebView (native bridge) the
@@ -544,7 +563,7 @@ function renderApp(
   };
   // A remembered first run is never shown again; returning from ether.fi resumes at its Connect step.
   // A canceled checkout returns to the last first-run step (How should Two Cents think?).
-  const backToPlan = billingReturn?.kind === 'cancel' && memory.onboarding !== null && !returning;
+  const backToPlan = billingReturn?.kind === 'cancel' && checkoutFrom === 'onboarding' && memory.onboarding !== null && !returning;
   const firstRunDone = memory.onboarding !== null && !returning && !backToPlan;
   const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
     firstRun: !firstRunDone,
@@ -558,7 +577,7 @@ function renderApp(
     resetData: () => memory.reset(),
     byok: memory.byok,
     hostedAi: memory.hostedAi,
-    plan: hooksOf(memory.plan),
+    plan: hooksOf(memory.plan, 'settings'),
     ...(browserHarness
       ? {
           demoMode: {
@@ -579,6 +598,14 @@ function renderApp(
   }
   else onboardingModel.initHomeCurrency(state.homeCurrency());
   // The Home chip, its sheet, About this data and the profile follow the real source.
+  // A canceled checkout that was started from Settings returns to Settings > Plan (once billing is known to be offered).
+  if (billingReturn?.kind === 'cancel' && checkoutFrom === 'settings' && firstRunDone) {
+    const off = memory.plan.onChange(() => {
+      if (!memory.plan.offered()) return;
+      off();
+      mount.openPlan();
+    });
+  }
   mount.setSaveStatus(!memory.memoryOnly);
   memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
   const showSource = (): void => {
@@ -629,12 +656,12 @@ function renderApp(
     exchange,
     startAtSource: returning,
     startAtPlan: backToPlan,
-    plan: { ...hooksOf(memory.plan), useOwnKey: () => mount.openByok() },
+    plan: { ...hooksOf(memory.plan, 'onboarding'), useOwnKey: () => mount.openByok() },
     summaryHost: mount.moneySourceHost,
     onFinish: () => mount.showFirstRun(false),
     onRestart: () => mount.showFirstRun(true),
     onSummary: (text) => mount.setMoneySourceSummary(text),
-    onSetupChange: () => memory.remember(savedChoice(onboardingModel)),
+    onSetupChange: () => memory.rememberNow(savedChoice(onboardingModel)),
     onHomeCurrencyChange: (currency) => {
       // Re-tags the sample profile (refused once cash or saved items exist) and converts the
       // connected balance and card spending again into the new home currency.
@@ -1028,6 +1055,11 @@ async function boot(root: HTMLElement): Promise<void> {
       rememberedOnboarding = o;
       persistence.schedule();
     },
+    rememberNow: async (o) => {
+      rememberedOnboarding = o;
+      persistence.schedule();
+      await persistence.flush();
+    },
     reset: () => {
       void persistence.clear().finally(() => window.location.reload());
     },
@@ -1110,10 +1142,11 @@ async function boot(root: HTMLElement): Promise<void> {
   }
   // Back from Stripe (?billing=success&session_id=…, ?billing=cancel, ?billing=portal): read it, then take it out of the address bar.
   const billingReturn = readBillingReturn(window.location.search);
+  const checkoutFrom = takeCheckoutOrigin(safeSessionStorage());
   if (new URLSearchParams(window.location.search).has('billing')) {
     window.history.replaceState(null, '', `${window.location.pathname}${stripBillingParams(window.location.search)}${window.location.hash}`);
   }
-  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, memory, billingReturn);
+  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, memory, billingReturn, checkoutFrom);
   // Discover optional server-funded demo AI (no key on this phone; skipped in mock-route test builds).
   if (!MOCK_ROUTES) {
     // One GET /health tells us both the hosted AI and (when the server has it) the plan flags: no extra request.

@@ -9,7 +9,7 @@ import { webcrypto } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BillingError, PLAN_COPY, PlanController, createBillingClient, describePlan, formatPlanDate, parseStoredPlan, planIsUsable,
-  parseBillingConfig, priceText, readBillingReturn, stripBillingParams, type BillingConfig, type BillingClient, type StoredPlan,
+  parseBillingConfig, priceText, readBillingReturn, stripBillingParams, markCheckoutOrigin, takeCheckoutOrigin, CHECKOUT_FROM_KEY, type BillingConfig, type BillingClient, type StoredPlan,
 } from '../src/app/plan.ts';
 import { probeHealth } from '../src/app/hostedAi.ts';
 import { INTERNAL_WORDS } from '../src/phone/copy.ts';
@@ -249,6 +249,110 @@ describe('plan controller', () => {
   });
 });
 
+describe('checkout hand-off (Neon review)', () => {
+  it('runs beforeNavigate to completion BEFORE navigating, and not at all when checkout fails', async () => {
+    const order: string[] = [];
+    const c = new PlanController(
+      { client: fakeClient(), persist: async () => true, navigate: () => order.push('navigate'), returnUrl: () => 'x', now: () => NOW },
+      null,
+    );
+    expect(await c.startCheckout(async () => { await new Promise((r) => setTimeout(r, 5)); order.push('saved'); })).toBe(true);
+    expect(order).toEqual(['saved', 'navigate']);
+    const failing = controller(fakeClient({ checkout: async () => { throw new BillingError(502, 'upstream_error'); } }));
+    const before = vi.fn();
+    expect(await failing.c.startCheckout(before)).toBe(false);
+    expect(before).not.toHaveBeenCalled();
+    expect(failing.navigated).toEqual([]);
+    // a failing pre-navigation save does not strand the person on this page
+    const broken = controller();
+    expect(await broken.c.startCheckout(() => { throw new Error('disk'); })).toBe(true);
+    expect(broken.navigated).toHaveLength(1);
+  });
+  it('a transient confirm failure keeps the session so Check again retries it and activates the trial', async () => {
+    const confirm = vi.fn<BillingClient['confirm']>()
+      .mockRejectedValueOnce(new BillingError(502, 'upstream_error'))
+      .mockResolvedValueOnce(trial);
+    const { c, persisted } = controller(fakeClient({ confirm }));
+    expect(await c.confirmSession(SESSION)).toBe(false);
+    expect(c.view().hasPendingConfirm).toBe(true);
+    expect(c.view().plan).toBeNull();
+    expect(c.view().notice).toEqual({ kind: 'retry', text: PLAN_COPY.confirmFailed });
+    expect(PLAN_COPY.confirmFailed).not.toMatch(/Settings/);
+    await c.refresh();
+    expect(confirm).toHaveBeenLastCalledWith(SESSION);
+    expect(c.view().hasPendingConfirm).toBe(false);
+    expect(c.view().plan).toEqual(trial);
+    expect(persisted).toEqual([trial]);
+  });
+  it('Check again retries a pending confirmation even when an older plan is stored', async () => {
+    const confirm = vi.fn<BillingClient['confirm']>().mockRejectedValueOnce(new BillingError(504, 'upstream_timeout')).mockResolvedValueOnce(trial);
+    const { c } = controller(fakeClient({ confirm }), { ...trial, status: 'canceled' });
+    await c.confirmSession(SESSION);
+    await c.refresh();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(c.view().plan).toEqual(trial);
+  });
+  it('a network failure is retryable; a 409 / expired / unknown session is not', async () => {
+    const net = controller(fakeClient({ confirm: async () => { throw new BillingError(0, 'network'); } }));
+    await net.c.confirmSession(SESSION);
+    expect(net.c.view().hasPendingConfirm).toBe(true);
+    for (const [status, code, text] of [[409, 'subscription_inactive', PLAN_COPY.confirmedNotActive], [409, 'session_expired', PLAN_COPY.confirmExpired], [404, 'not_found', PLAN_COPY.confirmFailed]] as const) {
+      const x = controller(fakeClient({ confirm: async () => { throw new BillingError(status, code); } }));
+      await x.c.confirmSession(SESSION);
+      expect(x.c.view().hasPendingConfirm).toBe(false);
+      expect(x.c.view().notice).toEqual({ kind: 'error', text });
+      await x.c.refresh(); // nothing to retry
+      expect(x.c.view().busy).toBeNull();
+    }
+  });
+  it('the view says when the server has answered (a loading state before that, never a half-drawn plan step)', async () => {
+    const { c } = controller();
+    expect(c.view().ready).toBe(false);
+    await c.setConfig(null);
+    expect(c.view().ready).toBe(true);
+    expect(c.view().config).toBeNull();
+  });
+  it('remembers where checkout started (this tab only) so a cancel returns there; unknown values are ignored', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    markCheckoutOrigin(storage, 'settings');
+    expect(takeCheckoutOrigin(storage)).toBe('settings');
+    expect(takeCheckoutOrigin(storage)).toBeNull(); // read once
+    markCheckoutOrigin(storage, 'onboarding');
+    expect(takeCheckoutOrigin(storage)).toBe('onboarding');
+    store.set(CHECKOUT_FROM_KEY, 'elsewhere');
+    expect(takeCheckoutOrigin(storage)).toBeNull();
+    expect(takeCheckoutOrigin(null)).toBeNull();
+    expect(() => markCheckoutOrigin({ ...storage, setItem: () => { throw new Error('denied'); } }, 'settings')).not.toThrow();
+  });
+  it('never renders "until " with nothing after it', async () => {
+    const bare = { ...trial, trialEnd: null, currentPeriodEnd: null };
+    expect(describePlan(bare, cfg(), NOW)).toMatchObject({ headline: 'Trial active', overview: 'Trial' });
+    const canceled = { ...bare, status: 'active', cancelAtPeriodEnd: true };
+    expect(describePlan(canceled, cfg(), NOW).headline).toBe('Plan active');
+    expect(describePlan(canceled, cfg(), NOW).overview).not.toMatch(/\s$/);
+    const { c } = controller(fakeClient({ confirm: async () => bare }));
+    await c.confirmSession(SESSION);
+    expect(c.view().notice!.text).toBe('Trial active.');
+  });
+  const read = (p: string): string => fs.readFileSync(path.resolve(import.meta.dirname, '..', p), 'utf8');
+  it('wiring: onboarding saves before Stripe, cancel from Settings returns to Settings, the plan step has a loading state, tip redraws', () => {
+    const view = read('src/onboarding/view.ts');
+    expect(view).toContain('await options.onSetupChange?.();');
+    expect(view).toContain("(screen === 'plan' || screen === 'tip')");
+    expect(view).toContain('PLAN_COPY.loading');
+    const main = read('src/main.ts');
+    expect(main).toContain('rememberNow: async (o) =>');
+    expect(main).toContain('await persistence.flush();');
+    expect(main).toContain("checkoutFrom === 'onboarding'");
+    expect(main).toContain("checkoutFrom === 'settings'");
+    const phone = read('src/phone/view.ts');
+    expect(phone).toContain("testId: 'plan-notice-text', attrs: { role: 'status' }");
+    expect(phone).toContain('planManage.focus({ preventScroll: true });');
+    expect(phone).toContain('planPaused');
+  });
+});
+
 describe('return from Stripe', () => {
   it('reads success with a well-formed session id, cancel and portal; ignores anything else', () => {
     expect(readBillingReturn(`?billing=success&session_id=${SESSION}`)).toEqual({ kind: 'success', sessionId: SESSION });
@@ -282,7 +386,7 @@ describe('copy and wiring', () => {
   });
   const read = (p: string): string => fs.readFileSync(path.resolve(import.meta.dirname, '..', p), 'utf8');
   it('the test-mode label shows only in test mode (one flag from the server)', () => {
-    expect(read('src/onboarding/view.ts')).toContain("v.config?.mode === 'test'");
+    expect(read('src/onboarding/view.ts')).toContain("v.config.mode === 'test'");
     expect(read('src/phone/view.ts')).toContain("planTestNote.hidden = v.config?.mode !== 'test'");
     expect(PLAN_COPY.testModeParts.join('')).toBe(PLAN_COPY.testMode);
   });

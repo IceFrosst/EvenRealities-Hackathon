@@ -75,16 +75,20 @@ export async function run({ page, viewport }) {
   // ------------------------------------------------------------------ fakes
   const server = {
     configured: true, mode: 'test', planRequired: true,
-    status: 'trialing', cancelAtPeriodEnd: false,
+    status: 'trialing', cancelAtPeriodEnd: false, confirmFailures: 0, healthDelay: 0,
   };
   const wire = () => ({ subscriptionId: SUB, status: server.status, trialEndIso: TRIAL_END, currentPeriodEndIso: TRIAL_END, cancelAtPeriodEnd: server.cancelAtPeriodEnd });
   const calls = { checkout: [], confirm: [], status: [], cancel: [], portal: [], interpret: [] };
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   const body = (route) => JSON.parse(route.request().postData() ?? '{}');
   // The plan flags ride on the one /health probe the app already makes (no separate config request).
-  await page.route('**/health', (route) => json(route, { ok: true, hostedAi: 'openrouter', ...(server.configured ? { billing: { mode: server.mode, planRequired: server.planRequired, trialDays: 14, priceCents: 200, currency: 'usd' } } : {}) }));
+  await page.route('**/health', async (route) => { if (server.healthDelay) await new Promise((r) => setTimeout(r, server.healthDelay)); return json(route, { ok: true, hostedAi: 'openrouter', ...(server.configured ? { billing: { mode: server.mode, planRequired: server.planRequired, trialDays: 14, priceCents: 200, currency: 'usd' } } : {}) }); });
   await page.route('**/v1/billing/checkout', (route) => { calls.checkout.push(body(route)); return json(route, { url: CHECKOUT_URL }); });
-  await page.route('**/v1/billing/confirm', (route) => { calls.confirm.push(body(route)); return json(route, wire()); });
+  await page.route('**/v1/billing/confirm', (route) => {
+    calls.confirm.push(body(route));
+    if (server.confirmFailures > 0) { server.confirmFailures -= 1; return route.fulfill({ status: 200, contentType: 'text/plain', body: 'upstream hiccup' }); } // unusable answer = transient (a real 502 would trip the strict HTTP-error gate)
+    return json(route, wire());
+  });
   await page.route('**/v1/billing/status', (route) => { calls.status.push(body(route)); return json(route, wire()); });
   await page.route('**/v1/billing/cancel', (route) => { calls.cancel.push(body(route)); server.cancelAtPeriodEnd = true; return json(route, wire()); });
   await page.route('**/v1/billing/portal', (route) => { calls.portal.push(body(route)); return json(route, { url: PORTAL_URL }); });
@@ -149,7 +153,7 @@ export async function run({ page, viewport }) {
   await Promise.all([page.waitForURL(/checkout\.stripe\.com/), page.click(T('plan-start'))]);
   check('Start free trial: one checkout request carrying only the return url, then the redirect to Stripe', calls.checkout.length === 1
     && Object.keys(calls.checkout[0]).join() === 'returnUrl' && calls.checkout[0].returnUrl === `${origin}/` && page.url() === CHECKOUT_URL, JSON.stringify(calls.checkout));
-  await page.waitForTimeout(500); // the debounced write of "first run finished"
+  // No wait: the first run is saved BEFORE the redirect, so returning lands on the app straight away.
   await page.goto(app(`&billing=success&session_id=${SESSION}`));
   await page.waitForSelector(`${T('plan-notice')}:not([hidden])`);
   check('back from Stripe: confirm is called once with the session id', calls.confirm.length === 1 && JSON.stringify(calls.confirm[0]) === JSON.stringify({ sessionId: SESSION }));
@@ -165,6 +169,18 @@ export async function run({ page, viewport }) {
   await shot('trial-active');
   await page.click(T('plan-notice-dismiss'));
   check('the notice can be dismissed', await page.isHidden(T('plan-notice')));
+
+  // ------------------------------------------------------------------ a failed confirmation is visible and recoverable
+  server.confirmFailures = 1;
+  const c0 = calls.confirm.length;
+  await page.goto(app(`&billing=success&session_id=${SESSION}`));
+  await page.waitForSelector(`${T('plan-notice')}:not([hidden])`);
+  check('confirm failed once: the error shows on Home with a Check again button (not a pointer to a hidden one)',
+    /could not confirm the trial yet/.test(await text(T('plan-notice-text'))) && (await page.isVisible(T('plan-notice-retry'))) && !/Settings/.test(await text(T('plan-notice-text'))));
+  await page.click(T('plan-notice-retry'));
+  await page.waitForFunction(() => /^Trial active until/.test(document.querySelector('[data-testid="plan-notice-text"]')?.textContent ?? ''));
+  check('Check again retries the same session id and starts the trial', calls.confirm.length === c0 + 2 && calls.confirm.at(-1).sessionId === SESSION && (await page.isHidden(T('plan-notice-retry'))));
+  await page.click(T('plan-notice-dismiss'));
 
   // ------------------------------------------------------------------ Settings > Plan
   await page.click(T('tab-settings'));
@@ -229,6 +245,9 @@ export async function run({ page, viewport }) {
     await page.waitForSelector(`${T('plan-notice')}:not([hidden])`);
     check('plan ended: no hosted request is made; the plan is mentioned once, in context', calls.interpret.length === n1 && /needs the plan or your own key/.test(await text(T('plan-notice-text'))));
     await page.click(T('plan-notice-dismiss'));
+    await page.click(T('tab-settings'));
+    check('Settings > Explanation style says the included AI needs the plan (not "On")', (await text(T('hosted-ai-toggle'))) === 'Needs plan', await text(T('hosted-ai-toggle')));
+    await page.click(T('tab-home'));
     await page.fill(T('transcript-input'), 'coffee 4.50 euros');
     await page.click(T('check-button'));
     await page.waitForTimeout(300);
@@ -237,9 +256,18 @@ export async function run({ page, viewport }) {
   }
 
   // ------------------------------------------------------------------ cancel return, Not now, own key
+  await wipe();
+  server.status = 'trialing';
+  await toPlanStep();
+  await Promise.all([page.waitForURL(/checkout\.stripe\.com/), page.click(T('plan-start'))]);
+  server.healthDelay = 900;
   await page.goto(app('&billing=cancel'));
+  await page.waitForSelector(T('plan-loading'));
+  check('?billing=cancel before /health answers: a short loading state, no half-drawn plan card', (await text(T('plan-loading'))).includes('Checking') && (await page.locator(T('plan-card')).count()) === 0 && (await page.locator(T('plan-start')).count()) === 0);
   await page.waitForSelector(T('plan-card'));
+  server.healthDelay = 0;
   check('?billing=cancel: back on the plan step with a calm message, query stripped', /nothing was charged/i.test(await text(T('plan-step-status'))) && !/billing=/.test(page.url()) && (await text(T('onboarding-heading'))) === 'How should Two Cents think?');
+  check('progress is complete on the returned plan step', (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
   await page.click(T('plan-skip'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   check('Not now finishes: the app works with the local reader', await page.isVisible(T('home-safe')));
@@ -253,6 +281,13 @@ export async function run({ page, viewport }) {
   await page.click(`${T('settings-plan')} > summary`);
   check('Not now: Settings > Plan offers the plan later', (await text(T('plan-headline'))) === 'No plan' && (await text(T('plan-settings-start'))) === 'Start free trial' && (await text(T('plan-overview'))) === 'Not started');
   await shot('settings-plan-not-started');
+  // A checkout started from Settings and canceled returns to Settings > Plan, not to the first run.
+  await Promise.all([page.waitForURL(/checkout\.stripe\.com/), page.click(T('plan-settings-start'))]);
+  await page.goto(app('&billing=cancel'));
+  await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
+  await page.waitForSelector(T('plan-headline'), { state: 'visible' });
+  check('?billing=cancel from Settings: back in Settings > Plan, no first run, query stripped',
+    (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && (await page.getAttribute(T('phone-root'), 'data-tab')) !== 'home' && (await text(T('plan-headline'))) === 'No plan' && !/billing=/.test(page.url()));
   if (canDemo) {
     await page.goto(demoUrl);
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
