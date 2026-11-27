@@ -425,9 +425,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
 
   // Phone-native "Check a purchase" pill bar (wired to the same checkout session as the glasses).
-  const homeCheck = button('Check a purchase', 'home-check', () => openCheckSheet(), 'pc-checkbar');
-  homeCheck.prepend(icon('discretionary', { size: 20 }));
-  homeCheck.append(el('span', { className: 'pc-checkbar-hint', text: 'Item and price' }));
+  const homeCheck = button('Check a purchase', 'home-check', () => openCheckSheet(), 'pc-checkbar pc-quick-tile');
+  homeCheck.prepend(icon('discretionary', { size: 22 }));
   homeCheck.setAttribute('aria-haspopup', 'dialog');
   homeCheck.hidden = !options.checkPurchase;
 
@@ -572,9 +571,12 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     homeBalanceAfter,
   );
   const logCashBtn = button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block');
-  logCashBtn.classList.add('pc-fab');
-  logCashBtn.prepend(icon('plus', { size: 20 }));
+  logCashBtn.classList.add('pc-quick-tile');
+  logCashBtn.prepend(icon('plus', { size: 22 }));
   logCashBtn.setAttribute('aria-haspopup', 'dialog');
+  // Two equal quick actions under the hero: ask (quiet) and log (the one primary). Inline, never floating,
+  // so nothing on Home sits under a button.
+  const homeQuick = el('div', { className: 'pc-quick' }, homeCheck, logCashBtn);
 
   const homeScreen = screen(
     'home',
@@ -593,13 +595,12 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       homeSafeWhy,
       homeEditPayday,
     ),
-    homeCheck,
+    homeQuick,
     homeNudge,
     homeReview,
     homePace,
     answerCard,
     homeNextBill,
-    logCashBtn,
   );
   const homeHero = homeScreen.firstElementChild as HTMLElement;
 
