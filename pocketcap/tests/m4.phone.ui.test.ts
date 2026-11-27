@@ -202,9 +202,13 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toContain("if (t === tab) b.setAttribute('aria-current', 'page');");
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
-    // Home: safe to spend, goal, last glasses answer, next bill, one primary Log cash.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeConverted,\s*homeStale,\s*homeGoal,[^;]*answerCard,\s*homeNextBill,\s*logCashBtn,\s*\)/);
+    // Home: safe to spend, goal, then the inline quick actions (Check a purchase, one primary Log cash),
+    // last glasses answer, next bill. Log cash is inline, never a floating button over the list.
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeConverted,\s*homeStale,\s*homeGoal,[^;]*\),\s*homeQuick,[^;]*answerCard,\s*homeNextBill,\s*\)/);
+    expect(view).toContain("const homeQuick = el('div', { className: 'pc-quick' }, homeCheck, logCashBtn);");
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
+    expect(view).not.toContain('pc-fab');
+    expect(PHONE_CSS).not.toMatch(/pc-fab/);
   });
 
   it('Log cash is a short bottom sheet: live impact, one explicit Log button, then an Undo toast; app inert behind it', () => {
@@ -269,9 +273,13 @@ describe('owner UI cleanup: removed texts stay removed', () => {
     expect(main).not.toContain("text: 'Demo mode'");
     expect(index).not.toContain('.demo-label');
   });
-  it('the Log cash button is not covered on Home: enough bottom padding for the floating button and tab bar', () => {
+  it('nothing is covered by floating chrome: Log cash is inline and every screen clears the tab bar', () => {
     const css = read('src/phone/styles.ts');
-    const m = css.match(/\[data-tab='home'\] \.pc-screens \{ padding-bottom: calc\((\d+)px/);
-    expect(Number(m?.[1])).toBeGreaterThanOrEqual(176);
+    // Tab bar: 12px from the bottom + 66px pill; every screen keeps at least a 30px margin above it.
+    const m = css.match(/\.pc-phone \.pc-screens \{[^}]*padding: \d+px \d+px calc\((\d+)px \+ env\(safe-area-inset-bottom/);
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(108);
+    // No per-tab override can shrink it, and no floating Log cash button.
+    expect(css).not.toMatch(/\[data-tab='\w+'\] \.pc-screens \{ padding-bottom/);
+    expect(css).not.toMatch(/pc-fab/);
   });
 });

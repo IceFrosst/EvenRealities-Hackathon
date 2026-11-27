@@ -250,13 +250,12 @@ ${categoryClasses}
 }
 .pc-phone .pc-loadrow:has(> .pc-status:empty):has(> button[hidden]) { display: none; }
 
-/* Screens: single column, extra bottom clearance for floating nav + FAB. */
+/* Screens: single column, bottom clearance for the floating nav (12px offset + 66px pill + 34px margin). */
 .pc-phone .pc-screens {
   flex: 1 0 auto; width: 100%; max-width: 560px; margin: 0 auto;
   padding: 8px 20px calc(112px + env(safe-area-inset-bottom, 0px));
   display: flex; flex-direction: column; gap: 24px; min-width: 0;
 }
-.pc-phone[data-tab='home'] .pc-screens { padding-bottom: calc(184px + env(safe-area-inset-bottom, 0px)); }
 .pc-phone .pc-screen { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .pc-phone section.pc-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pc-phone .pc-lede { color: var(--pc-muted); font-size: 16px; margin-top: -4px; }
@@ -365,14 +364,16 @@ ${categoryClasses}
 .pc-phone .pc-milled-unit { font-size: 12px; font-weight: 500; color: var(--pc-tile-muted); }
 .pc-phone .pc-milled-today { font-family: var(--pc-font-serif); font-size: 16px; font-weight: 600; color: var(--pc-tile-ink); }
 
-/* Home Check-a-purchase bar (quiet pill, never pc-primary). */
+/* Home quick actions: Check a purchase (quiet, never pc-primary) and Log cash (the one primary), two inline
+   tiles in one row under the hero. They share the spare width evenly on top of their label width, so neither
+   label wraps at 390px. Nothing floats over the Home list. */
+.pc-phone .pc-quick { display: flex; gap: 12px; }
+.pc-phone .pc-quick > button { flex: 1 1 auto; }
+.pc-phone .pc-quick:not(:has(> button:not([hidden]))) { display: none; }
 .pc-phone button.pc-checkbar {
-  width: 100%; min-height: 52px; padding: 10px 18px; border-radius: 999px;
-  display: flex; align-items: center; gap: 12px; text-align: left;
   background: var(--pc-surface); border: 1px solid var(--pc-control-border); color: var(--pc-ink);
-  box-shadow: var(--pc-card-inset); font-size: 15px; font-weight: 550;
+  box-shadow: var(--pc-card-inset);
 }
-.pc-phone button.pc-checkbar .pc-checkbar-hint { color: var(--pc-muted); font-weight: 450; margin-left: auto; font-size: 13px; }
 @media (hover: hover) {
   .pc-phone button.pc-checkbar:hover { background: var(--pc-raised); }
 }
@@ -384,6 +385,8 @@ ${categoryClasses}
   border-radius: 20px; padding: 14px 16px;
 }
 .pc-phone .pc-nudge-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* The 44px dismiss target overhangs the card padding so it does not push the body text down. */
+.pc-phone .pc-nudge-head > button { margin: -10px -10px -10px 0; }
 .pc-phone .pc-nudge-head h2 { font-size: 15px; font-weight: 650; color: var(--pc-ink); }
 .pc-phone .pc-nudge-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-phone button.pc-nudge-pill {
@@ -529,8 +532,7 @@ ${categoryClasses}
 .pc-phone :focus-visible { outline: 3px solid var(--pc-accent); outline-offset: 2px; }
 .pc-phone button.pc-primary:focus-visible,
 .pc-phone button.primary:focus-visible,
-.pc-phone button.pc-fab:focus-visible,
-.pc-phone button.pc-checkbar:focus-visible { outline-offset: 3px; }
+.pc-phone button.pc-quick-tile:focus-visible { outline-offset: 3px; }
 .pc-phone summary:focus-visible { outline-offset: -3px; }
 .pc-phone [tabindex='-1']:focus { outline: none; }
 .pc-phone [tabindex='-1']:focus-visible { outline: 3px solid var(--pc-accent); outline-offset: 4px; border-radius: 6px; }
@@ -594,14 +596,13 @@ ${categoryClasses}
   background: var(--pc-ok); box-shadow: 0 0 0 2px var(--pc-surface);
 }
 
-/* Extended Log cash FAB on Home. */
-.pc-phone button.pc-fab {
-  position: fixed; right: max(16px, calc((100% - 560px) / 2 + 16px)); bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-  z-index: 3; width: auto; min-height: 52px; padding: 0 22px 0 18px; border-radius: 999px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), var(--pc-float-shadow);
+/* Quick-action tile shape (after .pc-block / .pc-primary so it wins on equal specificity). */
+.pc-phone button.pc-quick-tile {
+  width: auto; min-width: 0; min-height: 76px; padding: 14px 16px; border-radius: 20px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px;
+  text-align: left; font-size: 15px; font-weight: 600; line-height: 1.25;
 }
-.pc-phone[data-toast='open'] button.pc-fab { visibility: hidden; }
+.pc-phone button.pc-quick-tile.pc-primary { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 
 /* Spending: Month | Bills segmented control & Month summary visualizations. */
 .pc-phone .pc-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--pc-track); }
@@ -654,7 +655,7 @@ ${categoryClasses}
 }
 .pc-phone .pc-unit-toggle button[aria-pressed='true'] { background: var(--pc-surface); color: var(--pc-ink); box-shadow: 0 1px 2px rgba(17, 19, 23, 0.12); }
 
-.pc-phone .pc-lead { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pc-phone .pc-lead { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-wrap: balance; }
 .pc-phone .pc-bars {
   list-style: none; margin: 0; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px;
   background: var(--pc-surface); border: var(--pc-card-border); box-shadow: var(--pc-card-inset); border-radius: 20px;
