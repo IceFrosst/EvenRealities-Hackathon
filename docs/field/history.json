@@ -46,5 +46,17 @@
       "Exchanges & Stocks": 8,
       "AI Assistants & Work": 15
     }
+  },
+  {
+    "date": "2026-11-27",
+    "builds": 121,
+    "listedBuilds": 121,
+    "hackers": 578,
+    "tracks": {
+      "Messaging & News": 57,
+      "Crypto & DeFi": 47,
+      "Exchanges & Stocks": 15,
+      "AI Assistants & Work": 29
+    }
   }
 ]
