@@ -148,17 +148,19 @@ export interface ExplanationView {
  */
 export interface CheckoutInterpretConfig {
   readonly client: ModelClient;
-  readonly credential: () => { readonly provider: ExplainProvider } | null;
+  readonly credential: () => { readonly provider: ExplainProvider; readonly hosted?: boolean } | null;
   /** Hard timeout before falling back to the local parser (default: the ADR's 2 s). */
   readonly timeoutMs?: number;
   /** Test hook / kill-switch override (default: BYOK_INTERPRET_ENABLED). */
   readonly enabled?: boolean;
 }
 
-/** Who read the shown purchase when a key is saved: the provider, or the device after a transport failure/timeout. */
+/** Who read the shown purchase when AI interpretation ran: the provider, or the device after a transport failure/timeout. */
 export interface InterpretationView {
   readonly provider: ExplainProvider;
   readonly mode: 'READ_BY_PROVIDER' | 'LOCAL_FALLBACK';
+  /** True when the server-funded demo AI handled the call instead of the tester's own BYOK key. */
+  readonly hosted?: boolean;
 }
 
 export interface CheckoutExplainConfig {
@@ -871,7 +873,7 @@ export class PocketCapCheckoutSession {
     if (byok === null) {
       outcome = runCheckout(this.snapshot, input); // keyless: the local parser, no request
     } else {
-      this.notice = 'Reading what you said with your own key…';
+      this.notice = byok.hosted ? 'Reading what you said with Two Cents demo AI…' : 'Reading what you said with your own key…';
       this.emit();
       const r = await this.interpretWithKey(input, byok);
       if (mySubmit !== this.submitSeq) return this.getView(); // a newer check started meanwhile
@@ -930,12 +932,12 @@ export class PocketCapCheckoutSession {
     return this.getView();
   }
 
-  /** The saved BYOK provider when model interpretation applies to the next checkout, else null. */
-  private byokProvider(): ExplainProvider | null {
+  /** The active AI provider (BYOK or hosted demo AI) when model interpretation applies to the next checkout, else null. */
+  private byokProvider(): { readonly provider: ExplainProvider; readonly hosted?: boolean } | null {
     const cfg = this.interpretConfig;
     if (!cfg || !(cfg.enabled ?? BYOK_INTERPRET_ENABLED)) return null;
     if (snapshotCurrency(this.snapshot) !== 'EUR') return null; // the voice parsers are EUR-only: keep today's CLARIFY
-    return cfg.credential()?.provider ?? null;
+    return cfg.credential();
   }
 
   /**
@@ -957,13 +959,14 @@ export class PocketCapCheckoutSession {
   }
 
   /**
-   * Arm B: the model proposes (through /v1/interpret with the tester's key), the deterministic validator and the
-   * closed-world gate decide, then the unchanged `evaluatePurchase`. A response that fails validation -> CLARIFY.
-   * Transport error or timeout -> the local parser (Arm A). Only the egress DTO leaves; the snapshot never does.
+   * Arm B: the model proposes (through /v1/interpret with the tester's key or hosted demo AI), the deterministic
+   * validator and the closed-world gate decide, then the unchanged `evaluatePurchase`. A response that fails
+   * validation -> CLARIFY. Transport error or timeout -> the local parser (Arm A). Only the egress DTO leaves;
+   * the snapshot never does.
    */
   private async interpretWithKey(
     input: { readonly transcript: string; readonly requestId: string; readonly nowIso: string; readonly locale: SupportedLocale },
-    provider: ExplainProvider,
+    target: { readonly provider: ExplainProvider; readonly hosted?: boolean },
   ): Promise<{ readonly outcome: CheckoutOutcome; readonly interpreted: InterpretOutcome; readonly interpretation: InterpretationView }> {
     const cfg = this.interpretConfig as CheckoutInterpretConfig;
     const snap = this.snapshot;
@@ -983,7 +986,11 @@ export class PocketCapCheckoutSession {
     return {
       outcome: checkoutFromInterpretation(snap, input, res),
       interpreted: res,
-      interpretation: { provider, mode: res.source === 'MODEL_VALIDATED' ? 'READ_BY_PROVIDER' : 'LOCAL_FALLBACK' },
+      interpretation: {
+        provider: target.provider,
+        mode: res.source === 'MODEL_VALIDATED' ? 'READ_BY_PROVIDER' : 'LOCAL_FALLBACK',
+        ...(target.hosted ? { hosted: true } : {}),
+      },
     };
   }
 

@@ -5,13 +5,13 @@
 import type { NoVerdictReasonCode } from '../contracts/index.ts';
 
 /** Bottom tab bar, in order. */
-export const PHONE_TABS = ['home', 'saved', 'spending', 'settings'] as const;
+export const PHONE_TABS = ['home', 'spending', 'saved', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
 
 export const TAB_LABELS: Readonly<Record<PhoneTab, string>> = {
   home: 'Home',
-  saved: 'Saved',
   spending: 'Spending',
+  saved: 'Saved',
   settings: 'Settings',
 };
 
@@ -32,6 +32,34 @@ export function tabForKey<T extends string>(tabs: readonly T[], current: T, key:
 /** Sample profile names carry a "Synthetic" prefix in the data; people read the plain name. */
 export function displayLabel(label: string): string {
   return label.replace(/^synthetic\s+/i, '').replace(/\s*\((demo|synthetic)\)$/i, '').trim() || label;
+}
+
+/** Human display names for built-in category IDs on the phone. */
+export const CATEGORY_DISPLAY: Readonly<Record<string, string>> = {
+  groceries: 'Groceries',
+  dining: 'Dining',
+  transport: 'Transport',
+  electronics: 'Electronics',
+  entertainment: 'Entertainment',
+  health: 'Health',
+  shopping: 'Shopping',
+  discretionary: 'Treats & fun',
+  home: 'Home & utilities',
+  subscriptions: 'Subscriptions',
+  travel: 'Travel',
+  other: 'Other',
+};
+
+/** Applies the human phone label for built-in defaults without overriding user-typed labels. */
+export function displayCategoryLabel(id: string, rawLabel?: string): string {
+  const friendly = CATEGORY_DISPLAY[id];
+  if (rawLabel === undefined || rawLabel.trim() === '') {
+    return friendly ?? (id.charAt(0).toUpperCase() + id.slice(1));
+  }
+  if (id === 'discretionary' && rawLabel.trim().toLowerCase() === 'discretionary') {
+    return friendly!;
+  }
+  return rawLabel;
 }
 
 /** The first sentence of a verified-facts text: the one reason a card shows. */

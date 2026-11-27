@@ -78,6 +78,13 @@ export interface CapForm {
   readonly limitText: string;
 }
 
+export interface BillForm {
+  readonly label: string;
+  readonly amountText: string;
+  readonly dueDate: string;
+  readonly categoryId: string;
+}
+
 export const confirmKeyFor = (draftId: string): string => `phone-confirm:${draftId}`;
 export const undoKeyFor = (entryId: string): string => `phone-undo:${entryId}`;
 
@@ -402,12 +409,28 @@ export class PhoneController {
       if (saved.cents > target.cents) return this.fail(key, 'Saved so far cannot be more than the goal target.');
       goal = { goalId: profile.goal.id, name, targetCents: target.cents, allocatedCents: saved.cents };
     }
+    let newGoal: { name: string; targetCents: number; allocatedCents: number } | undefined;
+    if (!profile.goal) {
+      const name = (form.goalName ?? '').trim();
+      const targetText = (form.goalTargetText ?? '').trim();
+      if (name !== '' || targetText !== '') {
+        if (name === '' || targetText === '') return this.fail(key, 'Enter both a goal name and an amount.');
+        if (name.length > 40) return this.fail(key, 'Goal name: use 1 to 40 characters.');
+        const target = parseMoneyInput(targetText, currency);
+        if (!target.ok) return this.fail(key, `Goal target: ${target.message}`);
+        const saved = parseMoneyInput(form.goalSavedText ?? '', currency, { allowZero: true });
+        const savedCents = saved.ok ? saved.cents : 0;
+        if (savedCents > target.cents) return this.fail(key, 'Saved so far cannot be more than the goal target.');
+        newGoal = { name, targetCents: target.cents, allocatedCents: savedCents };
+      }
+    }
     return this.write(key, 'Profile saved.', () =>
       this.port.saveProfile({
         bankAccountId: profile.bank!.id,
         bankBalanceCents: bank.cents,
         nextPaydayIso: paydayIso,
         ...(goal ? { goal } : {}),
+        ...(newGoal ? { newGoal } : {}),
       }),
     );
   }
@@ -464,11 +487,57 @@ export class PhoneController {
   }
 
   async decideBill(billId: string, decision: BillDecision['decision']): Promise<boolean> {
+    const dismissMessage = billId.startsWith('bill-user-') ? 'Bill removed.' : 'Suggestion dismissed.';
     return this.write(
       `bill:${billId}`,
-      decision === 'CONFIRM' ? 'Bill confirmed. It is now reserved before payday.' : 'Suggestion dismissed.',
+      decision === 'CONFIRM' ? 'Bill confirmed. It is now reserved before payday.' : dismissMessage,
       () => this.port.decideBill({ billId, decision }),
     );
+  }
+
+  async addBill(form: BillForm): Promise<string | null> {
+    const key = 'bill-add';
+    if (this.isPending(key) || !this.state.data) return null;
+    if (!this.port.addRecurringBill) {
+      this.fail(key, 'Adding bills is not available right now.');
+      return null;
+    }
+    const label = form.label.trim();
+    if (label.length < 2 || label.length > 60) {
+      this.fail(key, 'Bill name: use 2 to 60 characters.');
+      return null;
+    }
+    const currency = this.homeCurrency();
+    const amount = parseMoneyInput(form.amountText, currency);
+    if (!amount.ok) {
+      this.fail(key, `Bill amount: ${amount.message}`);
+      return null;
+    }
+    const dueAtIso = dateInputToIso(form.dueDate, this.state.data.snapshot.nextPaydayIso);
+    if (dueAtIso === null) {
+      this.fail(key, 'Due date: pick a date.');
+      return null;
+    }
+    const todayDate = this.now().slice(0, 10);
+    if (form.dueDate < todayDate) {
+      this.fail(key, 'Due date must be today or later.');
+      return null;
+    }
+    if (!deriveCategories(this.state.data.snapshot).some((c) => c.id === form.categoryId)) {
+      this.fail(key, 'Pick a category for this bill.');
+      return null;
+    }
+    this.setOp(key, { kind: 'PENDING' });
+    const r = await call(() =>
+      this.port.addRecurringBill!({ label, amountCents: amount.cents, dueAtIso, categoryId: form.categoryId }),
+    );
+    if (!r.ok) {
+      this.setOp(key, { kind: 'FAILED', failure: toFailure(r) });
+      return null;
+    }
+    await this.load();
+    this.setOp(key, { kind: 'DONE', message: `${label} added.` });
+    return r.billId;
   }
 
   // ---------------------------------------------------------------- wishlist
@@ -497,5 +566,47 @@ export class PhoneController {
       // The answer itself is rendered (and announced) from `rechecks`; only "no change" needs a note.
       message: r.status === 'UNCHANGED' ? 'No change since the last check.' : '',
     });
+  }
+
+  async recheckAll(): Promise<void> {
+    const key = 'recheck-all';
+    if (this.isPending(key) || !this.state.data) return;
+    const ids = this.state.data.wishlist.map((i) => i.itemId);
+    if (ids.length === 0) return;
+    this.setOp(key, { kind: 'PENDING' });
+    for (const id of ids) {
+      await this.recheck(id);
+    }
+    this.setOp(key, { kind: 'DONE', message: 'Checked all saved items.' });
+  }
+
+  async removeWishlistItem(itemId: string): Promise<{ readonly ok: true; readonly undoToken?: unknown } | { readonly ok: false }> {
+    const key = `remove:${itemId}`;
+    if (this.isPending(key)) return { ok: false };
+    if (!this.port.removeWishlistItem) {
+      this.fail(key, 'Removing saved items is not available right now.');
+      return { ok: false };
+    }
+    this.setOp(key, { kind: 'PENDING' });
+    const r = await call(() => this.port.removeWishlistItem!(itemId));
+    if (!r.ok) {
+      this.setOp(key, { kind: 'FAILED', failure: toFailure(r) });
+      return { ok: false };
+    }
+    if (itemId in this.state.rechecks) {
+      const next = { ...this.state.rechecks };
+      delete next[itemId];
+      this.set({ rechecks: next });
+    }
+    await this.load();
+    this.setOp(key, { kind: 'DONE', message: 'Removed from Saved.' });
+    return { ok: true, undoToken: r.undoToken };
+  }
+
+  async restoreWishlistItem(undoToken: unknown): Promise<boolean> {
+    const key = 'wish-restore';
+    if (this.isPending(key)) return false;
+    if (!this.port.restoreWishlistItem) return this.fail(key, 'Undo is not available right now.');
+    return this.write(key, 'Returned to Saved.', () => this.port.restoreWishlistItem!(undoToken));
   }
 }

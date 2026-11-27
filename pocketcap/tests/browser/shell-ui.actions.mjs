@@ -13,7 +13,7 @@
  *    monochrome green 576x288 lens, Advanced closed (keyboard open/close), a 390x844 phone frame that
  *    renders the production app, the first run inside it, NO -> Save for later -> the phone shows it.
  *  - The production app (?demo=0, what the Even app WebView loads): nothing but the phone app;
- *    Welcome with the full lockup and one sample-data sentence, the stepped first run (Money source,
+ *    Welcome with the full lockup and no sample-data line, the stepped first run (Money source,
  *    Home currency, glasses tip: each laid out, contrast-checked and fitting the screen), Home (safe to spend, goal, last
  *    answer + "Try a sample check", next bill with Review on the suggested bill, Log cash), the tab
  *    bar (filled active icon, review badge on Spending), Saved, Spending (Month | Bills), Settings in
@@ -77,14 +77,13 @@ async function walk({ page, viewport }) {
   const bar = await page.evaluate(() => {
     const b = document.querySelector('[data-testid="demo-bar"]');
     const s = getComputedStyle(b);
-    const label = getComputedStyle(b.querySelector('.demo-label'));
-    return { position: s.position, bg: s.backgroundColor, labelColor: label.color, labelBg: label.backgroundColor, text: b.textContent };
+    return { position: s.position, bg: s.backgroundColor, hasLabel: !!b.querySelector('.demo-label'), text: b.textContent };
   });
   if (viewport === 'mobile') {
     const amber = await tokenRgb(page, 'pending-bg');
-    check('mobile: amber DEMO MODE bar pinned to the top', bar.position === 'sticky' && bar.bg === amber && /Demo mode/i.test(bar.text), `${bar.position} ${bar.bg}`);
+    check('mobile: amber demo bar (no Demo mode pill) pinned to the top', bar.position === 'sticky' && bar.bg === amber && !/Demo mode/i.test(bar.text) && !bar.hasLabel, `${bar.position} ${bar.bg}`);
   } else {
-    check('desktop: Demo mode label in the header', /Demo mode/.test(bar.text) && /Sample data\. Nothing is connected\./.test(bar.text));
+    check('desktop: no Demo mode badge in the header, sample disclosure kept', !/Demo mode/.test(bar.text) && !bar.hasLabel && /Sample data\. Nothing is connected\./.test(bar.text));
   }
   const frame = await page.evaluate(() => {
     const v = document.querySelector('.phone-viewport').getBoundingClientRect();
@@ -128,8 +127,9 @@ async function walk({ page, viewport }) {
   check('Enter closes Advanced again', (await page.getAttribute(T('dev-tools'), 'open')) === null);
 
   stage = 'demo mode: first run in the phone frame';
-  check('Welcome: one sample-data sentence', (await visibleSampleMentions(page, T('phone-root'))) === 1 && /sample money data/.test(await text(T('welcome-sample-note'))));
+  check('Welcome: no sample-data sentence', (await visibleSampleMentions(page, T('phone-root'))) === 0 && (await page.locator(T('welcome-sample-note')).count()) === 0);
   check('Welcome: no build words', !INTERNAL.test(await page.innerText(T('phone-root'))));
+  check('removed texts are absent (demo placeholder card, Welcome sample line, onboarding Settings line)', !/No result yet|Pick a situation or type one above|This preview uses sample money data|You can change this later in Settings/.test(await page.innerText('body')));
   await page.click(T('onboarding-start'));
   check('Get started: focus on the Money source heading', (await active()) === 'onboarding-heading');
   check('recommended option first and selected', (await page.isChecked(T('source-demo'))) && (await page.evaluate(() => document.querySelector('.ob-group .ob-option input')?.dataset.testid)) === 'source-demo');
@@ -147,6 +147,14 @@ async function walk({ page, viewport }) {
   await page.waitForSelector(`${T('onboarding')}[data-step="currency"]`);
   check('Enter goes to Home currency; focus on its heading', (await active()) === 'onboarding-heading' && (await page.isChecked(T('currency-EUR'))));
   await layout(page, check, 'first run Home currency');
+  await page.click(T('onboarding-next'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="goal"]`);
+  check('Continue goes to Goal; focus on its heading', (await active()) === 'onboarding-heading');
+  await layout(page, check, 'first run Goal');
+  await page.click(T('onboarding-next'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="limits"]`);
+  check('Continue (empty) goes to Limits; focus on its heading', (await active()) === 'onboarding-heading');
+  await layout(page, check, 'first run Limits');
   await page.click(T('onboarding-next'));
   await page.waitForSelector(`${T('onboarding')}[data-step="tip"]`);
   check('Continue goes to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
@@ -220,11 +228,11 @@ async function walk({ page, viewport }) {
     check(p('Welcome: full brand lockup'), lockup.w >= 120 && lockup.h >= 60 && lockup.hidden === 'true', `${lockup.w}x${lockup.h}`);
     check(p('Welcome: budget-calculator headline, no timing claim'), (await text(T('onboarding-heading'))) === 'Check purchases against your own budget.' && !/about a second/.test(await page.innerText(T('onboarding'))));
     check(p('first run is a labelled region'), (await page.getAttribute(T('onboarding'), 'role')) === 'region');
-    check(p('Welcome: one sample-data sentence, no build words'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && !INTERNAL.test(await page.innerText(T('phone-root'))));
+    check(p('Welcome: no sample-data sentence, no build words'), (await visibleSampleMentions(page, T('phone-root'))) === 0 && !INTERNAL.test(await page.innerText(T('phone-root'))));
     await screenChecks(page, check, p('welcome'));
     await shot(`app-${scheme}-welcome`);
     // One decision per step: each fits the screen and passes layout + contrast in this scheme.
-    for (const [id, want] of [['onboarding-start', 'source'], ['onboarding-next', 'currency'], ['onboarding-next', 'tip']]) {
+    for (const [id, want] of [['onboarding-start', 'source'], ['onboarding-next', 'currency'], ['onboarding-next', 'goal'], ['onboarding-next', 'limits'], ['onboarding-next', 'tip']]) {
       await page.click(T(id));
       await page.waitForSelector(`${T('onboarding')}[data-step="${want}"]`);
       check(p(`first run ${want}: focus on its heading`), (await active()) === 'onboarding-heading');
@@ -259,7 +267,8 @@ async function walk({ page, viewport }) {
     const icon = await page.evaluate(() => document.querySelector('.pc-appbar svg.pc-brand-icon')?.getBoundingClientRect().height ?? 0);
     check(p('compact in-app brand (28px icon + wordmark)'), Math.abs(icon - 28) < 1 && (await text('.pc-brand-name')) === 'two cents', String(icon));
     check(p('Home: exactly one sample-data disclosure (the chip)'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && (await text(T('phone-banner'))) === 'Sample data');
-    check(p('tab bar: Home, Saved, Spending, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Saved,Spending,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
+    check(p('Home goal has no "Protected: answers never spend" line'), !/Protected: answers never spend/.test(await text(T('phone-root'))));
+    check(p('tab bar: Home, Spending, Saved, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,Saved,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
     await screenChecks(page, check, p('home'));
     await shot(`app-${scheme}-home`);
 

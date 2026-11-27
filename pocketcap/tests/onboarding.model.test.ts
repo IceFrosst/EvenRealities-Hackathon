@@ -177,7 +177,7 @@ describe('onboarding flow and copy', () => {
     expect(COPY.etherfiGuide.join(' ')).toMatch(/read-only Balances/);
     expect(COPY.walletNotice).toMatch(/does not query or read on-chain balances/);
     expect(COPY.walletNotice).toMatch(/sample data/);
-    expect(COPY.welcomeSample).toBe('This preview uses sample money data. Nothing is connected.');
+    expect(COPY).not.toHaveProperty('welcomeSample');
   });
   it('Robinhood copy: brokerage unsupported, Wallet addresses only, no Avalanche/TON claim', () => {
     const g = COPY.robinhoodGuide.join(' ');

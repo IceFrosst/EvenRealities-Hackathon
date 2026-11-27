@@ -21,10 +21,26 @@ import {
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
 import { BYOK_BILLING_NAME, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
+import { createHostedAiController, probeHostedAi, type HostedAiHooks } from './app/hostedAi.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
-import { PhoneController, SessionPhonePort, firstSentence, mountPhoneSetup, type LastAnswer, type LastAnswerSource, type PhoneMount } from './phone/index.ts';
+import {
+  PhoneController,
+  SessionPhonePort,
+  centsToInput,
+  deriveCategories,
+  deriveProfile,
+  firstSentence,
+  isoToDateInput,
+  mountPhoneSetup,
+  type LastAnswer,
+  type LastAnswerSource,
+  type PhoneMount,
+} from './phone/index.ts';
 import { cloneLockup } from './app/brand.ts';
+
+/** The common categories offered on the optional Limits step of the first run (more in Settings). */
+const ONBOARDING_LIMIT_IDS = ['groceries', 'dining', 'transport', 'entertainment', 'shopping'] as const;
 import { hashForMode, resolveAppMode, type AppMode } from './app/route.ts';
 import {
   createEtherfiConnector,
@@ -90,10 +106,15 @@ function speechStatusText(v: SpeechCheckoutView): string {
   return 'Speech on (mock): hold to talk, then release.';
 }
 
-/** Which provider read the purchase (only when a BYOK key was saved for that checkout). */
+/** Which provider read the purchase (BYOK key or included demo AI). */
 function interpretationSource(v: CheckoutView): string {
   const i = v.interpretation;
   if (!i || !v.result) return '';
+  if (i.hosted) {
+    return i.mode === 'READ_BY_PROVIDER'
+      ? 'Read by Two Cents demo AI; the amount was checked on this device.'
+      : 'Two Cents demo AI could not be reached, so this was read on this device.';
+  }
   const name = BYOK_BILLING_NAME[i.provider];
   return i.mode === 'READ_BY_PROVIDER'
     ? `Read by your ${name} key; the amount was checked on this device.`
@@ -101,12 +122,17 @@ function interpretationSource(v: CheckoutView): string {
 }
 
 /** The single, honest source line for the explanation (inside the verdict card's "Why?"). */
-function explanationSource(v: CheckoutView): string {
+function explanationSource(v: CheckoutView, hostedActive = false): string {
   const x = v.explanation;
   if (!v.result) return '';
   if (!x) return 'From your numbers';
-  // Hosted build: the only provider route is the tester's own OpenAI key, labelled neutrally.
-  const name = x.provider ? (MOCK_ROUTES ? PROVIDER_NAMES[x.provider] : `AI (your ${BYOK_BILLING_NAME[x.provider]} key)`) : '';
+  const name = x.provider
+    ? MOCK_ROUTES
+      ? PROVIDER_NAMES[x.provider]
+      : hostedActive
+        ? 'Two Cents demo AI'
+        : `AI (your ${BYOK_BILLING_NAME[x.provider]} key)`
+    : '';
   const via = MOCK_ROUTES ? ' (mock route)' : '';
   if (x.status === 'PENDING') return `Waiting for ${name}${via}…`;
   if (x.source === 'provider') return `Explained with ${name}${via}`;
@@ -121,16 +147,31 @@ function explanationSource(v: CheckoutView): string {
 
 const titleCase = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
-/** The checkout session as the phone's "Last answer from your glasses" card sees it. */
-function toLastAnswer(v: CheckoutView): LastAnswer | null {
+/** The checkout session as the phone's "Last answer" card sees it. */
+function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive = false): LastAnswer | null {
   const r = v.result;
   if (!r) return null;
+  const x = v.explanation;
+  const explainedByAi = x?.source === 'provider';
+  const readByAi = v.interpretation?.mode === 'READ_BY_PROVIDER';
+  let aiLabel: string | undefined;
+  if (explainedByAi || readByAi) {
+    const isHosted = v.interpretation?.hosted === true || hostedActive;
+    if (isHosted) {
+      aiLabel = explainedByAi ? 'Explained with Two Cents demo AI' : 'Read by Two Cents demo AI · checked on this device';
+    } else {
+      const p = x?.provider ?? v.interpretation?.provider;
+      if (p) aiLabel = explainedByAi ? `Explained with AI (your ${BYOK_BILLING_NAME[p]} key)` : `Read by your ${BYOK_BILLING_NAME[p]} key · checked on this device`;
+    }
+  }
   return {
     decision: r.decision,
     title: [r.amountText ?? '', r.categoryId ? titleCase(r.categoryId) : ''].filter(Boolean).join(' · '),
-    reason: firstSentence(r.detailText),
+    reason: explainedByAi ? x.text : firstSentence(r.detailText),
     canSave: v.canSave,
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
+    origin: v.inputSource === 'fixture' || v.inputSource === 'speech' ? 'glasses' : origin,
+    ...(aiLabel ? { aiLabel } : {}),
   };
 }
 
@@ -140,6 +181,10 @@ interface AppMemory {
   readonly onboarding: SavedOnboarding | null;
   /** Settings > Explanation style > your own OpenAI, Claude or OpenRouter key (encrypted on this phone). */
   readonly byok: ByokHooks;
+  /** Optional server-funded demo AI discovered via /health. */
+  readonly hostedAi: HostedAiHooks;
+  /** True when the server-funded demo AI is currently handling AI requests (no BYOK key saved). */
+  isHostedAiActive(): boolean;
   remember(onboarding: SavedOnboarding): void;
   reset(): void;
   /** Nothing can be saved on this phone this session (no encryption available, key missing, unreadable value). */
@@ -157,6 +202,10 @@ function savedChoice(model: OnboardingModel): SavedOnboarding {
 interface DemoHooks {
   /** Shows the phone's Saved tab and brings the phone into view. */
   openSaved(): void;
+  /** Marks the next checkout submission as coming from the glasses panel. */
+  onGlassesAsk(): void;
+  /** True when the server-funded demo AI is active (no BYOK key saved). */
+  isHostedAiActive(): boolean;
 }
 
 const motion = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
@@ -197,6 +246,7 @@ function renderCheckoutPanel(
   form.append(sayLabel, sayRow);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    hooks.onGlassesAsk();
     void session.submitTranscript(input.value, 'typed');
   });
 
@@ -212,6 +262,7 @@ function renderCheckoutPanel(
         const b = el('button', { text: fixtureChipLabel(locale, phrase.id, phrase.label), testId: `fixture-${phrase.id}`, attrs: { type: 'button', lang: locale } });
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
+          hooks.onGlassesAsk();
           void session.submitTranscript(phrase.transcript, 'fixture');
         });
         return b;
@@ -364,8 +415,12 @@ function renderCheckoutPanel(
     panel.dataset.decision = r ? r.decision : 'NONE';
     verdictEl.textContent = r
       ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${titleCase(r.categoryId)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
-      : 'No result yet';
-    reasonEl.textContent = r ? firstSentence(r.detailText) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : 'Pick a situation or type one above.';
+      : '';
+    reasonEl.textContent = r ? firstSentence(r.detailText) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : '';
+    // No placeholder card: the result card exists only once there is an answer (or a saved item to recheck).
+    verdictEl.hidden = r === null;
+    reasonEl.hidden = reasonEl.textContent === '';
+    result.hidden = r === null && !v.canRecheck;
     guidance.textContent = r?.decision === 'CLARIFY' ? 'Add the amount and a category (for example, groceries), then ask again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
     const fromSpeech = r !== null && v.inputSource === 'speech';
     inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
@@ -382,7 +437,7 @@ function renderCheckoutPanel(
     const providerSentence = x && x.source === 'provider' ? x.text : '';
     explanationTextEl.textContent = providerSentence;
     explanationTextEl.hidden = providerSentence === '';
-    explanationSourceEl.textContent = explanationSource(v);
+    explanationSourceEl.textContent = explanationSource(v, hooks.isHostedAiActive());
     interpretSourceEl.textContent = interpretationSource(v);
     interpretSourceEl.hidden = interpretSourceEl.textContent === '';
     why.hidden = r === null;
@@ -427,8 +482,9 @@ function renderApp(
   // Phone app over the SAME session state the glasses checkout reads (cash ledger, wishlist, setup).
   const phonePanel = el('section', { className: 'phone-panel', testId: 'phone-panel', attrs: { 'aria-label': 'Two Cents' } });
   phonePanel.id = 'phone-companion';
+  let lastCheckOrigin: 'glasses' | 'phone' = 'glasses';
   const lastAnswer: LastAnswerSource = {
-    subscribe: (listener) => session.subscribe((v) => listener(toLastAnswer(v))),
+    subscribe: (listener) => session.subscribe((v) => listener(toLastAnswer(v, lastCheckOrigin, memory.isHostedAiActive()))),
     save: () => void session.save(),
   };
   /** Empty-state "Try a sample check" (browser harness only): Demo mode, then the Say field. */
@@ -446,8 +502,15 @@ function renderApp(
   const mount: PhoneMount = mountPhoneSetup(phonePanel, phone, {
     firstRun: !firstRunDone,
     lastAnswer,
+    checkPurchase: {
+      submit: async (text) => {
+        lastCheckOrigin = 'phone';
+        await session.submitTranscript(text, 'typed');
+      },
+    },
     resetData: () => memory.reset(),
     byok: memory.byok,
+    hostedAi: memory.hostedAi,
     ...(browserHarness
       ? {
           demoMode: {
@@ -507,6 +570,51 @@ function renderApp(
       // connected balance and card spending again into the new home currency.
       if (state.setHomeCurrency(currency).ok) etherfi.rehome();
     },
+    initialLimits: () => {
+      const caps = deriveCategories(state.snapshot());
+      return ONBOARDING_LIMIT_IDS.flatMap((id) => {
+        const c = caps.find((x) => x.id === id);
+        return c ? [{ categoryId: c.id, label: c.label, currentText: c.monthlyLimitCents !== undefined ? centsToInput(c.monthlyLimitCents) : '' }] : [];
+      });
+    },
+    onLimits: async (inputs) => {
+      if (!phone.getState().data) await phone.load();
+      for (const i of inputs) {
+        if (!(await phone.saveCategoryCap({ categoryId: i.categoryId, label: i.label, limitText: i.limitText }))) {
+          const op = phone.getState().ops.cap;
+          return op?.kind === 'FAILED' ? op.failure.message : 'Could not save the limit.';
+        }
+      }
+      return null;
+    },
+    initialProfile: () => {
+      const p = deriveProfile(state.snapshot());
+      return {
+        paydayDate: isoToDateInput(p.nextPaydayIso),
+        goalName: p.goal?.name ?? '',
+        goalTargetText: p.goal ? centsToInput(p.goal.targetCents) : '',
+        todayDate: isoToDateInput(state.nowIso()),
+      };
+    },
+    onPaydayGoal: async (input) => {
+      if (!phone.getState().data) await phone.load();
+      const p = deriveProfile(state.snapshot());
+      if (!p.bank) return null;
+      const ok = await phone.saveProfile({
+        bankBalanceText: centsToInput(p.bank.balanceCents),
+        paydayDate: input.paydayDate || isoToDateInput(p.nextPaydayIso),
+        ...(p.goal
+          ? {
+              goalName: input.goalName || p.goal.name,
+              goalTargetText: input.goalTargetText || centsToInput(p.goal.targetCents),
+              goalSavedText: centsToInput(p.goal.allocatedCents),
+            }
+          : { goalName: input.goalName, goalTargetText: input.goalTargetText }),
+      });
+      if (ok) return null;
+      const op = phone.getState().ops.profile;
+      return op?.kind === 'FAILED' ? op.failure.message : 'Could not save payday and goal.';
+    },
   });
 
   if (!browserHarness) {
@@ -540,6 +648,10 @@ function renderApp(
       mount.goTo('saved');
       frame.scrollIntoView({ block: 'nearest', behavior: motion() });
     },
+    onGlassesAsk: () => {
+      lastCheckOrigin = 'glasses';
+    },
+    isHostedAiActive: () => memory.isHostedAiActive(),
   };
   const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks);
 
@@ -599,7 +711,21 @@ function renderApp(
     el('p', { text: 'Ask the way you would out loud. The answer appears on the lens.' }),
   );
   const lensFrame = el('figure', { className: 'lens-bezel', testId: 'lens-bezel' });
-  lensFrame.append(lens, el('figcaption', { className: 'lens-caption', text: 'Simulated Even G2 lens, 576 × 288' }));
+  const lensCaption = el('figcaption', { className: 'lens-caption' });
+  const echoSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  echoSvg.setAttribute('class', 'g2-echo');
+  echoSvg.setAttribute('viewBox', '0 0 6 6');
+  echoSvg.setAttribute('width', '6');
+  echoSvg.setAttribute('height', '6');
+  echoSvg.setAttribute('aria-hidden', 'true');
+  const echoDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  echoDot.setAttribute('cx', '3');
+  echoDot.setAttribute('cy', '3');
+  echoDot.setAttribute('r', '3');
+  echoDot.setAttribute('fill', '#7dff9b');
+  echoSvg.append(echoDot);
+  lensCaption.append(echoSvg, document.createTextNode('Simulated Even G2 lens, 576 × 288'));
+  lensFrame.append(lens, lensCaption);
   const toPhone = el('button', { className: 'link-button to-phone', text: 'Go to the phone app', testId: 'demo-to-phone', attrs: { type: 'button' } });
   toPhone.addEventListener('click', () => {
     frame.scrollIntoView({ block: 'start', behavior: motion() });
@@ -613,7 +739,7 @@ function renderApp(
   const demoBrand = el('div', { className: 'demo-brand' });
   const icon = cloneLockup('icon', 'demo-icon');
   if (icon) demoBrand.append(icon);
-  demoBrand.append(el('span', { className: 'demo-name', text: 'two cents' }), el('span', { className: 'demo-label', text: 'Demo mode' }));
+  demoBrand.append(el('span', { className: 'demo-name', text: 'two cents' }));
   const exit = el('button', { className: 'demo-exit', text: 'Exit demo', testId: 'demo-exit', attrs: { type: 'button' } });
   exit.addEventListener('click', () => {
     window.location.hash = hashForMode('app');
@@ -739,15 +865,22 @@ async function boot(root: HTMLElement): Promise<void> {
   // 'keyless' (zero requests to /v1) until a key is saved. The credential lives only in memory here (decrypted
   // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain and /v1/interpret.
   let byokCred: ByokCredential | null = null;
+  const hostedAi = createHostedAiController();
+  const isHostedActive = (): boolean => byokCred === null && hostedAi.provider() !== null && hostedAi.enabled();
+  const activeInterpretCred = () => (byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true } : null);
   const transport = createFetchTransport('', (url, init) => fetch(url, { ...init, body: init.body as BodyInit, credentials: 'omit' }));
   const explainClient = createExplainClient(transport, () => byokCred);
-  // The same key also reads what the person says (Arm B): /v1/interpret with the same headers, validated on the
-  // phone. With no key saved the session never makes that request (keyless local parser, exactly as before).
+  // The same key (or the server-funded demo AI when /health advertises it and no key is saved) also reads what the
+  // person says (Arm B): /v1/interpret, validated on the phone. Without either, no request is made (local parser).
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
     explain: { client: explainClient, route: 'keyless' },
-    interpret: { client: createInterpretClient(transport, () => byokCred), credential: () => byokCred },
+    interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });
+  const syncAiRoute = (): void => {
+    session.setExplainRoute(byokCred !== null ? byokCred.provider : isHostedActive() ? hostedAi.provider()! : 'keyless');
+  };
+  hostedAi.subscribe(syncAiRoute);
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -760,7 +893,7 @@ async function boot(root: HTMLElement): Promise<void> {
   );
   const loaded = await persistence.load();
   byokCred = persistence.byok();
-  if (byokCred !== null) session.setExplainRoute(byokCred.provider);
+  if (byokCred !== null) syncAiRoute();
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
@@ -780,7 +913,7 @@ async function boot(root: HTMLElement): Promise<void> {
         const cred: ByokCredential = { provider, key };
         if (!(await persistence.setByok(cred))) return false;
         byokCred = cred;
-        session.setExplainRoute(provider);
+        syncAiRoute();
         return true;
       },
       test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
@@ -788,10 +921,12 @@ async function boot(root: HTMLElement): Promise<void> {
         // Only forget the key in this session once the encrypted store no longer holds it.
         if (!(await persistence.setByok(null))) return false;
         byokCred = null;
-        session.setExplainRoute('keyless');
+        syncAiRoute();
         return true;
       },
     },
+    hostedAi,
+    isHostedAiActive: isHostedActive,
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
   };
@@ -825,6 +960,12 @@ async function boot(root: HTMLElement): Promise<void> {
     window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
   }
   renderApp(root, state, controller, session, phone, speech, etherfi, callback !== null, memory);
+  // Discover optional server-funded demo AI (no key on this phone; skipped in mock-route test builds).
+  if (!MOCK_ROUTES) {
+    void probeHostedAi((input, init) => window.fetch(input, init)).then((provider) => {
+      if (provider !== null) hostedAi.setAvailable(provider);
+    });
+  }
   if (callback) void etherfi.handleCallback(callback);
   else if (etherfi.canResume() && rememberedOnboarding?.source === 'etherfi') void etherfi.resume();
   else {

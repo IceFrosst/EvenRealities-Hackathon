@@ -186,6 +186,51 @@ export class WishlistStore {
     return true;
   }
 
+  /** Removes a saved item by id and returns its record (for Undo), or null if absent. */
+  remove(itemId: string): WishlistRecord | null {
+    const entry = this.byId.get(itemId);
+    if (!entry) return null;
+    this.byId.delete(itemId);
+    for (const [key, value] of this.byKey.entries()) {
+      if (value === entry) {
+        this.byKey.delete(key);
+        return deepFreeze({ idempotencyKey: key, item: { ...entry.item } });
+      }
+    }
+    return null;
+  }
+
+  /** Restores a single previously removed record (for Undo), keeping its original id and metadata. */
+  restoreItem(record: WishlistRecord): boolean {
+    if (this.byId.has(record.item.itemId) || this.byKey.has(record.idempotencyKey)) return false;
+    try {
+      const item = validateWishlistItem(record.item);
+      const key = record.idempotencyKey;
+      if (typeof key !== 'string' || item.itemId !== `wl-${fingerprintOf(key)}`) return false;
+      const request = validateWishlistSaveRequest({
+        schemaVersion: '1',
+        itemId: item.itemId,
+        amountCents: item.amountCents,
+        currency: item.currency,
+        categoryId: item.categoryId,
+        locale: item.locale,
+        sourceReasonCode: item.sourceReasonCode,
+        idempotencyKey: key,
+      });
+      const entry: Entry = {
+        item: deepFreeze({ ...item }),
+        payloadFingerprint: payloadOf(request),
+        lastSnapshotFingerprint: '',
+        lastOutcome: undefined,
+      };
+      this.byKey.set(key, entry);
+      this.byId.set(item.itemId, entry);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Read-only re-evaluation of a saved item against a (new) snapshot. */
   recheck(itemId: string, snapshot: BudgetSnapshot, options: { readonly nowIso: string }): WishlistRecheckResult {
     const entry = this.byId.get(itemId);

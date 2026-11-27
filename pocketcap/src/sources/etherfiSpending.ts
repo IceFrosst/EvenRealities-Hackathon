@@ -28,7 +28,7 @@ export const CATEGORY_MAP: Readonly<Record<string, string>> = Object.freeze({
   rideshare_delivery: 'transport',
   groceries: 'groceries',
   gas_fuel: 'transport',
-  travel: 'discretionary',
+  travel: 'travel',
   entertainment: 'entertainment',
   retail: 'shopping',
   health_pharmacy: 'health',

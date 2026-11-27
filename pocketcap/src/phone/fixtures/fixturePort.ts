@@ -33,6 +33,7 @@ import type {
   CashWriteView,
   CategoryCapEdit,
   CorrectionEdit,
+  NewBillEdit,
   PhoneData,
   PhonePort,
   PortFailure,
@@ -233,13 +234,18 @@ export class FixturePhonePort implements PhonePort {
     if (!s.accounts.some((a) => a.id === edit.bankAccountId && a.type === 'BANK_EUR')) return fail('NOT_FOUND', 'bank');
     const goal = edit.goal;
     if (goal && !s.protectedGoals.some((g) => g.id === goal.goalId)) return fail('NOT_FOUND', 'goal');
+    const created = edit.newGoal;
     return this.commit({
       ...s,
       nextPaydayIso: edit.nextPaydayIso,
       accounts: s.accounts.map((a) => (a.id === edit.bankAccountId ? { ...a, balanceCents: edit.bankBalanceCents } : a)),
-      protectedGoals: s.protectedGoals.map((g) =>
-        goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : g,
-      ),
+      protectedGoals: s.protectedGoals
+        .map((g) => (goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : g))
+        .concat(
+          created
+            ? [{ id: 'goal-user', name: created.name, targetCents: created.targetCents, allocatedCents: created.allocatedCents, dueAtIso: edit.nextPaydayIso, protected: true }]
+            : [],
+        ),
     });
   }
 
@@ -293,7 +299,7 @@ export class FixturePhonePort implements PhonePort {
     const s = clone(this.snapshot);
     const bill = s.recurringBills.find((b) => b.id === d.billId);
     if (!bill) return fail('NOT_FOUND', 'bill');
-    if (bill.status !== 'SUGGESTED') return ok({}); // already decided: replay-safe no-op
+    if (bill.status !== 'SUGGESTED' && !(d.decision === 'DISMISS' && bill.id.startsWith('bill-user-'))) return ok({});
     return this.commit({
       ...s,
       recurringBills:
@@ -301,6 +307,30 @@ export class FixturePhonePort implements PhonePort {
           ? s.recurringBills.map((b) => (b.id === d.billId ? { ...b, status: 'CONFIRMED' } : b))
           : s.recurringBills.filter((b) => b.id !== d.billId),
     });
+  }
+
+  async addRecurringBill(edit: NewBillEdit): Promise<PortResult<{ readonly billId: string }>> {
+    const f = await this.enter('addRecurringBill');
+    if (f) return f;
+    const label = edit.label.trim();
+    if (label.length < 2 || label.length > 60) return fail('INVALID_REQUEST', 'Bill name: use 2 to 60 characters.');
+    if (!Number.isSafeInteger(edit.amountCents) || edit.amountCents <= 0) return fail('INVALID_REQUEST', 'Bill amount must be positive.');
+    const s = clone(this.snapshot);
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'bill';
+    let id = `bill-user-${slug}`;
+    let n = 2;
+    while (s.recurringBills.some((b) => b.id === id)) {
+      id = `bill-user-${slug}-${n}`;
+      n += 1;
+    }
+    const res = this.commit({
+      ...s,
+      recurringBills: [
+        ...s.recurringBills,
+        { id, label, amountCents: edit.amountCents, dueAtIso: edit.dueAtIso, status: 'CONFIRMED', categoryId: edit.categoryId },
+      ],
+    });
+    return res.ok ? ok({ billId: id }) : res;
   }
 
   async recheckWishlistItem(itemId: string): Promise<PortResult<WishlistRecheckView>> {
@@ -334,5 +364,28 @@ export class FixturePhonePort implements PhonePort {
     const next = validateWishlistItem({ ...item, recheckCount: item.recheckCount + 1, lastRecheckedAtIso: nowIso, lastRecheckVerdict: verdict.verdict });
     this.wishlist[idx] = next;
     return ok({ status: 'RECHECKED' as const, item: clone(next), decision: verdict.verdict, summaryText });
+  }
+
+  async removeWishlistItem(itemId: string): Promise<PortResult<{ readonly undoToken?: unknown }>> {
+    const f = await this.enter('removeWishlistItem');
+    if (f) return f;
+    const idx = this.wishlist.findIndex((i) => i.itemId === itemId);
+    if (idx < 0) return fail('NOT_FOUND', 'item');
+    const [removed] = this.wishlist.splice(idx, 1);
+    this.lastRecheck.delete(itemId);
+    return ok({ undoToken: removed });
+  }
+
+  async restoreWishlistItem(undoToken: unknown): Promise<PortResult<object>> {
+    const f = await this.enter('restoreWishlistItem');
+    if (f) return f;
+    try {
+      const item = validateWishlistItem(undoToken);
+      if (this.wishlist.some((i) => i.itemId === item.itemId)) return ok({});
+      this.wishlist.push(item);
+      return ok({});
+    } catch {
+      return fail('INVALID_REQUEST', 'invalid item');
+    }
   }
 }

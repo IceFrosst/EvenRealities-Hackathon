@@ -1,7 +1,7 @@
 /**
  * Live browser assertions for the INTEGRATED M4 app in Demo mode (the browser default: G2 lens +
  * Say input + situations next to the phone app, on ONE shared synthetic session state). The phone
- * app has a first run (skipped here), a bottom tab bar (Home, Saved, Spending, Settings) and a Log
+ * app has a first run (skipped here), a bottom tab bar (Home, Spending, Saved, Settings) and a Log
  * cash bottom sheet; the walk navigates them like a user. Verification action, not a vitest file.
  * Run against the production build, on desktop AND mobile:
  *
@@ -275,7 +275,7 @@ async function run(browser, profile, contextOptions) {
   check(p('phone->glasses: phone row Now REFRESH_REQUIRED'), /^Now Needs fresh data/.test(await text(page, WRES)), await text(page, WRES));
   await waitAttr(page, 'decision', 'NONE');
   await waitText(page, LENS_H, 'Saved item updated');
-  check(p('phone->glasses: panel has no stale verdict'), (await text(page, T('verdict'))) === 'No result yet', await text(page, T('verdict')));
+  check(p('phone->glasses: panel has no stale verdict and no placeholder card'), (await text(page, T('verdict'))) === '' && !(await page.isVisible(T('result'))) && !/No result yet|Pick a situation/.test(await text(page, T('checkout-panel'))), await text(page, T('verdict')));
   check(p('phone->glasses: panel recheck status cleared'), (await page.getAttribute(P, 'data-recheck-status')) === 'NONE');
   check(p('phone->glasses: saved line follows the phone'), (await text(page, T('saved'))) === 'Saved items: 1 · Rechecked 5 times', await text(page, T('saved')));
   check(

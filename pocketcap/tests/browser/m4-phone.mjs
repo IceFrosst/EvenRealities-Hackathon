@@ -51,7 +51,7 @@ const fixture = (page, expr) => page.evaluate(`(() => { const f = window.__pocke
 // Consent-card buttons ignore taps for 600 ms after the card changes step (double-tap guard).
 const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
-// Four tabs: Home / Saved / Spending (Month, Bills) / Settings. Only the active screen is visible.
+// Four tabs: Home / Spending (Month, Bills) / Saved / Settings. Only the active screen is visible.
 const goTab = async (page, tab) => {
   await page.click(T(`tab-${tab}`));
   await page.waitForSelector(T(`screen-${tab}`), { state: 'visible' });
@@ -144,7 +144,7 @@ async function mainFlow(browser, profile, contextOptions) {
   // Boot: labelled synthetic data, explicit limitations, harness label.
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
   check(p('home is the first tab'), (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page' && (await page.isVisible(T('screen-home'))) && !(await page.isVisible(T('screen-settings'))));
-  check(p('four tabs'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join('|') === 'Home|Saved|Spending|Settings');
+  check(p('four tabs'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join('|') === 'Home|Spending|Saved|Settings');
   check(p('sample-data chip'), (await text(page, T('phone-banner'))) === 'Sample data');
   check(p('home safe to spend'), /^€/.test(await text(page, T('home-safe'))), await text(page, T('home-safe')));
   check(p('harness labelled as not integrated'), /fixture double, not the PocketCap cash ledger/.test(await text(page, T('harness-notice'))));

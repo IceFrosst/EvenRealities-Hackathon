@@ -92,13 +92,13 @@ export type CategoryLabelId = KnownCategoryId | 'other';
 
 /** Short category names for the lens (the fixed ID set; user-defined IDs are shown as `other`). */
 export const LOCALE_CATEGORY_LABELS: Readonly<Record<SupportedLocale, Readonly<Record<CategoryLabelId, string>>>> = {
-  en: { groceries: 'Groceries', dining: 'Dining', transport: 'Transport', electronics: 'Electronics', entertainment: 'Entertainment', health: 'Health', shopping: 'Shopping', discretionary: 'Treats', other: 'Other' },
-  zh: { groceries: '杂货', dining: '餐饮', transport: '交通', electronics: '电子产品', entertainment: '娱乐', health: '健康', shopping: '购物', discretionary: '随意消费', other: '其他' },
-  hi: { groceries: 'किराना', dining: 'खाना-पीना', transport: 'यातायात', electronics: 'इलेक्ट्रॉनिक्स', entertainment: 'मनोरंजन', health: 'स्वास्थ्य', shopping: 'खरीदारी', discretionary: 'शौक़ खर्च', other: 'अन्य' },
-  es: { groceries: 'Comestibles', dining: 'Comida fuera', transport: 'Transporte', electronics: 'Electrónica', entertainment: 'Ocio', health: 'Salud', shopping: 'Compras', discretionary: 'Caprichos', other: 'Otros' },
-  ar: { groceries: 'بقالة', dining: 'مطاعم', transport: 'مواصلات', electronics: 'إلكترونيات', entertainment: 'ترفيه', health: 'صحة', shopping: 'تسوق', discretionary: 'كماليات', other: 'أخرى' },
-  fr: { groceries: 'Courses', dining: 'Restauration', transport: 'Transport', electronics: 'Électronique', entertainment: 'Loisirs', health: 'Santé', shopping: 'Shopping', discretionary: 'Petits plaisirs', other: 'Autre' },
-  bn: { groceries: 'মুদি', dining: 'খাবার', transport: 'যাতায়াত', electronics: 'ইলেকট্রনিক্স', entertainment: 'বিনোদন', health: 'স্বাস্থ্য', shopping: 'কেনাকাটা', discretionary: 'শখের খরচ', other: 'অন্যান্য' },
+  en: { groceries: 'Groceries', dining: 'Dining', transport: 'Transport', electronics: 'Electronics', entertainment: 'Entertainment', health: 'Health', shopping: 'Shopping', discretionary: 'Treats', home: 'Home & utilities', subscriptions: 'Subscriptions', travel: 'Travel', other: 'Other' },
+  zh: { groceries: '杂货', dining: '餐饮', transport: '交通', electronics: '电子产品', entertainment: '娱乐', health: '健康', shopping: '购物', discretionary: '随意消费', home: '居家账单', subscriptions: '订阅', travel: '旅行', other: '其他' },
+  hi: { groceries: 'किराना', dining: 'खाना-पीना', transport: 'यातायात', electronics: 'इलेक्ट्रॉनिक्स', entertainment: 'मनोरंजन', health: 'स्वास्थ्य', shopping: 'खरीदारी', discretionary: 'शौक़ खर्च', home: 'घर और बिल', subscriptions: 'सब्सक्रिप्शन', travel: 'यात्रा', other: 'अन्य' },
+  es: { groceries: 'Comestibles', dining: 'Comida fuera', transport: 'Transporte', electronics: 'Electrónica', entertainment: 'Ocio', health: 'Salud', shopping: 'Compras', discretionary: 'Caprichos', home: 'Hogar', subscriptions: 'Suscripciones', travel: 'Viajes', other: 'Otros' },
+  ar: { groceries: 'بقالة', dining: 'مطاعم', transport: 'مواصلات', electronics: 'إلكترونيات', entertainment: 'ترفيه', health: 'صحة', shopping: 'تسوق', discretionary: 'كماليات', home: 'المنزل', subscriptions: 'اشتراكات', travel: 'سفر', other: 'أخرى' },
+  fr: { groceries: 'Courses', dining: 'Restauration', transport: 'Transport', electronics: 'Électronique', entertainment: 'Loisirs', health: 'Santé', shopping: 'Shopping', discretionary: 'Petits plaisirs', home: 'Logement', subscriptions: 'Abonnements', travel: 'Voyages', other: 'Autre' },
+  bn: { groceries: 'মুদি', dining: 'খাবার', transport: 'যাতায়াত', electronics: 'ইলেকট্রনিক্স', entertainment: 'বিনোদন', health: 'স্বাস্থ্য', shopping: 'কেনাকাটা', discretionary: 'শখের খরচ', home: 'বাসা ও বিল', subscriptions: 'সাবস্ক্রিপশন', travel: 'ভ্রমণ', other: 'অন্যান্য' },
 };
 
 export function categoryLabel(locale: SupportedLocale, categoryId: string): string {

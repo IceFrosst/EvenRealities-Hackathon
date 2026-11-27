@@ -28,7 +28,7 @@ export const KEY_RE: Record<ByokProvider, RegExp> = {
 
 /** Pinned upstream URLs, API version and models live in src/shared/providers.mjs (shared with the eval script). */
 export { ANTHROPIC_URL, ANTHROPIC_VERSION, ANTHROPIC_MODEL, OPENROUTER_URL, OPENROUTER_MODEL } from './shared/providers.mjs';
-import { ANTHROPIC_MODEL, OPENROUTER_MODEL } from './shared/providers.mjs';
+import { ANTHROPIC_MODEL, OPENROUTER_MODEL, OPENROUTER_REASONING } from './shared/providers.mjs';
 /** Optional OpenRouter attribution headers (constants; owner may replace the referer with the public app URL). */
 export const OPENROUTER_REFERER = 'https://two-cents.app';
 export const OPENROUTER_TITLE = 'Two Cents';
@@ -94,6 +94,7 @@ export function buildOpenRouterExplain(locale: string, facts: unknown): Record<s
     max_tokens: PLAIN_MAX_TOKENS,
     stream: false,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    reasoning: OPENROUTER_REASONING,
   };
 }
 

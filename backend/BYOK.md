@@ -67,20 +67,18 @@ error and the phone falls back to the local parser (ADR: validation failure → 
 | --- | --- | --- |
 | OpenAI | Responses API `text.format` json_schema, strict (unchanged) | `gpt-6-luna`, reasoning none |
 | Anthropic | **JSON outputs**: `output_config.format = {type:'json_schema', schema}` (GA, no beta header; the old `output_format` param is deprecated). Chosen over forced-tool `tool_choice` because it is the documented constrained-decoding feature for "JSON in a specific format"; strict tool use is the tool-input variant. | `claude-haiku-5-5`, `max_tokens 200`, `thinking: {type:'disabled'}`, no tools |
-| OpenRouter | `response_format: {type:'json_schema', json_schema:{name, strict:true, schema}}` plus `provider.require_parameters: true` (route only to backends that honour it) | `google/gemini-2.5-flash-lite`, `max_tokens 200`, `stream:false` |
+| OpenRouter | `response_format: {type:'json_schema', json_schema:{name, strict:true, schema}}` plus `provider.require_parameters: true` (route only to backends that honour it) | `openai/gpt-6-luna`, `max_tokens 200`, `stream:false` |
 
 Docs: <https://platform.claude.com/docs/en/build-with-claude/structured-outputs> (read 2026-11-26: `output_config.format`, supported
 `anyOf` for nullables when `anyOf` is not mixed with `type`, `additionalProperties:false`, `stop_reason` `refusal`/`max_tokens` may
-break the schema → treated as unusable); <https://openrouter.ai/docs/guides/features/structured-outputs>. OpenRouter model
-metadata (`/api/v1/models`, read 2026-11-26): `google/gemini-2.5-flash-lite` lists `response_format` and `structured_outputs` in
-`supported_parameters`, so the pinned model stays ($0.10 in / $0.40 out). `anthropic/claude-haiku-5.5` also lists both.
-Caveat: Anthropic and Gemini do not guarantee enum casing, and the Gemini backend's JSON-schema subset was not tested live; any
-deviation fails `normalizeInterpretation` → 502 `invalid_output` → CLARIFY (safe, never a wrong amount).
+break the schema → treated as unusable); <https://openrouter.ai/docs/guides/features/structured-outputs>. `openai/gpt-6-luna`
+supports strict `response_format: json_schema` natively ($0.10 in / $0.50 out per MTok) and responds quickly without reasoning
+overhead; any schema deviation fails `normalizeInterpretation` → 502 `invalid_output` → CLARIFY (safe, never a wrong amount).
 
 ### Eval per provider (never run by the agent)
 `USER_AI_KEY=… node scripts/eval-holdout.mjs --provider openai|anthropic|openrouter --live [--max-spend 0.50] [--out …]`
 (key only from the env var `USER_AI_KEY`, never printed). Dry run (no `--live`) prints the plan and a worst-case cost from the
-prices pinned here (OpenAI $0.10/$0.50, Anthropic $0.10/$0.50, OpenRouter $0.10/$0.40 per MTok in/out) and refuses.
+prices pinned here (OpenAI $0.10/$0.50, Anthropic $0.10/$0.50, OpenRouter $0.40/$1.60 per MTok in/out) and refuses.
 Predictions use the harness format, so each file scores with `tools/matcher-ab-phase2/tools/score.mjs`.
 
 ## Adapter (explain prompt → provider format)
@@ -129,11 +127,10 @@ the explanation as plain text …", and "under 300 characters" becomes "under 16
 - Response `choices[0].message.content`, `finish_reason` (`stop`, `length`, …): chat-completion reference.
 - Errors <https://openrouter.ai/docs/api-reference/errors>: 401 invalid credentials, 402 insufficient credits,
   403 forbidden (permissions/guardrail/moderation), 429 rate limited.
-- Model slug **`google/gemini-2.5-flash-lite`** ($0.10 in / $0.40 out per MTok, `max_tokens` supported; a
-  non-thinking-by-default model so the 200 tokens are answer tokens). Verified in the public catalogue
-  <https://openrouter.ai/api/v1/models> (read-only listing, `id`, `pricing`, `supported_parameters`) and
-  <https://openrouter.ai/google/gemini-2.5-flash-lite>. `anthropic/claude-haiku-5.5` ($0.10/$0.50) is the listed
-  alternative. The user cannot choose a model.
+- Model slug **`openai/gpt-6-luna`** ($0.10 in / $0.50 out per MTok, `max_tokens` supported, native strict
+  `response_format: json_schema`, fast non-reasoning responses). Also used when the Worker has `OPENROUTER_API_KEY`
+  configured as a Wrangler secret for hosted demo AI (bounded by `RATE_LIMITER` + `DAILY_REQUEST_CAP`). The user
+  cannot choose a model.
 
 ### OpenAI (unchanged)
 Endpoint `https://api.openai.com/v1/responses`, bearer key, model `gpt-6-luna` (see `src/shared/openai.mjs`); not

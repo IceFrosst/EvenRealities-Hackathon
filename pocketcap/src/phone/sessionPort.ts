@@ -21,6 +21,7 @@ import type {
   CashWriteView,
   CategoryCapEdit,
   CorrectionEdit,
+  NewBillEdit,
   PhoneData,
   PhonePort,
   PortFailure,
@@ -119,6 +120,22 @@ export class SessionPhonePort implements PhonePort {
         return fail('INVALID_SETUP', 'Goal amounts are not valid. Nothing changed.');
       }
     }
+    const created = edit.newGoal;
+    if (created) {
+      if (goal) return fail('INVALID_SETUP', 'Edit the goal or add a new one, not both. Nothing changed.');
+      if (s.protectedGoals.some((g) => g.protected)) return fail('INVALID_SETUP', 'There is already a goal. Nothing changed.');
+      const name = typeof created.name === 'string' ? created.name.trim() : '';
+      if (name.length === 0 || name.length > 40) return fail('INVALID_SETUP', 'Goal name: use 1 to 40 characters. Nothing changed.');
+      if (
+        !Number.isSafeInteger(created.targetCents) ||
+        !Number.isSafeInteger(created.allocatedCents) ||
+        created.targetCents <= 0 ||
+        created.allocatedCents < 0 ||
+        created.allocatedCents > created.targetCents
+      ) {
+        return fail('INVALID_SETUP', 'Goal amounts are not valid. Nothing changed.');
+      }
+    }
     // A live balance from a connected source is read-only here: the sample bank balance under it
     // is kept as it was, so disconnecting brings back exactly the sample numbers.
     const live = this.state.liveBank() !== null;
@@ -128,6 +145,19 @@ export class SessionPhonePort implements PhonePort {
       accounts: s.accounts.map((a) => (a.id === edit.bankAccountId && !live ? { ...a, balanceCents: edit.bankBalanceCents } : { ...a })),
       protectedGoals: s.protectedGoals.map((g) =>
         goal && g.id === goal.goalId ? { ...g, name: goal.name, targetCents: goal.targetCents, allocatedCents: goal.allocatedCents } : { ...g },
+      ).concat(
+        created
+          ? [
+              {
+                id: 'goal-user',
+                name: created.name.trim(),
+                targetCents: created.targetCents,
+                allocatedCents: created.allocatedCents,
+                dueAtIso: edit.nextPaydayIso,
+                protected: true,
+              },
+            ]
+          : [],
       ),
     };
     // The typed bank balance is what the form showed, i.e. it already includes any labelled
@@ -216,7 +246,9 @@ export class SessionPhonePort implements PhonePort {
     }
     if (bill.status !== 'SUGGESTED') {
       if (d.decision === 'CONFIRM') return ok({}); // already confirmed: replay-safe no-op
-      return fail('BILL_ALREADY_CONFIRMED', 'This bill is already confirmed and stays reserved. Nothing changed.');
+      if (!bill.id.startsWith('bill-user-')) {
+        return fail('BILL_ALREADY_CONFIRMED', 'This bill is already confirmed and stays reserved. Nothing changed.');
+      }
     }
     if (d.decision === 'CONFIRM') {
       return this.state.replaceSetup({
@@ -232,11 +264,50 @@ export class SessionPhonePort implements PhonePort {
     return r;
   }
 
+  async addRecurringBill(edit: NewBillEdit): Promise<PortResult<{ readonly billId: string }>> {
+    const s = this.state.getSetup();
+    const label = typeof edit.label === 'string' ? edit.label.trim() : '';
+    if (label.length < 2 || label.length > 60) return fail('INVALID_SETUP', 'Bill name: use 2 to 60 characters.');
+    if (!Number.isSafeInteger(edit.amountCents) || edit.amountCents <= 0) {
+      return fail('INVALID_SETUP', `Bill amount must be more than ${eur(0, snapshotCurrency(s))}.`);
+    }
+    if (Number.isNaN(Date.parse(edit.dueAtIso))) return fail('INVALID_SETUP', 'Due date is not valid.');
+    if (!CATEGORY_ID_PATTERN.test(edit.categoryId)) return fail('INVALID_SETUP', 'Pick a valid category for this bill.');
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'bill';
+    let id = `bill-user-${slug}`;
+    let n = 2;
+    while (s.recurringBills.some((b) => b.id === id)) {
+      id = `bill-user-${slug}-${n}`;
+      n += 1;
+    }
+    const res = this.state.replaceSetup({
+      ...structuredClone(s),
+      recurringBills: [
+        ...s.recurringBills.map((b) => ({ ...b })),
+        { id, label, amountCents: edit.amountCents, dueAtIso: edit.dueAtIso, status: 'CONFIRMED', categoryId: edit.categoryId },
+      ],
+    });
+    return res.ok ? ok({ billId: id }) : res;
+  }
+
   // ------------------------------------------------------------------ wishlist
 
   async recheckWishlistItem(itemId: string): Promise<PortResult<WishlistRecheckView>> {
     const r = this.state.recheckWishlist(itemId);
     if (r.status === 'NOT_FOUND') return fail('NOT_FOUND', 'That saved item no longer exists.');
     return ok({ status: r.status, item: r.item, decision: r.outcome.decision, summaryText: r.outcome.templateText });
+  }
+
+  async removeWishlistItem(itemId: string): Promise<PortResult<{ readonly undoToken?: unknown }>> {
+    const removed = this.state.removeWishlistItem(itemId);
+    if (!removed) return fail('NOT_FOUND', 'That saved item no longer exists.');
+    return ok({ undoToken: removed });
+  }
+
+  async restoreWishlistItem(undoToken: unknown): Promise<PortResult<object>> {
+    if (!undoToken || typeof undoToken !== 'object') return fail('INVALID_REQUEST', 'Nothing to restore.');
+    const restored = this.state.restoreWishlistItem(undoToken as Parameters<SyntheticSessionState['restoreWishlistItem']>[0]);
+    if (!restored) return fail('INVALID_REQUEST', 'Could not restore that saved item.');
+    return ok({});
   }
 }

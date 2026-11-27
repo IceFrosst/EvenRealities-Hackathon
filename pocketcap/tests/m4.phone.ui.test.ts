@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PHONE_CSS, PHONE_THEMES, type PhoneTheme } from '../src/phone/styles.ts';
+import { PHONE_CATEGORY_TONES, PHONE_CSS, PHONE_MATERIAL, PHONE_THEMES, type PhoneTheme } from '../src/phone/styles.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -65,6 +65,32 @@ describe.each(Object.entries(PHONE_THEMES) as Array<[string, PhoneTheme]>)('M4 p
       .filter(([, v]) => greenish(v))
       .map(([k]) => k);
     expect(green).toEqual([]);
+  });
+});
+
+describe.each(['light', 'dark'] as const)('Redesign category tones: %s theme', (mode) => {
+  const tones = PHONE_CATEGORY_TONES[mode];
+  const theme = PHONE_THEMES[mode];
+
+  it.each(Object.entries(tones))('%s badge contrast >= 3:1 (fg on bg and fg on surface)', (_id, pair) => {
+    expect(contrast(pair.fg, pair.bg)).toBeGreaterThanOrEqual(3);
+    expect(contrast(pair.fg, theme.surface)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('no category tone is green-dominant (YES keeps sole ownership of green)', () => {
+    const bad = Object.entries(tones)
+      .filter(([, pair]) => greenish(pair.fg) || greenish(pair.bg))
+      .map(([id]) => id);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('Redesign struck graphite hero material tokens', () => {
+  it('hero ink and muted text meet WCAG AA on both top and bottom tile gradients', () => {
+    for (const bg of [PHONE_MATERIAL.tileTop, PHONE_MATERIAL.tileBottom]) {
+      expect(contrast(PHONE_MATERIAL.tileInk, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(PHONE_MATERIAL.tileMuted, bg)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 
@@ -228,5 +254,24 @@ describe('M4 phone UI structure (view.ts)', () => {
 
   it('no dashed outlines for disabled, pending, read-only or empty states', () => {
     expect(PHONE_CSS).not.toMatch(/dashed/);
+  });
+});
+
+describe('owner UI cleanup: removed texts stay removed', () => {
+  const read = (f: string): string => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
+  it('no goal-protected line, demo placeholder card text or Demo mode badge', () => {
+    const view = read('src/phone/view.ts');
+    const main = read('src/main.ts');
+    const index = read('index.html');
+    expect(view).not.toContain('Protected: answers never spend what this goal needs.');
+    expect(main).not.toContain('No result yet');
+    expect(main).not.toContain('Pick a situation or type one above.');
+    expect(main).not.toContain("text: 'Demo mode'");
+    expect(index).not.toContain('.demo-label');
+  });
+  it('the Log cash button is not covered on Home: enough bottom padding for the floating button and tab bar', () => {
+    const css = read('src/phone/styles.ts');
+    const m = css.match(/\[data-tab='home'\] \.pc-screens \{ padding-bottom: calc\((\d+)px/);
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(176);
   });
 });

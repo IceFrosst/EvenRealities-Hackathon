@@ -63,7 +63,8 @@ export function interpretLocally(req: InterpretRequest): InterpretOutcome {
 /** Injected transport. Resolves to the model's parsed JSON object; throws/rejects on transport failure. */
 export type ModelClient = (dto: EgressDto, opts: { readonly signal: AbortSignal }) => Promise<unknown>;
 
-export const DEFAULT_MODEL_TIMEOUT_MS = 2000;
+/** Must exceed the Worker's slowest interpret upstream timeout (OpenRouter 3.5 s) so the server answers first. */
+export const DEFAULT_MODEL_TIMEOUT_MS = 4000;
 
 /**
  * Model + validator. Transport failure/timeout -> fallback (LocalOnly). A model RESPONSE that fails any

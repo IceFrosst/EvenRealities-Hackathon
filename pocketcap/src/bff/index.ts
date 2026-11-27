@@ -83,22 +83,31 @@ export function createExplainClient(transport: BffTransport, credential?: () => 
 }
 
 /**
- * Model interpretation with the tester's own key (Arm B transport): POST /v1/interpret with the strict egress DTO
- * (locale, transcript, allowed category ids, taught phrases: never a budget or balance) and the BYOK headers.
- * Resolves to the model's record for the deterministic validator. A reply the Worker rejected as unusable model
- * output (502 invalid_output) resolves to null: the validator turns that into CLARIFY (never the local parser).
- * Every other failure (network, timeout, 4xx, other 5xx, key rejected/quota) throws, and the interpreter falls
- * back to the local parser.
+ * Model interpretation (Arm B transport): POST /v1/interpret with the strict egress DTO
+ * (locale, transcript, allowed category ids, taught phrases: never a budget or balance).
+ * When a BYOK credential is saved, its `x-user-ai-*` headers are always sent. Otherwise, if
+ * `options.allowHosted()` returns true, the request goes without user key headers so the Worker
+ * uses its hosted demo AI key. Resolves to the model's record for the deterministic validator.
+ * A reply the Worker rejected as unusable model output (502 invalid_output) resolves to null:
+ * the validator turns that into CLARIFY (never the local parser). Every other failure throws,
+ * and the interpreter falls back to the local parser.
  */
-export function createInterpretClient(transport: BffTransport, credential: () => ByokCredential | null): ModelClient {
-  return async (dto, options) => {
+export function createInterpretClient(
+  transport: BffTransport,
+  credential: () => ByokCredential | null,
+  options?: { readonly allowHosted?: () => boolean },
+): ModelClient {
+  return async (dto, opts) => {
     const c = credential();
-    if (c === null) throw new BffClientError('no credential', 0);
-    const res = await transport.post(
-      BFF_INTERPRET_PATH,
-      { json: dto, headers: { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } },
-      options.signal,
-    );
+    let payload: { readonly json: unknown; readonly headers?: Record<string, string> };
+    if (c !== null) {
+      payload = { json: dto, headers: { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } };
+    } else if (options?.allowHosted?.() === true) {
+      payload = { json: dto };
+    } else {
+      throw new BffClientError('no credential', 0);
+    }
+    const res = await transport.post(BFF_INTERPRET_PATH, payload, opts.signal);
     if (res.status === 200) return res.body;
     if (res.status === 502 && (res.body as { error?: unknown } | null)?.error === 'invalid_output') return null;
     throw new BffClientError('interpret failed', res.status);

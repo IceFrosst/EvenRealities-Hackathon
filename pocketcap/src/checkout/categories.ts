@@ -14,6 +14,9 @@ export const KNOWN_CATEGORY_IDS = [
   'health',
   'shopping',
   'discretionary',
+  'home',
+  'subscriptions',
+  'travel',
 ] as const;
 export type KnownCategoryId = (typeof KNOWN_CATEGORY_IDS)[number];
 
@@ -34,4 +37,7 @@ export const ENGLISH_CATEGORY_LEXICON: Readonly<Record<KnownCategoryId, readonly
   health: ['pharmacy', 'medicine', 'doctor', 'dentist', 'vitamins'],
   shopping: ['shirt', 'shoes', 'jacket', 'clothes', 'jeans', 'dress', 'sneakers'],
   discretionary: ['gift', 'treat', 'fun', 'snack', 'stuff', 'misc'],
+  home: ['rent', 'utilities', 'electricity', 'water', 'heating', 'furniture', 'hardware', 'cleaning'],
+  subscriptions: ['subscription', 'subscriptions', 'membership', 'icloud', 'gym', 'streaming', 'magazine'],
+  travel: ['flight', 'flights', 'hotel', 'hostel', 'airbnb', 'luggage', 'vacation', 'holiday'],
 };

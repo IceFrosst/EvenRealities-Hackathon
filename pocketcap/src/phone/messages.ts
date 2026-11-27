@@ -29,7 +29,7 @@ export const RESET_QUESTION = 'Erase everything saved on this phone (setup, edit
 export const STALE_NOTE = 'Balances are out of date; refresh before relying on this number.';
 
 /** Empty states inside the Even app: how to ask on the glasses (no Demo mode there). */
-export const HOW_TO_ASK = 'On your glasses, hold the temple or ring and say the item and the price, like “Headphones, 150 euros”.';
+export const HOW_TO_ASK = 'On your glasses, hold the temple or ring and say the item and the price, like “Headphones, 150 euros”. Or use Check a purchase on Home.';
 
 /** Where the bank balance on the phone comes from (set by main.ts from the shared session state). */
 export type DataSourceView =

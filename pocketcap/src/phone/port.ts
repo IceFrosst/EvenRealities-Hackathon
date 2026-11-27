@@ -81,6 +81,12 @@ export interface ProfileEdit {
     readonly targetCents: number;
     readonly allocatedCents: number;
   };
+  /** Creates the first protected goal when the profile has none (mutually exclusive with `goal`). */
+  readonly newGoal?: {
+    readonly name: string;
+    readonly targetCents: number;
+    readonly allocatedCents: number;
+  };
 }
 
 export interface CategoryCapEdit {
@@ -99,6 +105,13 @@ export interface BillDecision {
   readonly billId: string;
   /** CONFIRM reserves a SUGGESTED bill before payday; DISMISS drops the suggestion. */
   readonly decision: 'CONFIRM' | 'DISMISS';
+}
+
+export interface NewBillEdit {
+  readonly label: string;
+  readonly amountCents: number;
+  readonly dueAtIso: string;
+  readonly categoryId: string;
 }
 
 export interface WishlistRecheckView {
@@ -124,6 +137,9 @@ export interface PhonePort {
   setCategoryCorrection(edit: CorrectionEdit): Promise<PortResult<object>>;
   removeCategoryCorrection(phraseNormalized: string): Promise<PortResult<object>>;
   decideBill(decision: BillDecision): Promise<PortResult<object>>;
+  addRecurringBill?(edit: NewBillEdit): Promise<PortResult<{ readonly billId: string }>>;
 
   recheckWishlistItem(itemId: string): Promise<PortResult<WishlistRecheckView>>;
+  removeWishlistItem?(itemId: string): Promise<PortResult<{ readonly undoToken?: unknown }>>;
+  restoreWishlistItem?(undoToken: unknown): Promise<PortResult<object>>;
 }

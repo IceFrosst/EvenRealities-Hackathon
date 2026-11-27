@@ -65,7 +65,7 @@ describe('eval script', () => {
     expect(r.stderr).toMatch(/max-spend/);
   });
   it('per-provider spend estimate uses that provider\'s pinned prices', () => {
-    expect(costUsd(1_000_000, 1_000_000, 'openrouter')).toBeCloseTo(0.5);
+    expect(costUsd(1_000_000, 1_000_000, 'openrouter')).toBeCloseTo(0.6);
     expect(costUsd(1_000_000, 1_000_000, 'anthropic')).toBeCloseTo(0.6);
     const reqs = loadRequests(undefined, 'openrouter');
     expect(estimateInputTokens(reqs)).toBeGreaterThan(0);

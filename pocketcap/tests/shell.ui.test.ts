@@ -240,7 +240,8 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
     expect(main).toContain("testId: 'shell-status', text: 'Sample data. Nothing is connected.'");
     expect(main).toMatch(/this demo doesn’t listen, and nothing is spent/);
     expect(main).toMatch(/Simulated Even G2 lens, 576 × 288/);
-    expect(main).toContain("el('span', { className: 'demo-label', text: 'Demo mode' })");
+    expect(main).not.toContain('demo-label');
+    expect(main).not.toContain("text: 'Demo mode' }");
   });
 
   it('verdict card: headline, one reason, next step and actions; the rest behind "Why?"', () => {
@@ -270,12 +271,12 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
   it('first-run view keeps its hooks; progress dots are decorative only', () => {
     for (const h of [
       'onboarding-done', 'onboarding-summary', 'onboarding-draft', 'onboarding-edit', 'onboarding-heading', 'onboarding-skip',
-      'onboarding-form', 'demo-note', 'etherfi-guide', 'etherfi-status', 'robinhood-guide', 'robinhood-to-wallet',
+      'onboarding-form', 'etherfi-guide', 'etherfi-status', 'robinhood-guide', 'robinhood-to-wallet',
       'robinhood-status', 'wallet-draft', 'wallet-handoff', 'chain-error', 'wallet-address', 'address-hint', 'address-error',
       'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-etherfi',
-      'source-robinhood', 'welcome-sample-note', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
+      'source-robinhood', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
       // The stepped first run: progress, Home currency step, ether.fi Connect step, Settings "More sources soon".
-      'onboarding-progress', 'currency-lede', 'currency-from-source', 'etherfi-reads', 'money-source-more',
+      'onboarding-progress', 'ob-goal-name', 'ob-goal-target', 'ob-payday', 'onboarding-goal-skip', 'onboarding-limits-skip', 'ob-limits-fields', 'currency-lede', 'currency-from-source', 'etherfi-reads', 'money-source-more',
     ]) {
       expect(view, h).toContain(`'${h}'`);
     }
