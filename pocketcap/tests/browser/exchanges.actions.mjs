@@ -243,6 +243,8 @@ async function providerFlow(browser, provider, scheme, secrets) {
   const suggested = provider === 'coinbase' ? 'USD' : 'EUR';
   c(`Home currency step defaults to ${suggested}${provider === 'coinbase' ? ' (from the USDC balance)' : ''}`, (await step(page)) === 'currency' && (await page.isChecked(T(`currency-${suggested}`))) && (provider !== 'coinbase' || /Picked from your Coinbase account\./.test(await txt(T('currency-lede')))), `${await page.evaluate(() => document.querySelector('[data-testid="currency-picker"]')?.innerText)} | ${await txt(T('currency-lede'))}`);
   await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-goal-skip'));
+  await page.tap(T('onboarding-limits-skip'));
   await page.tap(T('onboarding-finish'));
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));

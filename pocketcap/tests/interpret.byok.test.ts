@@ -271,3 +271,34 @@ describe('state changes while the model is answering', () => {
     expect(view.result?.amountCents).toBeNull();
   });
 });
+
+describe('home currency USD: Arm B reads and labels amounts in the home currency (gate parameterised, not bypassed)', () => {
+  const credUsd = (): ByokCredential => ({ provider: 'openai', key: KEYS.openai });
+  const usdSession = async (reply: Record<string, unknown>) => {
+    const state = new SyntheticSessionState();
+    expect(state.setHomeCurrency('USD').ok).toBe(true);
+    const { transport, calls } = fakeTransport(() => ok200(reply));
+    const controller = new PocketCapShellController({ adapter: new BrowserHarnessBridgeAdapter() });
+    const session = new PocketCapCheckoutSession(controller, {
+      sharedState: state,
+      interpret: { client: createInterpretClient(transport, credUsd), credential: credUsd },
+    });
+    await startCheckoutShell(controller, session);
+    return { session, calls };
+  };
+
+  it('a dollar amount is validated and evaluated in USD by the unchanged engine', async () => {
+    const { session, calls } = await usdSession(good({ amountSpan: '18.50 dollars' }));
+    const view = await session.submitTranscript('groceries 18.50 dollars');
+    expect(calls).toHaveLength(1);
+    expect(view.interpretation?.mode).toBe('READ_BY_PROVIDER');
+    expect(view.result).toMatchObject({ kind: 'CHECKOUT', amountCents: 1850, categoryId: 'groceries' });
+  });
+
+  it('a euro marker under a USD home is a CLARIFY even if the model commits an amount', async () => {
+    const { session } = await usdSession(good());
+    const view = await session.submitTranscript(TRANSCRIPT);
+    expect(view.result?.decision).toBe('CLARIFY');
+    expect(view.result?.amountCents).toBeNull();
+  });
+});

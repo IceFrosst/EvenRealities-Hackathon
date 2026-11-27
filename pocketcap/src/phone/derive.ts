@@ -502,4 +502,3 @@ export function deriveCategoryItems(
   }
   return items.sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
 }
-
