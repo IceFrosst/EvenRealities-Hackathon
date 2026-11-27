@@ -3,7 +3,7 @@ import {
   normalizeInterpretation,
 } from './shared/openai.mjs';
 import {
-  buildAnthropicInterpret, buildOpenRouterInterpret, extractAnthropicJsonText, extractOpenRouterJsonText,
+  buildAnthropicInterpret, buildOpenRouterInterpret, extractAnthropicJsonText, extractOpenRouterJsonText, OPENROUTER_INTERPRET_TIMEOUT_MS,
 } from './shared/providers.mjs';
 import {
   TOKEN_RE, REFRESH_RE, cachedClientId, exchangeToken, fetchBalance, fetchTransactions, isAllowedRedirectUri, refreshToken,
@@ -308,7 +308,7 @@ async function callInterpretProvider(
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
     r = await callUpstream(
       OPENROUTER_URL, { authorization: `Bearer ${bearer}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
-      buildOpenRouterInterpret(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
+      buildOpenRouterInterpret(input), OPENROUTER_INTERPRET_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOpenRouterJsonText;
   } else {
     const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;

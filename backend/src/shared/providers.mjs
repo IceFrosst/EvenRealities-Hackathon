@@ -14,6 +14,8 @@ export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
 export const OPENROUTER_MODEL = 'openai/gpt-6-luna';
 /** No hidden reasoning: keeps latency and cost low (OpenRouter unified `reasoning` parameter). */
 export const OPENROUTER_REASONING = { effort: 'none' };
+/** OpenRouter adds a routing hop: measured ~1.5-2.0 s end to end for gpt-6-luna, so the interpret call gets 3.5 s. */
+export const OPENROUTER_INTERPRET_TIMEOUT_MS = 3500;
 
 /** USD per 1M tokens {input, output} per provider: the prices pinned in BYOK.md (used only by the eval spend estimate). */
 export const PRICES_USD_PER_M = {
