@@ -246,7 +246,7 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
 
   it('verdict card: headline, one reason, next step and actions; the rest behind "Why?"', () => {
     expect(main).toContain('result.append(verdictEl, reasonEl, guidance, actions, why);');
-    expect(main).toContain('whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);');
+    expect(main).toContain('whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, heardEl, detailLanguageEl, noticeEl);');
     expect(main).toContain("why.append(el('summary', { text: 'Why?' }), whyBody);");
     expect(main).toContain('reasonEl.textContent = r ? firstSentence(r.detailText)');
   });

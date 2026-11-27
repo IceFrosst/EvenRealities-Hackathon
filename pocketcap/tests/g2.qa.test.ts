@@ -35,12 +35,49 @@ async function setup() {
 const count = (a: BrowserHarnessBridgeAdapter, m: string): number => a.callLog.filter((c) => c.method === m).length;
 
 describe('manifest', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')) as {
+    permissions: Array<{ name: string; desc: string; whitelist?: string[] }>;
+  };
   it('declares the documented g2-microphone permission as a {name, desc} entry', () => {
-    const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')) as { permissions: unknown };
-    expect(app.permissions).toEqual([{ name: 'g2-microphone', desc: expect.any(String) }]);
-    const desc = (app.permissions as Array<{ desc: string }>)[0]!.desc;
-    expect(desc.length).toBeGreaterThanOrEqual(1);
-    expect(desc.length).toBeLessThanOrEqual(300);
+    const mic = app.permissions.find((p) => p.name === 'g2-microphone')!;
+    expect(mic).toEqual({ name: 'g2-microphone', desc: expect.any(String) });
+    expect(mic.desc.length).toBeGreaterThanOrEqual(1);
+    expect(mic.desc.length).toBeLessThanOrEqual(300);
+  });
+  it('declares network with a full-origin https whitelist (no wildcard, no path), per the packaging docs', () => {
+    expect(app.permissions.map((p) => p.name)).toEqual(['g2-microphone', 'network']);
+    const net = app.permissions.find((p) => p.name === 'network')!;
+    expect(net.desc.length).toBeGreaterThanOrEqual(1);
+    expect(net.desc.length).toBeLessThanOrEqual(300);
+    expect(net.whitelist).toEqual(['https://two-cents-backend.two-cents-backend.workers.dev']);
+    for (const o of net.whitelist!) expect(o).toMatch(/^https:\/\/[a-z0-9.-]+$/);
+  });
+});
+
+describe('background lifecycle: the mic closes when the app leaves the foreground', () => {
+  for (const type of [OsEventTypeList.SYSTEM_EXIT_EVENT, OsEventTypeList.ABNORMAL_EXIT_EVENT, OsEventTypeList.FOREGROUND_EXIT_EVENT]) {
+    it(`event ${OsEventTypeList[type]} stops a capture in progress, discards the clip and never reopens the mic`, async () => {
+      const { adapter, controller } = await setup();
+      expect(await controller.startPttListening()).toBe(true);
+      adapter.emitSyntheticPcmFrame(3200);
+      expect(controller.getSnapshot().state).toBe('LISTENING');
+      adapter.emitTestEvent(ev({ sysEvent: { eventType: type } }));
+      await new Promise((r) => setTimeout(r, 20));
+      const snap = controller.getSnapshot();
+      expect(snap.state).toBe('PTT_READY');
+      expect(snap.lastCapture).toBeNull();
+      expect(adapter.callLog.filter((c) => c.method === 'audioControl').map((c) => /isOpen=(\w+)/.exec(c.detail ?? '')![1])).toEqual(['true', 'false']);
+      // a later long press opens it again (press-to-talk only)
+      expect(await controller.startPttListening()).toBe(true);
+      expect(count(adapter, 'audioControl')).toBe(3);
+    });
+  }
+  it('with no capture in progress an exit event does nothing', async () => {
+    const { adapter, controller } = await setup();
+    adapter.emitTestEvent(ev({ sysEvent: { eventType: OsEventTypeList.FOREGROUND_EXIT_EVENT } }));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(count(adapter, 'audioControl')).toBe(0);
+    expect(controller.getSnapshot().state).toBe('PTT_READY');
   });
 });
 

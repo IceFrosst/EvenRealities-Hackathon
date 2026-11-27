@@ -2,7 +2,7 @@ import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createExplainClient, createFetchTransport, createInterpretClient, createSttClient } from './bff/index.ts';
+import { createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
@@ -20,7 +20,7 @@ import {
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
-import { BYOK_BILLING_NAME, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
+import { BYOK_BILLING_NAME, VOICE_TEXT, byokSupportsStt, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
 import { createHostedAiController, probeHostedAi, type HostedAiHooks } from './app/hostedAi.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
@@ -90,13 +90,22 @@ const DISCLOSURE_MOCK =
   "Choosing a provider sends ONLY the verdict, reason code, category and EUR amounts (no transcript, no balance history, no names) to this app's local BFF. THIS BUILD USES MOCK PROVIDER ROUTES: no real provider is contacted.";
 
 const SPEECH_CONSENT_LABEL = 'Send my press-to-talk clips to the speech route';
-const SPEECH_DISCLOSURE_KEYLESS = 'Speech is not available in this build and no audio leaves this device.';
 const SPEECH_DISCLOSURE_MOCK =
   "When this box is on, each press-to-talk clip is sent to this app's local BFF; nothing is stored. THIS BUILD USES A MOCK SPEECH ROUTE that returns a scripted phrase and does not recognise your audio.";
+/** Hosted build (real speech to text with the person's own key). */
+const SPEECH_CONSENT_LABEL_LIVE = 'Turn my voice into text with my own API key';
 
-/** The one status sentence for the speech block; honest that the text is scripted. */
+/** The one status sentence for the speech block. Mock build: honest that the text is scripted. Hosted build: the real route. */
 function speechStatusText(v: SpeechCheckoutView): string {
   if (!v.available) return 'Speech not available in this build.';
+  if (!MOCK_ROUTES) {
+    if (v.status === 'BLOCKED') return v.failure ?? VOICE_TEXT.noKey;
+    if (!v.consent) return 'Speech off: clips stay on this device.';
+    if (v.status === 'SENDING') return `Sending a ${((v.clipMs ?? 0) / 1000).toFixed(1)} s clip to your provider…`;
+    if (v.status === 'DONE') return `Heard${v.provider ? ` by ${v.provider}` : ''}: "${v.transcript ?? ''}"`;
+    if (v.status === 'FAILED') return `${v.failure ?? 'The speech route failed.'} Nothing was checked.`;
+    return 'Voice on: hold to talk, then release.';
+  }
   // With the box off nothing is in flight or pending: never keep showing an older clip's outcome.
   if (!v.consent) return 'Speech off: clips stay on this device.';
   if (v.status === 'SENDING') {
@@ -174,6 +183,9 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
     origin: v.inputSource === 'fixture' || v.inputSource === 'speech' ? 'glasses' : origin,
     ...(aiLabel ? { aiLabel } : {}),
+    ...(v.inputSource === 'speech' && r.kind === 'CHECKOUT' && v.speechProvider !== null && v.transcript !== null
+      ? { heard: `Heard by ${v.speechProvider}: “${v.transcript}”` }
+      : {}),
   };
 }
 
@@ -208,6 +220,8 @@ interface DemoHooks {
   onGlassesAsk(): void;
   /** True when the server-funded demo AI is active (no BYOK key saved). */
   isHostedAiActive(): boolean;
+  /** Hosted build: the consent sentence for the saved key (or the plain "voice needs a key" line). */
+  voiceDisclosure(): string;
 }
 
 const motion = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
@@ -283,12 +297,12 @@ function renderCheckoutPanel(
   });
   consentInput.checked = false;
   consentInput.disabled = speech === undefined;
-  consentLabel.append(consentInput, el('span', { text: SPEECH_CONSENT_LABEL }));
+  consentLabel.append(consentInput, el('span', { text: MOCK_ROUTES ? SPEECH_CONSENT_LABEL : SPEECH_CONSENT_LABEL_LIVE }));
   consentInput.addEventListener('change', () => speech?.setConsent(consentInput.checked));
   const speechDisclosureEl = el('p', {
     className: 'meta',
     testId: 'speech-disclosure',
-    text: speech ? SPEECH_DISCLOSURE_MOCK : SPEECH_DISCLOSURE_KEYLESS,
+    text: MOCK_ROUTES ? SPEECH_DISCLOSURE_MOCK : hooks.voiceDisclosure(),
   });
   const speechStatusEl = el('div', {
     className: 'meta',
@@ -307,8 +321,9 @@ function renderCheckoutPanel(
   speechStatusEl.hidden = speech === undefined;
   speech?.subscribe((sv: SpeechCheckoutView) => {
     consentInput.checked = sv.consent;
-    speechStatusEl.dataset.status = sv.consent ? sv.status : 'IDLE';
+    speechStatusEl.dataset.status = sv.consent || sv.status === 'BLOCKED' ? sv.status : 'IDLE';
     speechStatusEl.textContent = speechStatusText(sv);
+    if (!MOCK_ROUTES) speechDisclosureEl.textContent = hooks.voiceDisclosure();
   });
 
   // Verdict card: headline, one reason, the next step and actions; the rest sits behind "Why?".
@@ -320,6 +335,7 @@ function renderCheckoutPanel(
   const detailEl = el('div', { className: 'detail', testId: 'detail' });
   const detailLanguageEl = el('div', { className: 'meta', testId: 'detail-language' });
   const interpretSourceEl = el('div', { className: 'meta', testId: 'interpret-source' });
+  const heardEl = el('div', { className: 'meta', testId: 'heard-transcript' });
   const explanationEl = el('div', { className: 'explanation', testId: 'explanation' });
   const explanationTextEl = el('div', { className: 'detail', testId: 'explanation-text' });
   const explanationSourceEl = el('div', { className: 'meta', testId: 'explanation-source' });
@@ -327,7 +343,7 @@ function renderCheckoutPanel(
   const noticeEl = el('div', { className: 'meta', testId: 'notice' });
   const why = el('details', { className: 'why', testId: 'why' });
   const whyBody = el('div', { className: 'why-body' });
-  whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, detailLanguageEl, noticeEl);
+  whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, heardEl, detailLanguageEl, noticeEl);
   why.append(el('summary', { text: 'Why?' }), whyBody);
 
   const actions = el('div', { className: 'result-actions' });
@@ -428,6 +444,9 @@ function renderCheckoutPanel(
     inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
     if (fromSpeech && r.kind === 'CHECKOUT' && v.transcript !== null && v.transcript !== lastSpokenShown) input.value = v.transcript;
     lastSpokenShown = fromSpeech ? v.transcript : null;
+    // What the speech to text heard and who heard it (real route only): the person can always see it.
+    heardEl.textContent = fromSpeech && r.kind === 'CHECKOUT' && v.speechProvider !== null && v.transcript !== null ? `Heard by ${v.speechProvider}: "${v.transcript}"` : '';
+    heardEl.hidden = heardEl.textContent === '';
     detailEl.textContent = r ? r.detailText : '';
     detailLanguageEl.textContent = r && r.locale !== 'en' ? `Explanation shown in English (no verified ${r.locale} template yet)` : '';
     routeSelect.value = v.explainRoute;
@@ -667,6 +686,10 @@ function renderApp(
   phoneColumn.append(frame, el('p', { className: 'phone-caption', text: 'The phone app, exactly as the Even app shows it.' }));
 
   const hooks: DemoHooks = {
+    voiceDisclosure: () => {
+      const saved = memory.byok.saved();
+      return saved === null ? VOICE_TEXT.noKey : byokSupportsStt(saved.provider) ? VOICE_TEXT.consent(BYOK_BILLING_NAME[saved.provider]) : VOICE_TEXT.unsupported;
+    },
     openSaved: () => {
       mount.goTo('saved');
       frame.scrollIntoView({ block: 'nearest', behavior: motion() });
@@ -904,6 +927,26 @@ async function boot(root: HTMLElement): Promise<void> {
     session.setExplainRoute(byokCred !== null ? byokCred.provider : isHostedActive() ? hostedAi.provider()! : 'keyless');
   };
   hostedAi.subscribe(syncAiRoute);
+  // Speech to text. MOCK build: the scripted loopback route. Hosted build: the REAL Worker route (/v1/stt) with the
+  // person's own key; it is used only while a key that supports speech is saved AND the session-only consent is on.
+  // Otherwise hold-to-talk says why nothing was sent. The transcript then takes the same path as typed text.
+  const speech = new PocketCapSpeechCheckout(
+    controller,
+    session,
+    MOCK_ROUTES
+      ? { client: createSttClient(transport) }
+      : {
+          client: createLiveSttClient(transport, () => byokCred),
+          live: {
+            availability: () =>
+              byokCred === null
+                ? { ok: false, reason: 'no_key' }
+                : byokSupportsStt(byokCred.provider)
+                  ? { ok: true, provider: BYOK_BILLING_NAME[byokCred.provider] }
+                  : { ok: false, reason: 'provider_unsupported' },
+          },
+        },
+  );
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -937,6 +980,7 @@ async function boot(root: HTMLElement): Promise<void> {
         if (!(await persistence.setByok(cred))) return false;
         byokCred = cred;
         syncAiRoute();
+        speech.refresh();
         return true;
       },
       test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
@@ -945,8 +989,20 @@ async function boot(root: HTMLElement): Promise<void> {
         if (!(await persistence.setByok(null))) return false;
         byokCred = null;
         syncAiRoute();
+        speech.setConsent(false); // the voice consent was for that key
+        speech.refresh();
         return true;
       },
+      ...(MOCK_ROUTES
+        ? {}
+        : {
+            voice: {
+              consent: () => speech.getView().consent,
+              setConsent: (on: boolean) => speech.setConsent(on),
+              subscribe: (listener) =>
+                speech.subscribe((v) => listener({ consent: v.consent, message: v.status === 'BLOCKED' || v.status === 'FAILED' ? v.failure : null })),
+            },
+          }),
     },
     hostedAi,
     isHostedAiActive: isHostedActive,
@@ -955,10 +1011,6 @@ async function boot(root: HTMLElement): Promise<void> {
   };
   // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
-  // Speech path (MOCK build only): same same-origin transport, opt-in per session, scripted text.
-  const speech = MOCK_ROUTES
-    ? new PocketCapSpeechCheckout(controller, session, { client: createSttClient(transport) })
-    : undefined;
   if (new URLSearchParams(window.location.search).get('bench') === '1') attachBenchHook(controller, session, speech);
   // ether.fi, read only: the real connector needs the same-origin Two Cents server; the labelled
   // sample connector exists only in dev builds or with ?etherfiMock=1 in Demo mode.

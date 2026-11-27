@@ -42,3 +42,21 @@ export function parseByokCredential(v: unknown): ByokCredential | null {
 
 /** The only form in which a saved key is ever shown: `prefix…last4`. */
 export const maskKey = (provider: ByokProviderId, key: string): string => `${BYOK_KEY_PREFIX[provider]}…${key.slice(-4)}`;
+
+/**
+ * Providers whose API offers speech-to-text that the Worker's /v1/stt can call (backend/STT.md): OpenAI and
+ * OpenRouter. Anthropic has no audio input, so voice with a Claude key is refused with a plain message, never faked.
+ */
+export const BYOK_STT_PROVIDER_IDS = ['openai', 'openrouter'] as const satisfies readonly ByokProviderId[];
+export const byokSupportsStt = (p: ByokProviderId): boolean => (BYOK_STT_PROVIDER_IDS as readonly string[]).includes(p);
+
+/** Plain-words voice messages (glasses card, Demo status line and Settings): never a provider's own text. */
+export const VOICE_TEXT = {
+  noKey: "Voice needs your own API key. Add one in Settings, or type what you'd buy.",
+  unsupported: 'Voice needs an OpenAI key (or switch provider).',
+  consentOff: (provider: string): string =>
+    `Voice is off. Turn it on in Settings: your voice clip is sent to ${provider} with your key to turn it into text. Two Cents doesn't keep it.`,
+  /** The consent sentence, shown with the switch. */
+  consent: (provider: string): string =>
+    `Your voice clip is sent to ${provider} with your key to turn it into text. Two Cents doesn't keep it.`,
+} as const;

@@ -545,7 +545,7 @@ export function runBankGuard(root: string, readme: string | null): { findings: F
 /** Same needles as the existing dist assertions (m5.integration, m5.proxy), plus the /v1 prefix. */
 export const KEYLESS_DIST_FORBIDDEN: readonly string[] = [
   '/v1',
-  'x-pocketcap-stt-consent',
+  // (the speech consent header is NOT listed: the hosted build sends it with the user's own key to /v1/stt)
   'credentials:"omit"',
   'credentials: "omit"',
   'api.anthropic.com',

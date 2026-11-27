@@ -5,7 +5,7 @@
  *
  * Nothing here runs automatically: callers must construct a client and call it.
  */
-import type { ExplainRequest } from '../contracts/index.ts';
+import type { ExplainRequest, SupportedLocale } from '../contracts/index.ts';
 import type { ModelClient } from '../interpret/interpreter.ts';
 import { BYOK_HEADER_PROVIDER, type ByokCredential } from '../app/byokKeys.ts';
 import { MAX_MIC_CAPTURE_MS, PCM_BYTES_PER_SAMPLE, PCM_SAMPLE_RATE_HZ } from '../shell/constants.ts';
@@ -17,6 +17,8 @@ export const BFF_INTERPRET_PATH = '/v1/interpret' as const;
 export const BFF_STT_PATH = '/v1/stt' as const;
 export const BFF_STT_CONSENT_HEADER = 'x-pocketcap-stt-consent' as const;
 export const BFF_STT_CONSENT_VALUE = 'granted' as const;
+/** Locale hint for the live speech route (ISO 639-1 = the app locale code); validated by the Worker against the 7 locales. */
+export const BFF_STT_LOCALE_HEADER = 'x-pocketcap-locale' as const;
 export const BFF_MAX_STT_BYTES = (PCM_SAMPLE_RATE_HZ * PCM_BYTES_PER_SAMPLE * MAX_MIC_CAPTURE_MS) / 1000;
 
 /** Matches checkout/explain.ts ExplainClient structurally (it validates the raw reply). */
@@ -31,8 +33,8 @@ export interface SttClient {
    */
   transcribe(
     pcm: Uint8Array,
-    options: { readonly signal: AbortSignal; readonly consent: boolean },
-  ): Promise<{ readonly transcript: string }>;
+    options: { readonly signal: AbortSignal; readonly consent: boolean; readonly locale?: SupportedLocale },
+  ): Promise<{ readonly transcript: string; /** Which provider turned the clip into text (live route only). */ readonly provider?: string }>;
 }
 
 export interface BffTransportResponse {
@@ -51,10 +53,13 @@ export interface BffTransport {
 
 export class BffClientError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** The Worker's machine code (e.g. provider_unsupported, key_rejected), when it sent one. Never a message from a provider. */
+  readonly code: string | undefined;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'BffClientError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -131,6 +136,45 @@ export function createSttClient(transport: BffTransport): SttClient {
         throw new BffClientError('stt failed', res.status);
       }
       return { transcript: body.transcript };
+    },
+  };
+}
+
+const LIVE_STT_PROVIDERS = ['openai', 'openrouter'] as const;
+
+/**
+ * The REAL speech route (hosted Worker POST /v1/stt, BYOK): the same clip rules as the mock client plus the tester's
+ * provider and key headers and the app locale as the language hint. The Worker answers `{text, provider}`. Rejects
+ * (no call) without consent or without a saved credential. Never retried.
+ */
+export function createLiveSttClient(transport: BffTransport, credential: () => ByokCredential | null): SttClient {
+  return {
+    async transcribe(pcm, options) {
+      if (options.consent !== true) throw new BffClientError('stt consent required', 0);
+      const c = credential();
+      if (c === null) throw new BffClientError('no credential', 0);
+      if (pcm.byteLength === 0 || pcm.byteLength > BFF_MAX_STT_BYTES || pcm.byteLength % 2 !== 0) {
+        throw new BffClientError('invalid pcm length', 0);
+      }
+      const res = await transport.post(
+        BFF_STT_PATH,
+        {
+          pcm,
+          headers: {
+            [BFF_STT_CONSENT_HEADER]: BFF_STT_CONSENT_VALUE,
+            [BFF_STT_LOCALE_HEADER]: options.locale ?? 'en',
+            [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider],
+            [BFF_USER_KEY_HEADER]: c.key,
+          },
+        },
+        options.signal,
+      );
+      const body = res.body as { text?: unknown; provider?: unknown; error?: unknown } | null;
+      if (res.status !== 200 || !body || typeof body.text !== 'string') {
+        throw new BffClientError('stt failed', res.status, typeof body?.error === 'string' ? body.error : undefined);
+      }
+      const provider = (LIVE_STT_PROVIDERS as readonly unknown[]).includes(body.provider) ? (body.provider as string) : undefined;
+      return { transcript: body.text, ...(provider ? { provider } : {}) };
     },
   };
 }

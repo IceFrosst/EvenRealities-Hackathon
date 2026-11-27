@@ -59,6 +59,11 @@ export const SIMULATED_TRANSCRIPT_LABEL = 'Simulated transcript: no live speech 
 /** Input label when the transcript came from the MOCK speech route (scripted text, nothing recognised). */
 export const MOCK_SPEECH_TRANSCRIPT_LABEL =
   'Transcript from the MOCK speech route: scripted text, not recognised audio' as const;
+/** Input label when the transcript came from the REAL speech route: the user's own provider key, then checked on the phone. */
+export const liveSpeechTranscriptLabel = (provider: string): string =>
+  `Heard by ${provider} with your key (speech to text), then checked on this phone`;
+/** Which speech route produced a 'speech' transcript. Absent = the mock route (scripted text). */
+export type SpeechSourceInfo = { readonly mode: 'live'; readonly provider: string };
 export const SYNTHETIC_CLOCK_ISO = '2026-11-24T18:05:00Z' as const;
 export const SYNTHETIC_ADD_CASH_CENTS = 20000 as const;
 const STALE_CLOCK_ADVANCE_MS = 3 * 24 * 3600 * 1000;
@@ -172,7 +177,9 @@ export interface CheckoutExplainConfig {
 }
 
 export interface CheckoutView {
-  readonly inputLabel: typeof SIMULATED_TRANSCRIPT_LABEL | typeof MOCK_SPEECH_TRANSCRIPT_LABEL;
+  readonly inputLabel: string;
+  /** Display name of the provider that heard the clip (real speech route only); null for typed, fixture and mock speech. */
+  readonly speechProvider: string | null;
   readonly dataMode: DataMode;
   readonly transcript: string | null;
   readonly inputSource: 'typed' | 'fixture' | 'speech' | null;
@@ -439,6 +446,7 @@ export class PocketCapCheckoutSession {
 
   private transcript: string | null = null;
   private inputSource: 'typed' | 'fixture' | 'speech' | null = null;
+  private speechProvider: string | null = null;
   private shown: {
     kind: 'CHECKOUT' | 'RECHECK';
     outcome: CheckoutOutcome;
@@ -741,7 +749,13 @@ export class PocketCapCheckoutSession {
     const saved = this.savedItem;
     const savedItem = saved ? (items.find((i) => i.itemId === saved.itemId) ?? saved) : null;
     return {
-      inputLabel: this.inputSource === 'speech' ? MOCK_SPEECH_TRANSCRIPT_LABEL : SIMULATED_TRANSCRIPT_LABEL,
+      inputLabel:
+        this.inputSource === 'speech'
+          ? this.speechProvider !== null
+            ? liveSpeechTranscriptLabel(this.speechProvider)
+            : MOCK_SPEECH_TRANSCRIPT_LABEL
+          : SIMULATED_TRANSCRIPT_LABEL,
+      speechProvider: this.inputSource === 'speech' ? this.speechProvider : null,
       dataMode: this.snapshot.dataMode,
       transcript: this.transcript,
       inputSource: this.inputSource,
@@ -848,10 +862,12 @@ export class PocketCapCheckoutSession {
   async submitTranscript(
     transcript: string,
     source: 'typed' | 'fixture' | 'speech' = 'typed',
+    speech?: SpeechSourceInfo,
   ): Promise<CheckoutView> {
     const text = transcript.trim();
     this.transcript = text;
     this.inputSource = source;
+    this.speechProvider = source === 'speech' && speech !== undefined ? speech.provider : null;
     this.saveStatus = 'NONE';
     this.recheckStatus = 'NONE';
     const locale = this.controller.getSnapshot().locale;
@@ -911,9 +927,11 @@ export class PocketCapCheckoutSession {
       this.inputSource === 'speech'
         ? outcome.decision === 'NO'
           ? existing
-            ? 'Saved · mock speech'
-            : 'Tap: Save · mock speech'
-          : 'Mock speech · scripted text'
+            ? `Saved · ${this.speechHintTag()}`
+            : `Tap: Save · ${this.speechHintTag()}`
+          : this.speechProvider !== null
+            ? 'Heard with your key'
+            : 'Mock speech · scripted text'
         : outcome.decision === 'NO'
           ? existing
             ? 'Saved for later'
@@ -930,6 +948,10 @@ export class PocketCapCheckoutSession {
     }
     this.emit();
     return this.getView();
+  }
+
+  private speechHintTag(): string {
+    return this.speechProvider !== null ? 'voice' : 'mock speech';
   }
 
   /** The active AI provider (BYOK or hosted demo AI) when model interpretation applies to the next checkout, else null. */
@@ -1015,7 +1037,7 @@ export class PocketCapCheckoutSession {
         result.status === 'SAVED'
           ? `Saved for later: ${what}. Nothing was spent.`
           : `Already saved for later: ${what}. No duplicate created.`;
-      await this.render(shown.outcome, this.inputSource === 'speech' ? 'Saved · mock speech' : 'Saved for later');
+      await this.render(shown.outcome, this.inputSource === 'speech' ? `Saved · ${this.speechHintTag()}` : 'Saved for later');
     } else {
       this.notice = 'Could not save: this result is not eligible.';
     }

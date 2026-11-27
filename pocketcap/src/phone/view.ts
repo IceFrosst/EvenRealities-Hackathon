@@ -13,7 +13,7 @@
 import { CURRENCY_SYMBOLS, snapshotCurrency, type CashEntry, type SupportedCurrency, type VerdictDecision, type WishlistItem } from '../contracts/index.ts';
 import { cloneLockup } from '../app/brand.ts';
 import {
-  BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
+  BYOK_BILLING_NAME, BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, VOICE_TEXT, byokSupportsStt, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
 } from '../app/byok.ts';
 import type { HostedAiHooks } from '../app/hostedAi.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
@@ -81,6 +81,8 @@ export interface LastAnswer {
   readonly origin?: 'glasses' | 'phone';
   /** Optional quiet source label when AI assisted (e.g. "Two Cents demo AI" or "Your OpenRouter key"). */
   readonly aiLabel?: string;
+  /** What the speech-to-text heard, with the provider, when this answer came from voice (real route only). */
+  readonly heard?: string;
 }
 
 /** Where the Home card gets the last answer from (the shared checkout session in the app). */
@@ -521,6 +523,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el('p', { className: 'pc-empty', text: 'Ask your glasses “Can I afford this?” and the answer shows up here.' }),
     emptyNext('home-answer'),
   );
+  const answerHeard = el('p', { className: 'pc-answer-reason', testId: 'home-answer-heard' });
   const answerSave = button('Save for later', 'home-answer-save', () => options.lastAnswer?.save(), 'pc-primary');
   const answerSavedNote = el('span', { className: 'pc-saved-note', text: 'Saved for later ✓', testId: 'home-answer-saved' });
   const answerOpenSaved = button('See saved', 'home-answer-open-saved', () => goTo('saved', true), 'pc-quiet');
@@ -533,6 +536,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     answerVerdict,
     answerReason,
     answerAi,
+    answerHeard,
     answerActions,
   );
 
@@ -1306,8 +1310,50 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       saved !== null ? BYOK_PROVIDER_LABEL[saved.provider] : hostedOn ? 'Included demo AI' : 'On this phone',
     );
   };
+  // Voice with the saved key: one session-only switch (the clip goes to the provider with the user's key, never kept).
+  const voice = options.byok?.voice;
+  const byokVoiceNote = el('p', { className: 'pc-note', testId: 'byok-voice-note' });
+  const byokVoiceSwitch = el('button', {
+    className: 'pc-switch',
+    testId: 'byok-voice-switch',
+    attrs: { type: 'button', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Voice: turn speech to text on' },
+  });
+  const byokVoiceStatus = el('p', { className: 'pc-status', testId: 'byok-voice-status', attrs: { role: 'status' } });
+  const byokVoice = el(
+    'div',
+    { className: 'pc-byok-voice', testId: 'byok-voice', attrs: { role: 'group', 'aria-label': 'Voice' } },
+    el('p', { className: 'pc-item-title', text: 'Voice' }),
+    byokVoiceNote,
+    byokVoiceSwitch,
+    byokVoiceStatus,
+  );
+  byokVoice.hidden = voice === undefined;
+  const paintVoice = (consent: boolean, message: string | null): void => {
+    const saved = options.byok?.saved() ?? null;
+    const supported = saved !== null && byokSupportsStt(saved.provider);
+    setText(
+      byokVoiceNote,
+      saved === null
+        ? 'Voice needs your own API key. Add one above, or type what you’d buy.'
+        : supported
+          ? VOICE_TEXT.consent(BYOK_BILLING_NAME[saved.provider])
+          : VOICE_TEXT.unsupported,
+    );
+    byokVoiceSwitch.hidden = !supported;
+    byokVoiceSwitch.setAttribute('aria-checked', String(supported && consent));
+    setText(byokVoiceSwitch, supported && consent ? 'On' : 'Off');
+    setText(byokVoiceStatus, message ?? '');
+    byokVoiceStatus.hidden = message === null;
+  };
+  let voiceState = { consent: false, message: null as string | null };
+  byokVoiceSwitch.addEventListener('click', () => voice?.setConsent(byokVoiceSwitch.getAttribute('aria-checked') !== 'true'));
+  voice?.subscribe((st) => {
+    voiceState = { consent: st.consent, message: st.message };
+    paintVoice(st.consent, st.message);
+  });
   const renderByok = (): void => {
     const saved = options.byok?.saved() ?? null;
+    paintVoice(voiceState.consent, voiceState.message);
     if (saved && saved.provider !== chosenProvider() && byokInput.value === '') {
       byokProvider.value = saved.provider;
     }
@@ -1340,6 +1386,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     byokEgress,
     byokHint,
     byokStatus,
+    byokVoice,
   );
   byokBlock.hidden = !options.byok;
   renderByok();
@@ -3102,7 +3149,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     answerReason.hidden = a === null || a.reason === '';
     answerAi.hidden = a === null || !a.aiLabel;
     answerActions.hidden = a === null || (!a.canSave && !a.saved);
+    answerHeard.hidden = a === null || a.heard === undefined;
     if (a) {
+      setText(answerHeard, a.heard ?? '');
       setText(answerOrigin, a.origin === 'phone' ? 'From this phone' : 'From your glasses');
       const verdictText = maskInline(`${DECISION_WORDS[a.decision]}${a.title ? ` · ${a.title}` : ''}`);
       const reasonText = maskInline(a.reason);
