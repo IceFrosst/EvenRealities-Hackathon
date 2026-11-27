@@ -1,6 +1,11 @@
 # Project status
 
-_Last updated: 2026-11-26_
+_Last updated: 2026-11-27_
+
+## Stripe subscription (preview only)
+- The $2/month plan with a 14-day trial is available in Stripe **test mode** on `two-cents-preview`. Fixed a Checkout 502: the sandbox account defaults to Managed Payments and the test product has no tax code. The checkout request opts out in test mode only. The live site and judge access are unchanged; `PLAN_GATE=0` on preview.
+- Real Stripe verified the USD 200-cent monthly test price, the hosted trial page, and a session with $0 due today and card available. The hosted page did not render its payment fields in the automated browser, so real sandbox completion, portal entry, and cancellation are **not verified**. A manual test-card run is next; live seller/tax setup, account recovery and entitlement review remain separate.
+- Gates: both typechecks, app build, 75 focused backend tests, 143 focused app tests, 195 privacy tests, and 90 desktop/mobile browser assertions with mocked Stripe passed. Sandbox-only change independently accepted (`f2627587-0267-4485-9033-6e4b2e0b8238`); preview was deployed with its own rate-limit namespace. See [billing runbook](backend/BILLING.md).
 
 ## Implemented
 - **Two Cents** (previous working name: PocketCap) is the confirmed product name. The code stays under `pocketcap/` and keeps package ID `com.pocketcap.g2`. Current milestones: M1–M4 keyless preview, M5 mock explanation and speech, M6 seven-locale parser and lens integration, and M7 desktop timing harness. M5–M7 are partial; see `.pi/INVARIANTS.md`.

@@ -3,8 +3,10 @@
 Hackathon setup: Stripe **test mode**. No real charge; use card `4242 4242 4242 4242`. Card data is typed on Stripe's
 hosted pages only; this Worker and the app never see it. Sources: docs.stripe.com (Checkout Sessions, Subscriptions,
 Billing Portal sessions, Prices). The test-mode Product/Price exists (`STRIPE_PRICE_ID` in `wrangler.toml` is that sandbox
-price); the Worker code has still not been run against live Stripe traffic, and the tests use a mocked `fetch`
-(`test/billing.test.ts`). The committed price id belongs to **one** Stripe account: deploying against another account (or live
+price); checkout session creation has been verified directly against Stripe test mode, and automated tests use a mocked
+`fetch` (`test/billing.test.ts`). Sandbox Checkout explicitly opts out of Stripe Managed Payments for this session: the
+account enables it by default, but Stripe rejects this test product without a tax code. Live mode leaves the merchant's
+Managed Payments setting unchanged; decide tax configuration as part of live activation. The committed price id belongs to **one** Stripe account: deploying against another account (or live
 mode) needs `scripts/stripe-setup.mjs` run with that account's key and the printed id set as `STRIPE_PRICE_ID`, otherwise checkout fails with 502.
 
 ## Config (one flag)
@@ -63,7 +65,8 @@ Never gated: requests with the user's own key (BYOK headers, including BYOK `/v1
 2. `wrangler secret put STRIPE_SECRET_KEY`; set vars `STRIPE_PRICE_ID` (from step 1) and `STRIPE_MODE=test` in `wrangler.toml` (or the dashboard).
 3. Stripe dashboard (test mode): Settings > Billing > Customer portal: save a configuration (allow payment-method updates; cancellation is done in-app), else `portal` fails with 502.
 4. Optionally `PLAN_GATE=1` once the plan should be required for the hosted AI. `npm --prefix ../pocketcap run build && wrangler deploy`.
-5. Going live later: new live key + `node scripts/stripe-setup.mjs` with it, secret, `STRIPE_PRICE_ID`, `STRIPE_MODE=live` (the label disappears; tax/terms/refund policy are outside this change).
+5. Preview deployments must explicitly target `two-cents-preview`, stay in `STRIPE_MODE=test` with `PLAN_GATE=0`, and use a separate rate-limit namespace (reserved for this preview: `731127`, not production's `7311`). Use a temporary copy of `wrangler.toml` in `backend/` with that namespace replaced, and pass it as `wrangler deploy --config <copy> --name two-cents-preview`; do not deploy the temporary config to production.
+6. Going live later requires owner approval: new live key + `node scripts/stripe-setup.mjs` with it, secret, `STRIPE_PRICE_ID`, `STRIPE_MODE=live` (the label disappears; tax/terms/refund policy are outside this change).
 
 ## Known limits
 - No webhook: entitlement is the live subscription status (10-minute cache), so a cancel/expiry reaches the gate within 10 minutes. Failed renewals show as `past_due`/`unpaid` (not entitled).

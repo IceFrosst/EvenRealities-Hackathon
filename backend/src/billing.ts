@@ -151,6 +151,9 @@ export function checkoutForm(env: BillingEnv, origin: string): Record<string, st
     'subscription_data[trial_period_days]': String(TRIAL_DAYS),
     'subscription_data[metadata][app]': APP_TAG,
     payment_method_collection: 'always',
+    // The sandbox account defaults to Managed Payments, which rejects this test product without a tax code.
+    // Do not override the merchant's Managed Payments setting for live checkout.
+    ...(stripeMode(env) === 'test' ? { 'managed_payments[enabled]': 'false' } : {}),
     // Literal Stripe placeholder; the form encoder turns the braces into %7B/%7D and Stripe decodes them back.
     success_url: `${origin}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/?billing=cancel`,

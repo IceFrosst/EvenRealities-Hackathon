@@ -73,11 +73,17 @@ describe('POST /v1/billing/checkout', () => {
     expect(Object.fromEntries(form)).toEqual({
       mode: 'subscription', 'line_items[0][price]': PRICE, 'line_items[0][quantity]': '1',
       'subscription_data[trial_period_days]': '14', 'subscription_data[metadata][app]': 'two-cents',
-      payment_method_collection: 'always',
+      payment_method_collection: 'always', 'managed_payments[enabled]': 'false',
       success_url: 'https://w.test/?billing=success&session_id={CHECKOUT_SESSION_ID}',
       cancel_url: 'https://w.test/?billing=cancel',
     });
     expect(JSON.stringify([...form])).not.toContain('evil.example');
+  });
+  it('does not override the merchant Managed Payments setting in live mode', async () => {
+    const f = fetchSpy().mockResolvedValue(stripeJson({ url: 'https://checkout.stripe.com/c/pay/cs_live_x' }));
+    const live = billingEnv({ STRIPE_MODE: 'live', STRIPE_SECRET_KEY: 'sk_live_' + 'b'.repeat(24) });
+    expect((await run('/v1/billing/checkout', {}, live)).status).toBe(200);
+    expect(call(f).form.has('managed_payments[enabled]')).toBe(false);
   });
   it('accepts a body without returnUrl, rejects bad shapes and oversized bodies', async () => {
     fetchSpy().mockResolvedValue(stripeJson({ url: 'https://checkout.stripe.com/c/pay/x' }));
