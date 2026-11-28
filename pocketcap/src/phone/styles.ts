@@ -455,11 +455,12 @@ ${categoryClasses}
 .pc-phone .pc-week { gap: 6px; }
 .pc-phone .pc-week-coverage { color: var(--pc-muted); font-size: 13px; }
 .pc-phone ul.pc-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 0; margin: 6px 0 0; list-style: none; }
-.pc-phone .pc-week-day { position: relative; min-width: 0; display: grid; grid-template-rows: auto 38px auto; justify-items: center; align-items: end; gap: 4px; color: var(--pc-muted); font-size: 11px; font-weight: 600; }
-.pc-phone .pc-week-amount { max-width: 100%; overflow-wrap: anywhere; text-align: center; color: var(--pc-ink); font-variant-numeric: tabular-nums; }
+.pc-phone .pc-week-day { position: relative; min-width: 0; display: grid; grid-template-rows: 64px auto; justify-items: center; gap: 4px; color: var(--pc-muted); font-size: 11px; font-weight: 600; }
+.pc-phone .pc-week-plot { --pc-week-height: calc(var(--pc-week-ratio, 0) * 38px); position: relative; width: 100%; display: grid; justify-items: center; align-items: end; }
+.pc-phone .pc-week-amount { position: absolute; inset-inline: 0; bottom: calc(var(--pc-week-height) + 4px); overflow-wrap: anywhere; text-align: center; line-height: 1.15; color: var(--pc-ink); font-variant-numeric: tabular-nums; }
 .pc-phone .pc-week-day[aria-current='date'] .pc-week-label { color: var(--pc-ink); }
 .pc-phone .pc-week-track { display: flex; align-items: end; width: min(70%, 28px); height: 100%; border-bottom: 1px solid var(--pc-control-border); }
-.pc-phone .pc-week-bar { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--pc-control-border); }
+.pc-phone .pc-week-bar { display: block; width: 100%; height: var(--pc-week-height); border-radius: 4px 4px 0 0; background: var(--pc-control-border); }
 .pc-phone .pc-week-day[aria-current='date'] .pc-week-bar { background: var(--pc-ink); }
 .pc-phone .pc-saved-note { font-weight: 600; color: var(--pc-ok); font-size: 15px; }
 .pc-phone .pc-row-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

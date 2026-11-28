@@ -611,7 +611,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const label = el('span', { className: 'pc-week-label', attrs: { 'aria-hidden': 'true' } });
     const accessible = el('span', { className: 'visually-hidden' });
     const cell = el('li', { className: 'pc-week-day', testId: `home-week-day-${i}` },
-      amount, el('span', { className: 'pc-week-track', attrs: { 'aria-hidden': 'true' } }, bar), label, accessible,
+      el('span', { className: 'pc-week-plot', attrs: { 'aria-hidden': 'true' } }, amount, el('span', { className: 'pc-week-track' }, bar)), label, accessible,
     );
     return { cell, amount, bar, label, accessible };
   });
@@ -637,13 +637,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       const name = weekNames[new Date(iso).getUTCDay()]!;
       const noCoverage = !day.cardCovered && day.cashCents === 0;
       const value = day.cents / 100;
-      setText(amount, privacy ? '•••' : noCoverage ? '—' : day.cents === 0 ? '0' : `${CURRENCY_SYMBOLS[cur]}${(value >= 100 ? compactDayNumber : dayNumber).format(value)}`);
+      const shown = privacy ? '•••' : noCoverage ? '—' : day.cents === 0 ? '' : `${CURRENCY_SYMBOLS[cur]}${(value >= 100 ? compactDayNumber : dayNumber).format(value)}`;
+      setText(amount, shown);
+      amount.hidden = shown === '';
       setText(label, day.today ? 'Today' : name.slice(0, 3));
       setText(accessible, `${day.today ? 'Today, ' : ''}${name}, ${shortDay(iso)}: ${privacy ? 'amount hidden' : noCoverage ? 'card data unavailable, no cash logged' : `${eur(day.cents)}${day.cardCovered ? '' : ' in logged cash'}`}`);
       if (day.today) cell.setAttribute('aria-current', 'date');
       else cell.removeAttribute('aria-current');
       bar.hidden = privacy || day.cents === 0;
-      bar.style.height = bar.hidden ? '' : `${Math.max(8, Math.round((day.cents / peak) * 100))}%`;
+      cell.style.setProperty('--pc-week-ratio', bar.hidden ? '0' : String(Math.max(0.08, day.cents / peak)));
     }
     homeWeek.hidden = false;
   }

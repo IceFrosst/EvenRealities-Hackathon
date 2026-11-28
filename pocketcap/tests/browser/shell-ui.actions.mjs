@@ -313,7 +313,13 @@ async function walk({ page, viewport }) {
     const week = page.locator(T('home-week'));
     const weekDays = week.getByRole('listitem');
     check(p('Home: spending chart is the last seven days, ending today, with no selection UI'), (await weekDays.count()) === 7 && /Wednesday, 18 Nov/.test(await weekDays.first().textContent()) && (await weekDays.last().getAttribute('aria-current')) === 'date' && (await week.getByRole('button').count()) === 0 && (await page.locator(T('home-week-detail')).count()) === 0);
-    check(p('Home: currency on nonzero bars, no big weekly total or generic caption'), (await week.locator('.pc-week-amount').allTextContents()).join('|') === '0|0|€350|0|0|€15|0' && (await page.locator(T('home-week-total')).count()) === 0 && (await page.isHidden(T('home-week-coverage'))));
+    check(p('Home: only nonzero bars have currency labels'), (await week.locator('.pc-week-amount:visible').allTextContents()).join('|') === '€350|€15' && (await page.locator(T('home-week-total')).count()) === 0 && (await page.isHidden(T('home-week-coverage'))));
+    check(p('Home: amounts sit directly above each bar, regardless of bar height'), await weekDays.evaluateAll((days) => days.every((day) => {
+      const bar = day.querySelector('.pc-week-bar');
+      if (bar.hidden) return day.querySelector('.pc-week-amount').hidden;
+      const gap = bar.getBoundingClientRect().top - day.querySelector('.pc-week-amount').getBoundingClientRect().bottom;
+      return gap >= 2 && gap <= 5;
+    })));
     await week.scrollIntoViewIfNeeded();
     await shot(`app-${scheme}-home-week`);
     await page.click(T('privacy-toggle'));
