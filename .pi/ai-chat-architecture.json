@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "scope": "Two Cents read-only full-context BYOK chat; writes are a separate release",
+  "design": "docs/design/TWO_CENTS_AI_CHAT.md",
+  "workflowRunId": "c68cfc30-ffde-46cc-b9cb-3a68417be78a",
+  "seats": [
+    {"seat":"claude","model":"anthropic/claude-fable-5-2","runId":"cfd9bb25-b889-4f06-a6a9-61b6136f8f8a","status":"quota-blocked"},
+    {"seat":"openai","model":"openai-codex/gpt-6.1-sol","runId":"cf36bda4-2474-4c2a-9214-56ae41e2a834","artifact":".pi/council/chat-openai.md","status":"completed"},
+    {"seat":"gemini","model":"antigravity-acp/gemini-4-neon:high","runId":"11d01ecc-6001-4d41-ab28-d9920e659df7","artifact":".pi/council/chat-gemini.md","verifiedProxyModel":"gemini-4-neon-high","status":"completed"}
+  ],
+  "ownerWaiver": {"date":"2026-11-29","scope":"missing Claude seat only","reason":"Weekly quota; owner selected Proceed without Claude"},
+  "releaseStatus":"pending"
+}

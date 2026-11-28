@@ -1,6 +1,6 @@
 # Two Cents AI chat — design preflight
 
-Status: **pending; no real-data chat implementation or release accepted**. Owner chose explicit consent for full financial context. Existing local notes, deterministic answers, original provider explanation and interpretation policies remain unchanged.
+Status: **owner waived the Claude seat on 2026-11-29 after the weekly quota blocked that seat; implementation may proceed, but no real-data release is accepted yet**. Owner chose explicit consent for full financial context. Existing local notes, deterministic answers, original provider explanation and interpretation policies remain unchanged.
 
 ## Proposed first release
 
@@ -12,7 +12,7 @@ The deterministic engine remains the only source of affordability verdicts and l
 
 ## Council evidence (2026-11-29, Vilnius)
 
-Workflow `c68cfc30-ffde-46cc-b9cb-3a68417be78a`, blind requirements only. OpenAI `openai-codex/gpt-6.1-sol` (`cf36bda4-2474-4c2a-9214-56ae41e2a834`) and Gemini `antigravity-acp/gemini-4-neon:high` (`11d01ecc-6001-4d41-ab28-d9920e659df7`) completed. Actual Neon verified in ACP proxy log for the run (`20261128-235835`, `gemini-4-neon-high`). Their outputs are preserved in the workflow artifacts `.pi/council/chat-openai.md` and `.pi/council/chat-gemini.md`. Claude `anthropic/claude-fable-5-2` (`cfd9bb25-b889-4f06-a6a9-61b6136f8f8a`) was blocked by weekly quota. Keep that seat pending; no owner waiver yet. The reviews support a read-only first release and separate validated proposal rollout; this document is a draft, not design acceptance.
+Workflow `c68cfc30-ffde-46cc-b9cb-3a68417be78a`, blind requirements only. OpenAI `openai-codex/gpt-6.1-sol` (`cf36bda4-2474-4c2a-9214-56ae41e2a834`) and Gemini `antigravity-acp/gemini-4-neon:high` (`11d01ecc-6001-4d41-ab28-d9920e659df7`) completed. Actual Neon verified in ACP proxy log for the run (`20261128-235835`, `gemini-4-neon-high`). Their outputs are preserved in the workflow artifacts `.pi/council/chat-openai.md` and `.pi/council/chat-gemini.md`. Claude `anthropic/claude-fable-5-2` (`cfd9bb25-b889-4f06-a6a9-61b6136f8f8a`) was blocked by weekly quota. Claude did not complete; the owner explicitly waived that seat for this feature. The completed reviews support a read-only first release and a separate validated proposal rollout; treat those as separate verification gates.
 
 ## Implementation gates (pending)
 
