@@ -1,3 +1,4 @@
+import { CHAT_DISCLOSURE, type ChatSession, type ChatContext } from '../app/aiChat.ts';
 /**
  * DOM view of the Two Cents phone app: the screen the Even app WebView loads. Safe DOM creation
  * only (createElement + textContent; never HTML string parsing). Persistent forms keep focus and
@@ -94,6 +95,7 @@ export interface LastAnswerSource {
 }
 
 export interface MountOptions {
+  readonly chat?: { session: ChatSession; context(includeNote: boolean): ChatContext };
   /** Shown above the screens, e.g. for the isolated harness: "actions go to a test fixture". */
   readonly harnessNotice?: string;
   /** Inject the scoped stylesheet into document.head (default true). */
@@ -1791,23 +1793,72 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   planHost = settingsScreen.querySelector('[data-testid="settings-group-explain"] .pc-settings-list');
   renderPlan();
-  // AI chat: an honest placeholder. Nothing is connected, no messages, no network.
   const chatHeading = el('h1', { text: 'AI chat', testId: 'chat-heading', attrs: { id: 'pc-h-chat', tabindex: '-1' } });
-  const chatScreen = screen(
-    'chat',
-    el(
-      'section',
-      { className: 'pc-section pc-static pc-chat', testId: 'section-chat', attrs: { 'aria-labelledby': 'pc-h-chat' } },
-      chatHeading,
-      el(
-        'div',
-        { className: 'pc-chat-empty', testId: 'chat-empty' },
-        el('span', { className: 'pc-chat-glyph' }, tabIcon('chat')),
-        el('p', { className: 'pc-chat-title', text: 'AI chat is not available yet' }),
-        el('p', { className: 'pc-note', text: 'This space is reserved for asking about your spending in words. Nothing is connected here yet, and nothing you do in the app is sent anywhere from this tab.' }),
-      ),
-    ),
-  );
+  const chatBody = el('div', { className: 'pc-stack' });
+  let includeNote = false;
+  let sending = false;
+  const renderChat = (): void => {
+    const session = options.chat?.session;
+    chatBody.replaceChildren();
+    const saved = options.byok?.saved();
+    if (!saved) {
+      chatBody.append(el('p', { text: 'Save your own AI key in Settings to set up chat.' }), button('Set up AI key', 'chat-setup', () => goTo('settings', false)));
+      return;
+    }
+    if (!session?.available) { chatBody.append(el('p', { text: 'Chat is unavailable on this server. Nothing is sent.' })); return; }
+    chatBody.append(el('p', { text: `Your ${BYOK_BILLING_NAME[saved.provider]} key · Informational only` }));
+    if (!session.consented) {
+      includeNote = false;
+      const note = el('input', { testId: 'chat-note', attrs: { type: 'checkbox' } });
+      note.addEventListener('change', () => { includeNote = note.checked; });
+      chatBody.append(el('p', { text: CHAT_DISCLOSURE }), el('label', {}, note, document.createTextNode('Include remembered note (optional)')),
+        button('Allow for this session', 'chat-allow', () => { session.consent(includeNote); renderChat(); }, 'pc-primary'),
+        button('Not now', 'chat-deny', () => { session.revoke(); goTo('home', false); }));
+      return;
+    }
+    for (const message of session.messages) chatBody.append(el('p', { text: message.question }), el('p', { text: message.reply, className: 'pc-chat-reply' }));
+    const question = el('textarea', { testId: 'chat-question', attrs: { maxlength: '2000', 'aria-label': 'One question', rows: '3' } });
+    const status = el('p', { attrs: { role: 'status' } });
+    let reviewed: ReturnType<NonNullable<typeof options.chat>['context']> | null = null;
+    const fingerprint = (c: NonNullable<typeof reviewed>): string => JSON.stringify({ ...c, asOf: '' });
+    const review = el('p', { testId: 'chat-context-review', attrs: { 'aria-live': 'polite' } });
+    chatBody.append(question, button('Review context for this question', 'chat-review', () => {
+      reviewed = options.chat!.context(includeNote);
+      const missing = reviewed.coverage.missing;
+      const categories = ['balances', 'cash', 'spending', 'goals', 'bills', 'payday', 'limits', 'note'];
+      const present = categories.filter(k => !missing.includes(k as typeof missing[number]));
+      review.textContent = `${present.length ? 'Present: ' + present.join(', ') : 'No connected data'}. Missing: ${missing.length ? missing.join(', ') : 'none'}. Range: ${reviewed.coverage.from} to ${reviewed.coverage.to}. Source: ${present.length ? reviewed.coverage.source : 'none connected'}. Truncated: ${reviewed.coverage.truncated ? 'yes' : 'no'}. History is session-only; reloading clears it.`;
+    }), review, button('Send question', 'chat-send', () => {
+      if (sending || !session.consented) return;
+      const current = options.chat!.context(includeNote);
+      if (!reviewed || fingerprint(current) !== fingerprint(reviewed)) {
+        reviewed = null;
+        status.textContent = 'Review current context before sending. Context may have changed.';
+        return;
+      }
+      const approved = reviewed;
+      reviewed = null;
+      sending = true;
+      status.textContent = 'Sending…';
+      void (async () => {
+        try { await session.send(question.value, approved); }
+        catch { status.textContent = 'Chat unavailable or question unsafe. Nothing was changed.'; return; }
+        finally { sending = false; }
+        renderChat();
+      })();
+    }, 'pc-primary'), status,
+    button('Clear history', 'chat-clear', () => { session.clear(); renderChat(); }),
+    button('Revoke consent', 'chat-revoke', () => { session.revoke(); renderChat(); }));
+  };
+  const chatScreen = screen('chat', el('section', { className: 'pc-section pc-static pc-chat', attrs: { 'aria-labelledby': 'pc-h-chat' } }, chatHeading, chatBody));
+  const onChatVisibility = (): void => {
+    if (document.visibilityState === 'hidden') { options.chat?.session.revoke(); renderChat(); }
+  };
+  document.addEventListener('visibilitychange', onChatVisibility);
+  const unsubscribeChatByok = options.byok?.subscribe?.(renderChat);
+  const unsubscribeChatHostedAi = options.hostedAi?.subscribe(renderChat);
+  const unsubscribeChatSession = options.chat?.session.subscribe?.(renderChat);
+  renderChat();
   screens.append(homeScreen, spendingScreen, chatScreen, settingsScreen);
 
   // ------------------------------------------------------------ tab bar
@@ -1851,6 +1902,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, spending: spendingScreen, chat: chatScreen, settings: settingsScreen };
   let currentTab: PhoneTab = 'home';
   function goTo(target: PhoneTarget, focusHeading: boolean): void {
+    if (target === 'chat') renderChat();
     const tab: PhoneTab = target === 'saved' ? 'home' : target;
     const changed = tab !== currentTab;
     currentTab = tab;
@@ -3479,10 +3531,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setSaveStatus,
     destroy: () => {
       hideWishToast();
+      document.removeEventListener('visibilitychange', onChatVisibility);
       unsubscribe();
       unsubscribeAnswer?.();
       unsubscribeByok?.();
       unsubscribeHostedAi?.();
+      unsubscribeChatByok?.();
+      unsubscribeChatHostedAi?.();
+      unsubscribeChatSession?.();
       unsubscribePlan?.();
       app.remove();
     },

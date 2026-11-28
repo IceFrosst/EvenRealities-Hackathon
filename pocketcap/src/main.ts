@@ -1,3 +1,5 @@
+import { ChatSession } from './app/aiChat.ts';
+import { buildChatContext } from './app/aiChatContext.ts';
 import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
@@ -199,6 +201,7 @@ interface AppMemory {
   readonly byok: ByokHooks;
   /** Optional server-funded demo AI discovered via /health. */
   readonly hostedAi: HostedAiHooks;
+  readonly chat: ChatSession;
   /** The Two Cents plan (Stripe Checkout); billing is offered only when the server says it is set up. */
   readonly plan: PlanController;
   /** True when the server-funded demo AI is currently handling AI requests (no BYOK key saved). */
@@ -572,6 +575,19 @@ function renderApp(
     resetData: () => memory.reset(),
     byok: memory.byok,
     hostedAi: memory.hostedAi,
+    chat: { session: memory.chat, context: (includeNote) => {
+      const xs = exchange.status(), es = etherfi.status();
+      const realAccountPresent = xs.saved || xs.provider !== null || ((es.phase === 'connected' || es.phase === 'connecting') && !es.sample) || etherfi.canResume();
+      const competingSources = xs.phase === 'connected' && es.phase === 'connected';
+      const source = competingSources ? null : xs.phase === 'connected' ? xs : es.phase === 'connected' ? es : null;
+      const bank = state.liveBank();
+      // With two connected sources the untagged bank cannot be attributed safely.
+      const matchingBank = source && !(xs.phase === 'connected' && es.phase === 'connected')
+        && bank?.fetchedAtIso === source.updatedAtIso ? bank : null;
+      const card = source === xs ? exchange.cardSpending() : source === es ? etherfi.cardSpending() : null;
+      return buildChatContext({ snapshot: state.snapshot(), setup: state.getSetup(), nowIso: new Date().toISOString(), realAccountPresent, competingSources,
+        bank: matchingBank, card: source?.spending === 'ready' ? card : null, cardFetchedAtIso: source?.updatedAtIso ?? null, cashEntries: state.cashEntries(), includeNote, note: memory.spendingNote.note() });
+    } },
     plan: hooksOf(memory.plan, 'settings'),
     spendingNote: memory.spendingNote,
     ...(browserHarness
@@ -945,6 +961,8 @@ async function boot(root: HTMLElement): Promise<void> {
   // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain and /v1/interpret.
   let byokCred: ByokCredential | null = null;
   const hostedAi = createHostedAiController();
+  const chat = new ChatSession((url, init) => window.fetch(url, { ...init, redirect: 'error' }));
+  let chatCapability = false;
   // The Two Cents plan: created once the encrypted store is read (below). Until then (and in builds without a server) the
   // included AI behaves exactly as before.
   let planCtl: PlanController | null = null;
@@ -1008,6 +1026,7 @@ async function boot(root: HTMLElement): Promise<void> {
   );
   const loaded = await persistence.load();
   byokCred = persistence.byok();
+  chat.configure(chatCapability, byokCred);
   if (byokCred !== null) syncAiRoute();
   planCtl = new PlanController(
     {
@@ -1049,6 +1068,7 @@ async function boot(root: HTMLElement): Promise<void> {
           const cred: ByokCredential = { provider, key };
           if (!(await persistence.setByok(cred))) return false;
           byokCred = cred;
+          chat.configure(chatCapability, byokCred);
           syncAiRoute();
           speech.refresh();
           notify();
@@ -1059,6 +1079,7 @@ async function boot(root: HTMLElement): Promise<void> {
           // Only forget the key in this session once the encrypted store no longer holds it.
           if (!(await persistence.setByok(null))) return false;
           byokCred = null;
+          chat.configure(chatCapability, null);
           syncAiRoute();
           speech.setConsent(false); // the voice consent was for that key
           speech.refresh();
@@ -1082,6 +1103,7 @@ async function boot(root: HTMLElement): Promise<void> {
       };
     })(),
     hostedAi,
+    chat,
     plan: planCtl,
     isHostedAiActive: isHostedActive,
     spendingNote: { note: () => persistence.note(), setNote: (value) => persistence.setNote(value) },
@@ -1175,6 +1197,8 @@ async function boot(root: HTMLElement): Promise<void> {
   if (!MOCK_ROUTES) {
     // One GET /health tells us both the hosted AI and (when the server has it) the plan flags: no extra request.
     void probeHealth((input, init) => window.fetch(input, init)).then(async (health) => {
+      chatCapability = health.chat;
+      chat.configure(chatCapability, byokCred);
       if (health.hostedAi !== null) hostedAi.setAvailable(health.hostedAi);
       await planCtl.setConfig(parseBillingConfig(health.billing));
       if (billingReturn?.kind === 'success') await planCtl.confirmSession(billingReturn.sessionId);

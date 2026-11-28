@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-11-29_
 
 ## Stripe subscription (preview only)
 - The $2/month plan with a 14-day trial is available in Stripe **test mode** on `two-cents-preview`. Fixed a Checkout 502: the sandbox account defaults to Managed Payments and the test product has no tax code. The checkout request opts out in test mode only. The live site and judge access are unchanged; `PLAN_GATE=0` on preview.
@@ -16,8 +16,11 @@ _Last updated: 2026-11-27_
 - Validation: independent review accepted, app typecheck/build and 133 focused tests passed, plus the desktop/mobile shell, phone, billing and speech browser checks. Live charges and production are unchanged. Next: finish the separate onboarding flow and verify Stripe's test-card completion in a regular browser.
 
 ## Phone navigation and AI chat
-- Settings moved to the header gear next to Hide amounts. The Home hero shows the current money source in plain text; the old header pill is gone. The bottom navigation is Home, Spending, AI chat. Until the chat integration is ready, this tab explicitly says it is unavailable; it sends nothing.
-- Typecheck, app build, 108 focused tests and strict desktop/mobile shell, phone and mocked source flows passed. Next: integrate consent-gated BYOK read-only chat with the separate reviewed backend before any real-data release.
+- Header/nav change remains intact: Settings is the gear next to Hide amounts; bottom navigation is Home, Spending, AI chat.
+- Phone read-only AI chat is wired to `/v1/chat` and off by default. It is enabled only when backend `/health` returns `chat: true`, a BYOK key is saved, and the user grants per-session consent. Each send requires explicitly reviewing the current context (present/missing categories, date range, source, truncation); stale context is rejected.
+- Context is real-only in production: no sample or fixture records, competing connected sources fail closed, and the remembered note is opt-in.
+- Accepted initial-release scope: chat history is session-only and held in memory only. It is cleared on Clear, Revoke, reload, and when the page goes to background (`visibilitychange` to hidden); nothing is persisted in plaintext. Clearing or revoking cannot retract data already sent.
+- Validation gates: typecheck, app build, focused unit suites, and desktop/mobile (1440/390) browser chat checks with 0 page errors and 0 HTTP >=400. Live backend deployment (`CHAT_ENABLED=1`) and real-provider verification remain off/pending.
 
 ## Onboarding completion (feature branch)
 - Add or remove multiple optional goals with one payday; validation is atomic and preserves already allocated money. Home still shows the primary goal. Category-limit inputs only appear when enabled; leaving the box off does not clear existing caps.

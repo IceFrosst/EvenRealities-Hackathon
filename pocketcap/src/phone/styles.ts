@@ -1181,6 +1181,11 @@ ${categoryClasses}
   .pc-phone .pc-actions.pc-wide button { flex: 1 1 auto; }
   .pc-phone form.pc-stack > button { align-self: stretch; }
 }
+.pc-phone .pc-chat .pc-stack { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
+.pc-phone .pc-chat p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.pc-phone .pc-chat textarea { width: 100%; min-height: 96px; box-sizing: border-box; }
+.pc-phone .pc-chat label { display: flex; gap: 10px; align-items: center; }
+.pc-phone .pc-chat-reply { white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) {
   .pc-phone *, .pc-phone *::before, .pc-phone *::after { transition-duration: 0.01ms !important; animation: none !important; }
 }

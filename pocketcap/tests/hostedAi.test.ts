@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHostedAiController, probeHostedAi } from '../src/app/hostedAi.ts';
+import { createHostedAiController, probeHostedAi, probeHealth } from '../src/app/hostedAi.ts';
 import type { ByokCredential } from '../src/app/byokKeys.ts';
 import {
   BFF_EXPLAIN_PATH,
@@ -207,5 +207,16 @@ describe('hosted demo AI orchestration with PocketCapCheckoutSession', () => {
     expect(view.interpretation).toEqual({ provider: 'openrouter', mode: 'LOCAL_FALLBACK', hosted: true });
     expect(view.explanation?.source).toBe('verified_facts_fallback');
     expect(view.explanation?.text).toBe(view.result?.detailText);
+  });
+});
+
+ describe('chat capability', () => {
+  it('requires an explicit boolean chat independently of hosted AI and billing', async () => {
+    for (const chat of [undefined, false, 'true', 1, true]) {
+      const result = await probeHealth(async () => new Response(JSON.stringify({ ok: true, hostedAi: 'openai', chat, billing: { enabled: true } }), { headers: { 'content-type': 'application/json' } }));
+      expect(result.chat).toBe(chat === true);
+      expect(result.hostedAi).toBe('openai');
+      expect(result.billing).toEqual({ enabled: true });
+    }
   });
 });

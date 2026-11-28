@@ -226,7 +226,7 @@ describe('sample data is disclosed once per surface', () => {
     // Settings is the header gear beside the eye (rightmost); the bottom nav is Home, Spending, AI chat.
     expect(phoneView).toContain("el('div', { className: 'pc-appbar-right' }, privacyToggle, settingsBtn)");
     expect(phoneView).toContain("button('Settings', 'tab-settings', () => goTo('settings', false), 'pc-iconbtn')");
-    expect(phoneView).toContain("'AI chat is not available yet'");
+    expect(phoneView).toContain("'Chat is unavailable on this server. Nothing is sent.'");
     expect(phoneView).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket/);
     expect(phoneView).toMatch(/function openAbout\(\): void \{\s*openSetting\(aboutDetails\);/);
     expect(phoneView).toContain("'data-status-source'");
