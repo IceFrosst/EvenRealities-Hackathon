@@ -67,7 +67,7 @@ describe('model', () => {
 
 describe('first-run view', () => {
   it('has a provider step between Money source and Connect, one decision per screen', () => {
-    expect(view).toContain("'source', 'provider', 'connect', 'currency', 'goal', 'limits', 'tip'");
+    expect(view).toContain("'currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip'");
     expect(view).toContain("'exchange-connect'");
     expect(view).toContain("'exchange-panel'");
     expect(view).toContain("'exchange-bybit-note'");

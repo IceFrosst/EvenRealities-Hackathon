@@ -180,6 +180,8 @@ export interface OnboardingOptions {
   readonly onSetupChange?: () => void;
   /** The home currency was picked or suggested by a connected source: apply it to the session. */
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
+  /** The person explicitly picked a home currency (even if it matches the default EUR). */
+  readonly onHomeCurrencyChosen?: () => void;
   /** Current profile defaults for the Payday and goal step. */
   readonly initialProfile?: () => OnboardingProfileDefaults | null;
   /** Category rows for the Limits step (a few common categories, each with its current limit text if any). */
@@ -190,17 +192,17 @@ export interface OnboardingOptions {
   readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => Promise<string | null>;
 }
 
-/** The first-run screens, in order. Connect appears only for ether.fi or a wallet. */
-type Screen = 'welcome' | 'source' | 'provider' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';
+/** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet. */
+type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip';
 
 /**
- * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Money source ->
- * Connect (ether.fi or wallet only) -> Home currency -> Goal -> Limits -> glasses tip, with Back
- * and Skip on every step and one primary button pinned at the bottom. The model stays on step 1
- * through Money source, Connect and Home currency and moves to step 2 on Goal / Limits / tip.
- * Explanations are made on this phone, so there is no step for them. Performs no network or storage
- * access itself; the host remembers the finished choice through `onSetupChange`. A model that is
- * already done (a remembered setup) shows no first run, only the Settings summary.
+ * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Home currency ->
+ * Goal -> Limits -> Money source -> Connect (ether.fi, exchange or wallet only) -> glasses tip, with
+ * Back and Skip on every step and one primary button pinned at the bottom. The model stays on step 1
+ * through Home currency, Goal, Limits, Money source and Connect and moves to step 2 on the glasses
+ * tip. Explanations are made on this phone, so there is no step for them. Performs no network or
+ * storage access itself; the host remembers the finished choice through `onSetupChange`. A model that
+ * is already done (a remembered setup) shows no first run, only the Settings summary.
  */
 export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
@@ -220,7 +222,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
   const needsConnect = (): boolean => model.source === 'wallet' || inGroup();
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const path = (): Screen[] => (inGroup() ? ['source', 'provider', 'connect', 'currency', 'goal', 'limits', 'tip'] : model.source === 'wallet' ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip']);
+  const path = (): Screen[] => (inGroup() ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip'] : model.source === 'wallet' ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip'] : ['currency', 'goal', 'limits', 'source', 'tip']);
   /** What the Connect step asks for while no key is saved: held in memory only, wiped on success, Back and Skip. */
   const draft: { apiKey: string; apiSecret: string; keyName: string; pem: string; region: 'eu' | 'global' | null } = { apiKey: '', apiSecret: '', keyName: '', pem: '', region: null };
   const clearDraft = (): void => {
@@ -498,15 +500,13 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     providerError = false;
     clearDraft();
     if (screen === 'tip') {
-      go('limits');
-    } else if (screen === 'limits') {
-      go('goal');
-    } else if (screen === 'goal') {
       model.back();
-      go('currency');
-    } else if (screen === 'currency') go(needsConnect() ? 'connect' : 'source');
-    else if (screen === 'connect') go(inGroup() ? 'provider' : 'source');
+      go(needsConnect() ? 'connect' : 'source');
+    } else if (screen === 'connect') go(inGroup() ? 'provider' : 'source');
     else if (screen === 'provider') go('source');
+    else if (screen === 'source') go('limits');
+    else if (screen === 'limits') go('goal');
+    else if (screen === 'goal') go('currency');
     else go('welcome');
   };
 
@@ -609,7 +609,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (lockup) mark.append(lockup);
     mark.append(el('span', 'visually-hidden', 'Two Cents'));
     b.append(welcomeBackdrop(), mark, heading(COPY.welcomeTitle), el('p', 'ob-lede', COPY.welcomeBody));
-    b.append(foot(btn(COPY.start, 'onboarding-start', 'primary', () => go('source'))));
+    b.append(foot(btn(COPY.start, 'onboarding-start', 'primary', () => go('currency'))));
     return b;
   };
 
@@ -620,7 +620,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       etherfiError = false;
       // Sample data or a wallet means sample balances: drop any connection (ether.fi or exchange).
       if (!inGroup()) dropOtherSources();
-      go(inGroup() ? 'provider' : model.source === 'wallet' ? 'connect' : 'currency');
+      if (inGroup()) go('provider');
+      else if (model.source === 'wallet') go('connect');
+      else if (model.next()) go('tip');
     });
     f.append(heading(COPY.sourceTitle));
     const fs = el('fieldset', 'ob-group');
@@ -696,7 +698,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (model.source === 'wallet') {
       const f = stepForm(() => {
         errors = model.validateSource();
-        if (Object.keys(errors).length === 0) go('currency');
+        if (Object.keys(errors).length === 0 && model.next()) go('tip');
         else {
           focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
           render();
@@ -715,7 +717,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         render();
         return;
       }
-      go('currency');
+      if (model.next()) go('tip');
     });
     f.append(heading(connected ? COPY.etherfiConnectedTitle : COPY.etherfiTitle));
     if (st === null || st.phase === 'unavailable' || st.phase === 'checking') {
@@ -744,22 +746,12 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   /** Step: the home currency, suggested by a connected source. */
   const currency = (): HTMLElement => {
     const f = stepForm(() => {
-      if (model.next()) {
-        // Sample data or a wallet means sample balances: drop any ether.fi connection.
-        if (model.source !== 'etherfi' && isLive()) live?.disconnect();
-        monthDraft = null;
-        monthInitial = null;
-        monthError = '';
-        limitsDraft = null;
-        limitsError = '';
-        go('goal');
-      } else {
-        // The wallet draft no longer validates: back to where it is fixed.
-        errors = model.validateSource();
-        screen = 'connect';
-        focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
-        render();
-      }
+      monthDraft = null;
+      monthInitial = null;
+      monthError = '';
+      limitsDraft = null;
+      limitsError = '';
+      go('goal');
     });
     const st = liveStatus();
     const xs = xStatus();
@@ -785,6 +777,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         () => {
           if (!model.setHomeCurrency(c.id)) return;
           options.onHomeCurrencyChange?.(c.id);
+          options.onHomeCurrencyChosen?.();
           focusAfter = `currency-${c.id}`;
           render();
         },
@@ -792,7 +785,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         suggested === c.id ? 'currency-from-source' : undefined,
       );
       card.classList.add('ob-option-compact');
-      (card.querySelector('input') as HTMLInputElement).disabled = model.homeCurrencyLocked;
+      const input = card.querySelector('input') as HTMLInputElement;
+      input.disabled = model.homeCurrencyLocked;
+      input.addEventListener('click', () => {
+        if (model.homeCurrency === c.id && model.setHomeCurrency(c.id)) options.onHomeCurrencyChosen?.();
+      });
       cf.append(card);
     }
     f.append(cf, el('p', 'ob-note', model.homeCurrencyLocked ? COPY.currencyLocked : COPY.currencyNote, 'currency-note'), foot(nextButton()));
@@ -870,7 +867,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const connecting = x !== null && x.phase === 'connecting';
     const f = stepForm(() => {
       if (connected) {
-        go('currency');
+        if (model.next()) go('tip');
         return;
       }
       if (connecting) return;
@@ -1157,7 +1154,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       limitsError = '';
       const entries = rows.filter((r) => (draft[r.categoryId] ?? '').trim() !== '').map((r) => ({ categoryId: r.categoryId, label: r.label, limitText: (draft[r.categoryId] ?? '').trim() }));
       if (entries.length === 0 || !options.onLimits) {
-        go('tip');
+        go('source');
         return;
       }
       monthSaving = true;
@@ -1169,7 +1166,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
           render();
           return;
         }
-        go('tip');
+        go('source');
       });
     });
     const fields = el('div', 'ob-month-fields', undefined, 'ob-limits-fields');
@@ -1181,7 +1178,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const errEl = el('p', 'ob-error', limitsError, 'ob-limits-error');
     errEl.tabIndex = -1;
     if (limitsError) errEl.setAttribute('role', 'alert');
-    f.append(heading(COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), fields, errEl, optionalFoot('onboarding-limits-skip', () => go('tip')));
+    f.append(heading(COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), fields, errEl, optionalFoot('onboarding-limits-skip', () => go('source')));
     return f;
   };
 

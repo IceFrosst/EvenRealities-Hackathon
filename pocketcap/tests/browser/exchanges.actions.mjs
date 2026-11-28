@@ -2,9 +2,9 @@
  * Live browser actions for the read-only exchange/card sources (Bitpanda Card, Coinbase, Bybit Card). No live provider
  * call is ever made: every /v1/connect/* route is a Playwright fake that validates each request with the Worker's OWN
  * shared validators (canonicalRequest + checkSignedHeaders). For each provider, at 390x844, light and dark:
- *  Welcome -> Money source (3 cards, one "Crypto card or exchange") -> provider picker -> Connect (what it reads, 3 steps,
+ *  Welcome -> Home currency -> Goal -> Limits -> Money source (3 cards, one "Crypto card or exchange") -> provider picker -> Connect (what it reads, 3 steps,
  *  key fields, beta note, Bybit region + bybit.eu note) -> a key that is not read-only is refused with the exact message
- *  -> connect (verify first) -> Home currency -> glasses tip -> Home ("Live · <Provider>") -> Spending (settled counted,
+ *  -> connect (verify first) -> glasses tip -> Home ("Live · <Provider>") -> Spending (settled counted,
  *  pending marked, declined/refund/other not counted) -> Settings > Money source (masked key, Refresh, Disconnect) ->
  *  About this data -> relaunch resumes from the ENCRYPTED credential -> Disconnect deletes it.
  * Also: nothing secret in the DOM or in localStorage in the clear, nothing sent to /v1/explain|interpret|stt.
@@ -171,9 +171,13 @@ async function providerFlow(browser, provider, scheme, secrets) {
   await page.goto(`${root()}?demo=0`);
   await page.waitForSelector(T('onboarding'));
   await page.tap(T('onboarding-start'));
+  // Step through Home currency (default untouched so Coinbase can suggest USD), Goal and Limits to Money source.
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-goal-skip'));
+  await page.tap(T('onboarding-limits-skip'));
 
   // --- Money source: three cards, one "Crypto card or exchange"
-  c('Money source has three cards: Sample data, Crypto card or exchange, Public wallet address', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && /Crypto card or exchange/.test(await txt(`label:has(${T('source-exchange')})`)) && (await page.isChecked(T('source-demo'))));
+  c('Money source has three cards: Sample data, Crypto card or exchange, Public wallet address', (await step(page)) === 'source' && (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && /Crypto card or exchange/.test(await txt(`label:has(${T('source-exchange')})`)) && (await page.isChecked(T('source-demo'))));
   if (provider === 'bitpanda') await shot('01-source');
   await page.tap(T('source-exchange'));
   await page.tap(T('onboarding-next'));
@@ -238,13 +242,18 @@ async function providerFlow(browser, provider, scheme, secrets) {
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
   c('storage holds only the encrypted envelope, with no secret in the clear', Object.keys(JSON.parse(stored)).join() === ENVELOPE && !sec.hide.some((s) => stored.includes(s)) && !stored.includes(KID));
   await shot('05-connected');
-  await page.tap(T('onboarding-next'));
+  // Stepping back to Home currency verifies the connected account's suggested currency (then Continue back to tip).
+  for (let i = 0; i < 5; i += 1) await page.tap(T('onboarding-back'));
   if (process.env.DEBUG_X) console.log('DBG', await page.evaluate(() => [...document.querySelectorAll('input[name="home-currency"]')].map((i) => `${i.value}:${i.checked}`).join(',')), JSON.stringify(state.calls.map((x) => x.op)));
   const suggested = provider === 'coinbase' ? 'USD' : 'EUR';
   c(`Home currency step defaults to ${suggested}${provider === 'coinbase' ? ' (from the USDC balance)' : ''}`, (await step(page)) === 'currency' && (await page.isChecked(T(`currency-${suggested}`))) && (provider !== 'coinbase' || /Picked from your Coinbase account\./.test(await txt(T('currency-lede')))), `${await page.evaluate(() => document.querySelector('[data-testid="currency-picker"]')?.innerText)} | ${await txt(T('currency-lede'))}`);
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-goal-skip'));
   await page.tap(T('onboarding-limits-skip'));
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
+  c('Continue from Connect goes to glasses tip', (await step(page)) === 'tip');
   await page.tap(T('onboarding-finish'));
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));

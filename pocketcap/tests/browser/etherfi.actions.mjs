@@ -1,7 +1,7 @@
 /**
  * Live browser actions for the ether.fi money source. No live ether.fi call is ever made:
- *  A. mock connector (Demo mode, ?etherfiMock=1): onboarding (Money source -> Connect -> Home
- *     currency -> tip, each step fitting 390x844) -> Home chip -> Settings
+ *  A. mock connector (Demo mode, ?etherfiMock=1): onboarding (Home currency -> Goal -> Limits ->
+ *     Money source -> Which one? -> Connect -> tip, each step fitting 390x844) -> Home chip -> Settings
  *     (Refresh, Disconnect) -> About, light and dark at 390px, screenshots in /tmp/tc-etherfi-ui/.
  *  B. real connector against a fake same-origin server and a fake mcp.ether.fi (Playwright routes):
  *     register -> authorize redirect (PKCE/state checked) -> callback -> token -> balance; token never
@@ -124,7 +124,18 @@ async function mockFlow(browser, scheme) {
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForFunction(() => document.body.dataset.mode === 'app');
   await page.tap(T('onboarding-start'));
-  c('Sample data stays first and recommended', (await page.isChecked(T('source-demo'))) && /Recommended/.test(await txt(`label:has(${T('source-demo')})`)));
+  c('Home currency step: EUR, USD and GBP, EUR selected', (await step(page)) === 'currency' && (await page.locator('input[data-testid^="currency-"]').count()) === 3 && (await page.isChecked(T('currency-EUR'))) && !(await page.isChecked(T('currency-USD'))));
+  c('Home currency says changing it later needs Reset app data, in one small line', (await txt(T('currency-note'))) === 'Changing it later needs Reset app data in Settings.', await txt(T('currency-note')));
+  c('Home currency fits 390x844', await fits(page));
+  fs.mkdirSync(CUR_SHOTS, { recursive: true });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(CUR_SHOTS, `${scheme}-onboarding-currency-picker.png`) });
+  await page.tap(T('onboarding-next'));
+  c('Goal fits 390x844', (await step(page)) === 'goal' && (await fits(page)));
+  await page.tap(T('onboarding-next'));
+  c('Limits fits 390x844', (await step(page)) === 'limits' && (await fits(page)));
+  await page.tap(T('onboarding-next'));
+  c('Sample data stays first and recommended', (await step(page)) === 'source' && (await page.isChecked(T('source-demo'))) && /Recommended/.test(await txt(`label:has(${T('source-demo')})`)));
   const ob = (id) => page.locator(`${T('onboarding')} ${T(id)}`).count();
   c('Money source asks only for the source: no Robinhood row, no currency group, no ether.fi panel', (await ob('source-robinhood')) === 0 && (await ob('currency-picker')) === 0 && (await ob('etherfi-panel')) === 0);
   c('Money source fits 390x844', await fits(page));
@@ -136,7 +147,7 @@ async function mockFlow(browser, scheme) {
   await page.tap(T('provider-etherfi'));
   c('ether.fi path shows 7 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '7');
   await page.tap(T('onboarding-next'));
-  c('Connect step: heading focused, step 3 of 7', (await step(page)) === 'connect' && (await focusedOn(page, 'onboarding-heading')) && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '3');
+  c('Connect step: heading focused, step 6 of 7', (await step(page)) === 'connect' && (await focusedOn(page, 'onboarding-heading')) && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
   c('Connect: what it reads, three short steps, 90-day note, sample note', /reads your ether\.fi balance/.test(await txt(T('etherfi-reads'))) && (await page.locator(`${T('etherfi-guide')} li`).count()) === 3 && /read-only Balances/.test(await txt(T('etherfi-guide'))) && /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))) && /not your money/.test(await txt(T('etherfi-sample-note'))));
   c('Continue is not offered until connected: Connect is the one primary button', (await ob('onboarding-next')) === 0 && (await page.locator(`${T('onboarding')} .ob-foot ${T('etherfi-connect')}`).count()) === 1 && (await ob('currency-picker')) === 0);
   c('Connect fits 390x844', await fits(page));
@@ -147,17 +158,6 @@ async function mockFlow(browser, scheme) {
   c('a clear Connected state with Continue (focus moved to it)', /ether\.fi is connected/.test(await txt(T('onboarding-heading'))) && (await ob('etherfi-connect')) === 0 && (await focusedOn(page, 'onboarding-next')));
   c('no overflow at 390; connected step fits', (await overflow(page)) <= 0 && (await fits(page)), String(await overflow(page)));
   await shot('03-connected');
-  await page.tap(T('onboarding-next'));
-  c('Home currency step: EUR, USD and GBP, EUR selected (the sample account is in euros)', (await step(page)) === 'currency' && (await page.locator('input[data-testid^="currency-"]').count()) === 3 && (await page.isChecked(T('currency-EUR'))) && !(await page.isChecked(T('currency-USD'))));
-  c('Home currency says changing it later needs Reset app data, in one small line', (await txt(T('currency-note'))) === 'Changing it later needs Reset app data in Settings.', await txt(T('currency-note')));
-  c('Home currency fits 390x844', await fits(page));
-  fs.mkdirSync(CUR_SHOTS, { recursive: true });
-  await page.waitForTimeout(250);
-  await page.screenshot({ path: path.join(CUR_SHOTS, `${scheme}-onboarding-currency-picker.png`) });
-  await page.tap(T('onboarding-next'));
-  c('Goal fits 390x844', (await step(page)) === 'goal' && (await fits(page)));
-  await page.tap(T('onboarding-next'));
-  c('Limits fits 390x844', (await step(page)) === 'limits' && (await fits(page)));
   await page.tap(T('onboarding-next'));
   c('glasses tip fits 390x844', (await step(page)) === 'tip' && (await fits(page)));
   await page.tap(T('onboarding-finish'));
@@ -279,6 +279,13 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
   await page.goto(`${root()}?demo=0`);
   await page.waitForSelector(T('onboarding'));
   await page.tap(T('onboarding-start'));
+  if (currency === 'USD' && home === 'EUR') {
+    // Explicitly picking EUR on Home currency keeps EUR after the OAuth redirect even when ether.fi reports USD.
+    await page.tap(T('currency-EUR'));
+  }
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
   await page.tap(T('source-exchange'));
   await page.tap(T('onboarding-next'));
   await page.waitForFunction(() => !document.querySelector('[data-testid="provider-etherfi"]')?.disabled);
@@ -305,22 +312,16 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       c('returns to the Connect step connected', /Connected · Updated \d/.test(await txt(T('etherfi-status'))) && !/sample/i.test(await txt(T('etherfi-status'))));
       c('Connect says it stays connected for up to 90 days', /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))));
       c('connected: Continue replaces Connect', (await page.isVisible(T('onboarding-next'))) && (await page.locator(T('etherfi-connect')).count()) === 0);
-      await page.tap(T('onboarding-next'));
-      c('Continue goes to Home currency', (await step(page)) === 'currency');
       if (currency === 'USD') {
-        // A USD account: the picker defaults to the connected currency; the person picks EUR, so the balance is converted.
-        c('USD account: the home currency picker defaults to USD and says it came from ether.fi', (await page.isChecked(T('currency-USD'))) && /Picked from your ether\.fi account\./.test(await txt(T('currency-lede'))) && /From ether\.fi/.test(await txt(`label:has(${T('currency-USD')})`)), await txt(T('currency-lede')));
-        await page.tap(T('currency-EUR'));
-        await page.waitForTimeout(800);
-        c('picking EUR fetched the ECB rates once', (await page.isChecked(T('currency-EUR'))) && log.fx >= 1, `fx=${log.fx}`);
-        await page.tap(T('onboarding-back'));
-        c('…and it is still connected (Back to Connect)', (await step(page)) === 'connect' && /Connected · Updated \d/.test(await txt(T('etherfi-status'))));
-        await page.tap(T('onboarding-next'));
+        await page.waitForTimeout(400);
+        c('USD account with EUR chosen: kept EUR and fetched the ECB rates once', log.fx >= 1, `fx=${log.fx}`);
       } else {
         c('EUR account, EUR home: no exchange rate is ever requested', log.fx === 0, `fx=${log.fx}`);
       }
       await page.tap(T('onboarding-next'));
-      await page.tap(T('onboarding-next'));
+      c('Continue goes to glasses tip', (await step(page)) === 'tip');
+      await page.tap(T('onboarding-back'));
+      c('…and it is still connected (Back to Connect)', (await step(page)) === 'connect' && /Connected · Updated \d/.test(await txt(T('etherfi-status'))));
       await page.tap(T('onboarding-next'));
       await page.tap(T('onboarding-finish'));
       await page.evaluate(() => (location.hash = '#/app')); // the phone app on its own, as the Even app shows it
@@ -471,6 +472,10 @@ async function usdHomeFlow(browser, scheme) {
   await page.goto(`${root()}?demo=0`);
   await page.waitForSelector(T('onboarding'));
   await page.tap(T('onboarding-start'));
+  // Leave default EUR untouched on Home currency, step past Goal and Limits to Money source.
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
   await page.tap(T('source-exchange'));
   await page.tap(T('onboarding-next'));
   await page.waitForFunction(() => !document.querySelector('[data-testid="provider-etherfi"]')?.disabled);
@@ -478,13 +483,12 @@ async function usdHomeFlow(browser, scheme) {
   await page.tap(T('onboarding-next'));
   await page.tap(T('etherfi-connect'));
   await page.waitForFunction(() => /Connected/.test(document.querySelector('[data-testid="etherfi-status"]')?.textContent ?? ''), null, { timeout: 10000 });
-  await page.tap(T('onboarding-next'));
-  c('the picker defaults to USD from the connected ether.fi account', (await page.isChecked(T('currency-USD'))) && /Picked from your ether\.fi account\./.test(await txt(T('currency-lede'))) && (await page.isVisible(T('currency-from-source'))));
+  // Stepping back to Home currency verifies the connected USD account switched the suggested currency.
+  for (let i = 0; i < 5; i += 1) await page.tap(T('onboarding-back'));
+  c('the picker defaults to USD from the connected ether.fi account', (await step(page)) === 'currency' && (await page.isChecked(T('currency-USD'))) && /Picked from your ether\.fi account\./.test(await txt(T('currency-lede'))) && (await page.isVisible(T('currency-from-source'))));
   c('Home currency with the ether.fi default fits 390x844', await fits(page));
   await shot('onboarding-currency-picker-usd');
-  await page.tap(T('onboarding-next'));
-  await page.tap(T('onboarding-next'));
-  await page.tap(T('onboarding-next'));
+  for (let i = 0; i < 6; i += 1) await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-finish'));
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
@@ -545,6 +549,9 @@ async function rejectedFlow(browser) {
   await page.goto(`${root()}?demo=0`);
   await page.waitForSelector(T('onboarding'));
   await page.tap(T('onboarding-start'));
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
+  await page.tap(T('onboarding-next'));
   await page.tap(T('source-exchange'));
   await page.tap(T('onboarding-next'));
   await page.waitForFunction(() => !document.querySelector('[data-testid="provider-etherfi"]')?.disabled);
@@ -552,9 +559,6 @@ async function rejectedFlow(browser) {
   await page.tap(T('onboarding-next'));
   await page.tap(T('etherfi-connect'));
   await page.waitForFunction(() => /Connected/.test(document.querySelector('[data-testid="etherfi-status"]')?.textContent ?? ''), null, { timeout: 10000 });
-  await page.tap(T('onboarding-next'));
-  await page.tap(T('onboarding-next'));
-  await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-finish'));
   await page.waitForTimeout(600);

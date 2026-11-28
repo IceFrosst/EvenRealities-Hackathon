@@ -1,7 +1,7 @@
 /**
- * Static checks for the stepped first run (one decision per screen): Welcome -> Money source ->
- * Connect (ether.fi or wallet only) -> Home currency -> Goal -> Limits -> glasses tip. The live, rendered walk of every
- * path is in tests/browser/onboarding.actions.mjs, etherfi.actions.mjs and shell-ui.actions.mjs.
+ * Static checks for the stepped first run (one decision per screen): Welcome -> Home currency ->
+ * Goal -> Limits -> Money source -> Provider / Connect (ether.fi, exchange or wallet only) -> glasses tip.
+ * The live, rendered walk of every path is in tests/browser/onboarding.actions.mjs, etherfi.actions.mjs and shell-ui.actions.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +21,7 @@ const block = (start: string, end: string): string => {
   expect(j, end).toBeGreaterThan(i);
   return view.slice(i, j);
 };
+const welcomeStep = block('const welcome = (): HTMLElement =>', '/** Step: where answers come from.');
 const sourceStep = block('const source = (): HTMLElement =>', 'const provider = (): HTMLElement =>');
 const providerStep = block('const provider = (): HTMLElement =>', 'const connect = (): HTMLElement =>');
 const connectStep = block('const connect = (): HTMLElement =>', 'const currency = (): HTMLElement =>');
@@ -29,13 +30,20 @@ const summary = block('const renderSummary = (): void =>', 'const back = (): voi
 
 describe('first run: one decision per step', () => {
   it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths', () => {
-    expect(view).toContain("type Screen = 'welcome' | 'source' | 'provider' | 'connect' | 'currency' | 'goal' | 'limits' | 'tip';");
+    expect(view).toContain("type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
     expect(view).toContain("const needsConnect = (): boolean => model.source === 'wallet' || inGroup();");
+    // Welcome starts on Home currency, and Money source + its Connect substeps sit near the end right before the glasses tip.
+    expect(welcomeStep).toContain("go('currency')");
+    expect(currencyStep).toContain("go('goal')");
+    expect(sourceStep).toContain("if (inGroup()) go('provider');");
+    expect(sourceStep).toContain("else if (model.source === 'wallet') go('connect');");
+    expect(sourceStep).toContain("else if (model.next()) go('tip');");
+    expect(connectStep).toContain("go('tip')");
     // The four crypto card / exchange options sit behind ONE source card and a picker step.
-    expect(view).toContain("inGroup() ? ['source', 'provider', 'connect', 'currency', 'goal', 'limits', 'tip']");
-    expect(view).toContain("model.source === 'wallet' ? ['source', 'connect', 'currency', 'goal', 'limits', 'tip'] : ['source', 'currency', 'goal', 'limits', 'tip']");
+    expect(view).toContain("inGroup() ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip']");
+    expect(view).toContain("model.source === 'wallet' ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip'] : ['currency', 'goal', 'limits', 'source', 'tip']");
   });
 
   it('Goal and Limits are separate, optional steps, each with a Not now action', () => {
@@ -47,7 +55,7 @@ describe('first run: one decision per step', () => {
     expect(limitsStep).not.toContain('ob-goal-');
     // Empty fields continue without saving anything.
     expect(goalStep).toMatch(/payday === '' && goalName === '' && goalTargetText === ''\) \{\s*go\('limits'\)/);
-    expect(limitsStep).toMatch(/entries\.length === 0 \|\| !options\.onLimits\) \{\s*go\('tip'\)/);
+    expect(limitsStep).toMatch(/entries\.length === 0 \|\| !options\.onLimits\) \{\s*go\('source'\)/);
     expect(COPY.notNow).toBe('Not now');
   });
 
@@ -117,11 +125,12 @@ describe('first run: one decision per step', () => {
   it('each step moves focus to its heading; ether.fi returns to its Connect step', () => {
     expect(view).toMatch(/const go = \(next: Screen\): void => \{\s*screen = next;\s*focusAfter = 'onboarding-heading';/);
     expect(view).toContain("let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';");
-    expect(main).toContain("if (returning) onboardingModel.setSource('etherfi');");
+    expect(main).toContain("if (returning) {");
+    expect(main).toContain("onboardingModel.setSource('etherfi');");
     expect(main).toContain('startAtSource: returning,');
   });
 
-  it('the model stays on step 1 until Home currency is confirmed, and Skip still completes the first run', () => {
+  it('the model stays on step 1 until Money source / Connect moves on to the glasses tip, and Skip still completes the first run', () => {
     const m = new OnboardingModel();
     m.setSource('wallet');
     expect(m.step).toBe(1);

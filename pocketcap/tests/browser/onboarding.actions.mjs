@@ -89,16 +89,30 @@ async function flow(browser, label, viewport, touch) {
   c('skip control visible', await page.isVisible(T('onboarding-skip')));
   c('Welcome has no progress dots', (await inOb('onboarding-progress')) === 0);
   await press('onboarding-start');
-  c('Money source: Sample data first and checked', (await step()) === 'source' && (await page.isChecked(T('source-demo'))) && (await focused('onboarding-heading')));
+  c('Home currency: heading focused, step 1 of 5', (await step()) === 'currency' && (await focused('onboarding-heading')) && /Home currency/.test(await txt(T('onboarding-heading'))));
   let d = await dots();
-  c('Sample data path shows 5 steps (Money source, Home currency, Goal, Limits, tip)', d.total === '5' && d.at === '1' && d.n === 5, JSON.stringify(d));
+  c('Sample data path shows 5 steps (Home currency, Goal, Limits, Money source, tip)', d.total === '5' && d.at === '1' && d.n === 5, JSON.stringify(d));
+  c('Home currency: EUR, USD, GBP with EUR selected', (await page.locator('input[data-testid^="currency-"]').count()) === 3 && (await page.isChecked(T('currency-EUR'))));
+  c('Home currency: one sentence, one small Reset line, no ether.fi tag', /in this currency\.$/.test(await txt(T('currency-lede'))) && (await txt(T('currency-note'))) === 'Changing it later needs Reset app data in Settings.' && (await inOb('currency-from-source')) === 0);
+  await pick('currency-GBP');
+  c('picking a currency keeps focus on it', (await page.isChecked(T('currency-GBP'))) && (await focused('currency-GBP')));
+  await pick('currency-EUR');
+  await press('onboarding-next');
+  c('Continue on Home currency shows Goal', (await step()) === 'goal' && (await focused('onboarding-heading')) && (await dots()).at === '2');
+  await press('onboarding-next');
+  c('Continue on empty Goal shows Limits (nothing is required)', (await step()) === 'limits' && (await focused('onboarding-heading')) && (await dots()).at === '3');
+  await press('onboarding-next');
+  c('Continue on empty Limits shows Money source', (await step()) === 'source' && (await focused('onboarding-heading')));
+  c('Money source: Sample data first and checked', (await step()) === 'source' && (await page.isChecked(T('source-demo'))) && (await focused('onboarding-heading')));
+  d = await dots();
+  c('Money source on Sample data path is step 4 of 5', d.total === '5' && d.at === '4' && d.n === 5, JSON.stringify(d));
   c('Money source asks one thing: no currency group, no connect panel, no Robinhood row', (await inOb('currency-picker')) === 0 && (await page.locator(`${T('onboarding')} input[name="home-currency"]`).count()) === 0 && (await inOb('etherfi-guide')) === 0 && (await inOb('wallet-draft')) === 0 && (await inOb('source-robinhood')) === 0);
   c('three one-line source cards: Sample data, Crypto card or exchange (ether.fi, Bitpanda, Coinbase, Bybit), Public wallet address', (await page.locator(`${T('onboarding')} .ob-option`).count()) === 3 && /Crypto card or exchange/.test(await txt(`label:has(${T('source-exchange')})`)) && (await inOb('source-etherfi')) === 0);
   // The four crypto card / exchange options sit behind one card and a picker step. Without the Two Cents server
   // (this static page has no /health) ether.fi is visible there but disabled.
   await page.check(T('source-exchange'));
   d = await dots();
-  c('crypto card or exchange path shows 7 steps (Money source, which one, Connect, Home currency, Goal, Limits, tip)', d.total === '7' && d.at === '1' && d.n === 7, JSON.stringify(d));
+  c('crypto card or exchange path shows 7 steps (Home currency, Goal, Limits, Money source, which one, Connect, tip)', d.total === '7' && d.at === '4' && d.n === 7, JSON.stringify(d));
   await press('onboarding-next');
   c('picker step: ether.fi disabled with "Needs the Two Cents server" when /health is unavailable; the key-based providers are offered', (await step()) === 'provider' && (await page.isDisabled(T('provider-etherfi'))) && /Needs the Two Cents server/.test(await txt(`label:has(${T('provider-etherfi')})`)) && !(await page.isDisabled(T('provider-bitpanda'))) && (await page.locator(`${T('onboarding')} input[data-testid^="provider-"]`).count()) === 4);
   await press('onboarding-back');
@@ -106,10 +120,10 @@ async function flow(browser, label, viewport, touch) {
 
   await page.check(T('source-wallet'));
   d = await dots();
-  c('wallet path shows 6 steps (Money source, Connect, Home currency, Goal, Limits, tip)', d.total === '6' && d.at === '1' && d.n === 6, JSON.stringify(d));
+  c('wallet path shows 6 steps (Home currency, Goal, Limits, Money source, Connect, tip)', d.total === '6' && d.at === '4' && d.n === 6, JSON.stringify(d));
   c('choosing a wallet still shows no network list on Money source', (await inOb('wallet-draft')) === 0);
   await page.click(T('onboarding-next'));
-  c('Connect step: wallet network and address, heading focused', (await step()) === 'connect' && (await page.isVisible(T('wallet-draft'))) && (await focused('onboarding-heading')) && (await dots()).at === '2');
+  c('Connect step: wallet network and address, heading focused', (await step()) === 'connect' && (await page.isVisible(T('wallet-draft'))) && (await focused('onboarding-heading')) && (await dots()).at === '5');
   c('Connect step has no currency group', (await inOb('currency-picker')) === 0);
   c('no chain preselected', (await page.locator(`${T('wallet-draft')} input[type=radio]:checked`).count()) === 0);
   await page.click(T('onboarding-next'));
@@ -148,10 +162,10 @@ async function flow(browser, label, viewport, touch) {
   c('changing chain re-checks the shown error (TON input on TON clears it)', (await txt(T('address-error'))) === '' && (await page.getAttribute(T('wallet-address'), 'aria-invalid')) === null);
   c('wrong-chain errors never echo input', seenErrors.length === 4 && !seenErrors.some((e) => SECRETS.some((x) => e.includes(x))));
   r = await tryAddr('solana', SOL);
-  c('valid Solana key advances to Home currency', r.step === 'currency');
+  c('valid Solana key advances to glasses tip', r.step === 'tip');
   await press('onboarding-back');
   r = await tryAddr('ton', TON);
-  c('valid TON address advances to Home currency', r.step === 'currency');
+  c('valid TON address advances to glasses tip', r.step === 'tip');
   await press('onboarding-back');
   c('back keeps TON chain', (await step()) === 'connect' && (await page.isChecked(T('chain-ton'))));
   await page.fill(T('wallet-address'), ADDR);
@@ -161,19 +175,7 @@ async function flow(browser, label, viewport, touch) {
   c('wallet copy says no on-chain reads', /does not query or read on-chain balances/.test(await txt(T('wallet-notice'))));
   await page.focus(T('wallet-address'));
   await page.keyboard.press('Enter');
-  c('Enter in the address form advances to Home currency', (await step()) === 'currency');
-  c('Home currency: heading focused, step 3 of 4', (await focused('onboarding-heading')) && (await dots()).at === '3' && /Home currency/.test(await txt(T('onboarding-heading'))));
-  c('Home currency: EUR, USD, GBP with EUR selected', (await page.locator('input[data-testid^="currency-"]').count()) === 3 && (await page.isChecked(T('currency-EUR'))));
-  c('Home currency: one sentence, one small Reset line, no ether.fi tag', /in this currency\.$/.test(await txt(T('currency-lede'))) && (await txt(T('currency-note'))) === 'Changing it later needs Reset app data in Settings.' && (await inOb('currency-from-source')) === 0);
-  await pick('currency-GBP');
-  c('picking a currency keeps focus on it', (await page.isChecked(T('currency-GBP'))) && (await focused('currency-GBP')));
-  await pick('currency-EUR');
-  await press('onboarding-next');
-  c('Continue on Home currency shows Goal', (await step()) === 'goal' && (await focused('onboarding-heading')));
-  await press('onboarding-next');
-  c('Continue on empty Goal shows Limits (nothing is required)', (await step()) === 'limits' && (await focused('onboarding-heading')));
-  await press('onboarding-next');
-  c('Continue on empty Limits shows the glasses tip (nothing is required)', (await step()) === 'tip' && (await focused('onboarding-heading')));
+  c('Enter in the address form advances to the glasses tip', (await step()) === 'tip' && (await focused('onboarding-heading')) && /Ask from your glasses/.test(await txt(T('onboarding-heading'))));
   c('Skip is offered on the tip too', await page.isVisible(T('onboarding-skip')));
   d = await dots();
   c('six-step progress on the wallet path, all filled on the tip', d.total === '6' && d.at === '6' && d.n === 6, JSON.stringify(d));
@@ -182,20 +184,20 @@ async function flow(browser, label, viewport, touch) {
   c('ChatGPT / OpenRouter are not offered at all', !/ChatGPT|OpenRouter/.test(await txt(T('onboarding'))) && (await page.locator('[data-testid^="ai-"]').count()) === 0 && (await page.locator(`${T('onboarding')} input[type=password]`).count()) === 0);
 
   await page.click(T('onboarding-back'));
-  c('Back from the tip returns to Limits', (await step()) === 'limits' && (await focused('onboarding-heading')));
+  c('Back from the tip returns to Connect and keeps chain and address', (await step()) === 'connect' && (await focused('onboarding-heading')) && (await page.isChecked(T('chain-arbitrum'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
+  await page.click(T('onboarding-back'));
+  c('Back to Money source keeps the wallet choice', (await step()) === 'source' && (await page.isChecked(T('source-wallet'))));
+  await page.click(T('onboarding-back'));
+  c('Back from Money source returns to Limits', (await step()) === 'limits' && (await focused('onboarding-heading')));
   await page.click(T('onboarding-back'));
   c('Back from Limits returns to Goal', (await step()) === 'goal' && (await focused('onboarding-heading')));
   await page.click(T('onboarding-back'));
   c('Back from Goal returns to Home currency', (await step()) === 'currency' && (await focused('onboarding-heading')));
-  await page.click(T('onboarding-back'));
-  c('Back to Connect keeps chain and address', (await step()) === 'connect' && (await page.isChecked(T('chain-arbitrum'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
-  await page.click(T('onboarding-back'));
-  c('Back to Money source keeps the wallet choice', (await step()) === 'source' && (await page.isChecked(T('source-wallet'))));
   await page.click(T('onboarding-next'));
-  await page.check(T('chain-base'));
   await page.click(T('onboarding-next'));
   await page.click(T('onboarding-next'));
   await page.click(T('onboarding-next'));
+  await page.check(T('chain-base'));
   await page.click(T('onboarding-next'));
   c('Continue shows the glasses tip', (await step()) === 'tip' && (await focused('onboarding-heading')) && /Ask from your glasses/.test(await txt(T('onboarding-heading'))));
   await press('onboarding-finish');
@@ -224,18 +226,19 @@ async function flow(browser, label, viewport, touch) {
   await freshLaunch(page);
   await page.waitForSelector(T('onboarding'));
   await press('onboarding-start');
-  await page.check(T('source-wallet'));
-  await press('onboarding-next');
-  await page.check(T('chain-base'));
-  await page.fill(T('wallet-address'), ADDR);
-  await press('onboarding-next');
-  c('valid wallet reaches Home currency', (await step()) === 'currency');
+  c('starts on Home currency', (await step()) === 'currency');
   await press('onboarding-next');
   c('…then Goal', (await step()) === 'goal');
   await press('onboarding-next');
   c('…then Limits', (await step()) === 'limits');
   await press('onboarding-next');
-  c('…then the tip', (await step()) === 'tip');
+  c('…then Money source', (await step()) === 'source');
+  await page.check(T('source-wallet'));
+  await press('onboarding-next');
+  await page.check(T('chain-base'));
+  await page.fill(T('wallet-address'), ADDR);
+  await press('onboarding-next');
+  c('valid wallet reaches the tip', (await step()) === 'tip');
   await press('onboarding-skip');
   c('Skip on the tip lands on Home', (await step()) === 'done' && (await page.isVisible(T('home-safe'))));
   await press('tab-settings');
@@ -245,10 +248,13 @@ async function flow(browser, label, viewport, touch) {
   await press('onboarding-next');
   c('Change after a tip Skip shows the same network and address on Connect (no blank field)', (await step()) === 'connect' && (await page.isChecked(T('chain-base'))) && (await page.inputValue(T('wallet-address'))) === ADDR);
   await press('onboarding-next');
-  c('…and that address is what the model validates', (await step()) === 'currency');
-  c('the currency is locked after a finished first run', (await page.isDisabled(T('currency-EUR'))) && /Reset app data in Settings/.test(await txt(T('currency-note'))));
-  await press('onboarding-next');
-  await press('onboarding-next');
+  c('…and that address is what the model validates', (await step()) === 'tip');
+  await press('onboarding-back');
+  await press('onboarding-back');
+  await press('onboarding-back');
+  await press('onboarding-back');
+  await press('onboarding-back');
+  c('the currency is locked after a finished first run', (await step()) === 'currency' && (await page.isDisabled(T('currency-EUR'))) && /Reset app data in Settings/.test(await txt(T('currency-note'))));
   await press('onboarding-skip');
 
   // ---- Optional Goal and Limits steps: placeholders, Not now on both, fill one.
@@ -256,7 +262,6 @@ async function flow(browser, label, viewport, touch) {
     await freshLaunch(page);
     await page.waitForSelector(T('onboarding'));
     await press('onboarding-start');
-    await press('onboarding-next');
     await press('onboarding-next');
   };
   await toGoal();
@@ -279,7 +284,9 @@ async function flow(browser, label, viewport, touch) {
   c('limit placeholder disappears on input', await page.evaluate(() => !document.querySelector('[data-testid="ob-limit-transport"]').matches(':placeholder-shown')));
   await page.fill(T('ob-limit-transport'), '');
   await press('onboarding-limits-skip');
-  c('Not now on Limits moves to the tip', (await step()) === 'tip');
+  c('Not now on Limits moves to Money source', (await step()) === 'source');
+  await press('onboarding-next');
+  c('Continue on Money source moves to the tip', (await step()) === 'tip');
   await press('onboarding-finish');
   await page.waitForSelector(T('home-safe'));
   c('skipping both leaves the sample goal and no new limit', /Laptop/.test(await txt(T('home-goal'))) && !/Weekend trip/.test(await txt(T('home-goal'))) && /No limit/.test((await page.textContent(T('cap-row-transport'))) ?? ''));
@@ -296,7 +303,9 @@ async function flow(browser, label, viewport, touch) {
   c('filling only the goal saves it and moves to Limits', (await step()) === 'limits');
   await page.fill(T('ob-limit-transport'), '90');
   await press('onboarding-next');
-  c('filling one limit moves to the tip', (await step()) === 'tip');
+  c('filling one limit moves to Money source', (await step()) === 'source');
+  await press('onboarding-next');
+  c('Continue on Money source moves to the tip', (await step()) === 'tip');
   await press('onboarding-finish');
   await page.waitForSelector(T('home-safe'));
   c('the filled goal and limit persist in the app', /Weekend trip/.test(await txt(T('home-goal'))) && /Limit €90\.00 a month/.test((await page.textContent(T('cap-row-transport'))) ?? ''));
@@ -397,23 +406,20 @@ async function fitFlow(browser, scheme) {
   await page.goto(appUrl());
   await page.waitForSelector(T('onboarding'));
   await fits('welcome');
-  // Sample data: Money source -> Home currency -> Goal -> Limits -> tip.
+  // Sample data: Home currency -> Goal -> Limits -> Money source -> tip.
   await page.tap(T('onboarding-start'));
-  await fits('sample: Money source');
-  c('Money source has no home-currency group', (await page.locator(`${T('onboarding')} ${T('currency-picker')}, ${T('onboarding')} input[name="home-currency"]`).count()) === 0);
-  await page.tap(T('onboarding-next'));
-  c('Sample data skips Connect', (await page.getAttribute(T('onboarding'), 'data-step')) === 'currency');
   await fits('sample: Home currency');
   await page.tap(T('onboarding-next'));
   await fits('sample: Goal');
   await page.tap(T('onboarding-next'));
   await fits('sample: Limits');
   await page.tap(T('onboarding-next'));
+  await fits('sample: Money source');
+  c('Money source has no home-currency group', (await page.locator(`${T('onboarding')} ${T('currency-picker')}, ${T('onboarding')} input[name="home-currency"]`).count()) === 0);
+  await page.tap(T('onboarding-next'));
+  c('Sample data skips Connect', (await page.getAttribute(T('onboarding'), 'data-step')) === 'tip');
   await fits('sample: tip');
-  // Wallet: back to Money source, then Connect -> Home currency -> Goal -> Limits -> tip.
-  await page.tap(T('onboarding-back'));
-  await page.tap(T('onboarding-back'));
-  await page.tap(T('onboarding-back'));
+  // Wallet: back to Money source, then Connect -> tip.
   await page.tap(T('onboarding-back'));
   await page.tap(T('source-wallet'));
   // (Picking a card keeps focus on that card.)
@@ -426,12 +432,6 @@ async function fitFlow(browser, scheme) {
   await page.evaluate(() => window.scrollTo(0, 0));
   const m = await measure();
   c('wallet: Connect keeps Continue pinned while scrolled to the top', m.primaryOnScreen, JSON.stringify(m));
-  await page.tap(T('onboarding-next'));
-  await fits('wallet: Home currency');
-  await page.tap(T('onboarding-next'));
-  await fits('wallet: Goal');
-  await page.tap(T('onboarding-next'));
-  await fits('wallet: Limits');
   await page.tap(T('onboarding-next'));
   await fits('wallet: tip');
   c('no console/page errors', errors.length === 0, errors.join(' | '));

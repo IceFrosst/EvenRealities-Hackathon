@@ -497,7 +497,9 @@ function renderApp(
   etherfi: EtherfiSource,
   exchange: ExchangeSource,
   returning: boolean,
+  returningCurrencyChosen: boolean,
   memory: AppMemory,
+  onHomeCurrencyChosen?: () => void,
 ): void {
   const adapter = controller.getAdapter();
   // Demo mode exists only in the browser harness: inside the Even app WebView (native bridge) the
@@ -552,8 +554,10 @@ function renderApp(
       : {}),
   });
   const onboardingModel = new OnboardingModel();
-  if (returning) onboardingModel.setSource('etherfi');
-  else if (memory.onboarding) onboardingModel.restore({ ...memory.onboarding, homeCurrency: state.homeCurrency() });
+  if (returning) {
+    onboardingModel.setSource('etherfi');
+    if (returningCurrencyChosen) onboardingModel.setHomeCurrency(state.homeCurrency());
+  } else if (memory.onboarding) onboardingModel.restore({ ...memory.onboarding, homeCurrency: state.homeCurrency() });
   else onboardingModel.initHomeCurrency(state.homeCurrency());
   // The Home chip, its sheet, About this data and the profile follow the real source.
   mount.setSaveStatus(!memory.memoryOnly);
@@ -610,6 +614,7 @@ function renderApp(
     onRestart: () => mount.showFirstRun(true),
     onSummary: (text) => mount.setMoneySourceSummary(text),
     onSetupChange: () => memory.remember(savedChoice(onboardingModel)),
+    ...(onHomeCurrencyChosen ? { onHomeCurrencyChosen } : {}),
     onHomeCurrencyChange: (currency) => {
       // Re-tags the sample profile (refused once cash or saved items exist) and converts the
       // connected balance and card spending again into the new home currency.
@@ -1023,13 +1028,24 @@ async function boot(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const demoNow = resolveAppMode({ search: window.location.search, hash: window.location.hash, browserHarness: controller.getAdapter() instanceof BrowserHarnessBridgeAdapter }) === 'demo';
   const useSample = import.meta.env.DEV ? params.get('etherfiMock') !== '0' : params.get('etherfiMock') === '1' && demoNow;
+  const CURRENCY_CHOSEN_KEY = 'twocents.etherfi.currencyChosen';
+  let currencyChosen = false;
   const connector: EtherfiConnector = useSample
     ? createSampleEtherfiConnector()
     : createEtherfiConnector({
         fetch: (input, init) => window.fetch(input, init),
         origin: window.location.origin,
         storage: window.sessionStorage,
-        navigate: (url) => window.location.assign(url),
+        navigate: (url) => {
+          if (currencyChosen) {
+            try {
+              window.sessionStorage.setItem(CURRENCY_CHOSEN_KEY, '1');
+            } catch {
+              /* sessionStorage unavailable */
+            }
+          }
+          window.location.assign(url);
+        },
         connection: loaded.connection,
         onConnection: (c) => void persistence.setConnection(c),
       });
@@ -1050,12 +1066,22 @@ async function boot(root: HTMLElement): Promise<void> {
     { fetchFxRates: () => fetchFxRates((input, init) => window.fetch(input, init)) },
   );
   const callback: CallbackParams | null = useSample ? null : readCallbackParams(window.location.search);
+  let returningCurrencyChosen = false;
   if (callback) {
     // Take the one-time code out of the address bar before anything else runs.
     const rest = stripCallbackParams(window.location.search);
     window.history.replaceState(null, '', `${window.location.pathname}${rest}${window.location.hash}`);
+    try {
+      returningCurrencyChosen = window.sessionStorage.getItem(CURRENCY_CHOSEN_KEY) === '1';
+      window.sessionStorage.removeItem(CURRENCY_CHOSEN_KEY);
+    } catch {
+      /* sessionStorage unavailable */
+    }
+    currencyChosen = returningCurrencyChosen;
   }
-  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, memory);
+  renderApp(root, state, controller, session, phone, speech, etherfi, exchange, callback !== null, returningCurrencyChosen, memory, () => {
+    currencyChosen = true;
+  });
   // Discover optional server-funded demo AI (no key on this phone; skipped in mock-route test builds).
   if (!MOCK_ROUTES) {
     void probeHostedAi((input, init) => window.fetch(input, init)).then((provider) => {
