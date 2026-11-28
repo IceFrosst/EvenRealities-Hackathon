@@ -15,11 +15,36 @@ describe('onboarding goal writer', () => {
     const write = createOnboardingGoalWriter(s);
     const intent = (c: number): PurchaseIntent => ({ schemaVersion: '1', intentId: 'i', amountCents: c, currency: 'EUR', categoryId: 'shopping', categoryConfidence: 'HIGH', locale: 'en', requestedAtIso: s.nowIso() });
     const before = evaluatePurchase(s.snapshot(), intent(100));
-    expect(write({ paydayDate: '', goals: [row(1, 'Trip', '100'), row(2, 'Bike', '200'), row(3, 'Desk', '300')] })).toBeNull();
+    expect(write({ paydayDate: '', goals: [row(1, 'Trip', '1000'), row(2, 'Bike', '200'), row(3, 'Desk', '300')] })).toBeNull();
     expect(names(s)).toEqual(['Trip', 'Bike', 'Desk']);
     expect(new Set(ids(s)).size).toBe(3);
     const after = evaluatePurchase(s.snapshot(), intent(100));
-    expect(after.safeBeforeCents).not.toBe(before.safeBeforeCents);
+    expect(after.safeBeforeCents).toBeLessThanOrEqual(before.safeBeforeCents);
+  });
+
+  it('keeps the sample reserve allocated (safe cents and YES/NO unchanged) and rejects targets below it', () => {
+    const s = new SyntheticSessionState();
+    const write = createOnboardingGoalWriter(s);
+    const alloc = () => s.getSetup().protectedGoals.reduce((n, g) => n + g.allocatedCents, 0);
+    const intent = (c: number): PurchaseIntent => ({ schemaVersion: '1', intentId: 'i', amountCents: c, currency: 'EUR', categoryId: 'shopping', categoryConfidence: 'HIGH', locale: 'en', requestedAtIso: s.nowIso() });
+    const reserve = alloc();
+    expect(reserve).toBeGreaterThan(0);
+    const small = evaluatePurchase(s.snapshot(), intent(100));
+    const big = evaluatePurchase(s.snapshot(), intent(10_000_000));
+    const before = s.getSetup();
+    expect(write({ paydayDate: '', goals: [row(1, 'Trip', '1')] })).toEqual({ message: 'The goal amount cannot be less than what is already saved.', rowId: 1 });
+    expect(s.getSetup()).toBe(before);
+    expect(write({ paydayDate: '', goals: [row(1, 'Trip', '100000'), row(2, 'Bike', '5')] })).toBeNull();
+    expect(alloc()).toBe(reserve);
+    expect(s.getSetup().protectedGoals.map((g) => g.allocatedCents)).toEqual([reserve, 0]);
+    const small2 = evaluatePurchase(s.snapshot(), intent(100));
+    const big2 = evaluatePurchase(s.snapshot(), intent(10_000_000));
+    expect(small2.safeBeforeCents).toBe(small.safeBeforeCents);
+    expect(small2.verdict).toBe(small.verdict);
+    expect(big2.verdict).toBe(big.verdict);
+    // Removing the goal that now holds the reserve is refused; the reserve cannot vanish.
+    expect(write({ paydayDate: '', goals: [row(1, '', ''), row(2, '', '')] })).toMatchObject({ message: 'A goal that already has money saved cannot be removed.' });
+    expect(alloc()).toBe(reserve);
   });
 
   it('a bad row saves nothing (atomic) and names the row', () => {
@@ -47,7 +72,7 @@ describe('onboarding goal writer', () => {
 
   it('after Change/reload the saved goals fill the rows again and saving edits them in place', () => {
     const s = new SyntheticSessionState();
-    createOnboardingGoalWriter(s)({ paydayDate: '', goals: [row(1, 'Trip', '100'), row(2, 'Bike', '200')] });
+    createOnboardingGoalWriter(s)({ paydayDate: '', goals: [row(1, 'Trip', '1000'), row(2, 'Bike', '200')] });
     const d = onboardingGoalDefaults(s);
     expect(d.rows.map((r) => r.goalName)).toEqual(['Trip', 'Bike']);
     const fresh = createOnboardingGoalWriter(s);

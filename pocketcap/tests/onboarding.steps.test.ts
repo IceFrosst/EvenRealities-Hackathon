@@ -62,7 +62,8 @@ describe('first run: one decision per step', () => {
     expect(limitsStep).not.toContain('ob-goal-');
     // Rows are validated and saved as one batch by the writer; Not now skips without saving.
     expect(goalStep).toContain('options.onPaydayGoal?.(');
-    expect(limitsStep).toMatch(/entries\.length === 0 \|\| !options\.onLimits\) \{\s*go\('source'\)/);
+    expect(limitsStep).toContain('entries.length > 0 && options.onLimits ? options.onLimits(entries) : null');
+    expect(limitsStep).toContain("go('source')");
     expect(COPY.notNow).toBe('Not now');
   });
 

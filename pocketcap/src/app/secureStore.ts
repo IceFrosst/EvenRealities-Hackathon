@@ -200,7 +200,7 @@ export class SecureStore {
       await keys.put(key);
     }
     this.key = key;
-    if (legacy === null) return { status: 'ready', plaintext: null };
+    if (legacy === null || !isLegacyV1(legacy)) return { status: 'ready', plaintext: null };
     // One-time migration: encrypt the old plaintext, and only then delete it.
     if (await this.write(legacy)) {
       removeQuietly(storage, LEGACY_KEY);
@@ -238,6 +238,16 @@ export class SecureStore {
     } catch {
       /* nothing more can be done */
     }
+  }
+}
+
+/** Only a plaintext `{v:1,...}` value is the legacy app part; anything else (e.g. a v2-shaped value) is never imported. */
+function isLegacyV1(raw: string): boolean {
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return typeof v === 'object' && v !== null && !Array.isArray(v) && (v as { v?: unknown }).v === 1;
+  } catch {
+    return false;
   }
 }
 

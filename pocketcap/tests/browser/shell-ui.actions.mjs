@@ -63,6 +63,10 @@ async function walk({ page, viewport }) {
   const active = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.id ?? document.activeElement?.tagName ?? '');
   const base = page.url().split('#')[0].split('?')[0];
 
+  // This smoke test asserts deterministic local checkout, not a paid provider. Stub the
+  // unavailable routes with a non-200 success status so the client takes its tested local fallback.
+  await page.route('**/v1/interpret', (route) => route.fulfill({ status: 204 }));
+  await page.route('**/v1/explain', (route) => route.fulfill({ status: 204 }));
   page.setDefaultTimeout(5000);
   await media(page, { colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
@@ -337,7 +341,7 @@ async function walk({ page, viewport }) {
     await shot(`app-${scheme}-bills`);
     await page.click(T('tab-settings'));
     const titles = await page.locator(`${T('section-settings')} .pc-summary-title`).allTextContents();
-    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Voice shortcuts|Explanation style|Sample profile|Demo mode|About this data', titles.join('|'));
+    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Spending note|Voice shortcuts|Explanation style|Sample profile|Demo mode|About this data', titles.join('|'));
     const groups = await page.locator(`${T('section-settings')} .pc-group-title`).allTextContents();
     check(p('Settings groups: Your money, Explanations, Preview, About'), groups.join('|') === 'Your money|Explanations|Preview|About', groups.join('|'));
     check(p('Settings rows start closed'), await page.evaluate(() => [...document.querySelectorAll('.pc-settings-list details')].every((d) => !d.open)));

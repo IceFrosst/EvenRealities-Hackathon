@@ -1,4 +1,5 @@
 import { cloneLockup } from '../app/brand.ts';
+import { SPENDING_NOTE_MAX, SPENDING_NOTE_PRIVACY, type SpendingNoteHooks } from '../app/spendingNote.ts';
 import type { GoalSaveError, OnboardingGoalDefaults, OnboardingGoalRow, OnboardingPaydayGoalInput } from './goals.ts';
 import { CHAINS, COPY, HOME_CURRENCIES, OnboardingModel, chainById, suggestedHomeCurrency, type SourceChoice } from './model.ts';
 import { CURRENCY_SYMBOLS, type SupportedCurrency } from '../contracts/money.ts';
@@ -178,6 +179,7 @@ export interface OnboardingOptions {
   readonly initialLimits?: () => readonly OnboardingLimitRow[];
   /** Saves the filled limits via the phone controller; returns an error message or null on success. */
   readonly onLimits?: (inputs: readonly OnboardingLimitInput[]) => Promise<string | null>;
+  readonly spendingNote?: SpendingNoteHooks;
   /** Saves the optional payday and every goal row as one validated batch; null on success. */
   readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => GoalSaveError | null;
   /**
@@ -255,6 +257,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let limitsInitial: readonly OnboardingLimitRow[] = [];
   let limitsError = '';
   let monthSaving = false;
+  let spendingNoteDraft: string | null = null;
   let ownKeyOpen = false;
   let ownKeyProvider: ByokProviderId = 'openai';
   let ownKeyValue = '';
@@ -1180,23 +1183,46 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       const entries = limitsOn
         ? rows.filter((r) => (draft[r.categoryId] ?? '').trim() !== '').map((r) => ({ categoryId: r.categoryId, label: r.label, limitText: (draft[r.categoryId] ?? '').trim() }))
         : [];
-      if (entries.length === 0 || !options.onLimits) {
-        go('source');
-        return;
-      }
+      const note = options.spendingNote;
+      const draftNote = spendingNoteDraft?.trim() ?? '';
       monthSaving = true;
-      void options.onLimits(entries).then((err) => {
+      void (async (): Promise<string | null> => {
+        if (note && spendingNoteDraft !== null && draftNote !== (note.note() ?? '')) {
+          const result = await note.setNote(draftNote);
+          if (result === 'invalid') return 'Use plain text, up to 500 characters.';
+          if (result === 'failed') return 'Could not save the note. Try again.';
+          if (result === 'memory-only') return 'Encrypted storage is unavailable. Your note is only available for this session. Tap Continue to proceed.';
+        }
+        return entries.length > 0 && options.onLimits ? options.onLimits(entries) : null;
+      })().catch(() => 'Could not save your preferences. Try again.').then((err) => {
         monthSaving = false;
+        if (screen !== 'limits') return;
         if (err) {
           limitsError = err;
           focusAfter = 'ob-limits-error';
           render();
-          return;
+        } else {
+          go('source');
         }
-        go('source');
       });
     });
-    // A spending note can sit here, above the checkbox.
+    const extra = el('div', 'ob-limits-extra', undefined, 'ob-limits-extra');
+    if (options.spendingNote) {
+      const input = el('textarea', 'pc-spending-note', undefined, 'ob-spending-note');
+      input.maxLength = SPENDING_NOTE_MAX;
+      input.rows = 3;
+      input.value = spendingNoteDraft ?? options.spendingNote.note() ?? '';
+      input.placeholder = 'e.g. Cook at home more often';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.setAttribute('aria-describedby', 'ob-spending-note-privacy');
+      input.addEventListener('input', () => { spendingNoteDraft = input.value; });
+      const label = el('label', 'pc-field', 'Spending note (optional)');
+      label.append(input);
+      const privacy = el('p', 'ob-note', SPENDING_NOTE_PRIVACY);
+      privacy.id = 'ob-spending-note-privacy';
+      extra.append(label, privacy);
+    }
     const toggle = el('label', 'ob-choice ob-limits-toggle');
     const box = el('input', undefined, undefined, 'ob-limits-toggle');
     box.type = 'checkbox';
@@ -1212,7 +1238,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const errEl = el('p', 'ob-error', limitsError, 'ob-limits-error');
     errEl.tabIndex = -1;
     if (limitsError) errEl.setAttribute('role', 'alert');
-    f.append(heading(COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), el('div', 'ob-limits-extra', undefined, 'ob-limits-extra'), toggle);
+    f.append(heading(options.spendingNote ? 'Spending preferences' : COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), extra, toggle);
     if (limitsOn) {
       const fields = el('div', 'ob-month-fields', undefined, 'ob-limits-fields');
       fields.id = 'ob-limits-fields';

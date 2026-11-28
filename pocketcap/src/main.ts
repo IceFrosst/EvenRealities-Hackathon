@@ -650,6 +650,7 @@ function renderApp(
   showSource();
   const writeOnboardingGoals = createOnboardingGoalWriter(state);
   mountOnboarding(mount.firstRunHost, onboardingModel, {
+    spendingNote: memory.spendingNote,
     live: etherfi,
     exchange,
     startAtSource: returning,

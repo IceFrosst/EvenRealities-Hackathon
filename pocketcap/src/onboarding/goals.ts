@@ -90,6 +90,21 @@ export function createOnboardingGoalWriter(state: SyntheticSessionState) {
     const kept = setup.protectedGoals.filter(
       (g) => !g.id.startsWith(ONBOARDING_GOAL_PREFIX) && (batch.length === 0 || !untouchedSample(g)),
     );
+    // Money already set aside is never lost or invented: what the dropped sample goal (or a removed onboarding goal)
+    // held moves onto the first authored goal, so safe-to-spend is unchanged. If no authored goal remains, removal
+    // of a goal that holds money is refused.
+    const keptIds = new Set(kept.map((g) => g.id));
+    const batchIds = new Set(batch.map((g) => g.id));
+    const released = setup.protectedGoals
+      .filter((g) => !keptIds.has(g.id) && !batchIds.has(g.id))
+      .reduce((sum, g) => sum + g.allocatedCents, 0);
+    const first = batch[0];
+    if (released > 0) {
+      if (!first) return { message: 'A goal that already has money saved cannot be removed.' };
+      const moved = first.allocatedCents + released;
+      if (moved > first.targetCents) return { message: 'The goal amount cannot be less than what is already saved.', rowId: [...nextOwned].find(([, id]) => id === first.id)?.[0] as number };
+      batch[0] = { ...first, allocatedCents: moved };
+    }
     const protectedGoals = [...kept, ...batch];
     const total = protectedGoals.reduce((sum, g) => sum + BigInt(g.targetCents), 0n);
     if (total > BigInt(Number.MAX_SAFE_INTEGER)) return { message: 'The combined goal amounts are too large.' };

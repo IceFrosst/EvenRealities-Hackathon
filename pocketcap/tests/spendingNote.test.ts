@@ -164,4 +164,18 @@ describe('spending note: encrypted persistence', () => {
     await p.setConnection(null);
     expect((await reload(storage, keys)).note).toBeUndefined();
   });
+
+  it('a v2-shaped legacy plaintext value is never migrated, not even on later encrypted reloads', async () => {
+    const storage = new MemStorage();
+    const keys = new MemKeys();
+    storage.map.set(LEGACY_KEY, JSON.stringify({ v: 2, app: collect(), connection: null, byok: null, exchange: null, note: SECRET }));
+    const p = new AppPersistence(mk(storage, keys), collect, { delayMs: 0 });
+    const doc = await p.load();
+    expect(doc.note).toBeUndefined();
+    expect(p.note()).toBeNull();
+    await p.setConnection(null);
+    expect((await reload(storage, keys)).note).toBeUndefined();
+    expect((await reload(storage, keys)).note).toBeUndefined();
+    expect(JSON.stringify([...storage.map.values()])).not.toContain(SECRET);
+  });
 });
