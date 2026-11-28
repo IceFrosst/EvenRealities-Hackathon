@@ -223,8 +223,8 @@ describe('sample data is disclosed once per surface', () => {
     expect(phoneView.match(/el\('span', \{ text: 'Sample data' \}\)/g)?.length).toBe(1);
     expect(phoneView).toContain("button('', 'home-scope', () => openStatus(), 'pc-scope')");
     expect(phoneView).not.toContain('pc-chip');
-    // Settings is the header gear beside the eye (rightmost); the bottom nav is Home, Spending, AI chat.
-    expect(phoneView).toContain("el('div', { className: 'pc-appbar-right' }, privacyToggle, settingsBtn)");
+    // The scope label, the eye and the Settings gear (rightmost) share the app bar; the bottom nav is Home, Spending, AI chat.
+    expect(phoneView).toContain("el('div', { className: 'pc-appbar-right' }, sampleChip, privacyToggle, settingsBtn)");
     expect(phoneView).toContain("button('Settings', 'tab-settings', () => goTo('settings', false), 'pc-iconbtn')");
     expect(phoneView).toContain("'Chat is unavailable on this server. Nothing is sent.'");
     expect(phoneView).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket/);

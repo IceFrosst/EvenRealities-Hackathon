@@ -41,7 +41,7 @@ import {
   type CategoryOption,
   type SummaryRow,
 } from './derive.ts';
-import { centsToInput, eur as formatMoney, isoToDateInput, monthLabel, parseMoneyInput, shortDay } from './format.ts';
+import { centsToInput, eur as formatMoney, eurCompact as formatMoneyCompact, isoToDateInput, monthLabel, parseMoneyInput, shortDay } from './format.ts';
 import { categoryBadge, icon, neutralBadge, tabIcon, toneFor, type IconName } from './icons.ts';
 import { billStrip, burnUp, dayCalendar, milledRing, miniRing, ringChart } from './charts.ts';
 import {
@@ -337,6 +337,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   let cur: SupportedCurrency = 'EUR';
   let privacy = false;
   const eur = (cents: number): string => (privacy ? maskMoney(cur) : formatMoney(cents, cur));
+  const eurHero = (cents: number): string => (privacy ? maskMoney(cur) : formatMoneyCompact(cents, cur));
   const moneyLabels: Array<{ readonly node: Text; readonly base: string }> = [];
   const howtoNodes: HTMLElement[] = [];
   /** A field whose label carries the home currency symbol, e.g. "Amount ($)". */
@@ -361,7 +362,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const brandIcon = cloneLockup('icon', 'pc-brand-icon');
   if (brandIcon) brand.append(brandIcon);
   brand.append(el('span', { className: 'pc-brand-name', text: 'two cents' }));
-  // The scope label in the Home hero (plain text, not a pill): says whether the numbers are sample or live
+  // The scope label in the app bar (plain text, not a pill): says whether the numbers are sample or live
   // and opens a short "Your data" sheet (shortcut to Money source).
   const sampleChip = button('', 'home-scope', () => openStatus(), 'pc-scope');
   sampleChip.append(el('span', { text: 'Sample data' }));
@@ -378,7 +379,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   let saveOk = true;
   let cardPanel: CardSpendingPanel = { state: 'none' };
   let lastAnswerState: LastAnswer | null = null;
-  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, privacyToggle, settingsBtn));
+  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, sampleChip, privacyToggle, settingsBtn));
 
   const screens = el('div', { className: 'pc-screens' });
   if (options.harnessNotice) screens.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
@@ -661,7 +662,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el(
       'section',
       { className: 'pc-section pc-home-hero', testId: 'section-home', attrs: { 'aria-labelledby': 'pc-h-home' } },
-      sampleChip,
       homeHeading,
       homeSafe,
       homePayday,
@@ -2484,7 +2484,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const safe = deriveSafeToSpend(data.snapshot, nowIso);
     app.dataset.freshness = safe.isStale ? 'stale' : dataSource.kind === 'etherfi' && !dataSource.sample ? 'live' : 'sample';
     homeHero.dataset.glow = safe.safeCents < 0 ? 'fail' : safe.isStale ? 'pending' : 'ok';
-    setText(homeSafe, eur(safe.safeCents));
+    setText(homeSafe, eurHero(safe.safeCents));
     setText(homeConverted, data.converted ? convertedNote(data.converted.from, data.converted.asOfDate) : '');
     homeConverted.hidden = !data.converted;
     homeSafe.dataset.negative = String(safe.safeCents < 0);

@@ -56,6 +56,12 @@ export function eur(cents: number, currency: SupportedCurrency = 'EUR'): string 
   return formatMoneyPlain(cents, currency);
 }
 
+/** Hero display amount: drops trailing ".00" on whole units ("€20"), keeps cents when non-zero ("€37.50"). */
+export function eurCompact(cents: number, currency: SupportedCurrency = 'EUR'): string {
+  const text = formatMoneyPlain(cents, currency);
+  return cents % 100 === 0 ? text.replace(/\.00$/, '') : text;
+}
+
 /** Editable text for an amount field ("12.50", no symbol). */
 export function centsToInput(cents: number): string {
   return formatMoneyPlain(cents, 'EUR').replace('€', '');

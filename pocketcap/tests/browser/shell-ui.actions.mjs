@@ -268,7 +268,7 @@ async function walk({ page, viewport }) {
 
     stage = `app (${scheme}): Home`;
     check(p('finishing plan lands on Home with focus on its heading'), (await active()) === 'home-heading');
-    check(p('Home: safe amount, payday date, and one accessible countdown'), (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50.00' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))) && (await page.getByRole('img', { name: '6 days until payday' }).isVisible()) && (await text(T('home-daily'))) === '≈ €8.33/day');
+    check(p('Home: safe amount, payday date, and one accessible countdown'), (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))) && (await page.getByRole('img', { name: '6 days until payday' }).isVisible()) && (await text(T('home-daily'))) === '≈ €8.33/day');
     await page.click(T('home-safe-why'));
     check(p('Home: visible Breakdown opens the budget dialog'), (await text(T('home-safe-why'))) === 'Breakdown' && (await page.getAttribute(T('safe-sheet'), 'aria-modal')) === 'true' && (await page.isVisible(T('safe-sheet'))));
     await shot(`app-${scheme}-safe-breakdown`);
@@ -394,14 +394,14 @@ async function walk({ page, viewport }) {
     await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
     check(p('Log cash opens a bottom sheet; focus in the amount; app behind is inert'), (await active()) === 'cash-amount' && (await page.evaluate(() => document.querySelector('.pc-screens').inert && document.querySelector('.pc-tabbar').inert)));
     await page.fill(T('cash-amount'), '12.50');
-    check(p('live impact under the amount; one primary "Log €12.50 cash"; nothing logged yet'), (await text(T('cash-impact'))) === 'Cash on hand €50.00 → €37.50' && (await text(T('cash-preview'))) === 'Log €12.50 cash' && (await page.locator(`${T('cash-sheet')} button.pc-primary:visible`).count()) === 1 && (await text(T('home-safe'))) === '€50.00' && (await page.locator(`${T('cash-entries')} > li`).count()) === 0);
+    check(p('live impact under the amount; one primary "Log €12.50 cash"; nothing logged yet'), (await text(T('cash-impact'))) === 'Cash on hand €50.00 → €37.50' && (await text(T('cash-preview'))) === 'Log €12.50 cash' && (await page.locator(`${T('cash-sheet')} button.pc-primary:visible`).count()) === 1 && (await text(T('home-safe'))) === '€50' && (await page.locator(`${T('cash-entries')} > li`).count()) === 0);
     const sheetBox = await page.evaluate(() => ({ h: document.querySelector('[data-testid="cash-sheet"]').getBoundingClientRect().height, vh: window.innerHeight }));
     check(p('the sheet opens at most ~60% of the screen, with a drag grabber'), sheetBox.h <= sheetBox.vh * 0.6 + 1 && (await page.isVisible(`${T('cash-sheet')} .pc-grabber`)), `${sheetBox.h}/${sheetBox.vh}`);
     check(p('no logged-cash history in the sheet'), (await page.locator(`${T('cash-sheet')} ${T('cash-entries')}`).count()) === 0);
     await screenChecks(page, check, p('cash sheet'));
     await shot(`app-${scheme}-cash-sheet`);
     await page.keyboard.press('Escape');
-    check(p('Escape closes the sheet without logging; focus back on Log cash'), (await page.isHidden(T('cash-sheet'))) && (await active()) === 'home-log-cash' && (await text(T('home-safe'))) === '€50.00');
+    check(p('Escape closes the sheet without logging; focus back on Log cash'), (await page.isHidden(T('cash-sheet'))) && (await active()) === 'home-log-cash' && (await text(T('home-safe'))) === '€50');
     check(p('keyboard focus ring visible'), await page.evaluate(() => {
       const s = getComputedStyle(document.activeElement);
       return parseFloat(s.outlineWidth) >= 2 && s.outlineStyle !== 'none';

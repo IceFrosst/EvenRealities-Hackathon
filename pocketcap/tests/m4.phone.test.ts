@@ -10,6 +10,7 @@ import {
   dateInputToIso,
   deriveBills,
   deriveCategories,
+  eurCompact,
   parseEurInput,
   slugCategoryId,
   undoKeyFor,
@@ -433,5 +434,16 @@ describe('M4 phone: isolation and safety (static)', () => {
     expect(main).not.toMatch(/fixturePort|FixturePhonePort/);
     const indexCode = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//, '');
     expect(indexCode).not.toMatch(/fixture/i);
+  });
+});
+
+describe('eurCompact hero formatter', () => {
+  it('omits trailing .00 on whole amounts and preserves non-zero cents', () => {
+    expect(eurCompact(2000, 'EUR')).toBe('€20');
+    expect(eurCompact(-2000, 'EUR')).toBe('-€20');
+    expect(eurCompact(0, 'EUR')).toBe('€0');
+    expect(eurCompact(3750, 'EUR')).toBe('€37.50');
+    expect(eurCompact(5000, 'USD')).toBe('$50');
+    expect(eurCompact(5000, 'GBP')).toBe('£50');
   });
 });

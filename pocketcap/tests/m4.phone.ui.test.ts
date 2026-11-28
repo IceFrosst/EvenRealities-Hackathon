@@ -207,7 +207,7 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
     // Home keeps the budget hero before the quick actions, Saved panel and next bill.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*sampleChip,\s*homeHeading,\s*homeSafe,\s*homePayday,[^;]*homeHeroFooter,[^;]*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,[^;]*homeHeroFooter,[^;]*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
     expect(view).toContain("const homeQuick = el('div', { className: 'pc-quick', testId: 'home-quick' }, homeCheck, logCashBtn, homeSavedBtn);");
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
     expect(view).not.toContain('pc-fab');
@@ -250,7 +250,7 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toMatch(/if \(hadFocus && undo\.hidden\) row\.focus/);
   });
 
-  it('discloses sample data once: a plain scope label in the Home hero that opens a short "Your data" sheet', () => {
+  it('discloses sample data once: a plain scope label in the app bar that opens a short "Your data" sheet', () => {
     expect(view).toContain("const sampleChip = button('', 'home-scope', () => openStatus(), 'pc-scope');");
     expect(view).toMatch(/button\('Money source', 'data-status-source', \(\) => \{\s*closeStatus\(false\);\s*openSetting\(sourceDetails\);/);
     expect(view).toContain("sampleChip.append(el('span', { text: 'Sample data' }));");

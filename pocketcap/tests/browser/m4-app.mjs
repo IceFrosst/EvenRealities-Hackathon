@@ -154,7 +154,7 @@ async function run(browser, profile, contextOptions) {
   await tap(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   check(p('finishing plan lands on Home'), await page.isVisible(T('home-safe')));
-  check(p('Home: safe to spend €50.00 matches the glasses'), (await text(page, T('home-safe'))) === '€50.00', await text(page, T('home-safe')));
+  check(p('Home: safe to spend €50 matches the glasses'), (await text(page, T('home-safe'))) === '€50', await text(page, T('home-safe')));
   check(p('phone discloses sample data once (chip)'), (await text(page, T('home-scope'))) === 'Sample data');
   check(p('no fixture harness notice in the app'), (await page.locator(T('harness-notice')).count()) === 0);
   check(p('phone panel mounted in the app'), (await page.locator(`${T('phone-panel')} ${T('phone-root')}`).count()) === 1);

@@ -211,24 +211,24 @@ ${categoryClasses}
 
 /* App bar: brand, privacy eye and Settings gear (rightmost). */
 .pc-phone .pc-appbar {
-  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 4px;
   min-height: 56px;
   padding: 6px max(12px, calc((100% - 560px) / 2 + 12px)) 6px max(20px, calc((100% - 560px) / 2 + 20px));
   background: var(--pc-ground);
 }
-.pc-phone .pc-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pc-phone .pc-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pc-phone .pc-brand-icon { width: 28px; height: 28px; border-radius: 7px; flex: 0 0 auto; }
-.pc-phone .pc-brand-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; }
+.pc-phone .pc-brand-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-phone .pc-appbar-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .pc-phone button.pc-scope {
-  grid-area: scope; justify-self: start; min-height: 44px; min-width: 44px; margin: -10px 0 -12px; padding: 0 8px 0 0;
-  display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; border-radius: 10px;
-  color: var(--pc-tile-ink); font-size: 14px; font-weight: 700; letter-spacing: 0.01em; text-align: left;
+  flex: 0 0 auto; min-height: 44px; min-width: 44px; padding: 0 4px;
+  display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 0; border-radius: 10px;
+  color: var(--pc-muted); font-size: 13px; font-weight: 600; letter-spacing: 0.01em; text-align: left; white-space: nowrap;
 }
-.pc-phone button.pc-scope > span { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; text-decoration-color: var(--pc-tile-muted); }
+.pc-phone button.pc-scope > span { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; text-decoration-color: var(--pc-muted); }
 .pc-phone button.pc-scope::before {
-  content: ''; width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; transform: rotate(45deg);
-  background: var(--pc-tile-muted);
+  content: ''; width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; transform: rotate(45deg);
+  background: var(--pc-muted);
 }
 .pc-phone[data-freshness='live'] button.pc-scope::before { background: var(--pc-ok); border-radius: 999px; transform: none; }
 .pc-phone[data-freshness='stale'] button.pc-scope::before { background: var(--pc-pending); }
@@ -286,12 +286,11 @@ ${categoryClasses}
   --pc-glow: var(--pc-silver-mid);
   background: linear-gradient(180deg, var(--pc-tile-top), var(--pc-tile-bottom));
   color: var(--pc-tile-ink);
-  border-radius: 28px; padding: 20px;
+  border-radius: 28px; padding: 18px 20px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10), var(--pc-hero-shadow);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 96px;
   grid-template-areas:
-    "scope ring"
     "head ring"
     "safe ring"
     "payday ring"
@@ -318,8 +317,8 @@ ${categoryClasses}
 }
 .pc-phone .pc-hero[data-negative='true'] { color: var(--pc-tile-fail); }
 .pc-phone .pc-hero[data-stale='true'] { color: var(--pc-tile-muted); }
-.pc-phone .pc-hero-meta { grid-area: payday; color: var(--pc-tile-muted); font-size: 15px; font-variant-numeric: tabular-nums; padding: 6px 0; }
-.pc-phone .pc-hero-footer { grid-area: footer; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.pc-phone .pc-hero-meta { grid-area: payday; color: var(--pc-tile-muted); font-size: 15px; font-variant-numeric: tabular-nums; padding: 2px 0 0; }
+.pc-phone .pc-hero-footer { grid-area: footer; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; margin-top: 2px; }
 .pc-phone .pc-hero-daily { color: var(--pc-tile-muted); font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pc-phone .pc-hero-fresh { grid-area: fresh; color: var(--pc-tile-muted); font-size: 13px; }
 .pc-phone section.pc-home-hero > .pc-note { grid-area: conv; color: var(--pc-tile-muted); }
@@ -329,7 +328,8 @@ ${categoryClasses}
 }
 .pc-phone .pc-hero-ring { grid-area: ring; justify-self: end; align-self: center; }
 .pc-phone button.pc-hero-why {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px; margin-inline-start: auto;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  margin: -10px -4px -10px auto;
   background: transparent; border: 0; padding: 0 4px 0 8px; border-radius: 10px;
   min-height: 44px; min-width: 44px; font-size: 14px; font-weight: 600;
 }
@@ -337,7 +337,7 @@ ${categoryClasses}
 .pc-phone .pc-hero-payday-hit {
   grid-area: payday; align-self: center; justify-self: stretch; z-index: 2; overflow: hidden;
   background: transparent; border: 0; padding: 0; border-radius: 10px; min-height: 44px; min-width: 44px;
-  margin: -4px;
+  margin: -11px -4px;
 }
 .pc-phone .pc-hero-payday-hit:hover, .pc-phone .pc-hero-payday-hit:active { background: rgba(255, 255, 255, 0.05); }
 .pc-phone .pc-goal {
@@ -1174,12 +1174,16 @@ ${categoryClasses}
 
 @media (max-width: 480px) {
   .pc-phone .pc-screens { padding-left: 16px; padding-right: 16px; }
-  .pc-phone .pc-appbar { padding-left: 16px; padding-right: 12px; }
+  .pc-phone .pc-appbar { padding-left: 16px; padding-right: 8px; }
   .pc-phone .pc-firstrun { padding-left: 16px; padding-right: 16px; }
   .pc-phone .pc-hero { font-size: 52px; }
   .pc-phone .pc-actions.pc-wide { width: 100%; }
   .pc-phone .pc-actions.pc-wide button { flex: 1 1 auto; }
   .pc-phone form.pc-stack > button { align-self: stretch; }
+}
+/* Very narrow phones: the icon alone stands for the brand so the sample/live label never truncates. */
+@media (max-width: 359px) {
+  .pc-phone .pc-brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .pc-phone .pc-chat .pc-stack { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
 .pc-phone .pc-chat p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }

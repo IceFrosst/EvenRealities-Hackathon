@@ -75,7 +75,7 @@ export async function run({ page, viewport }) {
   await page.emulateMedia({ colorScheme: 'light' });
   await layout(page, check, 'boot');
   check('one quiet Sample data chip', (await text(T('home-scope'))) === 'Sample data');
-  check('Home leads with safe to spend and names the payday', (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50.00' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))));
+  check('Home leads with safe to spend and names the payday', (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))));
   check('Home has exactly one primary action: Log cash', (await page.locator(`${T('screen-home')} button.pc-primary:visible`).allTextContents()).join('|') === 'Log cash');
   await page.click(T('home-scope'));
   check('the chip opens the "Your data" sheet', (await page.isVisible(T('data-status-sheet'))) && /Nothing is connected/.test(await text(T('data-status-lines'))));
@@ -122,7 +122,7 @@ export async function run({ page, viewport }) {
   await page.keyboard.press('Enter');
   await waitStep('EDIT');
   check('Done dismisses the toast; focus back on Log cash', (await page.isHidden(T('cash-toast'))) && (await active())?.testid === 'home-log-cash');
-  check('Home figure is back to €50.00 after the undo', (await text(T('home-safe'))) === '€50.00');
+  check('Home figure is back to €50 after the undo', (await text(T('home-safe'))) === '€50');
   // Escape closes the sheet without logging anything.
   await page.keyboard.press('Enter');
   await page.waitForSelector(`${T('cash-sheet')}:not([hidden])`);
