@@ -604,7 +604,7 @@ function renderApp(
   const showSource = (): void => {
     const xs = exchange.status();
     if (xs.phase === 'connected' && xs.provider !== null) {
-      // A Bitpanda Card / Coinbase / Bybit Card key: "Live · <Provider>", its card spending on the Spending screen only.
+      // A Bitpanda Card / Coinbase / Bybit Card key supplies this phone's spending views.
       const xCard = exchange.cardSpending();
       mount.setDataSource({
         kind: 'exchange',
@@ -630,7 +630,7 @@ function renderApp(
           }
         : { kind: 'sample' },
     );
-    // Card transactions (merchants included) go to this phone's Spending screen only.
+    // Merchants stay on Spending; Home uses only the daily sum of counted card expenses.
     mount.setCardSpending(
       !connected
         ? { state: 'none' }

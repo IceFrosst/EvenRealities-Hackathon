@@ -347,12 +347,13 @@ export interface DaySpend {
   readonly cashCents: number;
 }
 
-export function deriveDailySpend(
+function datedSpend(
   snapshot: BudgetSnapshot,
   cashEntries: readonly CashEntry[],
-  card?: CardSpending | null,
-): { readonly days: readonly DaySpend[]; readonly itemisedCents: number; readonly reconciles: boolean } {
-  const month = utcMonthKey(snapshot.asOfIso);
+  card: CardSpending | null | undefined,
+  includeSampleDebits: boolean,
+  includes: (day: string) => boolean,
+): readonly DaySpend[] {
   const byDay = new Map<string, { cents: number; cashCents: number }>();
   const add = (day: string, cents: number, isCash: boolean): void => {
     const cur = byDay.get(day) ?? { cents: 0, cashCents: 0 };
@@ -363,25 +364,67 @@ export function deriveDailySpend(
   if (card) {
     for (const row of card.rows) {
       if (row.kind !== 'counted' || row.cents === null || !row.dateIso) continue;
-      if (row.dateIso.slice(0, 7) !== month) continue;
-      add(row.dateIso.slice(0, 10), row.cents, false);
+      const day = row.dateIso.slice(0, 10);
+      if (includes(day)) add(day, row.cents, false);
     }
-  } else {
+  } else if (includeSampleDebits) {
     for (const d of snapshot.postedDebits) {
-      if (d.isOwnTransfer || utcMonthKey(d.postedAtIso) !== month) continue;
-      add(d.postedAtIso.slice(0, 10), d.amountCents, false);
+      const day = d.postedAtIso.slice(0, 10);
+      if (!d.isOwnTransfer && includes(day)) add(day, d.amountCents, false);
     }
   }
   for (const e of cashEntries) {
-    if (e.status !== 'POSTED' || utcMonthKey(e.confirmedAtIso) !== month) continue;
-    add(e.confirmedAtIso.slice(0, 10), e.amountCents, true);
+    const day = e.confirmedAtIso.slice(0, 10);
+    if (e.status === 'POSTED' && includes(day)) add(day, e.amountCents, true);
   }
-  const days: DaySpend[] = [...byDay.entries()]
+  return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, v]) => ({ day, cents: v.cents, cashCents: v.cashCents }));
+}
+
+export function deriveDailySpend(
+  snapshot: BudgetSnapshot,
+  cashEntries: readonly CashEntry[],
+  card?: CardSpending | null,
+): { readonly days: readonly DaySpend[]; readonly itemisedCents: number; readonly reconciles: boolean } {
+  const month = utcMonthKey(snapshot.asOfIso);
+  const days = datedSpend(snapshot, cashEntries, card, true, (day) => day.startsWith(month));
   const itemisedCents = days.reduce((s, d) => s + d.cents, 0);
   const summary = buildMonthlySummary(snapshot, cashEntries, card?.byCategory);
   return { days, itemisedCents, reconciles: itemisedCents === summary.totalSpentCents };
+}
+
+export interface WeekSpendDay extends DaySpend {
+  readonly future: boolean;
+  readonly today: boolean;
+  /** A connected card feed only covers its requested month. Cash can still be shown outside it. */
+  readonly cardCovered: boolean;
+}
+
+/** UTC Monday–Sunday, like the monthly calendar. Totals are recorded expenses only, never inferred from category caps. */
+export function deriveWeekSpend(
+  snapshot: BudgetSnapshot,
+  cashEntries: readonly CashEntry[],
+  nowIso: string,
+  source: { readonly kind: 'sample' } | { readonly kind: 'connected'; readonly card: CardSpending | null },
+): { readonly days: readonly WeekSpendDay[]; readonly totalCents: number; readonly cardPartial: boolean } {
+  const now = new Date(nowIso);
+  const today = now.toISOString().slice(0, 10);
+  const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (now.getUTCDay() + 6) % 7);
+  const keys = Array.from({ length: 7 }, (_, i) => new Date(monday + i * 86_400_000).toISOString().slice(0, 10));
+  const card = source.kind === 'connected' ? source.card : null;
+  const recorded = new Map(datedSpend(snapshot, cashEntries, card, source.kind === 'sample', (day) => day >= keys[0]! && day <= today).map((d) => [d.day, d]));
+  const days = keys.map((day): WeekSpendDay => ({
+    ...(recorded.get(day) ?? { day, cents: 0, cashCents: 0 }),
+    future: day > today,
+    today: day === today,
+    cardCovered: source.kind === 'sample' || (card !== null && day.startsWith(card.monthKey)),
+  }));
+  return {
+    days,
+    totalCents: days.reduce((sum, d) => sum + d.cents, 0),
+    cardPartial: days.some((d) => !d.future && !d.cardCovered) || Boolean(card && (card.incomplete || card.unreadable > 0 || card.hasExcludedSpend || card.fxMissing)),
+  };
 }
 
 function monthDaysContext(monthKey: string, nowIso: string): { today: number; daysInMonth: number } {

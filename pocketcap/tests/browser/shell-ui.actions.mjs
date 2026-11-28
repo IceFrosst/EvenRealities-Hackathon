@@ -294,6 +294,16 @@ async function walk({ page, viewport }) {
     check(p('Home goal has no "Protected: answers never spend" line'), !/Protected: answers never spend/.test(await text(T('phone-root'))));
     check(p('tab bar: Home, Spending, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
     await screenChecks(page, check, p('home'));
+    const week = page.locator(T('home-week'));
+    const weekDays = week.getByRole('button');
+    check(p('Home: weekly spending has seven days and future days cannot be selected'), (await weekDays.count()) === 7 && !(await page.locator(T('home-week-day-0')).isDisabled()) && (await page.locator(T('home-week-day-2')).isDisabled()));
+    await page.click(T('home-week-day-0'));
+    check(p('Home: selecting Monday shows its recorded amount, not the month total'), (await page.getAttribute(T('home-week-day-0'), 'aria-pressed')) === 'true' && /Monday, 23 Nov[\s\S]*€15\.00/.test(await text(T('home-week-detail'))) && (await text(T('home-week-total'))) === '€15.00');
+    await week.scrollIntoViewIfNeeded();
+    await shot(`app-${scheme}-home-week`);
+    await page.click(T('privacy-toggle'));
+    check(p('Home: Hide amounts masks the weekly total, day amount and bar sizes'), !(await week.innerText()).includes('€15.00') && !(await page.getAttribute(T('home-week-day-0'), 'aria-label')).includes('€15.00') && (await week.locator('.pc-week-bar:visible').count()) === 0);
+    await page.click(T('privacy-toggle'));
     await shot(`app-${scheme}-home`);
 
     stage = `app (${scheme}): Spending, Settings`;

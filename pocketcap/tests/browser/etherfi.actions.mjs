@@ -328,6 +328,8 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       const wantChip = /^Live · ether\.fi$/;
       await page.waitForFunction((src) => new RegExp(src).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), wantChip.source);
       c(`Home chip: ${wantChip.source}`, wantChip.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+      const weekCoverage = await txt(T('home-week-coverage'));
+      c('Home week uses the connected source, never the sample expense', !/€15\.00/.test(await txt(T('home-week-total'))) && (balancesOnly ? weekCoverage === 'Logged cash only' : /Recorded expenses|Card data incomplete/.test(weekCoverage)), weekCoverage);
       await shot('home');
       if (currency === 'USD') {
         const note = await txt(T('home-converted'));

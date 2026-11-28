@@ -30,6 +30,7 @@ import {
   deriveCategoryShares,
   deriveDailyAllowance,
   deriveDailySpend,
+  deriveWeekSpend,
   deriveLimitPace,
   deriveProfile,
   deriveSafeBreakdown,
@@ -597,6 +598,73 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
   }
 
+  // Home’s Monday–Sunday view is intentionally limited to dated, recorded expenses.
+  const weekTotal = el('p', { className: 'pc-week-total', testId: 'home-week-total' });
+  const weekCoverage = el('p', { className: 'pc-week-coverage', testId: 'home-week-coverage' });
+  const weekDayLabel = el('span', { className: 'pc-week-selected-label' });
+  const weekDayAmount = el('span', { className: 'pc-week-selected-amount' });
+  const weekDetail = el('p', { className: 'pc-week-detail', testId: 'home-week-detail', attrs: { 'aria-live': 'polite' } }, weekDayLabel, weekDayAmount);
+  let weekData: ReturnType<typeof deriveWeekSpend> | null = null;
+  let selectedWeekDay: string | null = null;
+  const weekNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const weekDays = weekNames.map((name, i) => {
+    const bar = el('span', { className: 'pc-week-bar', attrs: { 'aria-hidden': 'true' } });
+    const buttonEl = button(name.slice(0, 3), `home-week-day-${i}`, () => {
+      const day = weekData?.days[i];
+      if (!day || day.future) return;
+      selectedWeekDay = day.day;
+      renderWeekSelection();
+    }, 'pc-week-day');
+    buttonEl.prepend(el('span', { className: 'pc-week-track', attrs: { 'aria-hidden': 'true' } }, bar));
+    return { buttonEl, bar };
+  });
+  const homeWeek = el('section', { className: 'pc-card pc-week', testId: 'home-week', attrs: { 'aria-labelledby': 'pc-h-week' } },
+    el('h2', { text: 'Spent this week', attrs: { id: 'pc-h-week' } }),
+    el('div', { className: 'pc-week-head' }, weekTotal, weekCoverage),
+    el('div', { className: 'pc-week-days', attrs: { role: 'group', 'aria-label': 'Spending by day, Monday through Sunday' } }, ...weekDays.map(({ buttonEl }) => buttonEl)),
+    weekDetail,
+  );
+  homeWeek.hidden = true;
+
+  function renderWeekSelection(): void {
+    if (!weekData) return;
+    for (const [i, { buttonEl }] of weekDays.entries()) {
+      const day = weekData.days[i]!;
+      buttonEl.setAttribute('aria-pressed', String(day.day === selectedWeekDay));
+    }
+    const selectedIndex = weekData.days.findIndex((day) => day.day === selectedWeekDay);
+    const day = weekData.days[selectedIndex];
+    if (!day) return;
+    setText(weekDayLabel, `${weekNames[selectedIndex]}, ${shortDay(`${day.day}T00:00:00Z`)}`);
+    setText(weekDayAmount, day.cardCovered || day.cashCents > 0 ? eur(day.cents) : 'No cash logged');
+  }
+
+  function renderWeek(data: PhoneData): void {
+    const card = dataSource.kind !== 'sample' && dataSource.spending && data.liveSpending && cardPanel.state === 'ready'
+      ? cardPanel.spending : null;
+    const connected = dataSource.kind !== 'sample';
+    weekData = deriveWeekSpend(data.snapshot, data.cashEntries, controller.nowIso(), connected ? { kind: 'connected', card } : { kind: 'sample' });
+    const coverage = connected && !card ? 'Logged cash only' : weekData.cardPartial ? 'Card data incomplete' : 'Recorded expenses';
+    setText(weekCoverage, coverage);
+    setText(weekTotal, eur(weekData.totalCents));
+    if (!weekData.days.some((day) => day.day === selectedWeekDay && !day.future)) {
+      selectedWeekDay = [...weekData.days].reverse().find((day) => day.cents > 0)?.day ?? weekData.days.find((day) => day.today)?.day ?? null;
+    }
+    const peak = Math.max(1, ...weekData.days.map((day) => day.cents));
+    for (const [i, { buttonEl, bar }] of weekDays.entries()) {
+      const day = weekData.days[i]!;
+      const date = `${weekNames[i]}, ${shortDay(`${day.day}T00:00:00Z`)}`;
+      buttonEl.disabled = day.future;
+      if (day.today) buttonEl.setAttribute('aria-current', 'date');
+      else buttonEl.removeAttribute('aria-current');
+      buttonEl.setAttribute('aria-label', day.future ? date : `${date}: ${!day.cardCovered && day.cents === 0 ? 'no cash logged' : `${eur(day.cents)} recorded`}`);
+      bar.hidden = privacy || day.future || day.cents === 0;
+      bar.style.height = bar.hidden ? '' : `${Math.max(8, Math.round((day.cents / peak) * 100))}%`;
+    }
+    renderWeekSelection();
+    homeWeek.hidden = false;
+  }
+
   const homeScreen = screen(
     'home',
     el(
@@ -615,6 +683,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     ),
     homeQuick,
     savedPanel,
+    homeWeek,
     homeNudge,
     homePace,
     homeNextBill,
@@ -1585,6 +1654,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(profileMode, profileNoteText(source));
     pBank.disabled = source.kind !== 'sample' || !(profileData && deriveProfile(profileData.snapshot).bank);
     if (profileData) renderHome(profileData);
+    // The caller applies the matching card panel immediately after changing source.
   };
 
   // Settings privacy row (synced with the app-bar eye toggle). Uses pc-row-title, outside the 4 groups.
@@ -2872,7 +2942,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
   const setCardSpending = (panel: CardSpendingPanel): void => {
     cardPanel = panel;
-    if (profileData) renderSummary(profileData);
+    if (profileData) {
+      renderSummary(profileData);
+      renderWeek(profileData);
+    }
     renderCard();
   };
 
@@ -3254,6 +3327,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     logCashBtn.hidden = !data;
     if (!data) {
       homeNextBill.hidden = true;
+      homeWeek.hidden = true;
       homeNudge.hidden = true;
       homePace.hidden = true;
       return;
@@ -3264,6 +3338,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     for (const n of howtoNodes) n.textContent = howToAsk(cur);
     const categories = deriveCategories(data.snapshot);
     renderHome(data);
+    renderWeek(data);
     renderCash(state, data, categories);
     renderWishlist(state, data);
     renderSummary(data);

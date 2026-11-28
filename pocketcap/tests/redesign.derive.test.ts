@@ -3,6 +3,8 @@ import { SyntheticSessionState } from '../src/shell/sessionState.ts';
 import { SessionPhonePort } from '../src/phone/sessionPort.ts';
 import { PhoneController } from '../src/phone/controller.ts';
 import { runCheckout } from '../src/checkout/index.ts';
+import type { CashEntry } from '../src/contracts/index.ts';
+import type { CardSpending, SpendingRow } from '../src/sources/etherfiSpending.ts';
 import {
   buildMonthlySummary,
   deriveBillsOutlook,
@@ -14,6 +16,7 @@ import {
   deriveLimitPace,
   deriveSafeBreakdown,
   deriveSafeToSpend,
+  deriveWeekSpend,
 } from '../src/phone/derive.ts';
 
 describe('Redesign pure derivations', () => {
@@ -64,6 +67,50 @@ describe('Redesign pure derivations', () => {
 
     const items = deriveCategoryItems(snap, [], null, 'groceries');
     expect(Array.isArray(items)).toBe(true);
+  });
+});
+
+describe('Home weekly expenses', () => {
+  const cash = (day: string, status: CashEntry['status'] = 'POSTED'): CashEntry => ({
+    schemaVersion: '1', entryId: day, draftId: day, amountCents: 250, currency: 'EUR', categoryId: 'dining',
+    confirmedAtIso: `${day}T12:00:00Z`, status, idempotencyKey: day, payloadHash: 'fixture',
+  });
+  const row = (day: string, kind: SpendingRow['kind'], cents: number | null = 500): SpendingRow => ({
+    id: day + kind, dateIso: `${day}T12:00:00Z`, merchant: 'Fixture', categoryId: 'dining', kind, cents, rawType: 'test', note: null,
+  });
+  const card = (rows: readonly SpendingRow[], monthKey = '2026-12'): CardSpending => ({
+    monthKey, rows, notCounted: [], byCategory: {}, totalCents: 0, pendingCents: 0, unreadable: 0, incomplete: false,
+    currencyNote: null, homeCurrency: 'EUR', hasExcludedSpend: false, fxMissing: false, convertedFrom: null, fxAsOfDate: null, sample: false,
+  });
+
+  it('builds seven Monday-first days, adding recorded cash but not transfers, undo, or future data', () => {
+    const snapshot = new SyntheticSessionState().snapshot();
+    const debits = [...snapshot.postedDebits, { id: 'transfer-in-week', amountCents: 9999, postedAtIso: '2026-11-24T10:00:00Z', categoryId: 'transfer', isOwnTransfer: true }];
+    const out = deriveWeekSpend({ ...snapshot, postedDebits: debits }, [cash('2026-11-23'), cash('2026-11-24', 'UNDONE'), cash('2026-11-25')], '2026-11-24T18:00:00Z', { kind: 'sample' });
+    expect(out.days.map((d) => d.day)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']);
+    expect(out.days[0]).toMatchObject({ cents: 1750, cashCents: 250, future: false });
+    expect(out.days[1]).toMatchObject({ cents: 0, today: true });
+    expect(out.days[2]).toMatchObject({ cents: 0, future: true });
+    expect(out.totalCents).toBe(1750);
+  });
+
+  it('shows only logged cash if the connected card feed is unavailable', () => {
+    const snapshot = new SyntheticSessionState().snapshot();
+    const out = deriveWeekSpend(snapshot, [cash('2026-11-24')], '2026-11-24T18:00:00Z', { kind: 'connected', card: null });
+    expect(out.totalCents).toBe(250);
+    expect(out.cardPartial).toBe(true);
+    expect(out.days[0]).toMatchObject({ cents: 0, cardCovered: false });
+  });
+
+  it('accepts only settled readable card spend and flags the uncovered part of a cross-month week', () => {
+    const snapshot = new SyntheticSessionState().snapshot();
+    const rows = [row('2026-12-01', 'counted'), row('2026-12-01', 'pending'), row('2026-12-01', 'nonspending'), row('2026-12-02', 'counted', null), row('2026-12-03', 'counted')];
+    const out = deriveWeekSpend(snapshot, [cash('2026-11-30'), cash('2026-12-01')], '2026-12-02T12:00:00Z', { kind: 'connected', card: card(rows) });
+    expect(out.totalCents).toBe(1000);
+    expect(out.days[0]).toMatchObject({ day: '2026-11-30', cents: 250, cardCovered: false });
+    expect(out.days[1]).toMatchObject({ day: '2026-12-01', cents: 750, cardCovered: true });
+    expect(out.days[3]).toMatchObject({ future: true, cents: 0 });
+    expect(out.cardPartial).toBe(true);
   });
 });
 

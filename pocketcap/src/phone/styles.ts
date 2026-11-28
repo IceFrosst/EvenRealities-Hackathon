@@ -451,6 +451,21 @@ ${categoryClasses}
   border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
 }
 .pc-phone .pc-card > h2 { font-size: 14px; font-weight: 600; color: var(--pc-muted); letter-spacing: 0; }
+/* Home week: seven narrow, selectable columns, then the exact total for the selected day. */
+.pc-phone .pc-week { gap: 6px; }
+.pc-phone .pc-week-head, .pc-phone .pc-week-detail { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.pc-phone .pc-week-total { font-family: var(--pc-font-serif); color: var(--pc-ink); font-size: 32px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pc-phone .pc-week-coverage, .pc-phone .pc-week-selected-label { color: var(--pc-muted); font-size: 13px; }
+.pc-phone .pc-week-days { display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 1px; margin: 1px -8px 0; padding: 4px; overflow-x: auto; }
+.pc-phone button.pc-week-day { min-width: 0; min-height: 66px; padding: 5px 0; display: grid; justify-items: center; align-content: end; gap: 3px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--pc-muted); font-size: 11px; font-weight: 600; }
+.pc-phone button.pc-week-day[aria-pressed='true'] { background: var(--pc-raised); border-color: var(--pc-rule); color: var(--pc-ink); }
+.pc-phone button.pc-week-day[aria-current='date'] { text-decoration: underline; text-underline-offset: 3px; }
+.pc-phone button.pc-week-day:disabled { opacity: .56; }
+.pc-phone .pc-week-track { position: relative; display: flex; align-items: end; justify-content: center; width: min(68%, 28px); height: 35px; border-bottom: 1px solid var(--pc-control-border); }
+.pc-phone .pc-week-bar { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--pc-control-border); }
+.pc-phone button.pc-week-day[aria-pressed='true'] .pc-week-bar { background: var(--pc-ink); }
+.pc-phone .pc-week-detail { border-top: 1px solid var(--pc-rule); padding-top: 9px; }
+.pc-phone .pc-week-selected-amount { color: var(--pc-ink); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .pc-phone .pc-saved-note { font-weight: 600; color: var(--pc-ok); font-size: 15px; }
 .pc-phone .pc-row-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pc-phone .pc-row-item + .pc-balance-after { padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--pc-rule); }
