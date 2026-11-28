@@ -24,6 +24,7 @@ import { OnboardingModel, createOnboardingGoalWriter, mountOnboarding, onboardin
 import { BYOK_BILLING_NAME, VOICE_TEXT, byokSupportsStt, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
 import { createHostedAiController, probeHealth, type HostedAiHooks } from './app/hostedAi.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
+import type { SpendingNoteHooks } from './app/spendingNote.ts';
 import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
 import {
   PhoneController,
@@ -191,6 +192,7 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
 
 /** What the app remembers about the first run, and the Reset app data action. */
 interface AppMemory {
+  readonly spendingNote: SpendingNoteHooks;
   /** The finished first run from an earlier launch, or null (show the first run). */
   readonly onboarding: SavedOnboarding | null;
   /** Settings > Explanation style > your own OpenAI, Claude or OpenRouter key (encrypted on this phone). */
@@ -571,6 +573,7 @@ function renderApp(
     byok: memory.byok,
     hostedAi: memory.hostedAi,
     plan: hooksOf(memory.plan, 'settings'),
+    spendingNote: memory.spendingNote,
     ...(browserHarness
       ? {
           demoMode: {
@@ -1080,6 +1083,7 @@ async function boot(root: HTMLElement): Promise<void> {
     hostedAi,
     plan: planCtl,
     isHostedAiActive: isHostedActive,
+    spendingNote: { note: () => persistence.note(), setNote: (value) => persistence.setNote(value) },
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
   };

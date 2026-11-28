@@ -233,7 +233,7 @@ describe('M4 phone UI structure (view.ts)', () => {
     for (const id of ['settings-source', 'settings-caps', 'settings-corrections', 'settings-profile', 'settings-explain', 'limitations', 'section-settings', 'caps-overview', 'corrections-overview', 'profile-overview']) {
       expect(view).toContain(`'${id}'`);
     }
-    expect(view).toContain("group('money', 'Your money', sourceSection, capsSection, corrSection),");
+    expect(view).toContain("group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),");
     expect(view).toContain("group('explain', 'Explanations', explainSection),");
     expect(view).toContain("group('preview', 'Preview', profileSection, demoSection),");
     expect(view).toContain("group('about', 'About', aboutSection),");

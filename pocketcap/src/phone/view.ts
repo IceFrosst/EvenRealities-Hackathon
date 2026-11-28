@@ -12,6 +12,7 @@
  */
 import { CURRENCY_SYMBOLS, snapshotCurrency, type CashEntry, type SupportedCurrency, type VerdictDecision, type WishlistItem } from '../contracts/index.ts';
 import { cloneLockup } from '../app/brand.ts';
+import { SPENDING_NOTE_MAX, SPENDING_NOTE_PRIVACY, type SpendingNoteHooks } from '../app/spendingNote.ts';
 import {
   BYOK_BILLING_NAME, BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, BYOK_TEST_TEXT, VOICE_TEXT, byokSupportsStt, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId,
 } from '../app/byok.ts';
@@ -118,6 +119,7 @@ export interface MountOptions {
   readonly hostedAi?: HostedAiHooks;
   /** The Two Cents plan (Settings > Plan, and the one-time notices). Hidden until the server says billing is set up. */
   readonly plan?: PlanHooks;
+  readonly spendingNote?: SpendingNoteHooks;
 }
 
 export interface PhoneMount {
@@ -1123,6 +1125,49 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     ),
   );
 
+  // The private note is not part of any checkout or provider request.
+  const noteHooks = options.spendingNote;
+  const noteText = el('textarea', { className: 'pc-spending-note', testId: 'settings-spending-note-input', attrs: { maxlength: String(SPENDING_NOTE_MAX), rows: '3', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'pc-note-privacy' } });
+  const noteMeta = el('span', { className: 'pc-summary-meta' });
+  const noteStatus = el('p', { className: 'pc-status', testId: 'settings-spending-note-status', attrs: { role: 'status' } });
+  let noteBusy = false;
+  async function saveNote(value: string | null): Promise<void> {
+    if (!noteHooks || noteBusy) return;
+    noteBusy = true;
+    noteText.readOnly = true;
+    setBlocked(noteSave, true);
+    setBlocked(noteRemove, true);
+    try {
+      const outcome = await noteHooks.setNote(value);
+      if (outcome === 'saved' || outcome === 'memory-only') {
+        noteText.value = noteHooks.note() ?? '';
+        setText(noteMeta, outcome === 'memory-only' ? 'This session only' : noteText.value ? 'Saved on this device' : 'Optional');
+      }
+      setText(noteStatus, outcome === 'saved' ? (noteText.value ? 'Note saved.' : 'Note removed.') : outcome === 'memory-only' ? 'Encrypted storage is unavailable. This change lasts only for this session.' : outcome === 'invalid' ? 'Use plain text, up to 500 characters.' : 'Could not save the change. Try again.');
+    } catch {
+      setText(noteStatus, 'Could not save the change. Try again.');
+    } finally {
+      noteBusy = false;
+      noteText.readOnly = false;
+      setBlocked(noteSave, false);
+      setBlocked(noteRemove, false);
+    }
+  }
+  const noteSave = el('button', { text: 'Save note', testId: 'settings-spending-note-save', className: 'pc-primary', attrs: { type: 'submit' } });
+  const noteRemove = button('Remove note', 'settings-spending-note-remove', () => void saveNote(null), 'pc-quiet');
+  const noteForm = el('form', { className: 'pc-stack', testId: 'settings-spending-note-form' }, field('Spending note', noteText),
+    el('p', { className: 'pc-note', text: SPENDING_NOTE_PRIVACY, attrs: { id: 'pc-note-privacy' } }),
+    el('div', { className: 'pc-actions' }, noteSave, noteRemove), noteStatus);
+  noteForm.addEventListener('submit', (event) => { event.preventDefault(); void saveNote(noteText.value); });
+  const noteDetails = disclosure('settings-spending-note', 'pc-h-spending-note', 'Spending note', noteMeta, 'limits', noteForm);
+  noteDetails.querySelector('summary')?.addEventListener('click', () => {
+    if (noteDetails.open || noteBusy) return;
+    noteText.value = noteHooks?.note() ?? '';
+    setText(noteStatus, '');
+  });
+  setText(noteMeta, noteHooks?.note() ? 'Saved on this device' : 'Optional');
+  const noteSection = el('section', { className: 'pc-section pc-static', attrs: { 'aria-labelledby': 'pc-h-spending-note' } }, noteDetails);
+
   // ------------------------------------------------------------ Settings: voice shortcuts (phrase -> category)
   const corrList = el('ul', { className: 'pc-list', testId: 'corrections' });
   const corrEmpty = el('p', { className: 'pc-empty', text: 'No shortcuts yet.', testId: 'corrections-empty' });
@@ -1731,7 +1776,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       { className: 'pc-section pc-static pc-settings', testId: 'section-settings', attrs: { 'aria-labelledby': 'pc-h-settings' } },
       el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
       privacyCard,
-      group('money', 'Your money', sourceSection, capsSection, corrSection),
+      group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),
       group('explain', 'Explanations', explainSection),
       group('preview', 'Preview', profileSection, demoSection),
       group('about', 'About', aboutSection),

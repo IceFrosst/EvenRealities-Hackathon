@@ -492,6 +492,10 @@ ${categoryClasses}
 .pc-phone form.pc-stack { flex-direction: column; align-items: stretch; }
 .pc-phone form.pc-stack > button { align-self: flex-start; }
 .pc-phone label.pc-field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 140px; min-width: 0; font-size: 14px; font-weight: 500; color: var(--pc-muted); }
+.pc-phone textarea.pc-spending-note {
+  width: 100%; min-height: 82px; resize: vertical; padding: 10px 12px; border: 1px solid var(--pc-control-border);
+  border-radius: 12px; background: var(--pc-surface); color: var(--pc-ink); font: inherit;
+}
 .pc-phone form.pc-stack > label.pc-field,
 .pc-phone .ob-month-fields > label.pc-field,
 .pc-phone .ob-goal-row > label.pc-field { flex: 0 0 auto; }
