@@ -167,7 +167,7 @@ async function mockFlow(browser, scheme) {
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
-  const chip = await page.textContent('.pc-chip');
+  const chip = await page.textContent(T('home-scope'));
   c('Home chip says it is the sample ether.fi account (short, one line)', /^Sample · ether\.fi$/.test((chip ?? '').trim()), chip ?? '');
   const safe = await txt(T('home-safe'));
   c('Home safe-to-spend reflects the balance (not the sample month)', /€/.test(safe) && !/Sample data/.test(chip ?? ''), safe);
@@ -177,7 +177,7 @@ async function mockFlow(browser, scheme) {
   c('sample unknown type is listed under Not counted with its raw type', /adjustment/.test(await txt(T('card-not-counted'))));
   await shot('04b-spending');
   await page.tap(T('tab-home'));
-  await page.tap(T('phone-banner'));
+  await page.tap(T('home-scope'));
   c('the chip sheet says where the balance comes from and when', /sample ether\.fi account, updated \d/.test(await txt(T('data-status-lines'))) && /never saved/.test(await txt(T('data-status-lines'))));
   await page.tap(T('data-status-close'));
   await page.tap(T('tab-settings'));
@@ -201,7 +201,7 @@ async function mockFlow(browser, scheme) {
   await page.evaluate(() => (location.hash = '#/demo'));
   await page.reload();
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-  c('relaunch: no first run, back to sample data until reconnected', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+  c('relaunch: no first run, back to sample data until reconnected', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && /^Sample data$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
   c('relaunch: nothing was kept for the sample account', (await readDoc(page))?.connection === null);
   await page.tap(T('tab-settings'));
   await page.tap(`${T('settings-source')} > summary`);
@@ -209,10 +209,10 @@ async function mockFlow(browser, scheme) {
   await shot('05b-reconnect');
   await page.tap(T('etherfi-reconnect'));
   await page.waitForFunction(() => /Updated \d/.test(document.querySelector('[data-testid="onboarding-summary"]')?.textContent ?? ''));
-  c('Reconnect brings the balance back', /^Sample · ether\.fi$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+  c('Reconnect brings the balance back', /^Sample · ether\.fi$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
   await page.tap(T('etherfi-disconnect'));
   c('Settings says the home currency needs Reset app data to change', /Home currency: EUR\. To change it, use Reset app data in Settings\./.test(await txt(T('home-currency-note'))));
-  c('Disconnect returns to sample data', /Sample data/.test(await txt(T('onboarding-summary'))) && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+  c('Disconnect returns to sample data', /Sample data/.test(await txt(T('onboarding-summary'))) && /^Sample data$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
   c('no overflow in settings', (await overflow(page)) <= 0);
   c('mock flow makes no /v1 or off-origin request', !seen.requests.some((r) => /\/v1\//.test(r.url) || new URL(r.url).origin !== new URL(baseUrl).origin));
   await page.waitForTimeout(450);
@@ -335,8 +335,8 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       await page.evaluate(() => (location.hash = '#/app')); // the phone app on its own, as the Even app shows it
       await page.waitForSelector(T('home-safe'));
       const wantChip = /^Live · ether\.fi$/;
-      await page.waitForFunction((src) => new RegExp(src).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), wantChip.source);
-      c(`Home chip: ${wantChip.source}`, wantChip.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+      await page.waitForFunction((src) => new RegExp(src).test((document.querySelector('.pc-scope')?.textContent ?? '').trim()), wantChip.source);
+      c(`Home chip: ${wantChip.source}`, wantChip.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
       const weekCoverage = await txt(T('home-week-coverage'));
       c('Home week uses the connected source, never sample expenses', !/€350|€15/.test(await txt(T('home-week'))) && (balancesOnly ? weekCoverage === 'Logged cash only' : weekCoverage === '' || weekCoverage === 'Card data incomplete'), weekCoverage);
       await shot('home');
@@ -355,7 +355,7 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       await page.tap(T('tab-spending'));
       if (balancesOnly) {
         c('balances-only grant: "Card spending not shared. Reconnect to include it."', (await txt(T('card-note'))) === 'Card spending not shared. Reconnect to include it.');
-        c('balances-only grant: no transactions list, balance stays live', !(await page.isVisible(T('card-block'))) && /^Live · ether\.fi$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+        c('balances-only grant: no transactions list, balance stays live', !(await page.isVisible(T('card-block'))) && /^Live · ether\.fi$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
         await shot('spending');
       } else {
         const req = log.txBodies[0] ?? {};
@@ -409,9 +409,9 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       const registersBefore = log.registers;
       await page.reload();
       await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-      await page.waitForFunction((src) => new RegExp(src).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), wantChip.source, { timeout: 10000 });
+      await page.waitForFunction((src) => new RegExp(src).test((document.querySelector('.pc-scope')?.textContent ?? '').trim()), wantChip.source, { timeout: 10000 });
       c('reload: refreshed with the stored token, no new sign-in', log.refresh.length === 1 && log.refresh[0].refreshToken === REFRESH(1) && log.refresh[0].clientId === 'client-1' && log.registers === registersBefore && Object.keys(log.refresh[0]).sort().join() === 'clientId,redirectUri,refreshToken', JSON.stringify(log.refresh));
-      c('reload: still on the live balance, first run not shown', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && wantChip.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+      c('reload: still on the live balance, first run not shown', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && wantChip.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
       c('reload: the balance call used the renewed access token', log.balanceAuth === `Bearer ${TOKEN}-r1`, String(log.balanceAuth));
       if (!balancesOnly) {
         await page.tap(T('tab-spending'));
@@ -431,7 +431,7 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       // ---- Disconnect clears it
       await page.tap(T('etherfi-disconnect'));
       await page.waitForTimeout(500);
-      c('Disconnect: sample data again, card list gone', /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+      c('Disconnect: sample data again, card list gone', /^Sample data$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
       await page.tap(T('tab-spending'));
       c('Disconnect: the Spending tab is back to the sample month', !(await page.isVisible(T('card-block'))) && !/Corner Market/.test(await page.innerText(T('section-summary'))));
       c('Disconnect: the stored connection is deleted', (await readDoc(page)).connection === null);
@@ -439,7 +439,7 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       await page.reload();
       await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
       await page.waitForTimeout(500);
-      c('after Disconnect a reload does not sign in again', log.refresh.length === refreshesBefore && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()));
+      c('after Disconnect a reload does not sign in again', log.refresh.length === refreshesBefore && /^Sample data$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()));
     } else {
       c('an unsupported currency (DAI) is blocked with a clear message, no conversion', /reports balances in DAI/.test(await txt(T('etherfi-error'))) && /EUR, USD, GBP, USDC and USDT/.test(await txt(T('etherfi-error'))) && !(await page.isVisible(T('etherfi-refresh'))));
       c('unsupported currency: no transactions and no exchange rate were requested', log.txBodies.length === 0 && log.fx === 0);
@@ -506,12 +506,12 @@ async function usdHomeFlow(browser, scheme) {
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
-  await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-chip')?.textContent ?? '').trim()));
+  await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-scope')?.textContent ?? '').trim()));
   const safe = await txt(T('home-safe'));
   c('Home is in dollars: $ and no euro or pound sign anywhere on Home', /^\$/.test(safe) && !/[€£]/.test(await txt(T('section-home'))), safe);
   c('nothing was converted for the balance: no converted line on Home', !(await page.isVisible(T('home-converted'))));
-  const chipBox = await page.locator('.pc-chip > span').boundingBox();
-  c('header pill "Live · ether.fi" stays on one line at 390px', chipBox !== null && chipBox.height < 34 && (await overflow(page)) <= 0, JSON.stringify(chipBox));
+  const chipBox = await page.locator('.pc-scope > span').boundingBox();
+  c('Home scope label "Live · ether.fi" stays on one line at 390px', chipBox !== null && chipBox.height < 34 && (await overflow(page)) <= 0, JSON.stringify(chipBox));
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('home-usd');
   await page.tap(T('home-log-cash'));
@@ -535,7 +535,7 @@ async function usdHomeFlow(browser, scheme) {
   c('the encrypted setup remembers the USD home currency (and no live figure)', doc?.app?.setup?.currency === 'USD' && doc.app.setup.accounts.every((a) => a.currency === 'USD') && !/1034|31\.88|4897/.test(JSON.stringify(doc)), String(doc?.app?.setup?.currency));
   await page.reload();
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-  await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), null, { timeout: 10000 });
+  await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-scope')?.textContent ?? '').trim()), null, { timeout: 10000 });
   c('after a reload the profile is still USD and Home still shows $', /^\$/.test(await txt(T('home-safe'))) && (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false', await txt(T('home-safe')));
   c('no explain/stt call and no console errors', noModelCalls(seen) && seen.errors.length === 0, seen.errors.join(' | '));
   await ctx.close();
@@ -586,7 +586,7 @@ async function rejectedFlow(browser) {
   await page.tap(T('tab-settings'));
   await page.tap(`${T('settings-source')} > summary`);
   await page.waitForSelector(T('etherfi-reconnect'), { timeout: 10000 });
-  c('refresh rejected: sample data and a Reconnect button', refreshes === 1 && /^Sample data$/.test(((await page.textContent('.pc-chip')) ?? '').trim()) && (await page.isVisible(T('etherfi-reconnect'))));
+  c('refresh rejected: sample data and a Reconnect button', refreshes === 1 && /^Sample data$/.test(((await page.textContent(T('home-scope'))) ?? '').trim()) && (await page.isVisible(T('etherfi-reconnect'))));
   c('refresh rejected: says the sign-in ended', /sign-in has ended/.test(await txt(T('etherfi-error'))));
   await page.waitForTimeout(500);
   c('refresh rejected: the stored connection is deleted', (await readDoc(page)).connection === null);

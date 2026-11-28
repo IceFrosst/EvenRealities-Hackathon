@@ -261,10 +261,10 @@ async function providerFlow(browser, provider, scheme, secrets) {
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
-  await page.waitForFunction((n) => new RegExp(`^Live · ${n}$`).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), SHORT[provider], { timeout: 10000 });
+  await page.waitForFunction((n) => new RegExp(`^Live · ${n}$`).test((document.querySelector('.pc-scope')?.textContent ?? '').trim()), SHORT[provider], { timeout: 10000 });
   c(`header pill says "Live · ${SHORT[provider]}" (one line)`, true);
   const safe = await txt(T('home-safe'));
-  c('Home safe-to-spend reflects the live balance', /[€$]/.test(safe) && !/Sample data/.test((await page.textContent('.pc-chip')) ?? ''), safe);
+  c('Home safe-to-spend reflects the live balance', /[€$]/.test(safe) && !/Sample data/.test((await page.textContent('.pc-scope')) ?? ''), safe);
   await shot('06-home');
 
   // --- Spending
@@ -305,13 +305,13 @@ async function providerFlow(browser, provider, scheme, secrets) {
   await page.evaluate(() => (location.hash = '#/app'));
   await page.reload();
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-  await page.waitForFunction((n) => new RegExp(`^Live · ${n}$`).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), SHORT[provider], { timeout: 10000 });
+  await page.waitForFunction((n) => new RegExp(`^Live · ${n}$`).test((document.querySelector('.pc-scope')?.textContent ?? '').trim()), SHORT[provider], { timeout: 10000 });
   c('relaunch: no first run, the encrypted key is used again without a new verify-and-save', (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && state.calls.some((x) => x.op === 'balances') && !state.calls.some((x) => x.op === 'verify'), state.calls.map((x) => x.op).join());
   c('relaunch: every request is still valid for the Worker', state.invalid.length === 0, state.invalid.join(' | '));
   await page.tap(T('tab-settings'));
   await page.tap(`${T('settings-source')} > summary`);
   await page.tap(T('exchange-disconnect'));
-  await page.waitForFunction(() => /^Sample data$/.test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), null, { timeout: 10000 });
+  await page.waitForFunction(() => /^Sample data$/.test((document.querySelector('.pc-scope')?.textContent ?? '').trim()), null, { timeout: 10000 });
   await page.waitForTimeout(500);
   const after = await readDoc(page);
   c('Disconnect returns to sample data and deletes the stored credential', after?.exchange === null && after?.app?.onboarding?.source === 'demo' && /Sample data/.test(await txt(T('onboarding-summary'))));

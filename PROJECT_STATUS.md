@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-11-29_
 
 ## Stripe subscription (preview only)
 - The $2/month plan with a 14-day trial is available in Stripe **test mode** on `two-cents-preview`. Fixed a Checkout 502: the sandbox account defaults to Managed Payments and the test product has no tax code. The checkout request opts out in test mode only. The live site and judge access are unchanged; `PLAN_GATE=0` on preview.
@@ -12,8 +12,15 @@ _Last updated: 2026-11-27_
 - Spending now owns renewal decisions in a compact Review renewals sheet; Home only previews confirmed bills. Removed the calendar and transfer captions without changing spending calculations.
 - Follow-up: compact equal-width Home tiles with centered icons and balanced labels; the browser demo keeps the accessible Say label and removes the duplicate sentence above it. Desktop/mobile screenshots inspected; shell (626), checkout (74), locale (336), 133 focused app and 195 privacy checks passed for that update.
 - Home's safe-to-spend card now shows the payday date once, leaves the countdown to the accessible coin dial, and pairs the daily estimate with a visible Breakdown button. No changes to the calculation or budgeting rules. Typecheck/build, 108 focused app tests, and shell (634) and phone (163) browser assertions passed; desktop/mobile light and dark screenshots inspected.
-- Home's spending card shows a rolling seven days ending today. Small values sit above each bar, using the home-currency symbol for nonzero amounts. There is no large weekly total, generic caption, or selected-day row. The chart never apportions undated category spending or substitutes sample debits for a connected source. It labels missing/partial card coverage and masks both amounts and bar sizes in privacy mode. The monthly Spending calendar remains separate. Verified with typecheck/build, 116 focused tests, 646 shell and 369 mocked ether.fi browser assertions, plus visual inspection on mobile and desktop.
+- Home's spending card shows a rolling seven days ending today. Nonzero amounts sit directly above their own bars with the home-currency symbol; zero days only show their weekday and baseline. Verified at desktop/mobile widths in light and dark. There is no large weekly total, generic caption, or selected-day row. The chart never apportions undated category spending or substitutes sample debits for a connected source. It labels missing/partial card coverage and masks both amounts and bar sizes in privacy mode. The monthly Spending calendar remains separate. Verified with typecheck/build, 116 focused tests, 646 shell and 369 mocked ether.fi browser assertions, plus visual inspection on mobile and desktop.
 - Validation: independent review accepted, app typecheck/build and 133 focused tests passed, plus the desktop/mobile shell, phone, billing and speech browser checks. Live charges and production are unchanged. Next: finish the separate onboarding flow and verify Stripe's test-card completion in a regular browser.
+
+## Phone navigation and AI chat
+- Header/nav change remains intact: Settings is the gear next to Hide amounts; bottom navigation is Home, Spending, AI chat.
+- Phone read-only AI chat is wired to `/v1/chat` and off by default. It is enabled only when backend `/health` returns `chat: true`, a BYOK key is saved, and the user grants per-session consent. Each send requires explicitly reviewing the current context (present/missing categories, date range, source, truncation); stale context is rejected.
+- Context is real-only in production: no sample or fixture records, competing connected sources fail closed, and the remembered note is opt-in.
+- Accepted initial-release scope: chat history is session-only and held in memory only. It is cleared on Clear, Revoke, reload, and when the page goes to background (`visibilitychange` to hidden); nothing is persisted in plaintext. Clearing or revoking cannot retract data already sent.
+- Validation gates: typecheck, app build, focused unit suites, and desktop/mobile (1440/390) browser chat checks with 0 page errors and 0 HTTP >=400. Live backend deployment (`CHAT_ENABLED=1`) and real-provider verification remain off/pending.
 
 ## Onboarding completion (feature branch)
 - Add or remove multiple optional goals with one payday; validation is atomic and preserves already allocated money. Home still shows the primary goal. Category-limit inputs only appear when enabled; leaving the box off does not clear existing caps.

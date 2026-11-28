@@ -76,11 +76,12 @@ describe('billing client', () => {
   });
   it('probeHealth reads the hosted AI and the raw billing object from the one /health call', async () => {
     const ok = (b: unknown) => async () => json(b);
-    expect(await probeHealth(ok({ ok: true, hostedAi: 'openrouter', billing: { mode: 'test' } }))).toEqual({ hostedAi: 'openrouter', billing: { mode: 'test' } });
-    expect(await probeHealth(ok({ ok: true }))).toEqual({ hostedAi: null, billing: null });
-    expect(await probeHealth(ok({ ok: false, billing: { mode: 'test' } }))).toEqual({ hostedAi: null, billing: null });
-    expect(await probeHealth(async () => new Response('<html>', { headers: { 'content-type': 'text/html' } }))).toEqual({ hostedAi: null, billing: null });
-    expect(await probeHealth(async () => { throw new Error('offline'); })).toEqual({ hostedAi: null, billing: null });
+    const unavailable = { hostedAi: null, billing: null, chat: false };
+    expect(await probeHealth(ok({ ok: true, hostedAi: 'openrouter', billing: { mode: 'test' } }))).toEqual({ hostedAi: 'openrouter', billing: { mode: 'test' }, chat: false });
+    expect(await probeHealth(ok({ ok: true }))).toEqual(unavailable);
+    expect(await probeHealth(ok({ ok: false, billing: { mode: 'test' } }))).toEqual(unavailable);
+    expect(await probeHealth(async () => new Response('<html>', { headers: { 'content-type': 'text/html' } }))).toEqual(unavailable);
+    expect(await probeHealth(async () => { throw new Error('offline'); })).toEqual(unavailable);
   });
   it('turns an error status into BillingError with the server code', async () => {
     await expect(createBillingClient(async () => json({ error: 'session_incomplete' }, 409)).confirm(SESSION)).rejects.toMatchObject({ status: 409, code: 'session_incomplete' });

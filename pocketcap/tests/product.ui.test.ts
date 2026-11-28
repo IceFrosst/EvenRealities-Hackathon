@@ -103,20 +103,23 @@ describe('routing: production app vs Demo mode', () => {
 });
 
 describe('phone tabs', () => {
-  it('Home, Spending, Settings, in that order', () => {
-    expect([...PHONE_TABS]).toEqual(['home', 'spending', 'settings']);
-    expect(PHONE_TABS.map((t) => TAB_LABELS[t])).toEqual(['Home', 'Spending', 'Settings']);
+  it('bottom nav: Home, Spending, AI chat; Settings is the header gear, still a valid target', () => {
+    expect([...PHONE_TABS]).toEqual(['home', 'spending', 'chat']);
+    expect(PHONE_TABS.map((t) => TAB_LABELS[t])).toEqual(['Home', 'Spending', 'AI chat']);
+    expect(TAB_LABELS.settings).toBe('Settings');
+    expect(isPhoneTab('settings')).toBe(true);
+    expect(isPhoneTab('chat')).toBe(true);
     expect(isPhoneTab('saved')).toBe(true);
     expect(isPhoneTab('demo')).toBe(false);
   });
 
   it('arrow, Home and End keys move between tabs and wrap around', () => {
     expect(tabForKey(PHONE_TABS, 'home', 'ArrowRight')).toBe('spending');
-    expect(tabForKey(PHONE_TABS, 'spending', 'ArrowRight')).toBe('settings');
-    expect(tabForKey(PHONE_TABS, 'home', 'ArrowLeft')).toBe('settings');
-    expect(tabForKey(PHONE_TABS, 'settings', 'ArrowRight')).toBe('home');
-    expect(tabForKey(PHONE_TABS, 'settings', 'Home')).toBe('home');
-    expect(tabForKey(PHONE_TABS, 'spending', 'End')).toBe('settings');
+    expect(tabForKey(PHONE_TABS, 'spending', 'ArrowRight')).toBe('chat');
+    expect(tabForKey(PHONE_TABS, 'home', 'ArrowLeft')).toBe('chat');
+    expect(tabForKey(PHONE_TABS, 'chat', 'ArrowRight')).toBe('home');
+    expect(tabForKey(PHONE_TABS, 'chat', 'Home')).toBe('home');
+    expect(tabForKey(PHONE_TABS, 'spending', 'End')).toBe('chat');
     expect(tabForKey(PHONE_TABS, 'spending', 'Enter')).toBe('spending');
     expect(tabForKey(['month', 'bills'] as const, 'month', 'ArrowRight')).toBe('bills');
   });
@@ -215,10 +218,16 @@ describe('sample data is disclosed once per surface', () => {
     expect(onboardingView).not.toContain('sample money data');
   });
 
-  it('Home: one quiet "Sample data" chip that opens a short data-status sheet with a Money source shortcut', () => {
-    expect(phoneView.match(/'phone-banner'/g)?.length).toBe(1);
+  it('Home: one plain "Sample data" scope label (no header pill) that opens a short data-status sheet with a Money source shortcut', () => {
+    expect(phoneView.match(/'home-scope'/g)?.length).toBe(1);
     expect(phoneView.match(/el\('span', \{ text: 'Sample data' \}\)/g)?.length).toBe(1);
-    expect(phoneView).toContain("button('', 'phone-banner', () => openStatus(), 'pc-chip')");
+    expect(phoneView).toContain("button('', 'home-scope', () => openStatus(), 'pc-scope')");
+    expect(phoneView).not.toContain('pc-chip');
+    // Settings is the header gear beside the eye (rightmost); the bottom nav is Home, Spending, AI chat.
+    expect(phoneView).toContain("el('div', { className: 'pc-appbar-right' }, privacyToggle, settingsBtn)");
+    expect(phoneView).toContain("button('Settings', 'tab-settings', () => goTo('settings', false), 'pc-iconbtn')");
+    expect(phoneView).toContain("'Chat is unavailable on this server. Nothing is sent.'");
+    expect(phoneView).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket/);
     expect(phoneView).toMatch(/function openAbout\(\): void \{\s*openSetting\(aboutDetails\);/);
     expect(phoneView).toContain("'data-status-source'");
     for (const src of [statusLines({ kind: 'sample' }), statusLines({ kind: 'etherfi', sample: false, updated: '14:05' })]) {

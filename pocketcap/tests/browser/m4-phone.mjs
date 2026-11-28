@@ -150,12 +150,12 @@ async function mainFlow(browser, profile, contextOptions) {
   // Boot: labelled synthetic data, explicit limitations, harness label.
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
   check(p('home is the first tab'), (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page' && (await page.isVisible(T('screen-home'))) && !(await page.isVisible(T('screen-settings'))));
-  check(p('four tabs'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join('|') === 'Home|Spending|Saved|Settings');
-  check(p('sample-data chip'), (await text(page, T('phone-banner'))) === 'Sample data');
+  check(p('three tabs'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join('|') === 'Home|Spending|AI chat');
+  check(p('sample-data chip'), (await text(page, T('home-scope'))) === 'Sample data');
   check(p('home safe to spend'), /^€/.test(await text(page, T('home-safe'))), await text(page, T('home-safe')));
   check(p('harness labelled as not integrated'), /fixture double, not the PocketCap cash ledger/.test(await text(page, T('harness-notice'))));
   // The chip opens the "Your data" sheet; its About this data shortcut lists the limitations.
-  await page.click(T('phone-banner'));
+  await page.click(T('home-scope'));
   await page.waitForSelector(T('data-status-sheet'), { state: 'visible' });
   check(p('chip opens the Your data sheet'), /Couldn't save on this phone; changes last until you close the app/.test(await text(page, T('data-status-lines'))));
   await page.click(T('data-status-about'));

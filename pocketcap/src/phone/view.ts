@@ -1,3 +1,4 @@
+import { CHAT_DISCLOSURE, type ChatSession, type ChatContext } from '../app/aiChat.ts';
 /**
  * DOM view of the Two Cents phone app: the screen the Even app WebView loads. Safe DOM creation
  * only (createElement + textContent; never HTML string parsing). Persistent forms keep focus and
@@ -19,7 +20,7 @@ import {
 import type { HostedAiHooks } from '../app/hostedAi.ts';
 import { PLAN_COPY, describePlan, planIsUsable, type PlanHooks } from '../app/plan.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
-import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab, type PhoneTarget } from './copy.ts';
+import { PHONE_SCREENS, PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab, type PhoneTarget } from './copy.ts';
 import {
   buildMonthlySummary,
   categoryLabel,
@@ -94,6 +95,7 @@ export interface LastAnswerSource {
 }
 
 export interface MountOptions {
+  readonly chat?: { session: ChatSession; context(includeNote: boolean): ChatContext };
   /** Shown above the screens, e.g. for the isolated harness: "actions go to a test fixture". */
   readonly harnessNotice?: string;
   /** Inject the scoped stylesheet into document.head (default true). */
@@ -359,12 +361,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const brandIcon = cloneLockup('icon', 'pc-brand-icon');
   if (brandIcon) brand.append(brandIcon);
   brand.append(el('span', { className: 'pc-brand-name', text: 'two cents' }));
-  // The one quiet disclosure on Home: opens a short "Your data" sheet (shortcut to Money source).
-  const sampleChip = button('', 'phone-banner', () => openStatus(), 'pc-chip');
+  // The scope label in the Home hero (plain text, not a pill): says whether the numbers are sample or live
+  // and opens a short "Your data" sheet (shortcut to Money source).
+  const sampleChip = button('', 'home-scope', () => openStatus(), 'pc-scope');
   sampleChip.append(el('span', { text: 'Sample data' }));
   sampleChip.setAttribute('aria-label', 'Sample data: about your data');
   sampleChip.setAttribute('aria-haspopup', 'dialog');
   const chipText = sampleChip.firstElementChild as HTMLElement;
+  // Settings is the header gear, beside the privacy eye (rightmost). Programmatic navigation still goes through goTo.
+  const settingsBtn = button('Settings', 'tab-settings', () => goTo('settings', false), 'pc-iconbtn');
+  setIconButton(settingsBtn, 'settings', 22);
   const privacyToggle = button('Hide amounts', 'privacy-toggle', () => setPrivacy(!privacy), 'pc-iconbtn');
   privacyToggle.setAttribute('aria-pressed', 'false');
   setIconButton(privacyToggle, 'eye', 20);
@@ -372,7 +378,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   let saveOk = true;
   let cardPanel: CardSpendingPanel = { state: 'none' };
   let lastAnswerState: LastAnswer | null = null;
-  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, sampleChip, privacyToggle));
+  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, privacyToggle, settingsBtn));
 
   const screens = el('div', { className: 'pc-screens' });
   if (options.harnessNotice) screens.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
@@ -611,7 +617,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const label = el('span', { className: 'pc-week-label', attrs: { 'aria-hidden': 'true' } });
     const accessible = el('span', { className: 'visually-hidden' });
     const cell = el('li', { className: 'pc-week-day', testId: `home-week-day-${i}` },
-      amount, el('span', { className: 'pc-week-track', attrs: { 'aria-hidden': 'true' } }, bar), label, accessible,
+      el('span', { className: 'pc-week-plot', attrs: { 'aria-hidden': 'true' } }, amount, el('span', { className: 'pc-week-track' }, bar)), label, accessible,
     );
     return { cell, amount, bar, label, accessible };
   });
@@ -637,13 +643,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       const name = weekNames[new Date(iso).getUTCDay()]!;
       const noCoverage = !day.cardCovered && day.cashCents === 0;
       const value = day.cents / 100;
-      setText(amount, privacy ? '•••' : noCoverage ? '—' : day.cents === 0 ? '0' : `${CURRENCY_SYMBOLS[cur]}${(value >= 100 ? compactDayNumber : dayNumber).format(value)}`);
+      const shown = privacy ? '•••' : noCoverage ? '—' : day.cents === 0 ? '' : `${CURRENCY_SYMBOLS[cur]}${(value >= 100 ? compactDayNumber : dayNumber).format(value)}`;
+      setText(amount, shown);
+      amount.hidden = shown === '';
       setText(label, day.today ? 'Today' : name.slice(0, 3));
       setText(accessible, `${day.today ? 'Today, ' : ''}${name}, ${shortDay(iso)}: ${privacy ? 'amount hidden' : noCoverage ? 'card data unavailable, no cash logged' : `${eur(day.cents)}${day.cardCovered ? '' : ' in logged cash'}`}`);
       if (day.today) cell.setAttribute('aria-current', 'date');
       else cell.removeAttribute('aria-current');
       bar.hidden = privacy || day.cents === 0;
-      bar.style.height = bar.hidden ? '' : `${Math.max(8, Math.round((day.cents / peak) * 100))}%`;
+      cell.style.setProperty('--pc-week-ratio', bar.hidden ? '0' : String(Math.max(0.08, day.cents / peak)));
     }
     homeWeek.hidden = false;
   }
@@ -653,6 +661,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el(
       'section',
       { className: 'pc-section pc-home-hero', testId: 'section-home', attrs: { 'aria-labelledby': 'pc-h-home' } },
+      sampleChip,
       homeHeading,
       homeSafe,
       homePayday,
@@ -1784,7 +1793,73 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   planHost = settingsScreen.querySelector('[data-testid="settings-group-explain"] .pc-settings-list');
   renderPlan();
-  screens.append(homeScreen, spendingScreen, settingsScreen);
+  const chatHeading = el('h1', { text: 'AI chat', testId: 'chat-heading', attrs: { id: 'pc-h-chat', tabindex: '-1' } });
+  const chatBody = el('div', { className: 'pc-stack' });
+  let includeNote = false;
+  let sending = false;
+  const renderChat = (): void => {
+    const session = options.chat?.session;
+    chatBody.replaceChildren();
+    const saved = options.byok?.saved();
+    if (!saved) {
+      chatBody.append(el('p', { text: 'Save your own AI key in Settings to set up chat.' }), button('Set up AI key', 'chat-setup', () => goTo('settings', false)));
+      return;
+    }
+    if (!session?.available) { chatBody.append(el('p', { text: 'Chat is unavailable on this server. Nothing is sent.' })); return; }
+    chatBody.append(el('p', { text: `Your ${BYOK_BILLING_NAME[saved.provider]} key · Informational only` }));
+    if (!session.consented) {
+      includeNote = false;
+      const note = el('input', { testId: 'chat-note', attrs: { type: 'checkbox' } });
+      note.addEventListener('change', () => { includeNote = note.checked; });
+      chatBody.append(el('p', { text: CHAT_DISCLOSURE }), el('label', {}, note, document.createTextNode('Include remembered note (optional)')),
+        button('Allow for this session', 'chat-allow', () => { session.consent(includeNote); renderChat(); }, 'pc-primary'),
+        button('Not now', 'chat-deny', () => { session.revoke(); goTo('home', false); }));
+      return;
+    }
+    for (const message of session.messages) chatBody.append(el('p', { text: message.question }), el('p', { text: message.reply, className: 'pc-chat-reply' }));
+    const question = el('textarea', { testId: 'chat-question', attrs: { maxlength: '2000', 'aria-label': 'One question', rows: '3' } });
+    const status = el('p', { attrs: { role: 'status' } });
+    let reviewed: ReturnType<NonNullable<typeof options.chat>['context']> | null = null;
+    const fingerprint = (c: NonNullable<typeof reviewed>): string => JSON.stringify({ ...c, asOf: '' });
+    const review = el('p', { testId: 'chat-context-review', attrs: { 'aria-live': 'polite' } });
+    chatBody.append(question, button('Review context for this question', 'chat-review', () => {
+      reviewed = options.chat!.context(includeNote);
+      const missing = reviewed.coverage.missing;
+      const categories = ['balances', 'cash', 'spending', 'goals', 'bills', 'payday', 'limits', 'note'];
+      const present = categories.filter(k => !missing.includes(k as typeof missing[number]));
+      review.textContent = `${present.length ? 'Present: ' + present.join(', ') : 'No connected data'}. Missing: ${missing.length ? missing.join(', ') : 'none'}. Range: ${reviewed.coverage.from} to ${reviewed.coverage.to}. Source: ${present.length ? reviewed.coverage.source : 'none connected'}. Truncated: ${reviewed.coverage.truncated ? 'yes' : 'no'}. History is session-only; reloading clears it.`;
+    }), review, button('Send question', 'chat-send', () => {
+      if (sending || !session.consented) return;
+      const current = options.chat!.context(includeNote);
+      if (!reviewed || fingerprint(current) !== fingerprint(reviewed)) {
+        reviewed = null;
+        status.textContent = 'Review current context before sending. Context may have changed.';
+        return;
+      }
+      const approved = reviewed;
+      reviewed = null;
+      sending = true;
+      status.textContent = 'Sending…';
+      void (async () => {
+        try { await session.send(question.value, approved); }
+        catch { status.textContent = 'Chat unavailable or question unsafe. Nothing was changed.'; return; }
+        finally { sending = false; }
+        renderChat();
+      })();
+    }, 'pc-primary'), status,
+    button('Clear history', 'chat-clear', () => { session.clear(); renderChat(); }),
+    button('Revoke consent', 'chat-revoke', () => { session.revoke(); renderChat(); }));
+  };
+  const chatScreen = screen('chat', el('section', { className: 'pc-section pc-static pc-chat', attrs: { 'aria-labelledby': 'pc-h-chat' } }, chatHeading, chatBody));
+  const onChatVisibility = (): void => {
+    if (document.visibilityState === 'hidden') { options.chat?.session.revoke(); renderChat(); }
+  };
+  document.addEventListener('visibilitychange', onChatVisibility);
+  const unsubscribeChatByok = options.byok?.subscribe?.(renderChat);
+  const unsubscribeChatHostedAi = options.hostedAi?.subscribe(renderChat);
+  const unsubscribeChatSession = options.chat?.session.subscribe?.(renderChat);
+  renderChat();
+  screens.append(homeScreen, spendingScreen, chatScreen, settingsScreen);
 
   // ------------------------------------------------------------ tab bar
   const tabButtons = new Map<PhoneTab, HTMLButtonElement>();
@@ -1824,16 +1899,17 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     wishFitStatus.hidden = n === 0;
     setText(wishFitStatus, n === 0 ? '' : n === 1 ? '1 saved item now fits your safe to spend.' : `${n} saved items now fit your safe to spend.`);
   };
-  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, spending: spendingScreen, settings: settingsScreen };
+  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, spending: spendingScreen, chat: chatScreen, settings: settingsScreen };
   let currentTab: PhoneTab = 'home';
   function goTo(target: PhoneTarget, focusHeading: boolean): void {
+    if (target === 'chat') renderChat();
     const tab: PhoneTab = target === 'saved' ? 'home' : target;
     const changed = tab !== currentTab;
     currentTab = tab;
     app.dataset.tab = tab;
-    for (const t of PHONE_TABS) {
+    for (const t of PHONE_SCREENS) {
       screenFor[t].hidden = t !== tab;
-      const b = tabButtons.get(t)!;
+      const b = t === 'settings' ? settingsBtn : tabButtons.get(t)!;
       if (t === tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     }
@@ -3455,10 +3531,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setSaveStatus,
     destroy: () => {
       hideWishToast();
+      document.removeEventListener('visibilitychange', onChatVisibility);
       unsubscribe();
       unsubscribeAnswer?.();
       unsubscribeByok?.();
       unsubscribeHostedAi?.();
+      unsubscribeChatByok?.();
+      unsubscribeChatHostedAi?.();
+      unsubscribeChatSession?.();
       unsubscribePlan?.();
       app.remove();
     },
