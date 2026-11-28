@@ -1423,6 +1423,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   byokBlock.hidden = !options.byok;
   renderByok();
+  const unsubscribeByok = options.byok?.subscribe?.(renderByok);
   const unsubscribeHostedAi = options.hostedAi?.subscribe(renderExplainMode);
 
   // ------------------------------------------------------------ Settings > Plan (Stripe Checkout; no card data here)
@@ -3360,6 +3361,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       hideWishToast();
       unsubscribe();
       unsubscribeAnswer?.();
+      unsubscribeByok?.();
       unsubscribeHostedAi?.();
       unsubscribePlan?.();
       app.remove();

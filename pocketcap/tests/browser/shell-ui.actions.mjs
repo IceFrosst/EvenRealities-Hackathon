@@ -161,6 +161,9 @@ async function walk({ page, viewport }) {
   check('Enter goes to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
   check('no ChatGPT/OpenRouter options and no plan price in the first run', !/ChatGPT|OpenRouter|\$\d/.test(await page.innerText(T('onboarding'))) && (await page.isVisible(T('onboarding-skip'))));
   await page.click(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   check('finish lands on Home; focus on its heading', (await active()) === 'home-heading' && (await page.isVisible(T('home-safe'))));
   check('address never shown after the first run', !(await page.content()).includes(ADDR));
@@ -214,6 +217,7 @@ async function walk({ page, viewport }) {
     // The first run above is remembered: wait out the debounced write, then start fresh.
     await page.waitForTimeout(450);
     await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => new Promise((r) => { const d = indexedDB.deleteDatabase('two-cents'); d.onsuccess = d.onerror = d.onblocked = () => r(); }));
     await page.goto(`${base}?demo=0`);
     await media(page, { colorScheme: scheme });
     await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
@@ -247,10 +251,17 @@ async function walk({ page, viewport }) {
       await shot(`app-${scheme}-first-run-${want}`);
     }
     await page.click(T('onboarding-skip'));
+    await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+    await settle(page);
+    await layout(page, check, p('first run plan'));
+    await contrast(page, check, p('first run plan'));
+    await shot(`app-${scheme}-first-run-plan`);
+    await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+    await page.click(T('plan-byok-save'));
     await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
 
     stage = `app (${scheme}): Home`;
-    check(p('Skip lands on Home with focus on its heading'), (await active()) === 'home-heading');
+    check(p('finishing plan lands on Home with focus on its heading'), (await active()) === 'home-heading');
     check(p('Home: safe to spend until payday'), (await text(T('home-heading'))) === 'Safe to spend until payday' && (await text(T('home-safe'))) === '€50.00' && /^Payday \d+ \w+ · in \d+ days?$/.test(await text(T('home-payday'))));
     check(p('Home: goal status, last answer, next bill, one primary Log cash'), (await page.isVisible(T('home-goal'))) && (await page.isVisible(T('home-answer-empty'))) && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
     check(p('Home: next bill drops the "Synthetic" prefix'), !/Synthetic/i.test(await text(T('home-next-bill'))));

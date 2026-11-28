@@ -659,7 +659,8 @@ function renderApp(
     exchange,
     startAtSource: returning,
     startAtPlan: backToPlan,
-    plan: { ...hooksOf(memory.plan, 'onboarding'), useOwnKey: () => mount.openByok() },
+    plan: hooksOf(memory.plan, 'onboarding'),
+    byok: memory.byok,
     summaryHost: mount.moneySourceHost,
     onFinish: () => mount.showFirstRun(false),
     onRestart: () => mount.showFirstRun(true),
@@ -1067,37 +1068,49 @@ async function boot(root: HTMLElement): Promise<void> {
     reset: () => {
       void persistence.clear().finally(() => window.location.reload());
     },
-    byok: {
-      saved: () => (byokCred === null ? null : { provider: byokCred.provider, masked: maskKey(byokCred.provider, byokCred.key) }),
-      save: async (provider, key) => {
-        const cred: ByokCredential = { provider, key };
-        if (!(await persistence.setByok(cred))) return false;
-        byokCred = cred;
-        syncAiRoute();
-        speech.refresh();
-        return true;
-      },
-      test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
-      remove: async () => {
-        // Only forget the key in this session once the encrypted store no longer holds it.
-        if (!(await persistence.setByok(null))) return false;
-        byokCred = null;
-        syncAiRoute();
-        speech.setConsent(false); // the voice consent was for that key
-        speech.refresh();
-        return true;
-      },
-      ...(MOCK_ROUTES
-        ? {}
-        : {
-            voice: {
-              consent: () => speech.getView().consent,
-              setConsent: (on: boolean) => speech.setConsent(on),
-              subscribe: (listener) =>
-                speech.subscribe((v) => listener({ consent: v.consent, message: v.status === 'BLOCKED' || v.status === 'FAILED' ? v.failure : null })),
-            },
-          }),
-    },
+    byok: (() => {
+      const listeners = new Set<() => void>();
+      const notify = (): void => {
+        for (const l of listeners) l();
+      };
+      return {
+        saved: () => (byokCred === null ? null : { provider: byokCred.provider, masked: maskKey(byokCred.provider, byokCred.key) }),
+        save: async (provider, key) => {
+          const cred: ByokCredential = { provider, key };
+          if (!(await persistence.setByok(cred))) return false;
+          byokCred = cred;
+          syncAiRoute();
+          speech.refresh();
+          notify();
+          return true;
+        },
+        test: () => (byokCred === null ? Promise.resolve('error' as const) : testByokKey(explainClient, byokCred.provider)),
+        remove: async () => {
+          // Only forget the key in this session once the encrypted store no longer holds it.
+          if (!(await persistence.setByok(null))) return false;
+          byokCred = null;
+          syncAiRoute();
+          speech.setConsent(false); // the voice consent was for that key
+          speech.refresh();
+          notify();
+          return true;
+        },
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        ...(MOCK_ROUTES
+          ? {}
+          : {
+              voice: {
+                consent: () => speech.getView().consent,
+                setConsent: (on: boolean) => speech.setConsent(on),
+                subscribe: (listener) =>
+                  speech.subscribe((v) => listener({ consent: v.consent, message: v.status === 'BLOCKED' || v.status === 'FAILED' ? v.failure : null })),
+              },
+            }),
+      };
+    })(),
     hostedAi,
     plan: planCtl,
     isHostedAiActive: isHostedActive,

@@ -996,6 +996,7 @@ ${categoryClasses}
 }
 .pc-phone .onboarding .ob-top button.ob-quiet:first-child { margin-left: -12px; }
 .pc-phone .onboarding .ob-top button.ob-quiet:last-child { margin-right: -12px; }
+.pc-phone .onboarding .ob-top-spacer { flex: 0 0 48px; }
 .pc-phone .onboarding .ob-dots { flex: 1 1 auto; display: flex; gap: 4px; max-width: 180px; }
 .pc-phone .onboarding .ob-dots span { flex: 1; height: 4px; border-radius: 999px; background: var(--pc-track); }
 .pc-phone .onboarding .ob-dots span[data-on='true'] { background: var(--pc-ink); }
@@ -1027,18 +1028,24 @@ ${categoryClasses}
 }
 .pc-phone .onboarding .ob-option > input[type='radio'] { order: 2; }
 .pc-phone .onboarding .ob-option:has(input:checked) { border-color: var(--pc-accent); background: var(--pc-raised); box-shadow: inset 0 0 0 2px var(--pc-accent); }
-.pc-phone .onboarding .ob-plan { gap: 14px; }
+.pc-phone .onboarding .ob-plan { gap: 12px; }
 .pc-phone .onboarding .ob-plancard {
-  display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 16px;
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--pc-surface); border: 1px solid var(--pc-rule); border-radius: 16px;
 }
-.pc-phone .onboarding .ob-plancard:first-of-type { border-color: var(--pc-accent); box-shadow: inset 0 0 0 2px var(--pc-accent); }
+.pc-phone .onboarding .ob-plancard[data-featured='true'] { border-color: var(--pc-accent); box-shadow: inset 0 0 0 2px var(--pc-accent); }
 .pc-phone .onboarding .ob-plancard h2 { margin: 0; }
 .pc-phone .onboarding .ob-plan-price { margin: 0; font-size: 28px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .pc-phone .onboarding .ob-nowrap { white-space: nowrap; }
 .pc-phone .onboarding .ob-plan-test { color: var(--pc-ink); background: var(--pc-track); border-radius: 10px; padding: 8px 10px; }
-.pc-phone .onboarding .ob-plancard > button { width: 100%; min-height: 48px; font-size: 16px; }
-.pc-phone .onboarding .ob-plancard > button.primary { min-height: 52px; border-radius: 999px; }
-.pc-phone .onboarding .ob-plancard > button[aria-disabled='true'] { opacity: 0.6; }
+.pc-phone .onboarding .ob-plancard :is(button, .ob-own-form > button) { width: 100%; min-height: 48px; font-size: 16px; }
+.pc-phone .onboarding .ob-plancard :is(button.primary, .ob-own-form > button.primary) { min-height: 52px; border-radius: 999px; }
+.pc-phone .onboarding .ob-plancard button[aria-disabled='true'] { opacity: 0.6; }
+.pc-phone .onboarding .ob-own-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: 2px; min-width: 0; }
+.pc-phone .onboarding .ob-own-form .ob-field { font-size: 14px; font-weight: 600; color: var(--pc-ink); }
+.pc-phone .onboarding .ob-own-form .ob-field :is(select, input) {
+  width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 12px; font: inherit; font-weight: 400; font-size: 16px;
+  color: var(--pc-ink); background: var(--pc-ground); border: 1px solid var(--pc-rule); border-radius: 12px;
+}
 .pc-phone .onboarding .ob-option-soon { background: transparent; cursor: default; }
 .pc-phone .onboarding .ob-option-compact { min-height: 56px; }
 .pc-phone .onboarding .ob-option:has(input:disabled) { cursor: default; }

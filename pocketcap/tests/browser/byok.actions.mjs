@@ -123,9 +123,15 @@ export async function run({ page, viewport }) {
   await page.reload();
   await boot();
   await page.click(T('onboarding-skip'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), PROVIDERS[0].key);
+  await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.click(T('tab-settings'));
   await page.click(`${T('settings-explain')} > summary`);
+  check('plan step key carried into Settings, then removed cleanly for empty-state checks', (await text(T('byok-saved'))) === `Key saved: ${PROVIDERS[0].label} ${PROVIDERS[0].mask}`);
+  await page.click(T('byok-remove'));
+  await page.waitForFunction(() => document.querySelector('[data-testid="byok-saved"]')?.textContent === 'No key saved.');
 
   const options = await page.$$eval(`${T('byok-provider')} option`, (o) => o.map((x) => [x.value, x.textContent]));
   check('provider picker offers OpenAI / Claude (Anthropic) / OpenRouter, OpenAI first', JSON.stringify(options) === JSON.stringify(PROVIDERS.map((q) => [q.id, q.label])));

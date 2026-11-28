@@ -142,8 +142,11 @@ async function run(browser, profile, contextOptions) {
   check(p('Demo mode by default in the browser'), await page.isVisible(T('demo-bar')));
   check(p('phone app starts on its first run'), await page.isVisible(T('onboarding')));
   await tap(T('onboarding-skip'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await tap(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
-  check(p('skip lands on Home'), await page.isVisible(T('home-safe')));
+  check(p('finishing plan lands on Home'), await page.isVisible(T('home-safe')));
   check(p('Home: safe to spend €50.00 matches the glasses'), (await text(page, T('home-safe'))) === '€50.00', await text(page, T('home-safe')));
   check(p('phone discloses sample data once (chip)'), (await text(page, T('phone-banner'))) === 'Sample data');
   check(p('no fixture harness notice in the app'), (await page.locator(T('harness-notice')).count()) === 0);

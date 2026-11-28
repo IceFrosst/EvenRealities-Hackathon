@@ -145,9 +145,9 @@ async function mockFlow(browser, scheme) {
   c('ether.fi is an enabled option on the "Which one?" step', (await step(page)) === 'provider' && !(await page.isDisabled(T('provider-etherfi'))) && /^ether\.fi/.test(await txt(`label:has(${T('provider-etherfi')})`)));
   c('sample account is labelled as a sample', /Sample account/.test(await txt(`label:has(${T('provider-etherfi')})`)));
   await page.tap(T('provider-etherfi'));
-  c('ether.fi path shows 7 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '7');
+  c('ether.fi path shows 8 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '8');
   await page.tap(T('onboarding-next'));
-  c('Connect step: heading focused, step 6 of 7', (await step(page)) === 'connect' && (await focusedOn(page, 'onboarding-heading')) && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
+  c('Connect step: heading focused, step 6 of 8', (await step(page)) === 'connect' && (await focusedOn(page, 'onboarding-heading')) && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
   c('Connect: what it reads, three short steps, 90-day note, sample note', /reads your ether\.fi balance/.test(await txt(T('etherfi-reads'))) && (await page.locator(`${T('etherfi-guide')} li`).count()) === 3 && /read-only Balances/.test(await txt(T('etherfi-guide'))) && /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))) && /not your money/.test(await txt(T('etherfi-sample-note'))));
   c('Continue is not offered until connected: Connect is the one primary button', (await ob('onboarding-next')) === 0 && (await page.locator(`${T('onboarding')} .ob-foot ${T('etherfi-connect')}`).count()) === 1 && (await ob('currency-picker')) === 0);
   c('Connect fits 390x844', await fits(page));
@@ -161,6 +161,10 @@ async function mockFlow(browser, scheme) {
   await page.tap(T('onboarding-next'));
   c('glasses tip fits 390x844', (await step(page)) === 'tip' && (await fits(page)));
   await page.tap(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await page.tap(T('plan-byok-save'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
   const chip = await page.textContent('.pc-chip');
@@ -324,6 +328,10 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
       c('…and it is still connected (Back to Connect)', (await step(page)) === 'connect' && /Connected · Updated \d/.test(await txt(T('etherfi-status'))));
       await page.tap(T('onboarding-next'));
       await page.tap(T('onboarding-finish'));
+      await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+      await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+      await page.tap(T('plan-byok-save'));
+      await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
       await page.evaluate(() => (location.hash = '#/app')); // the phone app on its own, as the Even app shows it
       await page.waitForSelector(T('home-safe'));
       const wantChip = /^Live · ether\.fi$/;
@@ -490,6 +498,10 @@ async function usdHomeFlow(browser, scheme) {
   await shot('onboarding-currency-picker-usd');
   for (let i = 0; i < 6; i += 1) await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await page.tap(T('plan-byok-save'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
   await page.waitForFunction(() => /^Live · ether\.fi$/.test((document.querySelector('.pc-chip')?.textContent ?? '').trim()));
@@ -561,6 +573,10 @@ async function rejectedFlow(browser) {
   await page.waitForFunction(() => /Connected/.test(document.querySelector('[data-testid="etherfi-status"]')?.textContent ?? ''), null, { timeout: 10000 });
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await page.tap(T('plan-byok-save'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.waitForTimeout(600);
   rejectNext = true;
   await page.reload();

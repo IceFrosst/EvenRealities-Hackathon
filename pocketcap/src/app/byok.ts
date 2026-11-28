@@ -108,6 +108,8 @@ export interface ByokHooks {
   test(): Promise<ByokTestResult>;
   /** Deletes the key from this session and the encrypted store. False when the stored copy could not be deleted (the key stays saved). */
   remove(): Promise<boolean>;
+  /** Fires whenever a key is saved or removed so Settings and onboarding stay in sync immediately. */
+  readonly subscribe?: (listener: () => void) => () => void;
   /** Present on the hosted build: the voice consent switch. Absent = no voice controls. */
   readonly voice?: ByokVoiceHooks;
 }

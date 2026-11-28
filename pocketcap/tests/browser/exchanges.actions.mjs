@@ -255,6 +255,10 @@ async function providerFlow(browser, provider, scheme, secrets) {
   await page.tap(T('onboarding-next'));
   c('Continue from Connect goes to glasses tip', (await step(page)) === 'tip');
   await page.tap(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await page.tap(T('plan-byok-save'));
+  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.evaluate(() => (location.hash = '#/app'));
   await page.waitForSelector(T('home-safe'));
   await page.waitForFunction((n) => new RegExp(`^Live · ${n}$`).test((document.querySelector('.pc-chip')?.textContent ?? '').trim()), SHORT[provider], { timeout: 10000 });

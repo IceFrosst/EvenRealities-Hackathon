@@ -5,7 +5,8 @@ import { neutralBadge, type IconName } from '../phone/icons.ts';
 import type { LiveSourceStatus, LiveSourceUi } from '../sources/moneySource.ts';
 import type { ExchangeStatus, ExchangeUi } from '../sources/exchangeSource.ts';
 import { BYBIT_KEY_RE, BYBIT_SECRET_RE, parseExchangeCredential, type ExchangeCredential, type ExchangeProvider } from '../app/exchangeKeys.ts';
-import { PLAN_COPY, priceText, type PlanHooks } from '../app/plan.ts';
+import { PLAN_COPY, describePlan, planIsUsable, priceText, type PlanHooks } from '../app/plan.ts';
+import { BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId } from '../app/byok.ts';
 import { BETA_NOTE, EXCHANGE_COPY, PROVIDER_CHOICES, PROVIDER_COPY, isExchangeChoice, isProviderChoice, providerName } from './exchangeCopy.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -192,26 +193,24 @@ export interface OnboardingOptions {
   /** Saves edited payday/goal values (empty fields keep the current value); returns an error message or null on success. */
   readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => Promise<string | null>;
   /**
-   * The last step, "How should Two Cents think?": the Two Cents plan (priced and worded in app/plan.ts, paid in hosted checkout) or the
-   * person's own AI key. Offered only when the server says billing is set up; otherwise the glasses tip is the last step.
+   * The mandatory final step, "How should Two Cents think?": the Two Cents plan (hosted trial) or the
+   * person's own AI key saved encrypted on this phone.
    */
-  readonly plan?: PlanHooks & { readonly useOwnKey: () => void };
+  readonly plan?: PlanHooks;
+  /** Saves and reads the person's own AI key inline on the final onboarding step. */
+  readonly byok?: ByokHooks;
   /** Open on the plan step (returning from a canceled checkout). */
   readonly startAtPlan?: boolean;
 }
 
-/** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet; plan appears last when billing is offered. */
+/** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet; plan is always last. */
 type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip' | 'plan';
 
 /**
- * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Home currency ->
- * Goal -> Limits -> Money source -> Connect (ether.fi, exchange or wallet only) -> glasses tip (->
- * Two Cents plan when billing is configured), with Back and Skip on every step and one primary
- * button pinned at the bottom. The model stays on step 1 through Home currency, Goal, Limits,
- * Money source and Connect and moves to step 2 on the glasses tip / plan. Explanations are made on
- * this phone, so there is no step for them. Performs no network or storage access itself; the host
- * remembers the finished choice through `onSetupChange`. A model that is already done (a
- * remembered setup) shows no first run, only the Settings summary.
+ * Mounts the stepped full-screen first run, one decision per screen: Welcome -> Home currency ->
+ * Goal -> Limits -> Money source -> Connect (ether.fi, exchange or wallet only) -> glasses tip ->
+ * Two Cents plan / AI key (mandatory), with Back on every step after Welcome, Skip on earlier steps
+ * jumping to the final plan/AI-key step, and one primary button pinned at the bottom.
  */
 export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
@@ -231,11 +230,12 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
   const needsConnect = (): boolean => model.source === 'wallet' || inGroup();
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const planOffered = (): boolean => options.plan?.view().config?.configured === true || screen === 'plan';
-  const path = (): Screen[] => {
-    const base: Screen[] = inGroup() ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip'] : model.source === 'wallet' ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip'] : ['currency', 'goal', 'limits', 'source', 'tip'];
-    return planOffered() ? [...base, 'plan'] : base;
-  };
+  const path = (): Screen[] =>
+    inGroup()
+      ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip', 'plan']
+      : model.source === 'wallet'
+        ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip', 'plan']
+        : ['currency', 'goal', 'limits', 'source', 'tip', 'plan'];
   /** What the Connect step asks for while no key is saved: held in memory only, wiped on success, Back and Skip. */
   const draft: { apiKey: string; apiSecret: string; keyName: string; pem: string; region: 'eu' | 'global' | null } = { apiKey: '', apiSecret: '', keyName: '', pem: '', region: null };
   const clearDraft = (): void => {
@@ -265,6 +265,17 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let limitsInitial: readonly OnboardingLimitRow[] = [];
   let limitsError = '';
   let monthSaving = false;
+  let ownKeyOpen = false;
+  let ownKeyProvider: ByokProviderId = 'openai';
+  let ownKeyValue = '';
+  let ownKeyError = '';
+  let ownKeySaving = false;
+  const clearOwnKey = (): void => {
+    ownKeyOpen = false;
+    ownKeyValue = '';
+    ownKeyError = '';
+    ownKeySaving = false;
+  };
   let focusAfter: string | null = options.startAtSource ? 'onboarding-heading' : null;
   /** The screen drawn last: a new screen gets the (motion-safe) step transition, a redraw does not. */
   let drawn: Screen | null = null;
@@ -273,6 +284,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let etherfiError = false;
 
   const finish = (): void => {
+    clearOwnKey();
     screen = 'source';
     render();
     options.onSetupChange?.();
@@ -280,11 +292,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
 
   const skip = (): void => {
-    // On the glasses tip the source is already chosen: Skip keeps it (and the typed address, so
-    // Settings > Change shows exactly what the model holds). Earlier, Skip means sample data.
-    if (model.step === 2) model.continueWithoutAi();
-    else {
-      model.skip();
+    if (screen === 'plan') return;
+    // Earlier steps reset to Sample data and jump to the final plan/AI-key choice. On the glasses tip,
+    // Skip keeps the chosen source and draft and moves directly to that final step.
+    if (model.step !== 2) {
+      model.skipToPlan();
       address = '';
       clearDraft();
       // Skipping means sample data: a connection made on the way is dropped.
@@ -293,7 +305,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     }
     errors = {};
     fromRobinhood = false;
-    finish();
+    clearOwnKey();
+    go('plan');
   };
 
   const go = (next: Screen): void => {
@@ -460,6 +473,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     done.append(
       btn(COPY.change, 'onboarding-edit', undefined, () => {
         model.reset();
+        clearOwnKey();
         monthDraft = null;
         monthInitial = null;
         monthError = '';
@@ -479,6 +493,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       // In-app switch only: no link, no app launch, no network. Reopens the first run on the
       // wallet step with the network still unselected.
       model.reset();
+      clearOwnKey();
       model.setSource('wallet');
       // A Robinhood Wallet address is a new one: the network and address start empty.
       model.setChain(null);
@@ -511,6 +526,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     monthError = '';
     exchangeError = null;
     providerError = false;
+    ownKeyError = '';
     clearDraft();
     if (screen === 'plan') {
       go('tip');
@@ -555,7 +571,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     } else {
       top.append(el('span'));
     }
-    top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));
+    if (screen !== 'plan') top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));
+    else top.append(el('span', 'ob-top-spacer'));
 
     const body =
       screen === 'welcome'
@@ -1199,22 +1216,44 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return f;
   };
 
-  /** Step (last): who pays for the AI. Plan via Stripe's hosted Checkout, or the existing own-key input. Never required. */
+  /** Step (mandatory final step): start the Two Cents plan or save the person's own AI key inline. */
   const planStep = (): HTMLElement => {
-    const hooks = options.plan!;
-    const v = hooks.view();
+    const hooks = options.plan;
+    const v = hooks?.view() ?? null;
+    const savedKey = options.byok?.saved() ?? null;
+    const usablePlan = v !== null && planIsUsable(v.plan, Date.now());
+    const billingConfigured = v?.config?.configured === true;
+    const billingUnavailable = v === null || (v.ready && !billingConfigured);
     const b = el('div', 'ob-body ob-plan');
     const choose = (): void => {
-      if (model.step === 2) model.continueWithoutAi();
+      if (model.step === 2) model.complete();
     };
     b.append(heading(PLAN_COPY.stepTitle), el('p', 'ob-lede', PLAN_COPY.stepLede));
 
-    const cardA = el('section', 'ob-plancard', undefined, v.config?.configured === true ? 'plan-card' : 'plan-loading');
-    if (v.config?.configured !== true) {
+    const showOwnForm = ownKeyOpen || (billingUnavailable && !usablePlan && savedKey === null);
+
+    const cardA = el('section', 'ob-plancard', undefined, usablePlan || billingConfigured ? 'plan-card' : 'plan-loading');
+    if (usablePlan && v) {
+      cardA.dataset.featured = 'true';
+      cardA.setAttribute('aria-labelledby', 'ob-plan-a');
+      const info = describePlan(v.plan, v.config, Date.now());
+      const headA = el('div', 'ob-option-head');
+      const titleA = el('h2', 'ob-option-title', PLAN_COPY.title);
+      titleA.id = 'ob-plan-a';
+      headA.append(titleA, el('span', 'ob-tag', info.overview));
+      cardA.append(headA, el('p', 'ob-status', info.headline, 'plan-card-active'), el('p', 'ob-option-detail', info.detail, 'plan-card-detail'));
+      cardA.append(
+        btn(COPY.finish, 'plan-continue', 'primary', () => {
+          choose();
+          finish();
+        }),
+      );
+    } else if (!billingConfigured || !hooks || !v) {
       // Before the server answered (/health) there is nothing to price yet; if it answered "no plan", say so.
-      cardA.append(el('p', 'ob-note', v.ready ? PLAN_COPY.unavailable : PLAN_COPY.loading, 'plan-loading-text'));
+      cardA.append(el('p', 'ob-note', v && !v.ready ? PLAN_COPY.loading : PLAN_COPY.unavailable, 'plan-loading-text'));
       cardA.firstElementChild?.setAttribute('role', 'status');
     } else {
+      if (!showOwnForm && savedKey === null) cardA.dataset.featured = 'true';
       cardA.setAttribute('aria-labelledby', 'ob-plan-a');
       const headA = el('div', 'ob-option-head');
       const titleA = el('h2', 'ob-option-title', PLAN_COPY.title);
@@ -1242,30 +1281,131 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     }
 
     const cardB = el('section', 'ob-plancard', undefined, 'plan-own-card');
+    if (showOwnForm || savedKey !== null) cardB.dataset.featured = 'true';
     cardB.setAttribute('aria-labelledby', 'ob-plan-b');
     const titleB = el('h2', 'ob-option-title', PLAN_COPY.ownKey);
     titleB.id = 'ob-plan-b';
     cardB.append(titleB, el('p', 'ob-option-detail', PLAN_COPY.ownKeyDetail));
-    cardB.append(
-      btn(PLAN_COPY.ownKeyButton, 'plan-step-own-key', undefined, () => {
-        choose();
-        finish();
-        hooks.useOwnKey();
-      }),
-    );
 
-    const msg = v.notice && v.notice.kind !== 'required' ? v.notice : null;
-    const status = el('p', msg?.kind === 'error' ? 'ob-error' : 'ob-note', msg?.text ?? '', 'plan-step-status');
-    status.setAttribute('role', msg?.kind === 'error' ? 'alert' : 'status');
-    b.append(cardA, cardB, status, el('p', 'ob-note', PLAN_COPY.notNowNote));
-    b.append(
-      foot(
-        btn(PLAN_COPY.notNow, 'plan-skip', 'ob-quiet ob-notnow', () => {
+    if (savedKey !== null) {
+      const savedLine = el('p', 'ob-status', undefined, 'plan-own-saved');
+      savedLine.append(document.createTextNode(`Key saved: ${BYOK_PROVIDER_LABEL[savedKey.provider]} `), el('span', 'ob-nowrap', savedKey.masked));
+      cardB.append(savedLine);
+      if (!showOwnForm) {
+        cardB.append(
+          btn(COPY.finish, 'plan-own-continue', 'primary', () => {
+            choose();
+            finish();
+          }),
+        );
+      }
+    }
+
+    if (showOwnForm) {
+      const form = el('form', 'ob-own-form', undefined, 'plan-byok-form');
+      form.noValidate = true;
+
+      const provField = el('label', 'ob-field');
+      provField.append(document.createTextNode(BYOK_COPY.providerLabel));
+      const provSelect = el('select', undefined, undefined, 'plan-byok-provider');
+      provSelect.name = 'plan-byok-provider';
+      for (const id of BYOK_PROVIDER_IDS) {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = BYOK_PROVIDER_LABEL[id];
+        provSelect.append(opt);
+      }
+      provSelect.value = ownKeyProvider;
+      provSelect.addEventListener('change', () => {
+        ownKeyProvider = isByokProvider(provSelect.value) ? provSelect.value : 'openai';
+        ownKeyError = '';
+        focusAfter = 'plan-byok-provider';
+        render();
+      });
+      provField.append(provSelect);
+
+      const keyFieldEl = el('label', 'ob-field');
+      keyFieldEl.append(document.createTextNode(BYOK_COPY.row(ownKeyProvider)));
+      const keyInp = el('input', undefined, undefined, 'plan-byok-input');
+      keyInp.type = 'password';
+      keyInp.name = 'api-key';
+      keyInp.autocomplete = 'off';
+      keyInp.autocapitalize = 'none';
+      keyInp.spellcheck = false;
+      keyInp.maxLength = 310;
+      keyInp.placeholder = BYOK_COPY.placeholder(ownKeyProvider);
+      keyInp.value = ownKeyValue;
+      if (ownKeyError) {
+        keyInp.setAttribute('aria-invalid', 'true');
+        keyInp.setAttribute('aria-describedby', 'ob-plan-byok-error');
+      }
+      keyInp.addEventListener('input', () => {
+        ownKeyValue = keyInp.value;
+      });
+      keyFieldEl.append(keyInp);
+
+      const errEl = el('p', 'ob-error', ownKeyError, 'plan-byok-error');
+      errEl.id = 'ob-plan-byok-error';
+      if (ownKeyError) errEl.setAttribute('role', 'alert');
+
+      const submit = el('button', 'primary', ownKeySaving ? 'Saving…' : PLAN_COPY.ownKeySave, 'plan-byok-save');
+      submit.type = 'submit';
+      if (ownKeySaving) submit.setAttribute('aria-disabled', 'true');
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (ownKeySaving) return;
+        const trimmed = ownKeyValue.trim();
+        if (!isByokKey(ownKeyProvider, trimmed)) {
+          ownKeyError = BYOK_COPY.badKey(ownKeyProvider);
+          focusAfter = 'plan-byok-input';
+          render();
+          return;
+        }
+        if (!options.byok) {
+          ownKeyError = 'Saving your key is unavailable right now.';
+          focusAfter = 'plan-byok-input';
+          render();
+          return;
+        }
+        ownKeySaving = true;
+        ownKeyError = '';
+        render();
+        void options.byok.save(ownKeyProvider, trimmed).then((ok) => {
+          ownKeySaving = false;
+          if (!ok) {
+            ownKeyError = 'The key could not be saved encrypted on this phone. Storage may be blocked.';
+            focusAfter = 'plan-byok-input';
+            render();
+            return;
+          }
+          ownKeyValue = '';
           choose();
           finish();
-        }),
-      ),
-    );
+        });
+      });
+
+      form.append(provField, keyFieldEl, el('p', 'ob-note', BYOK_COPY.privacy(ownKeyProvider), 'plan-byok-privacy'));
+      if (ownKeyProvider === 'openai') form.append(el('p', 'ob-note', BYOK_COPY.hint, 'plan-byok-hint'));
+      form.append(errEl, submit);
+      cardB.append(form);
+    }
+
+    if (!showOwnForm || savedKey !== null) {
+      const toggleLabel = savedKey !== null ? PLAN_COPY.ownKeyChange : PLAN_COPY.ownKeyButton;
+      const toggleBtn = btn(toggleLabel, 'plan-step-own-key', savedKey !== null || showOwnForm ? 'ob-quiet' : undefined, () => {
+        ownKeyOpen = !ownKeyOpen;
+        ownKeyError = '';
+        focusAfter = ownKeyOpen ? 'plan-byok-input' : 'plan-step-own-key';
+        render();
+      });
+      cardB.append(toggleBtn);
+    }
+
+    const msg = v?.notice && v.notice.kind !== 'required' ? v.notice : null;
+    const status = el('p', msg?.kind === 'error' ? 'ob-error' : 'ob-note', msg?.text ?? '', 'plan-step-status');
+    status.setAttribute('role', msg?.kind === 'error' ? 'alert' : 'status');
+    b.append(cardA, cardB, status);
     return b;
   };
 
@@ -1281,13 +1421,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     );
     b.append(
       foot(
-        btn(planOffered() ? COPY.next : COPY.finish, 'onboarding-finish', 'primary', () => {
-          if (planOffered()) {
-            go('plan');
-            return;
-          }
-          model.continueWithoutAi();
-          finish();
+        btn(COPY.next, 'onboarding-finish', 'primary', () => {
+          go('plan');
         }),
       ),
     );

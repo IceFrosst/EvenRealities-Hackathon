@@ -140,6 +140,22 @@ describe('onboarding flow and copy', () => {
     expect(m.step).toBe('done');
     expect(m.summary()).toMatchObject({ source: 'demo', chain: null, hasAddress: false, skipped: true, homeCurrency: 'EUR' });
   });
+  it('skipToPlan resets draft to demo and enters step 2 without completing onboarding; back clears skipped', () => {
+    const m = new OnboardingModel();
+    m.setSource('wallet');
+    m.setChain('ton');
+    m.setAddress(TON);
+    m.skipToPlan();
+    expect(m.summary()).toMatchObject({ step: 2, source: 'demo', chain: null, hasAddress: false, skipped: true, homeCurrency: 'EUR' });
+    expect(m.homeCurrencyLocked).toBe(false);
+    m.back();
+    expect(m.step).toBe(1);
+    expect(m.skipped).toBe(false);
+    expect(m.next()).toBe(true);
+    m.complete();
+    expect(m.step).toBe('done');
+    expect(m.homeCurrencyLocked).toBe(true);
+  });
   it('Skip on the glasses tip keeps the chosen source and address (Settings > Change shows the same draft)', () => {
     const m = new OnboardingModel();
     m.setSource('wallet');

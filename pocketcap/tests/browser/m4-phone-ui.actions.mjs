@@ -51,8 +51,11 @@ export async function run({ page, viewport }) {
 
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
-  check('first run shown, skippable', await page.isVisible(T('onboarding-skip')));
+  check('first run shown, skippable to final plan step', await page.isVisible(T('onboarding-skip')));
   await page.click(T('onboarding-skip'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+  await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
 
   // ---------------------------------------------------------------- palette and contrast
@@ -285,6 +288,9 @@ async function touchFlow(page, check, shot) {
     await t.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
     const step = (s) => t.waitForSelector(`${FLOW}[data-step="${s}"]`, { state: 'attached', timeout: 5000 });
     await t.tap(T('onboarding-skip'));
+    await t.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+    await t.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
+    await t.tap(T('plan-byok-save'));
     await t.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
     await t.tap(T('home-log-cash'));
     await t.waitForSelector(`${T('cash-sheet')}:not([hidden])`);

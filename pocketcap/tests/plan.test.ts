@@ -341,9 +341,12 @@ describe('checkout hand-off (Neon review)', () => {
     expect(view).toContain('await options.onSetupChange?.();');
     expect(view).toContain("(screen === 'plan' || screen === 'tip')");
     expect(view).toContain('PLAN_COPY.loading');
+    expect(view).toContain('options.byok.save');
+    expect(view).not.toContain('plan-skip');
     const main = read('src/main.ts');
     expect(main).toContain('rememberNow: async (o) =>');
     expect(main).toContain('await persistence.flush();');
+    expect(main).toContain('byok: memory.byok');
     expect(main).toContain("checkoutFrom === 'onboarding'");
     expect(main).toContain("checkoutFrom === 'settings'");
     const phone = read('src/phone/view.ts');
@@ -376,8 +379,10 @@ describe('copy and wiring', () => {
     expect(PLAN_COPY.detail).toBe('2 weeks free, then $2/month. Cancel anytime.');
     expect(PLAN_COPY.start).toBe('Start free trial');
     expect(PLAN_COPY.ownKey).toBe('Use my own AI key');
+    expect(PLAN_COPY.ownKeySave).toBe('Save key and continue');
     expect(PLAN_COPY.testMode).toBe('Test mode — no real charge. Use card 4242 4242 4242 4242.');
-    expect(PLAN_COPY.notNow).toBe('Not now');
+    expect(PLAN_COPY).not.toHaveProperty('notNow');
+    expect(PLAN_COPY).not.toHaveProperty('notNowNote');
     expect(PLAN_COPY.switchToKey).toBe('Switch to my own key');
     expect(PLAN_COPY.cancelPlan).toBe('Cancel plan');
     expect(PLAN_COPY.manageCard).toBe('Manage card');

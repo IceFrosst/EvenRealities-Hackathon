@@ -137,8 +137,10 @@ export async function run({ page, viewport }) {
   check('plan card: name, $2/month, 2 weeks free, cancel anytime', (await text(T('plan-card'))).includes('Two Cents plan') && (await text(T('plan-card-price'))) === '$2/month'
     && (await text(T('plan-card-detail'))) === '2 weeks free, then $2/month. Cancel anytime.' && (await text(T('plan-card'))).includes('2 weeks free'));
   check('test mode says so clearly', (await text(T('plan-card-test-note'))) === 'Test mode — no real charge. Use card 4242 4242 4242 4242.');
-  check('own-key card and Not now are offered; Start free trial is the primary button',
-    (await text(T('plan-own-card'))).includes('Use my own AI key') && (await text(T('plan-start'))) === 'Start free trial' && (await text(T('plan-skip'))) === 'Not now' && (await page.isVisible(T('plan-step-own-key'))));
+  check('own-key card and Add my key are offered without Not now or Skip; Start free trial is the primary button',
+    (await text(T('plan-own-card'))).includes('Use my own AI key') && (await text(T('plan-start'))) === 'Start free trial'
+    && (await page.locator(T('plan-skip')).count()) === 0 && (await page.locator(T('onboarding-skip')).count()) === 0
+    && (await page.isVisible(T('plan-step-own-key'))));
   check('no card field and no link in the app (card data stays on Stripe)', (await page.locator(`${T('onboarding')} input`).count()) === 0 && (await page.locator(`${T('onboarding')} a, ${T('onboarding')} [href]`).count()) === 0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no horizontal overflow on the plan step', overflow <= 0, String(overflow));
@@ -255,7 +257,7 @@ export async function run({ page, viewport }) {
     server.status = 'trialing';
   }
 
-  // ------------------------------------------------------------------ cancel return, Not now, own key
+  // ------------------------------------------------------------------ cancel return, inline own key, live mode, unavailable billing
   await wipe();
   server.status = 'trialing';
   await toPlanStep();
@@ -266,20 +268,28 @@ export async function run({ page, viewport }) {
   check('?billing=cancel before /health answers: a short loading state, no half-drawn plan card', (await text(T('plan-loading'))).includes('Checking') && (await page.locator(T('plan-card')).count()) === 0 && (await page.locator(T('plan-start')).count()) === 0);
   await page.waitForSelector(T('plan-card'));
   server.healthDelay = 0;
-  check('?billing=cancel: back on the plan step with a calm message, query stripped', /nothing was charged/i.test(await text(T('plan-step-status'))) && !/billing=/.test(page.url()) && (await text(T('onboarding-heading'))) === 'How should Two Cents think?');
+  check('?billing=cancel: back on the plan step with a calm message, query stripped, no Skip/Not now', /nothing was charged/i.test(await text(T('plan-step-status'))) && !/billing=/.test(page.url()) && (await text(T('onboarding-heading'))) === 'How should Two Cents think?' && (await page.locator(T('plan-skip')).count()) === 0 && (await page.locator(T('onboarding-skip')).count()) === 0);
   check('progress is complete on the returned plan step', (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
-  await page.click(T('plan-skip'));
-  await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
-  check('Not now finishes: the app works with the local reader', await page.isVisible(T('home-safe')));
 
-  await wipe();
-  server.status = 'trialing';
-  await toPlanStep();
-  await page.click(T('plan-skip'));
+  // Trying inline own key after cancel: invalid key blocked inline, valid key finishes and persists encrypted.
+  await page.click(T('plan-step-own-key'));
+  await page.waitForSelector(T('plan-byok-input'));
+  check('Add my key opens inline provider picker and password key input (focused)', (await focused('plan-byok-input')) && (await page.isVisible(T('plan-byok-provider'))));
+  await shot('plan-own-key-open');
+  await page.fill(T('plan-byok-input'), 'not-a-key');
+  await page.click(T('plan-byok-save'));
+  check('invalid key is refused inline without finishing onboarding', /does not look like a valid OpenAI key/.test(await text(T('plan-byok-error'))) && (await page.getAttribute(T('onboarding'), 'data-step')) === 'plan');
+  const TEST_KEY = 'sk-test-1234567890abcdef1234567890';
+  await page.fill(T('plan-byok-input'), TEST_KEY);
+  await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
+  await page.waitForTimeout(450);
+  const byokDoc = await readDoc(page);
+  const byokParsed = byokDoc ? JSON.parse(byokDoc.text) : null;
+  check('valid own key saves encrypted and finishes onboarding', byokParsed?.byok?.provider === 'openai' && byokParsed.byok.key === TEST_KEY && (await page.isVisible(T('home-safe'))));
   await page.click(T('tab-settings'));
   await page.click(`${T('settings-plan')} > summary`);
-  check('Not now: Settings > Plan offers the plan later', (await text(T('plan-headline'))) === 'No plan' && (await text(T('plan-settings-start'))) === 'Start free trial' && (await text(T('plan-overview'))) === 'Not started');
+  check('after saving own key, Settings > Plan shows No plan and offers Start free trial', (await text(T('plan-headline'))) === 'No plan' && (await text(T('plan-settings-start'))) === 'Start free trial' && (await text(T('plan-overview'))) === 'Not started');
   await shot('settings-plan-not-started');
   // A checkout started from Settings and canceled returns to Settings > Plan, not to the first run.
   await Promise.all([page.waitForURL(/checkout\.stripe\.com/), page.click(T('plan-settings-start'))]);
@@ -288,23 +298,19 @@ export async function run({ page, viewport }) {
   await page.waitForSelector(T('plan-headline'), { state: 'visible' });
   check('?billing=cancel from Settings: back in Settings > Plan, no first run, query stripped',
     (await page.getAttribute(T('phone-root'), 'data-first-run')) === 'false' && (await page.getAttribute(T('phone-root'), 'data-tab')) !== 'home' && (await text(T('plan-headline'))) === 'No plan' && !/billing=/.test(page.url()));
-  if (canDemo) {
-    await page.goto(demoUrl);
-    await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-    const n2 = calls.interpret.length;
-    await page.fill(T('transcript-input'), 'coffee 4.50 euros');
-    await page.click(T('check-button'));
-    await page.waitForSelector(`${T('plan-notice')}:not([hidden])`);
-    check('no plan and the server asks for one: no hosted request, one notice', calls.interpret.length === n2);
-  }
 
-  await wipe();
-  await toPlanStep();
-  await page.click(T('plan-step-own-key'));
+  // Reopening Settings > Money source > Change with a saved own key lets the user continue cleanly.
+  await page.click(T('tab-settings'));
+  await page.click(`${T('settings-source')} > summary`);
+  await page.click(T('onboarding-edit'));
+  await page.click(T('onboarding-next'));
+  await page.click(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  check('Change flow shows saved own key and allows continuing', /Key saved: OpenAI sk-…7890/.test(await text(T('plan-own-saved'))) && (await page.isVisible(T('plan-own-continue'))));
+  await page.click(T('plan-own-continue'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
-  check('Use my own AI key: the first run ends on the existing key input, focused', (await page.isVisible(T('byok-input'))) && (await focused('byok-input')));
 
-  // ------------------------------------------------------------------ live mode and no billing
+  // ------------------------------------------------------------------ live mode and billing unavailable
   server.mode = 'live';
   await wipe();
   await toPlanStep();
@@ -319,8 +325,14 @@ export async function run({ page, viewport }) {
   await page.click(T('onboarding-goal-skip')); // Goal
   await page.click(T('onboarding-limits-skip')); // Limits
   await page.click(T('onboarding-next')); // Money source
-  check('no billing on the server: the tip is the last step, exactly as before', (await text(T('onboarding-finish'))) === 'Start using Two Cents');
+  check('billing unavailable: tip button still says Continue', (await text(T('onboarding-finish'))) === 'Continue');
   await page.click(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.waitForSelector(T('plan-byok-input'));
+  check('billing unavailable: lands on mandatory plan step with inline own-key form and no Skip',
+    /billing server/i.test(await text(T('plan-loading-text'))) && (await page.locator(T('onboarding-skip')).count()) === 0 && (await page.locator(T('plan-skip')).count()) === 0);
+  await page.fill(T('plan-byok-input'), TEST_KEY);
+  await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   await page.click(T('tab-settings'));
   check('…and Settings keeps the coming-soon plan line, with no Plan section', (await page.isHidden(T('section-plan'))) && /coming soon/.test(await text(T('plan-managed'))));

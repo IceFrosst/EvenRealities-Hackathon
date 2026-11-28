@@ -103,7 +103,14 @@ export async function run({ page, viewport }) {
   await page.reload();
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`, { timeout: 15000 });
   await page.click(T('onboarding-skip'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  await page.fill(T('plan-byok-input'), KEYS.openai.key);
+  await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
+  await openSettings();
+  await page.click(T('byok-remove'));
+  await page.waitForFunction(() => document.querySelector('[data-testid="byok-saved"]')?.textContent === 'No key saved.');
+  await page.click(T('tab-home'));
 
   // 1. no key
   await hold();

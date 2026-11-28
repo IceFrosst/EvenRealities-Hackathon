@@ -29,26 +29,30 @@ const currencyStep = block('const currency = (): HTMLElement =>', 'const guide =
 const summary = block('const renderSummary = (): void =>', 'const back = (): void =>');
 
 describe('first run: one decision per step', () => {
-  it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths', () => {
+  it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths and plan always last', () => {
     expect(view).toContain("type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip' | 'plan';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
     expect(view).toContain("const needsConnect = (): boolean => model.source === 'wallet' || inGroup();");
-    // Welcome starts on Home currency, and Money source + its Connect substeps sit near the end right before the glasses tip.
+    // Welcome starts on Home currency, Money source + Connect sit near the end before tip -> mandatory plan.
     expect(welcomeStep).toContain("go('currency')");
     expect(currencyStep).toContain("go('goal')");
     expect(sourceStep).toContain("if (inGroup()) go('provider');");
     expect(sourceStep).toContain("else if (model.source === 'wallet') go('connect');");
     expect(sourceStep).toContain("else if (model.next()) go('tip');");
     expect(connectStep).toContain("go('tip')");
-    // The four crypto card / exchange options sit behind ONE source card and a picker step.
-    expect(view).toContain("inGroup() ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip']");
-    expect(view).toContain("model.source === 'wallet' ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip'] : ['currency', 'goal', 'limits', 'source', 'tip']");
+    // The four crypto card / exchange options sit behind ONE source card and a picker step; plan is always last.
+    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip', 'plan']");
+    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'connect', 'tip', 'plan']");
+    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'tip', 'plan']");
+    expect(view).toContain("if (screen !== 'plan') top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));");
+    expect(view).not.toContain('plan-skip');
+    expect(view).toContain("go('plan');");
   });
 
   it('Goal and Limits are separate, optional steps, each with a Not now action', () => {
     const goalStep = block('const goal = (): HTMLElement =>', 'const limits = (): HTMLElement =>');
-    const limitsStep = block('const limits = (): HTMLElement =>', 'const tip = (): HTMLElement =>');
+    const limitsStep = block('const limits = (): HTMLElement =>', 'const planStep = (): HTMLElement =>');
     for (const id of ["'ob-payday'", "'ob-goal-name'", "'ob-goal-target'", "'ob-month-error'", "'onboarding-goal-skip'"]) expect(goalStep).toContain(id);
     for (const id of ['`ob-limit-${r.categoryId}`', "'ob-limits-error'", "'onboarding-limits-skip'"]) expect(limitsStep).toContain(id);
     expect(goalStep).not.toContain('limits-fields');

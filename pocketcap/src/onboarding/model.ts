@@ -414,18 +414,32 @@ export class OnboardingModel {
     return true;
   }
   back(): void {
-    if (this.step === 2) this.step = 1;
-    else if (this.step === 'done') {
+    if (this.step === 2) {
+      this.step = 1;
+      this.skipped = false;
+    } else if (this.step === 'done') {
       this.step = 2;
       this.skipped = false;
     }
   }
-  /** Only the keyless choice is available; completes onboarding. */
-  continueWithoutAi(): void {
+  /** Completes onboarding from step 2 once the final plan or AI-key choice is satisfied. */
+  complete(): void {
     if (this.step === 2) {
       this.step = 'done';
       this.homeCurrencyLocked = true;
     }
+  }
+  /** Alias preserved for tests that call continueWithoutAi directly on step 2. */
+  continueWithoutAi(): void {
+    this.complete();
+  }
+  /** Skips earlier setup steps and moves directly to step 2 (the final plan / AI-key step). */
+  skipToPlan(): void {
+    this.source = 'demo';
+    this.chain = null;
+    this.#address = '';
+    this.skipped = true;
+    this.step = 2;
   }
   skip(): void {
     this.source = 'demo';
