@@ -21,6 +21,9 @@ _Last updated: 2026-11-29_
 - Context is real-only in production: no sample or fixture records, competing connected sources fail closed, and the remembered note is opt-in.
 - Accepted initial-release scope: chat history is session-only and held in memory only. It is cleared on Clear, Revoke, reload, and when the page goes to background (`visibilitychange` to hidden); nothing is persisted in plaintext. Clearing or revoking cannot retract data already sent.
 - Validation gates: typecheck, app build, focused unit suites, and desktop/mobile (1440/390) browser chat checks with 0 page errors and 0 HTTP >=400. Live backend deployment (`CHAT_ENABLED=1`) and real-provider verification remain off/pending.
+### AI chat backend (`/v1/chat`)
+- Added a default-off, BYOK-only read-only chat endpoint and documented its explicit financial projection and consent contract in `backend/CHAT.md`. It does not save, log or apply chat content and refuses provider redirects. Existing checkout routes are unchanged.
+- Backend typecheck and 268 focused test cases (mocked) passed; independent re-review accepted. Merged with the phone UI on 2026-11-29. Confirmed edits are a separate milestone.
 
 ## Onboarding completion (feature branch)
 - Add or remove multiple optional goals with one payday; validation is atomic and preserves already allocated money. Home still shows the primary goal. Category-limit inputs only appear when enabled; leaving the box off does not clear existing caps.

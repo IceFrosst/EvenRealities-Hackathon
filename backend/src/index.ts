@@ -1,3 +1,4 @@
+import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
   normalizeInterpretation,
@@ -34,6 +35,7 @@ import {
 } from './validate.ts';
 
 export interface Env extends BillingEnv {
+  CHAT_ENABLED?: string;
   OPENAI_API_KEY?: string;
   /** Optional server-funded OpenRouter key (Wrangler secret) for hosted demo AI without BYOK headers. */
   OPENROUTER_API_KEY?: string;
@@ -766,7 +768,7 @@ export default {
       // existing clients and a server without billing see exactly the old body. `mode` is the one flag behind the
       // "Test mode - no real charge" label.
       return json(200, {
-        ok: true, ...(hostedAi ? { hostedAi } : {}),
+        ok: true, ...(env.CHAT_ENABLED === '1' ? { chat: true } : {}), ...(hostedAi ? { hostedAi } : {}),
         ...(billingConfigured(env) ? { billing: billingPublicConfig(env) } : {}),
       }, cors);
     }
@@ -774,6 +776,21 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
+    }
+    if (url.pathname === '/v1/chat' && env.CHAT_ENABLED === '1') {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, cors);
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      const ai = readUserAi(request.headers);
+      if (!ai) return json(ai === null ? 401 : 400, { error: ai === null ? 'key_required' : 'invalid_key' }, cors);
+      let body: unknown;
+      try { body = await readBody(request, CHAT_BODY_BYTES); }
+      catch (e) { return json(e instanceof TooLarge ? 413 : 400, { error: e instanceof TooLarge ? 'body_too_large' : 'invalid_request' }, cors); }
+      const parsed = validateChat(body, ai);
+      if (!parsed) return json(400, { error: 'invalid_request' }, cors);
+      const blocked = await byokGate(request, env, cors);
+      if (blocked) return blocked;
+      const result = await chatUpstream(parsed, ai);
+      return json(result.status, result.body, cors);
     }
     if (url.pathname === '/v1/stt') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
