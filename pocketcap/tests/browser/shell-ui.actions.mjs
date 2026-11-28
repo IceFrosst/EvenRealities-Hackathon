@@ -170,12 +170,13 @@ async function walk({ page, viewport }) {
   check('Money source summary names the network only', /Wallet on Base added for this session/.test(await text(T('onboarding-draft'))));
 
   stage = 'demo mode: NO -> Save for later -> phone';
+  check('Demo: Say still labels the input, without the extra caption', await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible() && (await page.locator(T('sim-label')).count()) === 0);
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
   check('verdict card: headline + one reason', /^NO · €150\.00/.test(await text(T('verdict'))) && /would leave a protected goal €100\.00 short\.$/.test(await text(T('verdict-reason'))));
   check('Why? holds the details, closed', (await page.getAttribute(T('why'), 'open')) === null && !(await page.isVisible(T('detail'))));
   check('lens shows the answer and the next action', /^NO/.test(await text(T('lens-headline'))) && (await text(T('lens-hint'))) === 'Tap: Save for later');
-  check('phone Home shows the last glasses answer', /^No · €150\.00 · Electronics$/.test(await text(T('home-answer-verdict'))));
+  check('phone Home no longer carries a Last answer card', (await page.locator(T('home-answer')).count()) === 0);
   check('verdict uses the fail meaning colour', await page.evaluate(() => {
     const p = document.createElement('span');
     p.style.color = 'var(--tc-fail)';
@@ -187,10 +188,11 @@ async function walk({ page, viewport }) {
   await primaryActive(page, check, 'save-button');
   await page.click(T('save-button'));
   await page.waitForSelector(`${T('checkout-panel')}[data-save-status="SAVED"]`);
-  check('Save for later confirms with a state change', (await text(T('save-button'))) === 'Saved ✓' && (await page.isVisible(T('home-answer-saved'))));
+  check('Save for later confirms with a state change', (await text(T('save-button'))) === 'Saved ✓' );
   check('walkthrough moves to step 3', (await page.getAttribute(T('walkthrough-3'), 'aria-current')) === 'step');
   await page.click(T('open-saved'));
-  await page.waitForSelector(`${T('screen-saved')}:not([hidden])`);
+  await page.waitForSelector(`${T('section-wishlist')}:not([hidden])`);
+  check('"See it on the phone" opens Saved inside Home, expanded', (await page.getAttribute(T('home-saved'), 'aria-expanded')) === 'true' && (await page.isVisible(T('screen-home'))) && (await page.locator(T('tab-saved')).count()) === 0);
   const wish = page.locator(`${T('wishlist')} > li`).first();
   await wish.waitFor();
   check('"See it on the phone" opens Saved with the item', /€150\.00/.test((await wish.textContent()) ?? '') && /Puts your goal at risk/.test((await wish.textContent()) ?? ''));
@@ -262,17 +264,39 @@ async function walk({ page, viewport }) {
 
     stage = `app (${scheme}): Home`;
     check(p('finishing plan lands on Home with focus on its heading'), (await active()) === 'home-heading');
-    check(p('Home: safe to spend until payday'), (await text(T('home-heading'))) === 'Safe to spend until payday' && (await text(T('home-safe'))) === '€50.00' && /^Payday \d+ \w+ · in \d+ days?$/.test(await text(T('home-payday'))));
-    check(p('Home: goal status, last answer, next bill, one primary Log cash'), (await page.isVisible(T('home-goal'))) && (await page.isVisible(T('home-answer-empty'))) && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
+    check(p('Home: safe amount, payday date, and one accessible countdown'), (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50.00' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))) && (await page.getByRole('img', { name: '6 days until payday' }).isVisible()) && (await text(T('home-daily'))) === '≈ €8.33/day');
+    await page.click(T('home-safe-why'));
+    check(p('Home: visible Breakdown opens the budget dialog'), (await text(T('home-safe-why'))) === 'Breakdown' && (await page.getAttribute(T('safe-sheet'), 'aria-modal')) === 'true' && (await page.isVisible(T('safe-sheet'))));
+    await shot(`app-${scheme}-safe-breakdown`);
+    await page.keyboard.press('Escape');
+    check(p('Home: closing Breakdown restores focus'), (await page.isHidden(T('safe-sheet'))) && (await active()) === 'home-safe-why');
+    check(p('Home: goal status, next bill, one primary Log cash, no Last answer / suggested-bill cards'), (await page.isVisible(T('home-goal'))) && (await page.locator(`${T('home-answer')}, ${T('home-review')}`).count()) === 0 && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
     check(p('Home: next bill drops the "Synthetic" prefix'), !/Synthetic/i.test(await text(T('home-next-bill'))));
-    check(p('Home: Review sits on the suggested bill row, not on the set-aside bill'), (await page.isVisible(`${T('home-bills-review')} ${T('home-bill-review')}`)) && /Streaming Renewal/.test(await text(T('home-bills-review'))) && (await page.locator(`${T('home-next-bill-row')} button`).count()) === 0);
-    check(p('Home: empty answer card offers a sample check (browser preview)'), await page.isVisible(T('home-answer-try')));
+    check(p('Home: only the confirmed bill is shown, and renewal review belongs to Spending'), !/Streaming Renewal/.test(await text(T('home-next-bill'))) && /set aside/.test(await text(T('home-next-bill-row'))) && (await page.locator(`${T('screen-home')} ${T('renewals-review')}`).count()) === 0);
+    const qr = await page.evaluate(() => [...document.querySelectorAll('[data-testid="home-quick"] > button')].map((b) => {
+      const r = b.getBoundingClientRect();
+      const icon = b.firstElementChild.getBoundingClientRect();
+      const label = b.querySelector('.pc-quick-label').getBoundingClientRect();
+      const centered = (child) => Math.abs(child.left + child.width / 2 - r.left - r.width / 2) < 1;
+      return { t: b.textContent.trim(), top: r.top, h: r.height, w: r.width, iconY: icon.top, centered: centered(icon) && centered(label), fits: label.bottom <= r.bottom && label.left >= r.left && label.right <= r.right };
+    }));
+    check(p('Home: three equal tiles with aligned icons and centered, unclipped labels'), qr.length === 3 && qr.every((b) => b.top === qr[0].top && b.iconY === qr[0].iconY && Math.abs(b.w - qr[0].w) < 1 && b.h === qr[0].h && b.h >= 44 && b.w >= 44 && b.centered && b.fits) && qr.map((b) => b.t).join('|') === 'Check a purchase|Log cash|Saved for later', JSON.stringify(qr));
+    check(p('Home: personalize entry is one exact button, options closed'), (await text(T('home-nudge-toggle'))) === 'Personalize your experience' && (await page.getAttribute(T('home-nudge-toggle'), 'aria-expanded')) === 'false' && (await page.isHidden(T('home-nudge-options'))));
+    await page.click(T('home-nudge-toggle'));
+    check(p('Home: personalize reveals Payday, Goal, A limit'), (await page.getAttribute(T('home-nudge-toggle'), 'aria-expanded')) === 'true' && (await page.locator(`${T('home-nudge-options')} button:visible`).allTextContents()).join('|') === 'Payday|Goal|A limit');
+    await shot(`app-${scheme}-home-personalize`);
+    await page.click(T('home-nudge-toggle'));
+    await page.click(T('home-saved'));
+    check(p('Home: Saved for later opens inline with empty state'), (await page.getAttribute(T('home-saved'), 'aria-expanded')) === 'true' && (await page.isVisible(T('wishlist-empty'))) && (await page.isVisible(T('wishlist-try'))));
+    await shot(`app-${scheme}-saved-open`);
+    await page.click(T('home-saved'));
+    check(p('Home: Saved for later collapses'), (await page.getAttribute(T('home-saved'), 'aria-expanded')) === 'false' && (await page.isHidden(T('section-wishlist'))));
     check(p('Home: no stale warning on fresh data'), await page.isHidden(T('home-stale')));
     check(p('tab bar: badge on Spending for the bill to review'), (await page.isVisible(T('tab-spending-badge'))) && (await page.getAttribute(T('tab-spending-badge'), 'data-count')) === '1' && /1 bill to review/.test((await page.getAttribute(T('tab-spending'), 'aria-label')) ?? ''));
     check(p('tab bar: filled icon on the active tab, outlined elsewhere, no box behind it'), await page.evaluate(() => {
       const shown = (b, cls) => getComputedStyle(b.querySelector(cls)).display !== 'none';
       const home = document.querySelector('[data-testid="tab-home"]');
-      const saved = document.querySelector('[data-testid="tab-saved"]');
+      const saved = document.querySelector('[data-testid="tab-spending"]');
       const bg = getComputedStyle(home.querySelector('.pc-tab-icon')).backgroundColor;
       return shown(home, '.pc-icon-filled') && !shown(home, '.pc-icon-outline') && shown(saved, '.pc-icon-outline') && !shown(saved, '.pc-icon-filled') && /rgba\(0, 0, 0, 0\)|transparent/.test(bg);
     }));
@@ -280,15 +304,20 @@ async function walk({ page, viewport }) {
     check(p('compact in-app brand (28px icon + wordmark)'), Math.abs(icon - 28) < 1 && (await text('.pc-brand-name')) === 'two cents', String(icon));
     check(p('Home: exactly one sample-data disclosure (the chip)'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && (await text(T('phone-banner'))) === 'Sample data');
     check(p('Home goal has no "Protected: answers never spend" line'), !/Protected: answers never spend/.test(await text(T('phone-root'))));
-    check(p('tab bar: Home, Spending, Saved, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,Saved,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
+    check(p('tab bar: Home, Spending, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
     await screenChecks(page, check, p('home'));
+    const week = page.locator(T('home-week'));
+    const weekDays = week.getByRole('listitem');
+    check(p('Home: spending chart is the last seven days, ending today, with no selection UI'), (await weekDays.count()) === 7 && /Wednesday, 18 Nov/.test(await weekDays.first().textContent()) && (await weekDays.last().getAttribute('aria-current')) === 'date' && (await week.getByRole('button').count()) === 0 && (await page.locator(T('home-week-detail')).count()) === 0);
+    check(p('Home: currency on nonzero bars, no big weekly total or generic caption'), (await week.locator('.pc-week-amount').allTextContents()).join('|') === '0|0|€350|0|0|€15|0' && (await page.locator(T('home-week-total')).count()) === 0 && (await page.isHidden(T('home-week-coverage'))));
+    await week.scrollIntoViewIfNeeded();
+    await shot(`app-${scheme}-home-week`);
+    await page.click(T('privacy-toggle'));
+    check(p('Home: Hide amounts masks day amounts and bar sizes'), !(await week.textContent()).includes('€350') && !(await week.textContent()).includes('€15') && (await week.locator('.pc-week-amount').allTextContents()).every(x => x === '•••') && (await week.locator('.pc-week-bar:visible').count()) === 0);
+    await page.click(T('privacy-toggle'));
     await shot(`app-${scheme}-home`);
 
-    stage = `app (${scheme}): Saved, Spending, Settings`;
-    await page.click(T('tab-saved'));
-    check(p('Saved: heading and an empty state that invites the next step'), (await page.isVisible(T('wishlist-empty'))) && (await page.isVisible(T('wishlist-try'))) && (await page.getAttribute(T('tab-saved'), 'aria-current')) === 'page');
-    await screenChecks(page, check, p('saved'));
-    await shot(`app-${scheme}-saved`);
+    stage = `app (${scheme}): Spending, Settings`;
     await page.click(T('tab-spending'));
     check(p('Spending: Month selected'), (await page.getAttribute(T('spending-month'), 'aria-selected')) === 'true' && (await page.isVisible(T('summary-total'))));
     await screenChecks(page, check, p('spending month'));
@@ -297,7 +326,13 @@ async function walk({ page, viewport }) {
     await page.focus(T('spending-month'));
     await page.keyboard.press('ArrowRight');
     check(p('Spending: arrow key moves to Bills and focuses it'), (await page.getAttribute(T('spending-bills'), 'aria-selected')) === 'true' && (await active()) === 'spending-bills' && (await page.isVisible(T('bills'))));
-    check(p('Bills: plain names and states'), !/Synthetic/i.test(await text(T('bills'))) && /Suggested · not set aside yet/.test(await text(T('bills'))));
+    check(p('Bills: plain names and states'), !/Synthetic/i.test(await text(T('bills'))) && /Suggested · review renewals to decide/.test(await text(T('bills'))) && (await page.locator(`${T('bills')} [data-testid^="bill-confirm-"]`).count()) === 0);
+    check(p('Spending: Review renewals count-trigger'), (await text(T('renewals-review'))).startsWith('Review renewals') && (await text(T('renewals-count'))) === '1');
+    await page.click(T('renewals-review'));
+    check(p('Renewals sheet: modal, name/value/due, Confirm + Dismiss, focus in dialog'), (await page.getAttribute(T('renewals-sheet'), 'aria-modal')) === 'true' && /Streaming/.test(await text(T('renewals-list'))) && /due/.test(await text(T('renewals-list'))) && (await page.locator(`${T('renewals-list')} button`).allTextContents()).join('|') === 'Dismiss|Confirm' && (await page.evaluate(() => document.activeElement?.closest('[data-testid="renewals-sheet"]') !== null)));
+    await shot(`app-${scheme}-renewals`);
+    await page.keyboard.press('Escape');
+    check(p('Renewals sheet: Escape closes and focus returns to trigger'), (await page.isHidden(T('renewals-sheet'))) && (await active()) === 'renewals-review');
     await screenChecks(page, check, p('spending bills'));
     await shot(`app-${scheme}-bills`);
     await page.click(T('tab-settings'));

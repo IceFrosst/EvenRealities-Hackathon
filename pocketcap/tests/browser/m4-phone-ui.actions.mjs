@@ -72,7 +72,7 @@ export async function run({ page, viewport }) {
   await page.emulateMedia({ colorScheme: 'light' });
   await layout(page, check, 'boot');
   check('one quiet Sample data chip', (await text(T('phone-banner'))) === 'Sample data');
-  check('Home leads with safe to spend until payday', await page.evaluate(() => document.querySelector('.pc-phone [data-testid="screen-home"] h1')?.textContent === 'Safe to spend until payday') && (await text(T('home-safe'))) === '€50.00');
+  check('Home leads with safe to spend and names the payday', (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50.00' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))));
   check('Home has exactly one primary action: Log cash', (await page.locator(`${T('screen-home')} button.pc-primary:visible`).allTextContents()).join('|') === 'Log cash');
   await page.click(T('phone-banner'));
   check('the chip opens the "Your data" sheet', (await page.isVisible(T('data-status-sheet'))) && /Nothing is connected/.test(await text(T('data-status-lines'))));
@@ -132,7 +132,9 @@ export async function run({ page, viewport }) {
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`, { timeout: 5000 });
   await page.click(T('save-button'));
-  await tab('saved');
+  await tab('home');
+  await page.click(T('home-saved'));
+  check('Saved for later opens inline on Home (expanded, no Saved tab)', (await page.getAttribute(T('home-saved'), 'aria-expanded')) === 'true' && (await page.locator(T('tab-saved')).count()) === 0);
   const wishRow = page.locator(`${T('wishlist')} > li`);
   await wishRow.first().waitFor({ timeout: 5000 });
   check('saved item appears on the phone', /€150\.00/.test((await wishRow.first().textContent()) ?? ''));
@@ -152,11 +154,17 @@ export async function run({ page, viewport }) {
   check('suggested bill is findable without opening settings', await bill.isVisible());
   const billId = ((await bill.getAttribute('data-testid')) ?? '').replace(/^bill-/, '');
   await shot('4b-bills', T('section-bills'));
-  await page.focus(T(`bill-confirm-${billId}`));
+  check('no duplicate decision actions on the Bills list', (await page.locator(`${T('bills')} [data-testid^="bill-confirm-"]`).count()) === 0);
+  await page.focus(T('renewals-review'));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${T('renewals-sheet')}:not([hidden])`);
+  check('Review renewals opens a modal sheet with focus inside', (await page.getAttribute(T('renewals-sheet'), 'aria-modal')) === 'true' && (await active())?.id === 'pc-h-renewals');
+  await shot('4b-renewals', T('renewals-sheet'));
+  await page.focus(T(`renewal-confirm-${billId}`));
   await page.keyboard.press('Enter');
   await page.waitForSelector(`${T(`bill-${billId}`)}[data-state="RESERVED"]`, { timeout: 5000 });
   check('bill confirmed and set aside', /Set aside before payday/.test(await text(T(`bill-${billId}`))));
-  check('focus stays on the decided bill row', (await active())?.testid === `bill-${billId}`);
+  check('renewals sheet closes once nothing is left; focus returns to Spending', (await page.isHidden(T('renewals-sheet'))) && (await page.isHidden(T('renewals-review'))) && (await active())?.id === 'pc-h-spending');
 
   // ---------------------------------------------------------------- settings: find and edit a limit
   await tab('settings');

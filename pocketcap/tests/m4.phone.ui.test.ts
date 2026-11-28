@@ -168,9 +168,8 @@ describe('M4 phone UI structure (view.ts)', () => {
   it('keeps every existing test hook', () => {
     const hooks = [
       'phone-root', 'phone-banner', 'harness-notice', 'limitations', 'load-status', 'load-retry',
-      'home-heading', 'home-safe', 'home-payday', 'home-goal', 'home-answer', 'home-answer-verdict', 'home-answer-reason',
-      'home-answer-empty', 'home-answer-save', 'home-answer-saved', 'home-answer-open-saved', 'home-next-bill', 'home-bill-review',
-      'home-bills-review', 'home-log-cash', 'section-home', 'cash-sheet', 'cash-sheet-close', 'cash-sheet-scrim', 'tabbar',
+      'home-heading', 'home-safe', 'home-payday', 'home-goal', 'home-saved', 'home-nudge-toggle', 'renewals-review', 'renewals-sheet', 'home-next-bill',
+      'home-log-cash', 'section-home', 'cash-sheet', 'cash-sheet-close', 'cash-sheet-scrim', 'tabbar',
       'home-stale', 'home-next-bill-row', 'cash-impact', 'cash-impact-after', 'cash-toast', 'data-status-sheet',
       'data-status-lines', 'data-status-close', 'data-status-source', 'data-status-about', 'tab-spending-badge',
       'about-not-advice', 'reset-app-data', 'reset-confirm', 'reset-cancel', 'reset-confirm-panel', 'reset-block',
@@ -191,21 +190,24 @@ describe('M4 phone UI structure (view.ts)', () => {
     // Empty-state next steps: a sample check (browser preview) or how to ask on the glasses.
     expect(view).toContain('`${prefix}-try`');
     expect(view).toContain('`${prefix}-howto`');
-    for (const prefix of ['settings-group-', 'cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'bill-confirm-', 'bill-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-', 'explain-option-']) {
+    for (const prefix of ['settings-group-', 'cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'renewal-confirm-', 'renewal-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-', 'explain-option-']) {
       expect(view, prefix).toContain(`\`${prefix}\${`);
     }
   });
 
-  it('four screens behind a bottom tab bar: Home, Saved, Spending (Month | Bills), Settings', () => {
-    expect(view).toContain('screens.append(homeScreen, savedScreen, spendingScreen, settingsScreen);');
+  it('three tabs (Home, Spending, Settings); Saved for later is a Home action; renewals are decided in a sheet', () => {
+    expect(view).toContain('screens.append(homeScreen, spendingScreen, settingsScreen);');
+    expect(view).not.toContain('answerCard');
+    expect(view).not.toContain('home-review');
+    expect(view).not.toContain('Make it yours');
+    expect(view).toContain("'Personalize your experience'");
     expect(view).toContain("el('nav', { className: 'pc-tabbar', testId: 'tabbar', attrs: { 'aria-label': 'Main' } })");
     expect(view).toContain("if (t === tab) b.setAttribute('aria-current', 'page');");
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
-    // Home: safe to spend, goal, then the inline quick actions (Check a purchase, one primary Log cash),
-    // last glasses answer, next bill. Log cash is inline, never a floating button over the list.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeConverted,\s*homeStale,\s*homeGoal,[^;]*\),\s*homeQuick,[^;]*answerCard,\s*homeNextBill,\s*\)/);
-    expect(view).toContain("const homeQuick = el('div', { className: 'pc-quick' }, homeCheck, logCashBtn);");
+    // Home keeps the budget hero before the quick actions, Saved panel and next bill.
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,[^;]*homeHeroFooter,[^;]*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
+    expect(view).toContain("const homeQuick = el('div', { className: 'pc-quick', testId: 'home-quick' }, homeCheck, logCashBtn, homeSavedBtn);");
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
     expect(view).not.toContain('pc-fab');
     expect(PHONE_CSS).not.toMatch(/pc-fab/);
@@ -244,7 +246,6 @@ describe('M4 phone UI structure (view.ts)', () => {
 
   it('keeps focus on the page when a used button hides itself', () => {
     expect(view).toMatch(/\(flow\.step === 'POSTED' && !doneBtn\.hidden \? doneBtn : !sheet\.hidden \? cashHeading : logCashBtn\)\.focus/);
-    expect(view).toMatch(/if \(hadFocus && actions!\.hidden\) row\.focus/);
     expect(view).toMatch(/if \(hadFocus && undo\.hidden\) row\.focus/);
   });
 

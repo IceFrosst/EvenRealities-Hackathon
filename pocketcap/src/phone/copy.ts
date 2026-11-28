@@ -4,19 +4,20 @@
  */
 import type { NoVerdictReasonCode } from '../contracts/index.ts';
 
-/** Bottom tab bar, in order. */
-export const PHONE_TABS = ['home', 'spending', 'saved', 'settings'] as const;
+/** Bottom tab bar, in order. Saved for later is not a tab: it opens inline on Home. */
+export const PHONE_TABS = ['home', 'spending', 'settings'] as const;
 export type PhoneTab = (typeof PHONE_TABS)[number];
+/** Everything `goTo` accepts: a tab, or 'saved' (Home with Saved for later open). */
+export type PhoneTarget = PhoneTab | 'saved';
 
 export const TAB_LABELS: Readonly<Record<PhoneTab, string>> = {
   home: 'Home',
   spending: 'Spending',
-  saved: 'Saved',
   settings: 'Settings',
 };
 
-export function isPhoneTab(value: string): value is PhoneTab {
-  return (PHONE_TABS as readonly string[]).includes(value);
+export function isPhoneTab(value: string): value is PhoneTarget {
+  return value === 'saved' || (PHONE_TABS as readonly string[]).includes(value);
 }
 
 /** Arrow/Home/End navigation across a row of tabs (wraps around). Unknown keys keep the tab. */

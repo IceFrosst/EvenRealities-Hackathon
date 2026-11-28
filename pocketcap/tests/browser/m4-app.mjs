@@ -56,6 +56,13 @@ const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
 // Phone app navigation: bottom tabs, the Spending segmented control and the Log cash sheet.
 const tab = async (page, tap, name) => {
+  if (name === 'saved') {
+    // Saved for later is a Home action now (no tab): open it in place.
+    if ((await page.getAttribute(T('tab-home'), 'aria-current')) !== 'page') await tap(T('tab-home'));
+    if ((await page.getAttribute(T('home-saved'), 'aria-expanded')) !== 'true') await tap(T('home-saved'));
+    await page.waitForSelector(`${T('section-wishlist')}:not([hidden])`);
+    return;
+  }
   if ((await page.getAttribute(T(`tab-${name}`), 'aria-current')) !== 'page') await tap(T(`tab-${name}`));
   await page.waitForSelector(`${T(`screen-${name}`)}:not([hidden])`);
 };
@@ -209,11 +216,9 @@ async function run(browser, profile, contextOptions) {
   check(p('checkout after undo: spendable €50.00'), /Spendable now: €50\.00/.test(await text(page, T('detail'))));
 
   // 5. Save on the glasses side -> listed on the phone; recheck shared; nothing bought.
-  check(p('Home shows the last glasses answer'), /^No · €150\.00 · Electronics/.test(await text(page, T('home-answer-verdict'))), await text(page, T('home-answer-verdict')));
+  check(p('Home has no Last answer card'), (await page.locator(T('home-answer')).count()) === 0);
   await page.click(T('save-button'));
   await waitAttr(page, 'save-status', 'SAVED');
-  await page.waitForSelector(`${T('home-answer-saved')}:not([hidden])`);
-  check(p('Home answer card says Saved'), await page.isVisible(T('home-answer-saved')));
   await tab(page, tap, 'saved');
   const wishRow = page.locator(`${T('wishlist')} > li`);
   await wishRow.first().waitFor({ timeout: 5000 });
@@ -318,7 +323,8 @@ async function run(browser, profile, contextOptions) {
   check(p('Check remains available for fresh unsaved uncertainty'), await page.isEnabled(T('check-button')));
   await tab(page, tap, 'spending');
   await tap(T('spending-bills'));
-  await tap(T('bill-confirm-bill-streaming-suggested'));
+  await tap(T('renewals-review'));
+  await tap(T('renewal-confirm-bill-streaming-suggested'));
   await page.waitForSelector(`${T('bill-bill-streaming-suggested')}[data-state="RESERVED"]`);
   check(p('€40 groceries NO after bill confirmed'), (await typedCheck(page, 'groceries 40 euros')) === 'NO');
 

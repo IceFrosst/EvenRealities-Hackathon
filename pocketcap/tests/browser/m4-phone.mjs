@@ -53,6 +53,12 @@ const settle = (page) => page.waitForTimeout(700);
 const waitStep = (page, step) => page.waitForSelector(`${FLOW}[data-step="${step}"]`, { state: 'attached', timeout: 5000 });
 // Four tabs: Home / Spending (Month, Bills) / Saved / Settings. Only the active screen is visible.
 const goTab = async (page, tab) => {
+  if (tab === 'saved') {
+    await page.click(T('tab-home'));
+    if ((await page.getAttribute(T('home-saved'), 'aria-expanded')) !== 'true') await page.click(T('home-saved'));
+    await page.waitForSelector(T('section-wishlist'), { state: 'visible' });
+    return;
+  }
   await page.click(T(`tab-${tab}`));
   await page.waitForSelector(T(`screen-${tab}`), { state: 'visible' });
 };
@@ -167,13 +173,13 @@ async function mainFlow(browser, profile, contextOptions) {
   await smallTargets(page, p('boot home'));
   await shot(page, '1-boot');
   await goTab(page, 'saved');
-  check(p('Home/Saved empty states explain how to ask on the glasses (no Demo mode here)'), (await page.locator(T('home-answer-howto')).count()) === 1 && (await page.locator(T('home-answer-try')).count()) === 0);
+  check(p('Home/Saved empty states explain how to ask on the glasses (no Demo mode here)'), (await page.locator(T('wishlist-howto')).count()) === 1 && (await page.locator(T('wishlist-try')).count()) === 0);
   check(p('wishlist item listed'), /€150\.00 · Electronics/.test(await text(page, T('wish-wl-fixture-headphones'))));
   await noClipping(page, p('boot saved'));
   await smallTargets(page, p('boot saved'));
   await spendingView(page, 'month');
   check(p('summary total'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.');
-  check(p('transfers excluded'), /€100\.00 moved between your own accounts/.test(await text(page, T('summary-transfers'))));
+  check(p('transfer caption removed, transactions untouched'), (await text(page, T('summary-total'))) === 'Spent €645.00 so far.' && !/moved between your own accounts/.test(await text(page, T('section-summary'))));
   check(p('summary over-limit marker absent at boot'), (await page.locator('[data-over="true"]').count()) === 0);
   await noClipping(page, p('boot spending month'));
   await smallTargets(page, p('boot spending month'));
@@ -269,7 +275,8 @@ async function mainFlow(browser, profile, contextOptions) {
 
   // Bill confirmation, on Spending > Bills.
   await spendingView(page, 'bills');
-  await tap(T('bill-confirm-bill-streaming-suggested'));
+  await tap(T('renewals-review'));
+  await tap(T('renewal-confirm-bill-streaming-suggested'));
   await page.waitForSelector(`${T('bill-bill-streaming-suggested')}[data-state="RESERVED"]`);
   check(p('bill reserved'), /Set aside before payday/.test(await text(page, T('bill-bill-streaming-suggested'))));
 
