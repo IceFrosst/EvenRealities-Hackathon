@@ -413,21 +413,23 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   };
 
   // ------------------------------------------------------------ Home
-  const homeHeading = el('h1', { text: 'Safe to spend until payday', testId: 'home-heading', attrs: { id: 'pc-h-home', tabindex: '-1' } });
+  const homeHeading = el('h1', { text: 'Safe to spend', testId: 'home-heading', attrs: { id: 'pc-h-home', tabindex: '-1' } });
   const homeSafe = el('p', { className: 'pc-hero', testId: 'home-safe' });
   const homePayday = el('p', { className: 'pc-hero-meta', testId: 'home-payday' });
   const homeConverted = el('p', { className: 'pc-note', testId: 'home-converted' });
   homeConverted.hidden = true;
   const homeStale = el('p', { className: 'pc-stale', testId: 'home-stale', text: STALE_NOTE });
   homeStale.hidden = true;
-  const homeRing = el('div', { className: 'pc-hero-ring', testId: 'home-ring' });
+  const homeRing = el('div', { className: 'pc-hero-ring', testId: 'home-ring', attrs: { role: 'img' } });
   const homeDaily = el('p', { className: 'pc-hero-daily', testId: 'home-daily' });
   homeDaily.hidden = true;
   const homeFreshness = el('p', { className: 'pc-hero-fresh', testId: 'home-freshness' });
   homeFreshness.hidden = true;
-  const homeSafeWhy = button('See safe to spend breakdown', 'home-safe-why', () => openSafeSheet(), 'pc-hero-why');
-  homeSafeWhy.replaceChildren(el('span', { className: 'visually-hidden', text: 'See safe to spend breakdown' }));
+  const homeSafeWhy = button('Breakdown', 'home-safe-why', () => openSafeSheet(), 'pc-hero-why');
+  homeSafeWhy.append(icon('chevron-right', { size: 14 }));
+  homeSafeWhy.setAttribute('aria-label', 'Breakdown of safe to spend');
   homeSafeWhy.setAttribute('aria-haspopup', 'dialog');
+  const homeHeroFooter = el('div', { className: 'pc-hero-footer' }, homeDaily, homeSafeWhy);
   const homeEditPayday = button('Edit payday', 'home-edit-payday', () => {
     openSetting(profileDetails);
     pPayday.focus({ preventScroll: true });
@@ -603,14 +605,13 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       homeHeading,
       homeSafe,
       homePayday,
+      homeEditPayday,
+      homeRing,
+      homeHeroFooter,
+      homeFreshness,
       homeConverted,
       homeStale,
       homeGoal,
-      homeRing,
-      homeDaily,
-      homeFreshness,
-      homeSafeWhy,
-      homeEditPayday,
     ),
     homeQuick,
     savedPanel,
@@ -2316,7 +2317,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     homeSafe.dataset.negative = String(safe.safeCents < 0);
     homeSafe.dataset.stale = String(safe.isStale);
     homeStale.hidden = !safe.isStale;
-    setText(homePayday, `Payday ${shortDay(data.snapshot.nextPaydayIso)} · ${safe.daysToPayday > 0 ? `in ${daysText(safe.daysToPayday)}` : 'today'}`);
+    setText(homePayday, `Until payday, ${shortDay(data.snapshot.nextPaydayIso)}`);
 
     // Milled coin-reeding ring
     const nowD = new Date(nowIso);
@@ -2329,13 +2330,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const ringSig = `${daysInMonth}:${today}:${paydayDay ?? 'x'}:${safe.daysToPayday}:${nextMonth}`;
     if (ringSig !== lastRingSig) {
       lastRingSig = ringSig;
+      homeRing.setAttribute('aria-label', safe.daysToPayday > 0 ? `${daysText(safe.daysToPayday)} until payday` : 'Payday is today');
       homeRing.replaceChildren(milledRing({ daysInMonth, today, paydayDay, daysToPayday: safe.daysToPayday, nextMonth, size: 96 }));
     }
 
     // Per-day allowance & live freshness line
     const daily = deriveDailyAllowance(safe);
     homeDaily.hidden = daily === undefined;
-    if (daily !== undefined) setText(homeDaily, `About ${eur(daily)}/day until payday`);
+    if (daily !== undefined) setText(homeDaily, `≈ ${eur(daily)}/day`);
     const updatedText = dataSource.kind === 'etherfi' && dataSource.updated ? `Updated ${dataSource.updated}` : '';
     homeFreshness.hidden = updatedText === '';
     if (updatedText) setText(homeFreshness, updatedText);

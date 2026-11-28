@@ -78,6 +78,7 @@ const UI_GLYPHS = {
   plus: 'M12 5v14 M5 12h14',
   close: 'M6 6l12 12 M18 6 6 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  'chevron-right': 'm9 5 7 7-7 7',
   source: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v10 M9 10h6',
   limits: 'M4 6h16 M4 12h10 M4 18h6 M18 10v8 M15 15l3 3 3-3',
   voice: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z M6 11a6 6 0 0 0 12 0 M12 17v4',

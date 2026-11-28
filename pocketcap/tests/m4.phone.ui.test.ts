@@ -205,9 +205,8 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toContain("if (t === tab) b.setAttribute('aria-current', 'page');");
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
-    // Home: safe to spend, goal, then the inline quick actions (Check a purchase, one primary Log cash),
-    // last glasses answer, next bill. Log cash is inline, never a floating button over the list.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,\s*homeConverted,\s*homeStale,\s*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
+    // Home keeps the budget hero before the quick actions, Saved panel and next bill.
+    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,[^;]*homeHeroFooter,[^;]*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
     expect(view).toContain("const homeQuick = el('div', { className: 'pc-quick', testId: 'home-quick' }, homeCheck, logCashBtn, homeSavedBtn);");
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
     expect(view).not.toContain('pc-fab');

@@ -252,7 +252,12 @@ async function walk({ page, viewport }) {
 
     stage = `app (${scheme}): Home`;
     check(p('Skip lands on Home with focus on its heading'), (await active()) === 'home-heading');
-    check(p('Home: safe to spend until payday'), (await text(T('home-heading'))) === 'Safe to spend until payday' && (await text(T('home-safe'))) === '€50.00' && /^Payday \d+ \w+ · in \d+ days?$/.test(await text(T('home-payday'))));
+    check(p('Home: safe amount, payday date, and one accessible countdown'), (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50.00' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))) && (await page.getByRole('img', { name: '6 days until payday' }).isVisible()) && (await text(T('home-daily'))) === '≈ €8.33/day');
+    await page.click(T('home-safe-why'));
+    check(p('Home: visible Breakdown opens the budget dialog'), (await text(T('home-safe-why'))) === 'Breakdown' && (await page.getAttribute(T('safe-sheet'), 'aria-modal')) === 'true' && (await page.isVisible(T('safe-sheet'))));
+    await shot(`app-${scheme}-safe-breakdown`);
+    await page.keyboard.press('Escape');
+    check(p('Home: closing Breakdown restores focus'), (await page.isHidden(T('safe-sheet'))) && (await active()) === 'home-safe-why');
     check(p('Home: goal status, next bill, one primary Log cash, no Last answer / suggested-bill cards'), (await page.isVisible(T('home-goal'))) && (await page.locator(`${T('home-answer')}, ${T('home-review')}`).count()) === 0 && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
     check(p('Home: next bill drops the "Synthetic" prefix'), !/Synthetic/i.test(await text(T('home-next-bill'))));
     check(p('Home: only the confirmed bill is shown, and renewal review belongs to Spending'), !/Streaming Renewal/.test(await text(T('home-next-bill'))) && /set aside/.test(await text(T('home-next-bill-row'))) && (await page.locator(`${T('screen-home')} ${T('renewals-review')}`).count()) === 0);

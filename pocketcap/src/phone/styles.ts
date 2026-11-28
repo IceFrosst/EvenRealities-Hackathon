@@ -291,7 +291,7 @@ ${categoryClasses}
     "head ring"
     "safe ring"
     "payday ring"
-    "daily daily"
+    "footer footer"
     "fresh fresh"
     "conv conv"
     "stale stale"
@@ -315,7 +315,8 @@ ${categoryClasses}
 .pc-phone .pc-hero[data-negative='true'] { color: var(--pc-tile-fail); }
 .pc-phone .pc-hero[data-stale='true'] { color: var(--pc-tile-muted); }
 .pc-phone .pc-hero-meta { grid-area: payday; color: var(--pc-tile-muted); font-size: 15px; font-variant-numeric: tabular-nums; padding: 6px 0; }
-.pc-phone .pc-hero-daily { grid-area: daily; color: var(--pc-tile-ink); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.pc-phone .pc-hero-footer { grid-area: footer; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.pc-phone .pc-hero-daily { color: var(--pc-tile-muted); font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pc-phone .pc-hero-fresh { grid-area: fresh; color: var(--pc-tile-muted); font-size: 13px; }
 .pc-phone section.pc-home-hero > .pc-note { grid-area: conv; color: var(--pc-tile-muted); }
 .pc-phone .pc-stale {
@@ -323,11 +324,12 @@ ${categoryClasses}
   color: var(--pc-tile-pending); background: rgba(227, 182, 94, 0.14);
 }
 .pc-phone .pc-hero-ring { grid-area: ring; justify-self: end; align-self: center; }
-.pc-phone .pc-hero-why {
-  grid-area: safe; align-self: stretch; justify-self: stretch; z-index: 2; overflow: hidden;
-  background: transparent; border: 0; padding: 0; border-radius: 14px; min-height: 44px; min-width: 44px;
+.pc-phone button.pc-hero-why {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; margin-inline-start: auto;
+  background: transparent; border: 0; padding: 0 4px 0 8px; border-radius: 10px;
+  min-height: 44px; min-width: 44px; font-size: 14px; font-weight: 600;
 }
-.pc-phone .pc-hero-why:hover, .pc-phone .pc-hero-why:active { background: rgba(255, 255, 255, 0.05); }
+.pc-phone button.pc-hero-why:hover, .pc-phone button.pc-hero-why:active { background: rgba(255, 255, 255, 0.05); }
 .pc-phone .pc-hero-payday-hit {
   grid-area: payday; align-self: center; justify-self: stretch; z-index: 2; overflow: hidden;
   background: transparent; border: 0; padding: 0; border-radius: 10px; min-height: 44px; min-width: 44px;
