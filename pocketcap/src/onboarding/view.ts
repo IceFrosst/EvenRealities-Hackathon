@@ -5,6 +5,7 @@ import { neutralBadge, type IconName } from '../phone/icons.ts';
 import type { LiveSourceStatus, LiveSourceUi } from '../sources/moneySource.ts';
 import type { ExchangeStatus, ExchangeUi } from '../sources/exchangeSource.ts';
 import { BYBIT_KEY_RE, BYBIT_SECRET_RE, parseExchangeCredential, type ExchangeCredential, type ExchangeProvider } from '../app/exchangeKeys.ts';
+import { PLAN_COPY, priceText, type PlanHooks } from '../app/plan.ts';
 import { BETA_NOTE, EXCHANGE_COPY, PROVIDER_CHOICES, PROVIDER_COPY, isExchangeChoice, isProviderChoice, providerName } from './exchangeCopy.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -177,7 +178,7 @@ export interface OnboardingOptions {
   /** Open on the Connect step (returning from ether.fi) instead of Welcome. */
   readonly startAtSource?: boolean;
   /** The finished setup changed (finished, skipped, or the source was disconnected): remember it. */
-  readonly onSetupChange?: () => void;
+  readonly onSetupChange?: () => void | Promise<void>;
   /** The home currency was picked or suggested by a connected source: apply it to the session. */
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
   /** The person explicitly picked a home currency (even if it matches the default EUR). */
@@ -190,19 +191,27 @@ export interface OnboardingOptions {
   readonly onLimits?: (inputs: readonly OnboardingLimitInput[]) => Promise<string | null>;
   /** Saves edited payday/goal values (empty fields keep the current value); returns an error message or null on success. */
   readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => Promise<string | null>;
+  /**
+   * The last step, "How should Two Cents think?": the Two Cents plan (priced and worded in app/plan.ts, paid in hosted checkout) or the
+   * person's own AI key. Offered only when the server says billing is set up; otherwise the glasses tip is the last step.
+   */
+  readonly plan?: PlanHooks & { readonly useOwnKey: () => void };
+  /** Open on the plan step (returning from a canceled checkout). */
+  readonly startAtPlan?: boolean;
 }
 
-/** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet. */
-type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip';
+/** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet; plan appears last when billing is offered. */
+type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip' | 'plan';
 
 /**
  * Mounts the skippable full-screen first run, one decision per screen: Welcome -> Home currency ->
- * Goal -> Limits -> Money source -> Connect (ether.fi, exchange or wallet only) -> glasses tip, with
- * Back and Skip on every step and one primary button pinned at the bottom. The model stays on step 1
- * through Home currency, Goal, Limits, Money source and Connect and moves to step 2 on the glasses
- * tip. Explanations are made on this phone, so there is no step for them. Performs no network or
- * storage access itself; the host remembers the finished choice through `onSetupChange`. A model that
- * is already done (a remembered setup) shows no first run, only the Settings summary.
+ * Goal -> Limits -> Money source -> Connect (ether.fi, exchange or wallet only) -> glasses tip (->
+ * Two Cents plan when billing is configured), with Back and Skip on every step and one primary
+ * button pinned at the bottom. The model stays on step 1 through Home currency, Goal, Limits,
+ * Money source and Connect and moves to step 2 on the glasses tip / plan. Explanations are made on
+ * this phone, so there is no step for them. Performs no network or storage access itself; the host
+ * remembers the finished choice through `onSetupChange`. A model that is already done (a
+ * remembered setup) shows no first run, only the Settings summary.
  */
 export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
   host.classList.add('onboarding');
@@ -222,7 +231,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
   const needsConnect = (): boolean => model.source === 'wallet' || inGroup();
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
-  const path = (): Screen[] => (inGroup() ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip'] : model.source === 'wallet' ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip'] : ['currency', 'goal', 'limits', 'source', 'tip']);
+  const planOffered = (): boolean => options.plan?.view().config?.configured === true || screen === 'plan';
+  const path = (): Screen[] => {
+    const base: Screen[] = inGroup() ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip'] : model.source === 'wallet' ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip'] : ['currency', 'goal', 'limits', 'source', 'tip'];
+    return planOffered() ? [...base, 'plan'] : base;
+  };
   /** What the Connect step asks for while no key is saved: held in memory only, wiped on success, Back and Skip. */
   const draft: { apiKey: string; apiSecret: string; keyName: string; pem: string; region: 'eu' | 'global' | null } = { apiKey: '', apiSecret: '', keyName: '', pem: '', region: null };
   const clearDraft = (): void => {
@@ -242,7 +255,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (x !== null && x.provider !== null && x.provider !== model.source && (x.phase === 'connected' || x.saved)) void exchange?.disconnect();
   };
   // Returning from ether.fi lands back on its Connect step.
-  let screen: Screen = options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
+  let screen: Screen = options.startAtPlan ? 'plan' : options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
   let monthDraft: { paydayDate: string; goalName: string; goalTargetText: string } | null = null;
@@ -499,7 +512,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     exchangeError = null;
     providerError = false;
     clearDraft();
-    if (screen === 'tip') {
+    if (screen === 'plan') {
+      go('tip');
+    } else if (screen === 'tip') {
       model.back();
       go(needsConnect() ? 'connect' : 'source');
     } else if (screen === 'connect') go(inGroup() ? 'provider' : 'source');
@@ -557,7 +572,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
                 ? goal()
                 : screen === 'limits'
                   ? limits()
-                  : tip();
+                  : screen === 'plan'
+                    ? planStep()
+                    : tip();
     if (drawn !== screen) body.classList.add('ob-enter');
     drawn = screen;
     host.replaceChildren(top, body);
@@ -1182,6 +1199,76 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return f;
   };
 
+  /** Step (last): who pays for the AI. Plan via Stripe's hosted Checkout, or the existing own-key input. Never required. */
+  const planStep = (): HTMLElement => {
+    const hooks = options.plan!;
+    const v = hooks.view();
+    const b = el('div', 'ob-body ob-plan');
+    const choose = (): void => {
+      if (model.step === 2) model.continueWithoutAi();
+    };
+    b.append(heading(PLAN_COPY.stepTitle), el('p', 'ob-lede', PLAN_COPY.stepLede));
+
+    const cardA = el('section', 'ob-plancard', undefined, v.config?.configured === true ? 'plan-card' : 'plan-loading');
+    if (v.config?.configured !== true) {
+      // Before the server answered (/health) there is nothing to price yet; if it answered "no plan", say so.
+      cardA.append(el('p', 'ob-note', v.ready ? PLAN_COPY.unavailable : PLAN_COPY.loading, 'plan-loading-text'));
+      cardA.firstElementChild?.setAttribute('role', 'status');
+    } else {
+      cardA.setAttribute('aria-labelledby', 'ob-plan-a');
+      const headA = el('div', 'ob-option-head');
+      const titleA = el('h2', 'ob-option-title', PLAN_COPY.title);
+      titleA.id = 'ob-plan-a';
+      headA.append(titleA, el('span', 'ob-tag', PLAN_COPY.tag));
+      cardA.append(headA, el('p', 'ob-plan-price', priceText(v.config), 'plan-card-price'), el('p', 'ob-option-detail', PLAN_COPY.detail, 'plan-card-detail'));
+      if (v.config.mode === 'test') {
+        const t = el('p', 'ob-note ob-plan-test', undefined, 'plan-card-test-note');
+        const [a, num, z] = PLAN_COPY.testModeParts;
+        t.append(document.createTextNode(a), el('span', 'ob-nowrap', num), document.createTextNode(z));
+        cardA.append(t);
+      }
+      const start = el('button', 'primary', v.busy === 'checkout' ? PLAN_COPY.starting : PLAN_COPY.start, 'plan-start');
+      start.type = 'button';
+      if (v.busy !== null) start.setAttribute('aria-disabled', 'true');
+      start.addEventListener('click', () => {
+        if (hooks.view().busy !== null) return;
+        // The first run is finished and SAVED before leaving for Stripe (the hook awaits this), so coming back lands on the app, not on Welcome.
+        void hooks.startCheckout(async () => {
+          choose();
+          await options.onSetupChange?.();
+        });
+      });
+      cardA.append(start);
+    }
+
+    const cardB = el('section', 'ob-plancard', undefined, 'plan-own-card');
+    cardB.setAttribute('aria-labelledby', 'ob-plan-b');
+    const titleB = el('h2', 'ob-option-title', PLAN_COPY.ownKey);
+    titleB.id = 'ob-plan-b';
+    cardB.append(titleB, el('p', 'ob-option-detail', PLAN_COPY.ownKeyDetail));
+    cardB.append(
+      btn(PLAN_COPY.ownKeyButton, 'plan-step-own-key', undefined, () => {
+        choose();
+        finish();
+        hooks.useOwnKey();
+      }),
+    );
+
+    const msg = v.notice && v.notice.kind !== 'required' ? v.notice : null;
+    const status = el('p', msg?.kind === 'error' ? 'ob-error' : 'ob-note', msg?.text ?? '', 'plan-step-status');
+    status.setAttribute('role', msg?.kind === 'error' ? 'alert' : 'status');
+    b.append(cardA, cardB, status, el('p', 'ob-note', PLAN_COPY.notNowNote));
+    b.append(
+      foot(
+        btn(PLAN_COPY.notNow, 'plan-skip', 'ob-quiet ob-notnow', () => {
+          choose();
+          finish();
+        }),
+      ),
+    );
+    return b;
+  };
+
   const tip = (): HTMLElement => {
     const b = el('div', 'ob-body ob-tip');
     const quote = el('p', 'ob-quote', model.homeCurrency === 'USD' ? COPY.tipExampleUsd : model.homeCurrency === 'GBP' ? COPY.tipExampleGbp : COPY.tipExample);
@@ -1194,7 +1281,11 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     );
     b.append(
       foot(
-        btn(COPY.finish, 'onboarding-finish', 'primary', () => {
+        btn(planOffered() ? COPY.next : COPY.finish, 'onboarding-finish', 'primary', () => {
+          if (planOffered()) {
+            go('plan');
+            return;
+          }
           model.continueWithoutAi();
           finish();
         }),
@@ -1217,12 +1308,20 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       renderSummary();
       return;
     }
-    if (model.step !== 1 || screen === 'welcome' || screen === 'tip') return;
+    if (model.step !== 1 || screen === 'welcome' || screen === 'tip' || screen === 'plan') return;
     // Keep the focused control focused across the redraw.
     const active = document.activeElement;
     if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
     render();
   };
+  // The plan arrives after the page loads (and Stripe answers in the background): redraw its step in place.
+  options.plan?.onChange(() => {
+    if (model.step !== 'done' && (screen === 'plan' || screen === 'tip')) {
+      const active = document.activeElement;
+      if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
+      render();
+    }
+  });
   live?.onChange(onLiveChange);
   exchange?.onChange(onLiveChange);
 }

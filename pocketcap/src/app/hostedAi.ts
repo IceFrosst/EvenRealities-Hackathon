@@ -52,10 +52,25 @@ export function createHostedAiController(initial: HostedAiProvider | null = null
   };
 }
 
+export interface HealthProbe {
+  readonly hostedAi: HostedAiProvider | null;
+  /** The raw `billing` object when the server has the Two Cents plan set up (validated by app/plan.ts), else null. */
+  readonly billing: unknown;
+}
+
 export async function probeHostedAi(
   fetchImpl: (input: string, init?: RequestInit) => Promise<Response>,
   timeoutMs = 4000,
 ): Promise<HostedAiProvider | null> {
+  return (await probeHealth(fetchImpl, timeoutMs)).hostedAi;
+}
+
+/** One GET /health: the hosted AI the server advertises and, with it, its billing flags. */
+export async function probeHealth(
+  fetchImpl: (input: string, init?: RequestInit) => Promise<Response>,
+  timeoutMs = 4000,
+): Promise<HealthProbe> {
+  const none: HealthProbe = { hostedAi: null, billing: null };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -65,13 +80,15 @@ export async function probeHostedAi(
       cache: 'no-store',
       signal: ctrl.signal,
     });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return null;
-    const body = (await res.json()) as { ok?: unknown; hostedAi?: unknown } | null;
-    if (!body || typeof body !== 'object' || body.ok !== true) return null;
-    if (body.hostedAi === 'openrouter' || body.hostedAi === 'openai') return body.hostedAi;
-    return null;
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return none;
+    const body = (await res.json()) as { ok?: unknown; hostedAi?: unknown; billing?: unknown } | null;
+    if (!body || typeof body !== 'object' || body.ok !== true) return none;
+    return {
+      hostedAi: body.hostedAi === 'openrouter' || body.hostedAi === 'openai' ? body.hostedAi : null,
+      billing: body.billing ?? null,
+    };
   } catch {
-    return null;
+    return none;
   } finally {
     clearTimeout(timer);
   }

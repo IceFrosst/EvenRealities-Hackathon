@@ -19,6 +19,11 @@ import {
 } from './byok.ts';
 import { discard, readCapped, readCappedBytes } from './limits.ts';
 import {
+  MAX_BILLING_BODY_BYTES, SESSION_RE, SUB_RE, StripeError, billingConfigured, billingPublicConfig, cacheGetStatus,
+  cachePutMissing, cachePutStatus, checkoutForm, fetchPlanStatus, isEntitled, isStripeUrl, planRequired, stripeCall, stripeMode, toPlanStatus,
+  type BillingEnv,
+} from './billing.ts';
+import {
   MAX_STT_PCM_BYTES, MAX_STT_RESPONSE_BYTES, STT_CONSENT_HEADER, STT_LOCALE_HEADER, STT_UPSTREAM_TIMEOUT_MS, buildSttRequest,
   parseSttLocale, sanitizeTranscript, supportsStt, validPcmLength, wrapPcmAsWav, type SttProvider,
 } from './stt.ts';
@@ -28,7 +33,7 @@ import {
   validateInterpretRequest,
 } from './validate.ts';
 
-export interface Env {
+export interface Env extends BillingEnv {
   OPENAI_API_KEY?: string;
   /** Optional server-funded OpenRouter key (Wrangler secret) for hosted demo AI without BYOK headers. */
   OPENROUTER_API_KEY?: string;
@@ -47,6 +52,10 @@ export interface Env {
    * tester key answers 401 key_required and OPENAI_API_KEY is never used for speech. See backend/STT.md.
    */
   STT_SERVER_KEY_ENABLED?: string;
+  /**
+   * Billing (see backend/BILLING.md): STRIPE_SECRET_KEY is a Wrangler secret; STRIPE_PRICE_ID, STRIPE_MODE ('test'|'live'),
+   * PLAN_GATE ('1' = hosted AI needs a trial/plan) and BILLING_DAILY_CAP (default 2000) are vars. All are on BillingEnv.
+   */
   /** ether.fi egress relay (https only). Set both to route all ether.fi calls via the relay; unset = direct. */
   ETHERFI_RELAY_URL?: string;
   /** Wrangler secret shared with the relay's RELAY_SECRET. */
@@ -57,8 +66,9 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok';
+export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok' | 'billing';
 const BYOK_DAILY_CAP_DEFAULT = 20000;
+const BILLING_DAILY_CAP_DEFAULT = 2000;
 
 export type HostedAiProvider = 'openrouter' | 'openai';
 
@@ -100,7 +110,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok' && kind !== 'billing') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -168,7 +178,8 @@ async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): 
     const cap = Number(
       kind === 'connect' ? env.CONNECT_DAILY_CAP
         : kind === 'byok' ? (env.BYOK_DAILY_CAP ?? BYOK_DAILY_CAP_DEFAULT)
-          : env.DAILY_REQUEST_CAP);
+          : kind === 'billing' ? (env.BILLING_DAILY_CAP ?? BILLING_DAILY_CAP_DEFAULT)
+            : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
     const res = await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ cap, kind }) });
@@ -195,6 +206,128 @@ async function byokGate(request: Request, env: Env, cors: Record<string, string>
     return null;
   }
   return dailyCap(env, cors, 'byok');
+}
+
+/**
+ * Hosted-AI plan gate (server-funded key only; BYOK, /v1/stt and /v1/fx never reach it). Active only when PLAN_GATE=1 and
+ * billing is configured. Needs x-two-cents-sub of a Two Cents subscription that is trialing|active; status is cached
+ * 10 minutes so most requests make no Stripe call. Anything else is 402 plan_required.
+ */
+async function planGate(request: Request, env: Env, cors: Record<string, string>): Promise<Gate> {
+  if (!planRequired(env)) return null;
+  const denied = () => json(402, { error: 'plan_required' }, cors);
+  const id = request.headers.get('x-two-cents-sub');
+  if (id === null || !SUB_RE.test(id)) return denied();
+  const mode = stripeMode(env);
+  const hit = await cacheGetStatus(mode, id);
+  if (hit === 'missing') return denied();
+  if (hit) return isEntitled(hit) ? null : denied();
+  const capped = await dailyCap(env, cors, 'billing');
+  if (capped) return capped;
+  try {
+    const { status } = await fetchPlanStatus(env, id);
+    await cachePutStatus(mode, status);
+    return isEntitled(status) ? null : denied();
+  } catch (e) {
+    if (e instanceof StripeError && e.kind === 'not_found') {
+      await cachePutMissing(mode, id);
+      return denied();
+    }
+    return stripeFailure(e, cors);
+  }
+}
+
+function stripeFailure(e: unknown, cors: Record<string, string>): Response {
+  if (e instanceof StripeError && e.kind === 'timeout') return json(504, { error: 'upstream_timeout' }, cors);
+  return json(502, { error: 'upstream_error' }, cors);
+}
+
+const planBody = (s: NonNullable<ReturnType<typeof toPlanStatus>>) => ({
+  subscriptionId: s.subscriptionId, status: s.status, trialEndIso: s.trialEndIso,
+  currentPeriodEndIso: s.currentPeriodEndIso, cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+});
+
+/** A checkout session is confirmed only within this long of its creation. */
+const CONFIRM_MAX_AGE_SECONDS = 24 * 3600;
+
+type BillingRoute = 'config' | 'checkout' | 'confirm' | 'status' | 'cancel' | 'portal';
+const BILLING_KEYS: Record<Exclude<BillingRoute, 'config'>, string> = {
+  checkout: 'returnUrl', confirm: 'sessionId', status: 'subscriptionId', cancel: 'subscriptionId', portal: 'returnUrl,subscriptionId',
+};
+
+async function handleBilling(
+  route: BillingRoute, request: Request, env: Env, cors: Record<string, string>, selfOrigin: string,
+): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  if (route === 'config') {
+    return json(200, { configured: billingConfigured(env), ...billingPublicConfig(env) }, cors);
+  }
+  let b: Record<string, unknown>;
+  try {
+    const raw = await readBody(request, MAX_BILLING_BODY_BYTES);
+    if (!isRec(raw)) throw new ValidationError('shape');
+    b = raw;
+    const keys = Object.keys(b).sort().join(',');
+    // checkout may omit returnUrl; it is only checked for shape and never used (our own origin is always the target).
+    if (!(route === 'checkout' && keys === '') && keys !== BILLING_KEYS[route]) throw new ValidationError('keys');
+    if ('returnUrl' in b && (typeof b.returnUrl !== 'string' || b.returnUrl.length > 512)) throw new ValidationError('returnUrl');
+    if (route === 'confirm') {
+      const wantPrefix = `cs_${stripeMode(env)}_`;
+      if (!str(b.sessionId, SESSION_RE) || !b.sessionId.startsWith(wantPrefix)) throw new ValidationError('sessionId');
+    } else if (route !== 'checkout' && !str(b.subscriptionId, SUB_RE)) throw new ValidationError('subscriptionId');
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  if (!billingConfigured(env)) return json(503, { error: 'unavailable' }, cors);
+  const capped = await dailyCap(env, cors, 'billing'); // separate c:billing counter
+  if (capped) return capped;
+  try {
+    if (route === 'checkout') {
+      const s = await stripeCall(env, 'POST', '/v1/checkout/sessions', checkoutForm(env, selfOrigin));
+      if (!isStripeUrl(s.url, 'checkout.stripe.com')) return json(502, { error: 'upstream_error' }, cors);
+      return json(200, { url: s.url }, cors);
+    }
+    if (route === 'confirm') {
+      const s = await stripeCall(env, 'GET', `/v1/checkout/sessions/${b.sessionId as string}?expand[]=subscription`);
+      if (s.status !== 'complete' || s.mode !== 'subscription') return json(409, { error: 'session_incomplete' }, cors);
+      // A session older than 24 h is not confirmed: the session id is only a short-lived way to learn the plan handle.
+      const created = typeof s.created === 'number' ? s.created : 0;
+      if (!(created > 0) || Date.now() / 1000 - created > CONFIRM_MAX_AGE_SECONDS) return json(409, { error: 'session_expired' }, cors);
+      const plan = toPlanStatus(s.subscription); // an unexpanded (string) subscription or a foreign one is null
+      if (!plan) {
+        const sub = s.subscription;
+        const foreign = typeof sub === 'object' && sub !== null && !Array.isArray(sub)
+          && (sub as { object?: unknown; metadata?: { app?: unknown } | null }).object === 'subscription'
+          && (sub as { metadata?: { app?: unknown } | null }).metadata?.app !== 'two-cents';
+        return foreign ? json(404, { error: 'not_found' }, cors) : json(502, { error: 'upstream_error' }, cors);
+      }
+      if (!isEntitled(plan)) return json(409, { error: 'subscription_inactive' }, cors);
+      await cachePutStatus(stripeMode(env), plan);
+      return json(200, planBody(plan), cors);
+    }
+    const id = b.subscriptionId as string;
+    const { status, customer } = await fetchPlanStatus(env, id);
+    if (route === 'status') {
+      await cachePutStatus(stripeMode(env), status);
+      return json(200, planBody(status), cors);
+    }
+    if (route === 'cancel') {
+      if (!isEntitled(status)) return json(409, { error: 'subscription_inactive' }, cors);
+      const updated = toPlanStatus(await stripeCall(env, 'POST', `/v1/subscriptions/${id}`, { cancel_at_period_end: 'true' }));
+      if (!updated || updated.subscriptionId !== id) return json(502, { error: 'upstream_error' }, cors);
+      await cachePutStatus(stripeMode(env), updated);
+      return json(200, planBody(updated), cors);
+    }
+    // portal
+    if (customer === null) return json(502, { error: 'upstream_error' }, cors);
+    const p = await stripeCall(env, 'POST', '/v1/billing_portal/sessions', { customer, return_url: `${selfOrigin}/?billing=portal` });
+    if (!isStripeUrl(p.url, 'billing.stripe.com')) return json(502, { error: 'upstream_error' }, cors);
+    return json(200, { url: p.url }, cors);
+  } catch (e) {
+    if (e instanceof StripeError && e.kind === 'not_found') return json(404, { error: 'not_found' }, cors);
+    return stripeFailure(e, cors);
+  }
 }
 
 /** One upstream call (no retry) to a PINNED url. Returns the parsed JSON payload or a Response describing the failure. */
@@ -355,6 +488,8 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
     const hosted = hostedAiProvider(env);
     if (!hosted) return json(503, { error: 'unavailable' }, cors);
     serverProvider = hosted;
+    const plan = await planGate(request, env, cors);
+    if (plan) return plan;
     const capped = await dailyCap(env, cors, hosted);
     if (capped) return capped;
   }
@@ -398,6 +533,8 @@ async function handleStt(request: Request, env: Env, cors: Record<string, string
     const g = await byokGate(request, env, cors);
     if (g) return g;
   } else {
+    const planned = await planGate(request, env, cors); // only reachable once STT_SERVER_KEY_ENABLED=1
+    if (planned) return planned;
     const capped = await dailyCap(env, cors, 'openai');
     if (capped) return capped;
   }
@@ -467,6 +604,8 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
     text = p.text;
   } else if (ai === null && input.provider === 'openrouter') {
     if (!env.OPENROUTER_API_KEY) return json(400, { error: 'invalid_request' }, cors);
+    const plan = await planGate(request, env, cors);
+    if (plan) return plan;
     const capped = await dailyCap(env, cors, 'openrouter');
     if (capped) return capped;
     const p = await callOpenRouterExplain(input.locale, input.facts, env.OPENROUTER_API_KEY, cors, false);
@@ -477,6 +616,8 @@ async function handleExplain(request: Request, env: Env, cors: Record<string, st
     const userKey = ai === null ? null : ai.key;
     if (userKey === null) {
       if (!env.OPENAI_API_KEY) return json(503, { error: 'unavailable' }, cors);
+      const plan = await planGate(request, env, cors);
+      if (plan) return plan;
       const capped = await dailyCap(env, cors, 'openai');
       if (capped) return capped;
     }
@@ -613,7 +754,7 @@ export default {
         headers: {
           ...cors,
           'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key, x-pocketcap-stt-consent, x-pocketcap-locale',
+          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key, x-pocketcap-stt-consent, x-pocketcap-locale, x-two-cents-sub',
           'access-control-max-age': '600',
         },
       });
@@ -621,7 +762,13 @@ export default {
     if (url.pathname === '/health') {
       if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, cors);
       const hostedAi = hostedAiProvider(env);
-      return json(200, hostedAi ? { ok: true, hostedAi } : { ok: true }, cors);
+      // `billing` appears only when the plan is set up (STRIPE_SECRET_KEY + STRIPE_PRICE_ID, key matching STRIPE_MODE), so
+      // existing clients and a server without billing see exactly the old body. `mode` is the one flag behind the
+      // "Test mode - no real charge" label.
+      return json(200, {
+        ok: true, ...(hostedAi ? { hostedAi } : {}),
+        ...(billingConfigured(env) ? { billing: billingPublicConfig(env) } : {}),
+      }, cors);
     }
     if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
@@ -637,6 +784,13 @@ export default {
       if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'GET' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return handleFx(request, env, cors);
+    }
+    const bl = /^\/v1\/billing\/(config|checkout|confirm|status|cancel|portal)$/.exec(url.pathname);
+    if (bl) {
+      const want = bl[1] === 'config' ? 'GET' : 'POST';
+      if (request.method !== want) return json(405, { error: 'method_not_allowed' }, { ...cors, allow: want });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      return handleBilling(bl[1] as BillingRoute, request, env, cors, url.origin);
     }
     const ef = /^\/v1\/etherfi\/(register|token|refresh|balance|transactions)$/.exec(url.pathname);
     if (ef) {

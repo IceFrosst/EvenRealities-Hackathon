@@ -163,6 +163,16 @@ describe('POST /v1/stt: gates and validation (no upstream call)', () => {
     expect((await run(req(PCM(), base({}, null)), makeEnv({ STT_SERVER_KEY_ENABLED: '1', OPENAI_API_KEY: undefined }))).status).toBe(503);
   });
 
+  it('flag on and PLAN_GATE=1 with billing configured: the server-key path needs a plan (402), BYOK is untouched', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(upOk('tea'));
+    const env = makeEnv({ STT_SERVER_KEY_ENABLED: '1', STRIPE_SECRET_KEY: 'sk_test_' + 'a'.repeat(24), STRIPE_PRICE_ID: 'price_1AbCdEfGhIjKl', PLAN_GATE: '1' });
+    const res = await run(req(PCM(), base({}, null)), env);
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({ error: 'plan_required' });
+    expect(f).not.toHaveBeenCalled();
+    expect((await run(req(PCM(), base()), env)).status).toBe(200);
+  });
+
   it('wrong content type: 400', async () => {
     const f = noUpstream();
     expect((await run(req(PCM(), base({ 'content-type': 'application/json' })))).status).toBe(400);
