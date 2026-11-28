@@ -53,12 +53,15 @@ describe('first run: one decision per step', () => {
   it('Goal and Limits are separate, optional steps, each with a Not now action', () => {
     const goalStep = block('const goal = (): HTMLElement =>', 'const limits = (): HTMLElement =>');
     const limitsStep = block('const limits = (): HTMLElement =>', 'const planStep = (): HTMLElement =>');
-    for (const id of ["'ob-payday'", "'ob-goal-name'", "'ob-goal-target'", "'ob-month-error'", "'onboarding-goal-skip'"]) expect(goalStep).toContain(id);
-    for (const id of ['`ob-limit-${r.categoryId}`', "'ob-limits-error'", "'onboarding-limits-skip'"]) expect(limitsStep).toContain(id);
+    for (const id of ["'ob-payday'", '`ob-goal-${key}`', "'ob-goal-add'", '`ob-goal-remove-${position + 1}`', "'ob-month-error'", "'onboarding-goal-skip'"]) expect(goalStep).toContain(id);
+    for (const id of ['`ob-limit-${r.categoryId}`', "'ob-limits-error'", "'ob-limits-toggle'", "'onboarding-limits-skip'", 'Set hard limits by category']) expect(limitsStep).toContain(id);
+    // The category list exists only while the box is checked; unchecked never saves typed values.
+    expect(limitsStep).toContain('if (limitsOn) {');
+    expect(limitsStep).toContain('const entries = limitsOn');
     expect(goalStep).not.toContain('limits-fields');
     expect(limitsStep).not.toContain('ob-goal-');
-    // Empty fields continue without saving anything.
-    expect(goalStep).toMatch(/payday === '' && goalName === '' && goalTargetText === ''\) \{\s*go\('limits'\)/);
+    // Rows are validated and saved as one batch by the writer; Not now skips without saving.
+    expect(goalStep).toContain('options.onPaydayGoal?.(');
     expect(limitsStep).toMatch(/entries\.length === 0 \|\| !options\.onLimits\) \{\s*go\('source'\)/);
     expect(COPY.notNow).toBe('Not now');
   });
@@ -70,7 +73,7 @@ describe('first run: one decision per step', () => {
     expect(view).toContain("i.setAttribute('placeholder', placeholder);");
     expect(view).toContain("l.append(document.createTextNode(label));");
     // Fields start empty (placeholder, not prefilled values).
-    expect(view).toContain("monthDraft = { paydayDate: '', goalName: '', goalTargetText: '' };");
+    expect(view).toContain("goalName: '', goalTargetText: ''");
     expect(view).toContain("limitsDraft = {};");
     expect(view).toContain("inp.setAttribute('placeholder', selected?.placeholder ?? '');");
   });
@@ -111,8 +114,10 @@ describe('first run: one decision per step', () => {
     for (const id of ["'currency-picker'", '`currency-${c.id}`', "'currency-note'", "'currency-lede'", "'currency-from-source'"]) expect(currencyStep).toContain(id);
     expect(currencyStep).toContain('suggestedHomeCurrency(st.sourceCurrency)');
     expect(COPY.currencyBody.split(/[.!?](\s|$)/).filter((x) => x.trim()).length).toBe(1);
-    expect(COPY.currencyNote).toMatch(/Reset app data in Settings\.$/);
-    expect(COPY.currencyNote.length).toBeLessThanOrEqual(60);
+    // The first run carries no Reset note; only a finished (locked) profile explains it.
+    expect(currencyStep).toContain('model.homeCurrencyLocked ? [');
+    expect(COPY.currencyLocked).toMatch(/Reset app data in Settings\.$/);
+    expect(COPY.tipBody).toBe('Touch the pad on the arm or your Even ring, then say what it is and the price.');
   });
 
   it('source cards carry one short line each', () => {

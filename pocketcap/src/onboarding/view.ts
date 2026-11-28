@@ -1,4 +1,5 @@
 import { cloneLockup } from '../app/brand.ts';
+import type { GoalSaveError, OnboardingGoalDefaults, OnboardingGoalRow, OnboardingPaydayGoalInput } from './goals.ts';
 import { CHAINS, COPY, HOME_CURRENCIES, OnboardingModel, chainById, suggestedHomeCurrency, type SourceChoice } from './model.ts';
 import { CURRENCY_SYMBOLS, type SupportedCurrency } from '../contracts/money.ts';
 import { neutralBadge, type IconName } from '../phone/icons.ts';
@@ -138,19 +139,6 @@ function option(
   return l;
 }
 
-export interface OnboardingProfileDefaults {
-  readonly paydayDate: string;
-  readonly goalName: string;
-  readonly goalTargetText: string;
-  readonly todayDate: string;
-}
-
-export interface OnboardingPaydayGoalInput {
-  readonly paydayDate: string;
-  readonly goalName: string;
-  readonly goalTargetText: string;
-}
-
 export interface OnboardingLimitRow {
   readonly categoryId: string;
   readonly label: string;
@@ -184,14 +172,14 @@ export interface OnboardingOptions {
   readonly onHomeCurrencyChange?: (currency: SupportedCurrency) => void;
   /** The person explicitly picked a home currency (even if it matches the default EUR). */
   readonly onHomeCurrencyChosen?: () => void;
-  /** Current profile defaults for the Payday and goal step. */
-  readonly initialProfile?: () => OnboardingProfileDefaults | null;
+  /** Goals this step saved earlier, to fill the rows again instead of making copies. */
+  readonly initialGoals?: () => OnboardingGoalDefaults;
   /** Category rows for the Limits step (a few common categories, each with its current limit text if any). */
   readonly initialLimits?: () => readonly OnboardingLimitRow[];
   /** Saves the filled limits via the phone controller; returns an error message or null on success. */
   readonly onLimits?: (inputs: readonly OnboardingLimitInput[]) => Promise<string | null>;
-  /** Saves edited payday/goal values (empty fields keep the current value); returns an error message or null on success. */
-  readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => Promise<string | null>;
+  /** Saves the optional payday and every goal row as one validated batch; null on success. */
+  readonly onPaydayGoal?: (input: OnboardingPaydayGoalInput) => GoalSaveError | null;
   /**
    * The mandatory final step, "How should Two Cents think?": the Two Cents plan (hosted trial) or the
    * person's own AI key saved encrypted on this phone.
@@ -204,6 +192,7 @@ export interface OnboardingOptions {
 }
 
 /** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet; plan is always last. */
+type GoalDraftRow = { -readonly [K in keyof OnboardingGoalRow]: OnboardingGoalRow[K] };
 type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip' | 'plan';
 
 /**
@@ -258,8 +247,9 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let screen: Screen = options.startAtPlan ? 'plan' : options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
-  let monthDraft: { paydayDate: string; goalName: string; goalTargetText: string } | null = null;
-  let monthInitial: OnboardingProfileDefaults | null = null;
+  let monthDraft: { paydayDate: string; goals: GoalDraftRow[] } | null = null;
+  let goalRowSeq = 0;
+  let limitsOn = false;
   let monthError = '';
   let limitsDraft: Record<string, string> | null = null;
   let limitsInitial: readonly OnboardingLimitRow[] = [];
@@ -475,7 +465,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         model.reset();
         clearOwnKey();
         monthDraft = null;
-        monthInitial = null;
         monthError = '';
         limitsDraft = null;
         limitsError = '';
@@ -500,7 +489,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       model.setAddress('');
       address = '';
       monthDraft = null;
-      monthInitial = null;
       monthError = '';
       limitsDraft = null;
       limitsError = '';
@@ -781,7 +769,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const currency = (): HTMLElement => {
     const f = stepForm(() => {
       monthDraft = null;
-      monthInitial = null;
       monthError = '';
       limitsDraft = null;
       limitsError = '';
@@ -826,7 +813,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       });
       cf.append(card);
     }
-    f.append(cf, el('p', 'ob-note', model.homeCurrencyLocked ? COPY.currencyLocked : COPY.currencyNote, 'currency-note'), foot(nextButton()));
+    f.append(cf, ...(model.homeCurrencyLocked ? [el('p', 'ob-note', COPY.currencyLocked, 'currency-note')] : []), foot(nextButton()));
     return f;
   };
 
@@ -1090,60 +1077,61 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   const optionalFoot = (skipTestId: string, onSkip: () => void): HTMLDivElement =>
     foot(nextButton(), btn(COPY.notNow, skipTestId, 'ob-quiet ob-notnow', onSkip));
 
-  /** Step: optional savings goal (name, amount) and an optional next payday. Nothing is required. */
+  /** Step: optional savings goals (any number of name + amount rows) and an optional next payday. Nothing is required. */
   const goal = (): HTMLElement => {
+    const newRow = (r?: { savedId: string; goalName: string; goalTargetText: string }): GoalDraftRow => ({
+      rowId: ++goalRowSeq,
+      ...(r ? { savedId: r.savedId, goalName: r.goalName, goalTargetText: r.goalTargetText } : { goalName: '', goalTargetText: '' }),
+    });
     if (monthDraft === null) {
-      monthInitial = options.initialProfile?.() ?? null;
-      monthDraft = { paydayDate: '', goalName: '', goalTargetText: '' };
+      const saved = options.initialGoals?.();
+      const rows = (saved?.rows ?? []).map((r) => newRow(r));
+      monthDraft = { paydayDate: saved?.paydayDate ?? '', goals: rows.length > 0 ? rows : [newRow()] };
     }
     const draft = monthDraft;
+    const idOf = (key: 'name' | 'target', position: number): string => (position === 0 ? `ob-goal-${key}` : `ob-goal-${key}-${position + 1}`);
     const f = stepForm(() => {
-      if (monthSaving) return;
-      monthError = '';
       const payday = draft.paydayDate.trim();
-      const goalName = draft.goalName.trim();
-      const goalTargetText = draft.goalTargetText.trim();
-      const init = monthInitial;
-      if (payday === '' && goalName === '' && goalTargetText === '') {
-        go('limits');
-        return;
-      }
-      if ((goalName === '') !== (goalTargetText === '')) {
-        monthError = 'Enter both a goal name and an amount, or tap Not now.';
-        focusAfter = goalName === '' ? 'ob-goal-name' : 'ob-goal-target';
+      const error = options.onPaydayGoal?.({ paydayDate: payday, goals: draft.goals.map((r) => ({ ...r })) }) ?? null;
+      if (error) {
+        const at = draft.goals.findIndex((r) => r.rowId === error.rowId);
+        monthError = at >= 0 ? `Goal ${at + 1}: ${error.message}` : error.message;
+        const row = draft.goals[at];
+        focusAfter = row ? idOf(row.goalName.trim() ? 'target' : 'name', at) : error.message.startsWith('Choose a payday') ? 'ob-payday' : 'ob-month-error';
         render();
         return;
       }
-      if (payday !== '' && init?.todayDate && payday <= init.todayDate) {
-        monthError = 'Choose a payday after today.';
-        focusAfter = 'ob-payday';
-        render();
-        return;
-      }
-      if (!options.onPaydayGoal) {
-        go('limits');
-        return;
-      }
-      monthSaving = true;
-      void options
-        .onPaydayGoal({ paydayDate: payday, goalName, goalTargetText })
-        .then((err) => {
-          monthSaving = false;
-          if (err) {
-            monthError = err;
-            focusAfter = 'ob-goal-name';
-            render();
-            return;
-          }
-          go('limits');
-        });
+      monthError = '';
+      go('limits');
     });
 
-    const fields = el('div', 'ob-month-fields');
-    fields.append(
-      field('Goal name', 'ob-goal-name', COPY.goalNamePlaceholder, draft.goalName, (v) => (draft.goalName = v)),
-      field(`Amount (${CURRENCY_SYMBOLS[model.homeCurrency]})`, 'ob-goal-target', COPY.goalAmountPlaceholder, draft.goalTargetText, (v) => (draft.goalTargetText = v), true),
-    );
+    const fields = el('div', 'ob-month-fields', undefined, 'ob-goal-rows');
+    for (const [position, row] of draft.goals.entries()) {
+      const group = el('fieldset', 'ob-goal-row', undefined, `ob-goal-row-${position + 1}`);
+      group.append(
+        el('legend', 'ob-legend', `Goal ${position + 1}`),
+        field('Goal name', idOf('name', position), COPY.goalNamePlaceholder, row.goalName, (v) => (row.goalName = v)),
+        field(`Amount (${CURRENCY_SYMBOLS[model.homeCurrency]})`, idOf('target', position), COPY.goalAmountPlaceholder, row.goalTargetText, (v) => (row.goalTargetText = v), true),
+      );
+      if (draft.goals.length > 1) {
+        const remove = btn('Remove', `ob-goal-remove-${position + 1}`, 'ob-quiet ob-goal-remove', () => {
+          draft.goals.splice(draft.goals.indexOf(row), 1);
+          monthError = '';
+          focusAfter = idOf('name', Math.min(position, draft.goals.length - 1));
+          render();
+        });
+        remove.setAttribute('aria-label', `Remove goal ${position + 1}`);
+        group.append(remove);
+      }
+      fields.append(group);
+    }
+    const add = btn('Add another goal', 'ob-goal-add', 'ob-goal-add', () => {
+      draft.goals.push(newRow());
+      monthError = '';
+      focusAfter = idOf('name', draft.goals.length - 1);
+      render();
+    });
+    fields.append(add);
     const paydayLabel = el('label', 'pc-field');
     paydayLabel.append(document.createTextNode('Next payday (optional)'));
     const paydayInput = el('input', undefined, undefined, 'ob-payday');
@@ -1156,9 +1144,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     fields.append(paydayLabel);
 
     const errEl = el('p', 'ob-error', monthError, 'ob-month-error');
+    errEl.tabIndex = -1;
     if (monthError) errEl.setAttribute('role', 'alert');
 
-    f.append(heading(COPY.goalTitle), el('p', 'ob-lede', COPY.goalBody), fields, errEl, optionalFoot('onboarding-goal-skip', () => go('limits')));
+    f.append(heading(COPY.goalTitle), el('p', 'ob-lede', COPY.goalBody), errEl, fields, optionalFoot('onboarding-goal-skip', () => go('limits')));
     return f;
   };
 
@@ -1175,18 +1164,22 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
               ? COPY.limitPlaceholderShopping
               : COPY.limitPlaceholder;
 
-  /** Step: optional monthly limits for a few common categories. Nothing is required. */
+  /** Step: optional monthly limits. The category list stays hidden until "Set hard limits by category" is checked. */
   const limits = (): HTMLElement => {
     if (limitsDraft === null) {
       limitsInitial = options.initialLimits?.() ?? [];
       limitsDraft = {};
+      limitsOn = false;
     }
     const draft = limitsDraft;
     const rows = limitsInitial;
     const f = stepForm(() => {
       if (monthSaving) return;
       limitsError = '';
-      const entries = rows.filter((r) => (draft[r.categoryId] ?? '').trim() !== '').map((r) => ({ categoryId: r.categoryId, label: r.label, limitText: (draft[r.categoryId] ?? '').trim() }));
+      // Unchecked means "leave my limits alone": typed values are only used while the box is checked.
+      const entries = limitsOn
+        ? rows.filter((r) => (draft[r.categoryId] ?? '').trim() !== '').map((r) => ({ categoryId: r.categoryId, label: r.label, limitText: (draft[r.categoryId] ?? '').trim() }))
+        : [];
       if (entries.length === 0 || !options.onLimits) {
         go('source');
         return;
@@ -1203,16 +1196,34 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         go('source');
       });
     });
-    const fields = el('div', 'ob-month-fields', undefined, 'ob-limits-fields');
-    for (const r of rows) {
-      fields.append(
-        field(`${r.label} (${CURRENCY_SYMBOLS[model.homeCurrency]} a month)`, `ob-limit-${r.categoryId}`, limitPlaceholder(r.categoryId), draft[r.categoryId] ?? '', (v) => (draft[r.categoryId] = v), true),
-      );
-    }
+    // A spending note can sit here, above the checkbox.
+    const toggle = el('label', 'ob-choice ob-limits-toggle');
+    const box = el('input', undefined, undefined, 'ob-limits-toggle');
+    box.type = 'checkbox';
+    box.checked = limitsOn;
+    box.setAttribute('aria-controls', 'ob-limits-fields');
+    box.addEventListener('change', () => {
+      limitsOn = box.checked;
+      limitsError = '';
+      focusAfter = 'ob-limits-toggle';
+      render();
+    });
+    toggle.append(box, document.createTextNode('Set hard limits by category'));
     const errEl = el('p', 'ob-error', limitsError, 'ob-limits-error');
     errEl.tabIndex = -1;
     if (limitsError) errEl.setAttribute('role', 'alert');
-    f.append(heading(COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), fields, errEl, optionalFoot('onboarding-limits-skip', () => go('source')));
+    f.append(heading(COPY.limitsTitle), el('p', 'ob-lede', COPY.limitsBody), el('div', 'ob-limits-extra', undefined, 'ob-limits-extra'), toggle);
+    if (limitsOn) {
+      const fields = el('div', 'ob-month-fields', undefined, 'ob-limits-fields');
+      fields.id = 'ob-limits-fields';
+      for (const r of rows) {
+        fields.append(
+          field(`${r.label} (${CURRENCY_SYMBOLS[model.homeCurrency]} a month)`, `ob-limit-${r.categoryId}`, limitPlaceholder(r.categoryId), draft[r.categoryId] ?? '', (v) => (draft[r.categoryId] = v), true),
+        );
+      }
+      f.append(fields);
+    }
+    f.append(errEl, optionalFoot('onboarding-limits-skip', () => go('source')));
     return f;
   };
 

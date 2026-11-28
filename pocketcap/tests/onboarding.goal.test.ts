@@ -62,14 +62,6 @@ describe('onboarding goal creation on a profile with no goal', () => {
     expect(state.snapshot().protectedGoals).toHaveLength(0);
   });
 
-  it('the onboarding step asks for both inline and never calls save for a half goal', async () => {
-    const fs = await import('node:fs');
-    const view = fs.readFileSync(new URL('../src/onboarding/view.ts', import.meta.url), 'utf8');
-    expect(view).toContain("(goalName === '') !== (goalTargetText === '')");
-    expect(view).toContain('Enter both a goal name and an amount, or tap Not now.');
-    expect(view.indexOf("(goalName === '') !== (goalTargetText === '')")).toBeLessThan(view.indexOf('.onPaydayGoal({ paydayDate'));
-  });
-
   it('survives the encrypted store round trip', async () => {
     const { state, phone } = noGoalSession();
     await phone.load();

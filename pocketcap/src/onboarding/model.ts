@@ -91,7 +91,6 @@ export const COPY = Object.freeze({
   moreSoon: 'More sources soon',
   currencyTitle: 'Home currency',
   currencyBody: 'Every amount in Two Cents is shown and checked in this currency.',
-  currencyNote: 'Changing it later needs Reset app data in Settings.',
   currencyLocked: 'Set for this profile. To change it, use Reset app data in Settings.',
   currencyFromSource: 'Picked from your ether.fi account.',
   currencyFromSourceTag: 'From ether.fi',
@@ -160,7 +159,7 @@ export const COPY = Object.freeze({
   limitPlaceholderShopping: 'e.g. 200',
   notNow: 'Not now',
   tipTitle: 'Ask from your glasses',
-  tipBody: 'Hold the temple or ring, then say what it is and the price.',
+  tipBody: 'Touch the pad on the arm or your Even ring, then say what it is and the price.',
   tipExample: '“Headphones, 150 euros”',
   /** The same example in the home currency (EUR keeps `tipExample`). */
   tipExampleUsd: '“Headphones, 150 dollars”',

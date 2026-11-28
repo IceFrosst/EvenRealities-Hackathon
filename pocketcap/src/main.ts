@@ -20,7 +20,7 @@ import {
   type SyntheticChange,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
-import { OnboardingModel, mountOnboarding } from './onboarding/index.ts';
+import { OnboardingModel, createOnboardingGoalWriter, mountOnboarding, onboardingGoalDefaults } from './onboarding/index.ts';
 import { BYOK_BILLING_NAME, VOICE_TEXT, byokSupportsStt, maskKey, testByokKey, type ByokCredential, type ByokHooks } from './app/byok.ts';
 import { createHostedAiController, probeHealth, type HostedAiHooks } from './app/hostedAi.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
@@ -30,9 +30,7 @@ import {
   SessionPhonePort,
   centsToInput,
   deriveCategories,
-  deriveProfile,
   firstSentence,
-  isoToDateInput,
   mountPhoneSetup,
   type LastAnswer,
   type LastAnswerSource,
@@ -647,6 +645,7 @@ function renderApp(
   etherfi.onChange(showSource);
   exchange.onChange(showSource);
   showSource();
+  const writeOnboardingGoals = createOnboardingGoalWriter(state);
   mountOnboarding(mount.firstRunHost, onboardingModel, {
     live: etherfi,
     exchange,
@@ -685,34 +684,8 @@ function renderApp(
       }
       return null;
     },
-    initialProfile: () => {
-      const p = deriveProfile(state.snapshot());
-      return {
-        paydayDate: isoToDateInput(p.nextPaydayIso),
-        goalName: p.goal?.name ?? '',
-        goalTargetText: p.goal ? centsToInput(p.goal.targetCents) : '',
-        todayDate: isoToDateInput(state.nowIso()),
-      };
-    },
-    onPaydayGoal: async (input) => {
-      if (!phone.getState().data) await phone.load();
-      const p = deriveProfile(state.snapshot());
-      if (!p.bank) return null;
-      const ok = await phone.saveProfile({
-        bankBalanceText: centsToInput(p.bank.balanceCents),
-        paydayDate: input.paydayDate || isoToDateInput(p.nextPaydayIso),
-        ...(p.goal
-          ? {
-              goalName: input.goalName || p.goal.name,
-              goalTargetText: input.goalTargetText || centsToInput(p.goal.targetCents),
-              goalSavedText: centsToInput(p.goal.allocatedCents),
-            }
-          : { goalName: input.goalName, goalTargetText: input.goalTargetText }),
-      });
-      if (ok) return null;
-      const op = phone.getState().ops.profile;
-      return op?.kind === 'FAILED' ? op.failure.message : 'Could not save payday and goal.';
-    },
+    initialGoals: () => onboardingGoalDefaults(state),
+    onPaydayGoal: writeOnboardingGoals,
   });
 
   if (!browserHarness) {

@@ -493,7 +493,8 @@ ${categoryClasses}
 .pc-phone form.pc-stack > button { align-self: flex-start; }
 .pc-phone label.pc-field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 140px; min-width: 0; font-size: 14px; font-weight: 500; color: var(--pc-muted); }
 .pc-phone form.pc-stack > label.pc-field,
-.pc-phone .ob-month-fields > label.pc-field { flex: 0 0 auto; }
+.pc-phone .ob-month-fields > label.pc-field,
+.pc-phone .ob-goal-row > label.pc-field { flex: 0 0 auto; }
 .pc-phone input, .pc-phone select {
   width: 100%; min-width: 0; min-height: 48px; font-size: 17px; padding: 10px 12px;
   background: var(--pc-raised); color: var(--pc-ink); border: 1px solid var(--pc-control-border); border-radius: 12px;
@@ -1107,6 +1108,12 @@ ${categoryClasses}
 .pc-phone .onboarding .ob-handoff { color: var(--pc-ink); }
 .pc-phone .onboarding .ob-legend { padding: 0; font-size: 14px; font-weight: 600; color: var(--pc-muted); margin-bottom: 2px; }
 .pc-phone .onboarding .ob-month-fields { display: flex; flex-direction: column; gap: 12px; }
+.pc-phone .onboarding fieldset.ob-goal-row { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 12px 0 0; min-width: 0; border: 0; border-top: 1px solid var(--pc-rule); }
+.pc-phone .onboarding fieldset.ob-goal-row:first-of-type { border-top: 0; padding-top: 0; }
+.pc-phone .onboarding button.ob-goal-remove { align-self: flex-start; min-height: 44px; margin-left: -12px; margin-top: -4px; }
+.pc-phone .onboarding button.ob-goal-add { align-self: flex-start; min-height: 48px; }
+.pc-phone .onboarding .ob-limits-extra:empty { display: none; }
+.pc-phone .onboarding .ob-limits-toggle { border-bottom: 0; }
 .pc-phone .onboarding .ob-field-hint { font-size: 13px; font-weight: 400; color: var(--pc-muted); }
 .pc-phone .onboarding .ob-foot button.ob-notnow { margin-top: 4px; min-height: 48px; width: 100%; font-size: 16px; }
 .pc-phone .onboarding .ob-chains { gap: 0; }

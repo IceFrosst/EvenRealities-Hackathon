@@ -125,7 +125,7 @@ async function mockFlow(browser, scheme) {
   await page.waitForFunction(() => document.body.dataset.mode === 'app');
   await page.tap(T('onboarding-start'));
   c('Home currency step: EUR, USD and GBP, EUR selected', (await step(page)) === 'currency' && (await page.locator('input[data-testid^="currency-"]').count()) === 3 && (await page.isChecked(T('currency-EUR'))) && !(await page.isChecked(T('currency-USD'))));
-  c('Home currency says changing it later needs Reset app data, in one small line', (await txt(T('currency-note'))) === 'Changing it later needs Reset app data in Settings.', await txt(T('currency-note')));
+  c('Home currency has no first-run Reset note', (await page.locator(T('currency-note')).count()) === 0);
   c('Home currency fits 390x844', await fits(page));
   fs.mkdirSync(CUR_SHOTS, { recursive: true });
   await page.waitForTimeout(250);

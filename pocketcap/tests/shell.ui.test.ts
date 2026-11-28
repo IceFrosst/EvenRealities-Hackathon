@@ -277,7 +277,7 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
       'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-exchange',
       'source-robinhood', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
       // The stepped first run: progress, Home currency step, ether.fi Connect step, Settings "More sources soon".
-      'onboarding-progress', 'ob-goal-name', 'ob-goal-target', 'ob-payday', 'onboarding-goal-skip', 'onboarding-limits-skip', 'ob-limits-fields', 'currency-lede', 'currency-from-source', 'etherfi-reads', 'money-source-more',
+      'onboarding-progress', 'ob-payday', 'onboarding-goal-skip', 'onboarding-limits-skip', 'ob-limits-toggle', 'ob-goal-add', 'currency-lede', 'currency-from-source', 'etherfi-reads', 'money-source-more',
     ]) {
       expect(view, h).toContain(`'${h}'`);
     }
