@@ -599,7 +599,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
 
   // Seven static columns, oldest first, ending today. Every amount is visible without a tap.
-  const weekTotal = el('p', { className: 'pc-week-total', testId: 'home-week-total' });
   const weekCoverage = el('p', { className: 'pc-week-coverage', testId: 'home-week-coverage' });
   const weekNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const dayNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 2, useGrouping: false });
@@ -616,7 +615,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   });
   const homeWeek = el('section', { className: 'pc-card pc-week', testId: 'home-week', attrs: { 'aria-labelledby': 'pc-h-week' } },
     el('h2', { text: 'Spent in the last 7 days', attrs: { id: 'pc-h-week' } }),
-    el('div', { className: 'pc-week-head' }, weekTotal, weekCoverage),
+    weekCoverage,
     el('ul', { className: 'pc-week-days', attrs: { role: 'list', 'aria-label': 'Daily spending, oldest to today' } }, ...weekDays.map(({ cell }) => cell)),
   );
   homeWeek.hidden = true;
@@ -629,7 +628,6 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const coverage = connected && !card ? 'Logged cash only' : weekData.cardPartial ? 'Card data incomplete' : '';
     setText(weekCoverage, coverage);
     weekCoverage.hidden = coverage === '';
-    setText(weekTotal, eur(weekData.totalCents));
     const peak = Math.max(1, ...weekData.days.map((day) => day.cents));
     for (const [i, { cell, amount, bar, label, accessible }] of weekDays.entries()) {
       const day = weekData.days[i]!;
@@ -637,7 +635,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       const name = weekNames[new Date(iso).getUTCDay()]!;
       const noCoverage = !day.cardCovered && day.cashCents === 0;
       const value = day.cents / 100;
-      setText(amount, privacy ? '•••' : noCoverage ? '—' : (value >= 100 ? compactDayNumber : dayNumber).format(value));
+      setText(amount, privacy ? '•••' : noCoverage ? '—' : day.cents === 0 ? '0' : `${CURRENCY_SYMBOLS[cur]}${(value >= 100 ? compactDayNumber : dayNumber).format(value)}`);
       setText(label, day.today ? 'Today' : name.slice(0, 3));
       setText(accessible, `${day.today ? 'Today, ' : ''}${name}, ${shortDay(iso)}: ${privacy ? 'amount hidden' : noCoverage ? 'card data unavailable, no cash logged' : `${eur(day.cents)}${day.cardCovered ? '' : ' in logged cash'}`}`);
       if (day.today) cell.setAttribute('aria-current', 'date');

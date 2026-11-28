@@ -453,12 +453,10 @@ ${categoryClasses}
 .pc-phone .pc-card > h2 { font-size: 14px; font-weight: 600; color: var(--pc-muted); letter-spacing: 0; }
 /* Home week: static columns have room to read every number even at phone widths. */
 .pc-phone .pc-week { gap: 6px; }
-.pc-phone .pc-week-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
-.pc-phone .pc-week-total { font-family: var(--pc-font-serif); color: var(--pc-ink); font-size: 32px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pc-phone .pc-week-coverage { color: var(--pc-muted); font-size: 13px; }
 .pc-phone ul.pc-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 0; margin: 6px 0 0; list-style: none; }
 .pc-phone .pc-week-day { position: relative; min-width: 0; display: grid; grid-template-rows: auto 38px auto; justify-items: center; align-items: end; gap: 4px; color: var(--pc-muted); font-size: 11px; font-weight: 600; }
-.pc-phone .pc-week-amount { color: var(--pc-ink); font-variant-numeric: tabular-nums; }
+.pc-phone .pc-week-amount { max-width: 100%; overflow-wrap: anywhere; text-align: center; color: var(--pc-ink); font-variant-numeric: tabular-nums; }
 .pc-phone .pc-week-day[aria-current='date'] .pc-week-label { color: var(--pc-ink); }
 .pc-phone .pc-week-track { display: flex; align-items: end; width: min(70%, 28px); height: 100%; border-bottom: 1px solid var(--pc-control-border); }
 .pc-phone .pc-week-bar { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--pc-control-border); }
