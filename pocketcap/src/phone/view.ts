@@ -555,6 +555,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   homeSavedBtn.setAttribute('aria-expanded', 'false');
   homeSavedBtn.setAttribute('aria-controls', 'pc-saved-panel');
   const homeQuick = el('div', { className: 'pc-quick', testId: 'home-quick' }, homeCheck, logCashBtn, homeSavedBtn);
+  for (const tile of [homeCheck, logCashBtn, homeSavedBtn]) {
+    const label = Array.from(tile.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+    if (label) label.replaceWith(el('span', { className: 'pc-quick-label', text: label.textContent ?? '' }));
+  }
 
   // ------------------------------------------------------------ Saved
   const wishRecheckAll = button('Recheck all', 'wish-recheck-all', () => void controller.recheckAll(), 'pc-quiet');

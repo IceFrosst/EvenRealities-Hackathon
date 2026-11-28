@@ -10,6 +10,7 @@ _Last updated: 2026-11-27_
 ## Home and Spending refresh (preview)
 - Home has three inline actions: Check a purchase, Log cash, and Saved for later. Saved expands in place; Spending and Settings remain in bottom navigation. Removed Last answer from Home without changing purchase checks or saving from glasses. Personalize your experience opens the payday, goal, and limit shortcuts.
 - Spending now owns renewal decisions in a compact Review renewals sheet; Home only previews confirmed bills. Removed the calendar and transfer captions without changing spending calculations.
+- Follow-up: compact equal-width Home tiles with centered icons and balanced labels; the browser demo keeps the accessible Say label and removes the duplicate sentence above it. Desktop/mobile light and dark screenshots inspected; shell (626), checkout (74), locale (336), 133 focused app and 195 privacy checks passed.
 - Validation: independent review accepted, app typecheck/build and 133 focused tests passed, plus the desktop/mobile shell, phone, billing and speech browser checks. Live charges and production are unchanged. Next: finish the separate onboarding flow and verify Stripe's test-card completion in a regular browser.
 
 ## Implemented

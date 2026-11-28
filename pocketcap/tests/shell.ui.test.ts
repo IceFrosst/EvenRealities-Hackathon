@@ -238,7 +238,8 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
   it('keeps the honest lens and demo disclosures', () => {
     expect(main).toContain("bannerEl.textContent = 'SYNTHETIC · SESSION ONLY';");
     expect(main).toContain("testId: 'shell-status', text: 'Sample data. Nothing is connected.'");
-    expect(main).toMatch(/this demo doesn’t listen, and nothing is spent/);
+    expect(main).not.toContain('sim-label');
+    expect(main).toContain("className: 'say-label', text: 'Say', attrs: { for: 'say-input' }");
     expect(main).toMatch(/Simulated Even G2 lens, 576 × 288/);
     expect(main).not.toContain('demo-label');
     expect(main).not.toContain("text: 'Demo mode' }");
@@ -251,9 +252,9 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
     expect(main).toContain('reasonEl.textContent = r ? firstSentence(r.detailText)');
   });
 
-  it('keeps every checkout, lens and harness test hook and adds the Demo mode hooks', () => {
+  it('keeps the checkout, lens and harness interaction hooks and adds the Demo mode hooks', () => {
     const hooks = [
-      'checkout-panel', 'sim-label', 'fixtures', 'checkout-form', 'transcript-input', 'check-button', 'speech-box',
+      'checkout-panel', 'fixtures', 'checkout-form', 'transcript-input', 'check-button', 'speech-box',
       'speech-consent', 'speech-disclosure', 'speech-status', 'result', 'verdict', 'input-source', 'detail',
       'detail-language', 'explain-route', 'explain-mode', 'explain-disclosure', 'explanation', 'explanation-text',
       'explanation-source', 'save-button', 'recheck-button', 'synthetic-controls', 'change-add-bank', 'change-stale',

@@ -364,9 +364,7 @@ ${categoryClasses}
 .pc-phone .pc-milled-unit { font-size: 12px; font-weight: 500; color: var(--pc-tile-muted); }
 .pc-phone .pc-milled-today { font-family: var(--pc-font-serif); font-size: 16px; font-weight: 600; color: var(--pc-tile-ink); }
 
-/* Home quick actions: Check a purchase (quiet, never pc-primary) and Log cash (the one primary), two inline
-   tiles in one row under the hero. They share the spare width evenly on top of their label width, so neither
-   label wraps at 390px. Nothing floats over the Home list. */
+/* Three equally sized quick actions in one row. Nothing floats over the Home list. */
 .pc-phone .pc-quick { display: flex; gap: 8px; }
 .pc-phone .pc-quick > button { flex: 1 1 0; min-width: 0; }
 .pc-phone .pc-quick:not(:has(> button:not([hidden]))) { display: none; }
@@ -592,18 +590,22 @@ ${categoryClasses}
 
 /* Quick-action tile shape (after .pc-block / .pc-primary so it wins on equal specificity). */
 .pc-phone button.pc-quick-tile {
-  width: auto; min-width: 0; min-height: 76px; padding: 14px 12px; border-radius: 20px;
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px;
-  text-align: left; font-size: 15px; font-weight: 600; line-height: 1.25;
+  width: auto; min-width: 0; min-height: 76px; padding: 10px 6px; border-radius: 16px;
+  display: grid; grid-template-rows: 20px minmax(2.4em, auto); justify-items: center; align-content: center; gap: 5px;
+  text-align: center; font-size: 14px; font-weight: 650; line-height: 1.2;
 }
+.pc-phone .pc-quick-tile > svg, .pc-phone .pc-quick-tile .pc-quick-glyph, .pc-phone .pc-quick-tile .pc-quick-glyph > svg {
+  width: 20px; height: 20px;
+}
+.pc-phone .pc-quick-label { align-self: center; max-width: 100%; text-wrap: balance; }
 @media (max-width: 360px) {
   .pc-phone .pc-quick { gap: 6px; }
-  .pc-phone button.pc-quick-tile { padding: 12px 9px; font-size: 14px; gap: 8px; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+  .pc-phone button.pc-quick-tile { font-size: 13px; }
 }
 .pc-phone button.pc-quick-tile.pc-primary { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 
 /* Saved for later: the third Home quick action opens its list in place below the row. */
-.pc-phone .pc-quick-glyph { position: relative; display: inline-flex; width: 22px; height: 22px; }
+.pc-phone .pc-quick-glyph { position: relative; display: inline-flex; }
 .pc-phone .pc-quick-glyph .pc-badge-dot { top: -3px; right: -5px; }
 .pc-phone button.pc-quick-tile[aria-expanded='true'] { background: var(--pc-raised); }
 .pc-phone .pc-saved-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; scroll-margin-top: 12px; }

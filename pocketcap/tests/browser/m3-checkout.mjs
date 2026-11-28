@@ -86,7 +86,7 @@ async function run(profile, contextOptions) {
   check(p('boot banner'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
   check(p('boot has no off-origin request'), requests.every((u) => u.startsWith(origin) || u.startsWith('data:')), requests.filter((u) => !u.startsWith(origin)).join(','));
   check(p('Demo mode by default in the browser harness'), await page.isVisible(T('demo-bar')));
-  check(p('typed-input label visible'), /doesn’t listen, and nothing is spent/i.test((await page.textContent(T('sim-label'))) ?? '') && (await page.isVisible(T('sim-label'))));
+  check(p('Say labels the typed input without the redundant caption'), (await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible()) && (await page.locator(T('sim-label')).count()) === 0);
   check(p('save disabled before a result'), await page.isDisabled(T('save-button')));
   check(p('recheck disabled before a save'), await page.isDisabled(T('recheck-button')));
   await noClipping(page, p('boot'));

@@ -116,7 +116,7 @@ async function run(browser, profile, contextOptions) {
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   { const dev = '[data-testid="dev-tools"]'; if ((await page.getAttribute(dev, 'open')) === null) await page.click(`${dev} > summary`); }
   await waitAttr(page, 'locale', 'en');
-  check(`${profile}: typed-input label present`, /doesn’t listen, and nothing is spent/.test(await text(page, T('sim-label'))));
+  check(`${profile}: Say labels the typed input`, await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible());
 
   let n = 0;
   for (const L of LOCALES) {

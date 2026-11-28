@@ -166,6 +166,7 @@ async function walk({ page, viewport }) {
   check('Money source summary names the network only', /Wallet on Base added for this session/.test(await text(T('onboarding-draft'))));
 
   stage = 'demo mode: NO -> Save for later -> phone';
+  check('Demo: Say still labels the input, without the extra caption', await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible() && (await page.locator(T('sim-label')).count()) === 0);
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
   check('verdict card: headline + one reason', /^NO · €150\.00/.test(await text(T('verdict'))) && /would leave a protected goal €100\.00 short\.$/.test(await text(T('verdict-reason'))));
@@ -255,8 +256,14 @@ async function walk({ page, viewport }) {
     check(p('Home: goal status, next bill, one primary Log cash, no Last answer / suggested-bill cards'), (await page.isVisible(T('home-goal'))) && (await page.locator(`${T('home-answer')}, ${T('home-review')}`).count()) === 0 && (await page.isVisible(T('home-next-bill'))) && (await page.locator(`${T('screen-home')} button.pc-primary:visible`).count()) === 1);
     check(p('Home: next bill drops the "Synthetic" prefix'), !/Synthetic/i.test(await text(T('home-next-bill'))));
     check(p('Home: only the confirmed bill is shown, and renewal review belongs to Spending'), !/Streaming Renewal/.test(await text(T('home-next-bill'))) && /set aside/.test(await text(T('home-next-bill-row'))) && (await page.locator(`${T('screen-home')} ${T('renewals-review')}`).count()) === 0);
-    const qr = await page.evaluate(() => [...document.querySelectorAll('[data-testid="home-quick"] > button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), top: Math.round(r.top), h: r.height }; }));
-    check(p('Home: Check a purchase, Log cash, Saved for later share one row with 44px+ targets'), qr.length === 3 && qr.every((b) => b.top === qr[0].top && b.h >= 44) && qr.map((b) => b.t).join('|') === 'Check a purchase|Log cash|Saved for later', JSON.stringify(qr));
+    const qr = await page.evaluate(() => [...document.querySelectorAll('[data-testid="home-quick"] > button')].map((b) => {
+      const r = b.getBoundingClientRect();
+      const icon = b.firstElementChild.getBoundingClientRect();
+      const label = b.querySelector('.pc-quick-label').getBoundingClientRect();
+      const centered = (child) => Math.abs(child.left + child.width / 2 - r.left - r.width / 2) < 1;
+      return { t: b.textContent.trim(), top: r.top, h: r.height, w: r.width, iconY: icon.top, centered: centered(icon) && centered(label), fits: label.bottom <= r.bottom && label.left >= r.left && label.right <= r.right };
+    }));
+    check(p('Home: three equal tiles with aligned icons and centered, unclipped labels'), qr.length === 3 && qr.every((b) => b.top === qr[0].top && b.iconY === qr[0].iconY && Math.abs(b.w - qr[0].w) < 1 && b.h === qr[0].h && b.h >= 44 && b.w >= 44 && b.centered && b.fits) && qr.map((b) => b.t).join('|') === 'Check a purchase|Log cash|Saved for later', JSON.stringify(qr));
     check(p('Home: personalize entry is one exact button, options closed'), (await text(T('home-nudge-toggle'))) === 'Personalize your experience' && (await page.getAttribute(T('home-nudge-toggle'), 'aria-expanded')) === 'false' && (await page.isHidden(T('home-nudge-options'))));
     await page.click(T('home-nudge-toggle'));
     check(p('Home: personalize reveals Payday, Goal, A limit'), (await page.getAttribute(T('home-nudge-toggle'), 'aria-expanded')) === 'true' && (await page.locator(`${T('home-nudge-options')} button:visible`).allTextContents()).join('|') === 'Payday|Goal|A limit');

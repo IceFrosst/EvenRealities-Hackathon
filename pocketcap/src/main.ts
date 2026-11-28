@@ -220,7 +220,7 @@ function savedChoice(model: OnboardingModel): SavedOnboarding {
 }
 
 interface DemoHooks {
-  /** Shows the phone's Saved tab and brings the phone into view. */
+  /** Opens Saved for later on Home and brings the phone into view. */
   openSaved(): void;
   /** Marks the next checkout submission as coming from the glasses panel. */
   onGlassesAsk(): void;
@@ -241,13 +241,6 @@ function renderCheckoutPanel(
 ): { panel: HTMLElement; advanced: HTMLDetailsElement; controls: HTMLElement; metaEl: HTMLElement } {
   const panel = el('section', { className: 'checkout', testId: 'checkout-panel', attrs: { 'aria-label': 'Ask the glasses' } });
   panel.id = 'checkout';
-  panel.append(
-    el('p', {
-      className: 'sim-label',
-      testId: 'sim-label',
-      text: 'Type what you would say to your glasses; this demo doesn’t listen, and nothing is spent.',
-    }),
-  );
 
   const form = el('form', { className: 'say-form', testId: 'checkout-form' });
   const sayLabel = el('label', { className: 'say-label', text: 'Say', attrs: { for: 'say-input' } });
