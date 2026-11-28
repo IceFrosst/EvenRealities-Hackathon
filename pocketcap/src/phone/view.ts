@@ -19,7 +19,7 @@ import {
 import type { HostedAiHooks } from '../app/hostedAi.ts';
 import { PLAN_COPY, describePlan, planIsUsable, type PlanHooks } from '../app/plan.ts';
 import { PhoneController, type CashFlow, type OpStatus, type PhoneState } from './controller.ts';
-import { PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab, type PhoneTarget } from './copy.ts';
+import { PHONE_SCREENS, PHONE_TABS, SAVED_REASON, TAB_LABELS, daysText, displayLabel, tabForKey, type PhoneTab, type PhoneTarget } from './copy.ts';
 import {
   buildMonthlySummary,
   categoryLabel,
@@ -359,12 +359,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const brandIcon = cloneLockup('icon', 'pc-brand-icon');
   if (brandIcon) brand.append(brandIcon);
   brand.append(el('span', { className: 'pc-brand-name', text: 'two cents' }));
-  // The one quiet disclosure on Home: opens a short "Your data" sheet (shortcut to Money source).
-  const sampleChip = button('', 'phone-banner', () => openStatus(), 'pc-chip');
+  // The scope label in the Home hero (plain text, not a pill): says whether the numbers are sample or live
+  // and opens a short "Your data" sheet (shortcut to Money source).
+  const sampleChip = button('', 'home-scope', () => openStatus(), 'pc-scope');
   sampleChip.append(el('span', { text: 'Sample data' }));
   sampleChip.setAttribute('aria-label', 'Sample data: about your data');
   sampleChip.setAttribute('aria-haspopup', 'dialog');
   const chipText = sampleChip.firstElementChild as HTMLElement;
+  // Settings is the header gear, beside the privacy eye (rightmost). Programmatic navigation still goes through goTo.
+  const settingsBtn = button('Settings', 'tab-settings', () => goTo('settings', false), 'pc-iconbtn');
+  setIconButton(settingsBtn, 'settings', 22);
   const privacyToggle = button('Hide amounts', 'privacy-toggle', () => setPrivacy(!privacy), 'pc-iconbtn');
   privacyToggle.setAttribute('aria-pressed', 'false');
   setIconButton(privacyToggle, 'eye', 20);
@@ -372,7 +376,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   let saveOk = true;
   let cardPanel: CardSpendingPanel = { state: 'none' };
   let lastAnswerState: LastAnswer | null = null;
-  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, sampleChip, privacyToggle));
+  const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, privacyToggle, settingsBtn));
 
   const screens = el('div', { className: 'pc-screens' });
   if (options.harnessNotice) screens.append(el('p', { className: 'pc-harness', text: options.harnessNotice, testId: 'harness-notice' }));
@@ -655,6 +659,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el(
       'section',
       { className: 'pc-section pc-home-hero', testId: 'section-home', attrs: { 'aria-labelledby': 'pc-h-home' } },
+      sampleChip,
       homeHeading,
       homeSafe,
       homePayday,
@@ -1786,7 +1791,24 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   planHost = settingsScreen.querySelector('[data-testid="settings-group-explain"] .pc-settings-list');
   renderPlan();
-  screens.append(homeScreen, spendingScreen, settingsScreen);
+  // AI chat: an honest placeholder. Nothing is connected, no messages, no network.
+  const chatHeading = el('h1', { text: 'AI chat', testId: 'chat-heading', attrs: { id: 'pc-h-chat', tabindex: '-1' } });
+  const chatScreen = screen(
+    'chat',
+    el(
+      'section',
+      { className: 'pc-section pc-static pc-chat', testId: 'section-chat', attrs: { 'aria-labelledby': 'pc-h-chat' } },
+      chatHeading,
+      el(
+        'div',
+        { className: 'pc-chat-empty', testId: 'chat-empty' },
+        el('span', { className: 'pc-chat-glyph' }, tabIcon('chat')),
+        el('p', { className: 'pc-chat-title', text: 'AI chat is not available yet' }),
+        el('p', { className: 'pc-note', text: 'This space is reserved for asking about your spending in words. Nothing is connected here yet, and nothing you do in the app is sent anywhere from this tab.' }),
+      ),
+    ),
+  );
+  screens.append(homeScreen, spendingScreen, chatScreen, settingsScreen);
 
   // ------------------------------------------------------------ tab bar
   const tabButtons = new Map<PhoneTab, HTMLButtonElement>();
@@ -1826,16 +1848,16 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     wishFitStatus.hidden = n === 0;
     setText(wishFitStatus, n === 0 ? '' : n === 1 ? '1 saved item now fits your safe to spend.' : `${n} saved items now fit your safe to spend.`);
   };
-  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, spending: spendingScreen, settings: settingsScreen };
+  const screenFor: Record<PhoneTab, HTMLElement> = { home: homeScreen, spending: spendingScreen, chat: chatScreen, settings: settingsScreen };
   let currentTab: PhoneTab = 'home';
   function goTo(target: PhoneTarget, focusHeading: boolean): void {
     const tab: PhoneTab = target === 'saved' ? 'home' : target;
     const changed = tab !== currentTab;
     currentTab = tab;
     app.dataset.tab = tab;
-    for (const t of PHONE_TABS) {
+    for (const t of PHONE_SCREENS) {
       screenFor[t].hidden = t !== tab;
-      const b = tabButtons.get(t)!;
+      const b = t === 'settings' ? settingsBtn : tabButtons.get(t)!;
       if (t === tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     }

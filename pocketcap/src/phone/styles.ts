@@ -209,7 +209,7 @@ ${categoryClasses}
 .pc-phone ::placeholder { color: var(--pc-muted); opacity: 1; }
 .pc-phone .pc-serif { font-family: var(--pc-font-serif); font-variant-numeric: lining-nums tabular-nums; }
 
-/* App bar: brand, freshness data chip, and privacy eye button. */
+/* App bar: brand, privacy eye and Settings gear (rightmost). */
 .pc-phone .pc-appbar {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 56px;
@@ -220,28 +220,31 @@ ${categoryClasses}
 .pc-phone .pc-brand-icon { width: 28px; height: 28px; border-radius: 7px; flex: 0 0 auto; }
 .pc-phone .pc-brand-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; }
 .pc-phone .pc-appbar-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.pc-phone button.pc-chip {
-  min-height: 44px; min-width: 44px; padding: 0 4px; background: transparent; border: 0; color: var(--pc-muted);
-  font-size: 13px; font-weight: 600; text-align: center;
+.pc-phone button.pc-scope {
+  grid-area: scope; justify-self: start; min-height: 44px; min-width: 44px; margin: -10px 0 -12px; padding: 0 8px 0 0;
+  display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; border-radius: 10px;
+  color: var(--pc-tile-ink); font-size: 14px; font-weight: 700; letter-spacing: 0.01em; text-align: left;
 }
-.pc-phone button.pc-chip > span {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 11px; border-radius: 999px;
-  background: var(--pc-surface); border: 1px solid var(--pc-rule); line-height: 1.2;
+.pc-phone button.pc-scope > span { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; text-decoration-color: var(--pc-tile-muted); }
+.pc-phone button.pc-scope::before {
+  content: ''; width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; transform: rotate(45deg);
+  background: var(--pc-tile-muted);
 }
-.pc-phone button.pc-chip > span::before {
-  content: ''; width: 8px; height: 8px; border-radius: 999px; flex: 0 0 auto; background: var(--pc-silver-lo);
-}
-.pc-phone[data-freshness='live'] button.pc-chip > span::before { background: var(--pc-ok); }
-.pc-phone[data-freshness='stale'] button.pc-chip > span::before { background: var(--pc-pending); }
-.pc-phone button.pc-chip:hover { background: transparent; color: var(--pc-ink); }
-.pc-phone button.pc-chip:hover > span { border-color: var(--pc-control-border); }
+.pc-phone[data-freshness='live'] button.pc-scope::before { background: var(--pc-ok); border-radius: 999px; transform: none; }
+.pc-phone[data-freshness='stale'] button.pc-scope::before { background: var(--pc-pending); }
+.pc-phone button.pc-scope:hover { background: transparent; }
+.pc-phone .pc-chat-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 40px 16px; }
+.pc-phone .pc-chat-glyph { display: inline-flex; width: 56px; height: 56px; align-items: center; justify-content: center; border-radius: 999px; background: var(--pc-raised); color: var(--pc-muted); }
+.pc-phone .pc-chat-glyph .pc-tab-icon { width: 28px; height: 28px; }
+.pc-phone .pc-chat-title { font-size: 17px; font-weight: 650; }
+.pc-phone .pc-chat-empty .pc-note { max-width: 36ch; }
 .pc-phone button.pc-iconbtn {
   position: relative; overflow: hidden;
   width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
   background: transparent; border: 1px solid transparent; color: var(--pc-muted);
 }
-.pc-phone button.pc-iconbtn[aria-pressed='true'] { color: var(--pc-ink); background: var(--pc-raised); border-color: var(--pc-rule); }
+.pc-phone button.pc-iconbtn[aria-pressed='true'], .pc-phone button.pc-iconbtn[aria-current='page'] { color: var(--pc-ink); background: var(--pc-raised); border-color: var(--pc-rule); }
 @media (hover: hover) {
   .pc-phone button.pc-iconbtn:hover { background: var(--pc-raised); color: var(--pc-ink); }
 }
@@ -288,6 +291,7 @@ ${categoryClasses}
   display: grid;
   grid-template-columns: minmax(0, 1fr) 96px;
   grid-template-areas:
+    "scope ring"
     "head ring"
     "safe ring"
     "payday ring"

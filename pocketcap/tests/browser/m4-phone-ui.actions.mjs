@@ -29,6 +29,9 @@ const FLOW = T('cash-flow');
 const GUARD_MS = 700; // consent-card buttons ignore taps for 600 ms after a step change
 
 export async function run({ page, viewport }) {
+  // No Worker in Vite preview; exercise the local fallback rather than live providers.
+  await page.route('**/v1/interpret', (route) => route.fulfill({ status: 204 }));
+  await page.route('**/v1/explain', (route) => route.fulfill({ status: 204 }));
   fs.mkdirSync(SHOTS, { recursive: true });
   const failures = [];
   const check = (name, ok, detail = '') => {
@@ -71,15 +74,15 @@ export async function run({ page, viewport }) {
   }
   await page.emulateMedia({ colorScheme: 'light' });
   await layout(page, check, 'boot');
-  check('one quiet Sample data chip', (await text(T('phone-banner'))) === 'Sample data');
+  check('one quiet Sample data chip', (await text(T('home-scope'))) === 'Sample data');
   check('Home leads with safe to spend and names the payday', (await text(T('home-heading'))) === 'Safe to spend' && (await text(T('home-safe'))) === '€50.00' && /^Until payday, \d+ \w+$/.test(await text(T('home-payday'))));
   check('Home has exactly one primary action: Log cash', (await page.locator(`${T('screen-home')} button.pc-primary:visible`).allTextContents()).join('|') === 'Log cash');
-  await page.click(T('phone-banner'));
+  await page.click(T('home-scope'));
   check('the chip opens the "Your data" sheet', (await page.isVisible(T('data-status-sheet'))) && /Nothing is connected/.test(await text(T('data-status-lines'))));
   await page.click(T('data-status-about'));
   check('…which leads to About this data', (await page.getAttribute(T('limitations'), 'open')) !== null && /No bank or wallet is connected/.test(await text(T('limitations'))));
   await page.click(`${T('limitations')} > summary`);
-  check('settings rows start closed (progressive disclosure)', await page.evaluate(() => [...document.querySelectorAll('.pc-phone details.pc-disclosure')].every((d) => !d.open) && document.querySelectorAll('.pc-phone details.pc-disclosure').length === 6));
+  check('settings rows start closed (progressive disclosure)', await page.evaluate(() => [...document.querySelectorAll('.pc-phone details.pc-disclosure')].every((d) => !d.open) && document.querySelectorAll('.pc-phone details.pc-disclosure').length === 7));
   await tab('home');
 
   // ---------------------------------------------------------------- keyboard cash flow (bottom sheet)

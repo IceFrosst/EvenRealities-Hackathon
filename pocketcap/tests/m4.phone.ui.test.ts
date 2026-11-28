@@ -167,7 +167,7 @@ describe('M4 phone UI structure (view.ts)', () => {
 
   it('keeps every existing test hook', () => {
     const hooks = [
-      'phone-root', 'phone-banner', 'harness-notice', 'limitations', 'load-status', 'load-retry',
+      'phone-root', 'home-scope', 'harness-notice', 'limitations', 'load-status', 'load-retry',
       'home-heading', 'home-safe', 'home-payday', 'home-goal', 'home-saved', 'home-nudge-toggle', 'renewals-review', 'renewals-sheet', 'home-next-bill',
       'home-log-cash', 'section-home', 'cash-sheet', 'cash-sheet-close', 'cash-sheet-scrim', 'tabbar',
       'home-stale', 'home-next-bill-row', 'cash-impact', 'cash-impact-after', 'cash-toast', 'data-status-sheet',
@@ -195,18 +195,19 @@ describe('M4 phone UI structure (view.ts)', () => {
     }
   });
 
-  it('three tabs (Home, Spending, Settings); Saved for later is a Home action; renewals are decided in a sheet', () => {
-    expect(view).toContain('screens.append(homeScreen, spendingScreen, settingsScreen);');
+  it('bottom nav (Home, Spending, AI chat) with Settings as the header gear; Saved for later is a Home action; renewals are decided in a sheet', () => {
+    expect(view).toContain('screens.append(homeScreen, spendingScreen, chatScreen, settingsScreen);');
     expect(view).not.toContain('answerCard');
     expect(view).not.toContain('home-review');
     expect(view).not.toContain('Make it yours');
     expect(view).toContain("'Personalize your experience'");
     expect(view).toContain("el('nav', { className: 'pc-tabbar', testId: 'tabbar', attrs: { 'aria-label': 'Main' } })");
     expect(view).toContain("if (t === tab) b.setAttribute('aria-current', 'page');");
+    expect(view).toContain("const b = t === 'settings' ? settingsBtn : tabButtons.get(t)!;");
     expect(view).toContain("attrs: { role: 'tablist', 'aria-label': 'Spending view' }");
     expect(view).toContain("v === 'month' ? summarySection : billsSection");
     // Home keeps the budget hero before the quick actions, Saved panel and next bill.
-    expect(view).toMatch(/screen\(\s*'home',[^;]*homeHeading,\s*homeSafe,\s*homePayday,[^;]*homeHeroFooter,[^;]*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
+    expect(view).toMatch(/screen\(\s*'home',[^;]*sampleChip,\s*homeHeading,\s*homeSafe,\s*homePayday,[^;]*homeHeroFooter,[^;]*homeGoal,[^;]*\),\s*homeQuick,\s*savedPanel,[^;]*homeNextBill,\s*\)/);
     expect(view).toContain("const homeQuick = el('div', { className: 'pc-quick', testId: 'home-quick' }, homeCheck, logCashBtn, homeSavedBtn);");
     expect(view).toContain("button('Log cash', 'home-log-cash', () => openSheet(), 'pc-primary pc-block')");
     expect(view).not.toContain('pc-fab');
@@ -249,8 +250,8 @@ describe('M4 phone UI structure (view.ts)', () => {
     expect(view).toMatch(/if \(hadFocus && undo\.hidden\) row\.focus/);
   });
 
-  it('discloses sample data once: a quiet chip in the app bar that opens a short "Your data" sheet', () => {
-    expect(view).toContain("const sampleChip = button('', 'phone-banner', () => openStatus(), 'pc-chip');");
+  it('discloses sample data once: a plain scope label in the Home hero that opens a short "Your data" sheet', () => {
+    expect(view).toContain("const sampleChip = button('', 'home-scope', () => openStatus(), 'pc-scope');");
     expect(view).toMatch(/button\('Money source', 'data-status-source', \(\) => \{\s*closeStatus\(false\);\s*openSetting\(sourceDetails\);/);
     expect(view).toContain("sampleChip.append(el('span', { text: 'Sample data' }));");
     expect(view.match(/PHONE_LIMITATIONS\.map/g)?.length).toBe(1);

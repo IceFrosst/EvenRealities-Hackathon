@@ -306,9 +306,9 @@ async function walk({ page, viewport }) {
     }));
     const icon = await page.evaluate(() => document.querySelector('.pc-appbar svg.pc-brand-icon')?.getBoundingClientRect().height ?? 0);
     check(p('compact in-app brand (28px icon + wordmark)'), Math.abs(icon - 28) < 1 && (await text('.pc-brand-name')) === 'two cents', String(icon));
-    check(p('Home: exactly one sample-data disclosure (the chip)'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && (await text(T('phone-banner'))) === 'Sample data');
+    check(p('Home: exactly one sample-data disclosure (the chip)'), (await visibleSampleMentions(page, T('phone-root'))) === 1 && (await text(T('home-scope'))) === 'Sample data');
     check(p('Home goal has no "Protected: answers never spend" line'), !/Protected: answers never spend/.test(await text(T('phone-root'))));
-    check(p('tab bar: Home, Spending, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
+    check(p('tab bar: Home, Spending, AI chat; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,AI chat' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
     await screenChecks(page, check, p('home'));
     const week = page.locator(T('home-week'));
     const weekDays = week.getByRole('listitem');
@@ -359,7 +359,7 @@ async function walk({ page, viewport }) {
 
     stage = `app (${scheme}): Your data sheet and About this data`;
     await page.click(T('tab-home'));
-    await page.click(T('phone-banner'));
+    await page.click(T('home-scope'));
     await page.waitForSelector(`${T('data-status-sheet')}:not([hidden])`);
     check(p('the chip opens a short "Your data" sheet, heading focused, app inert'), (await active()) === 'pc-h-status' && (await page.evaluate(() => document.querySelector('.pc-screens').inert)));
     check(p('Your data: sample status + saved on this phone, encrypted'), /sample month/.test(await text(T('data-status-lines'))) && /Saved on this phone, encrypted with a key that stays on this phone\./.test(await text(T('data-status-lines'))) && (await page.locator(`${T('data-status-lines')} li`).count()) <= 3);
@@ -370,10 +370,10 @@ async function walk({ page, viewport }) {
     check(p('the sheet shortcut opens Settings > Money source'), (await page.getAttribute(T('settings-source'), 'open')) !== null && (await page.isHidden(T('data-status-sheet'))));
     await page.click(`${T('settings-source')} > summary`);
     await page.click(T('tab-home'));
-    await page.click(T('phone-banner'));
+    await page.click(T('home-scope'));
     await page.keyboard.press('Escape');
-    check(p('Escape closes the sheet; focus back on the chip'), (await page.isHidden(T('data-status-sheet'))) && (await active()) === 'phone-banner');
-    await page.click(T('phone-banner'));
+    check(p('Escape closes the sheet; focus back on the chip'), (await page.isHidden(T('data-status-sheet'))) && (await active()) === 'home-scope');
+    await page.click(T('home-scope'));
     await page.click(T('data-status-about'));
     await page.waitForSelector(`${T('screen-settings')}:not([hidden])`);
     check(p('…and About this data, focused'), (await page.getAttribute(T('limitations'), 'open')) !== null && (await page.evaluate(() => document.activeElement?.closest('[data-testid="limitations"]') !== null)));
