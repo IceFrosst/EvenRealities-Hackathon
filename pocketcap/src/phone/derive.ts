@@ -395,13 +395,12 @@ export function deriveDailySpend(
 }
 
 export interface WeekSpendDay extends DaySpend {
-  readonly future: boolean;
   readonly today: boolean;
   /** A connected card feed only covers its requested month. Cash can still be shown outside it. */
   readonly cardCovered: boolean;
 }
 
-/** UTC Monday–Sunday, like the monthly calendar. Totals are recorded expenses only, never inferred from category caps. */
+/** The last seven UTC dates including today, oldest first. Use recorded expenses only. */
 export function deriveWeekSpend(
   snapshot: BudgetSnapshot,
   cashEntries: readonly CashEntry[],
@@ -410,20 +409,19 @@ export function deriveWeekSpend(
 ): { readonly days: readonly WeekSpendDay[]; readonly totalCents: number; readonly cardPartial: boolean } {
   const now = new Date(nowIso);
   const today = now.toISOString().slice(0, 10);
-  const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (now.getUTCDay() + 6) % 7);
-  const keys = Array.from({ length: 7 }, (_, i) => new Date(monday + i * 86_400_000).toISOString().slice(0, 10));
+  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 6);
+  const keys = Array.from({ length: 7 }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
   const card = source.kind === 'connected' ? source.card : null;
   const recorded = new Map(datedSpend(snapshot, cashEntries, card, source.kind === 'sample', (day) => day >= keys[0]! && day <= today).map((d) => [d.day, d]));
   const days = keys.map((day): WeekSpendDay => ({
     ...(recorded.get(day) ?? { day, cents: 0, cashCents: 0 }),
-    future: day > today,
     today: day === today,
     cardCovered: source.kind === 'sample' || (card !== null && day.startsWith(card.monthKey)),
   }));
   return {
     days,
     totalCents: days.reduce((sum, d) => sum + d.cents, 0),
-    cardPartial: days.some((d) => !d.future && !d.cardCovered) || Boolean(card && (card.incomplete || card.unreadable > 0 || card.hasExcludedSpend || card.fxMissing)),
+    cardPartial: days.some((d) => !d.cardCovered) || Boolean(card && (card.incomplete || card.unreadable > 0 || card.hasExcludedSpend || card.fxMissing)),
   };
 }
 

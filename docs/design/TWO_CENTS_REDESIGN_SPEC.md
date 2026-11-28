@@ -57,7 +57,7 @@ All amounts in this document are sample values. Figures pinned by tests (€50.0
 ### 1.5 Pass two: what was cut (the Chanel pass)
 
 - The speed dial (one action does not need one).
-- The original design omitted a weekly daily bar strip on Home. **Owner follow-up:** Home now includes a compact Monday–Sunday `Spent this week` card beside the existing category pace section. This is a quick check of recorded dated expenses, not a daily allocation of monthly cap totals; the full calendar still lives on Spending.
+- The original design omitted a weekly daily bar strip on Home. **Owner follow-up:** Home now includes a compact `Spent in the last 7 days` card ending today, with small amounts above each bar and no selected-day row. This is a quick check of recorded dated expenses, not a daily allocation of monthly cap totals; the full calendar still lives on Spending.
 - A count-up animation on the hero figure.
 - Phosphor-green "brand echo" on the phone. The tests forbid it (`m4.phone.ui.test.ts` bans lens hexes from `PHONE_CSS`), and it would compete with the YES colour. The echo lives only in Demo mode, on a `.g2-` prefixed element.
 - A second glow on detail sheets in light mode. In light mode the glow is replaced by a 1 px platinum top rule.

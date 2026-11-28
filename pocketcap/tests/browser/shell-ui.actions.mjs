@@ -295,14 +295,13 @@ async function walk({ page, viewport }) {
     check(p('tab bar: Home, Spending, Settings; Home current'), (await page.locator(`${T('tabbar')} button`).allTextContents()).join(',') === 'Home,Spending,Settings' && (await page.getAttribute(T('tab-home'), 'aria-current')) === 'page');
     await screenChecks(page, check, p('home'));
     const week = page.locator(T('home-week'));
-    const weekDays = week.getByRole('button');
-    check(p('Home: weekly spending has seven days and future days cannot be selected'), (await weekDays.count()) === 7 && !(await page.locator(T('home-week-day-0')).isDisabled()) && (await page.locator(T('home-week-day-2')).isDisabled()));
-    await page.click(T('home-week-day-0'));
-    check(p('Home: selecting Monday shows its recorded amount, not the month total'), (await page.getAttribute(T('home-week-day-0'), 'aria-pressed')) === 'true' && /Monday, 23 Nov[\s\S]*€15\.00/.test(await text(T('home-week-detail'))) && (await text(T('home-week-total'))) === '€15.00');
+    const weekDays = week.getByRole('listitem');
+    check(p('Home: spending chart is the last seven days, ending today, with no selection UI'), (await weekDays.count()) === 7 && /Wednesday, 18 Nov/.test(await weekDays.first().textContent()) && (await weekDays.last().getAttribute('aria-current')) === 'date' && (await week.getByRole('button').count()) === 0 && (await page.locator(T('home-week-detail')).count()) === 0);
+    check(p('Home: small amounts above all seven bars and no generic caption'), (await week.locator('.pc-week-amount').allTextContents()).join('|') === '0|0|350|0|0|15|0' && (await text(T('home-week-total'))) === '€365.00' && (await page.isHidden(T('home-week-coverage'))));
     await week.scrollIntoViewIfNeeded();
     await shot(`app-${scheme}-home-week`);
     await page.click(T('privacy-toggle'));
-    check(p('Home: Hide amounts masks the weekly total, day amount and bar sizes'), !(await week.innerText()).includes('€15.00') && !(await page.getAttribute(T('home-week-day-0'), 'aria-label')).includes('€15.00') && (await week.locator('.pc-week-bar:visible').count()) === 0);
+    check(p('Home: Hide amounts masks the weekly total, day amounts and bar sizes'), !(await week.textContent()).includes('€365.00') && !(await week.textContent()).includes('€15.00') && (await week.locator('.pc-week-amount').allTextContents()).every(x => x === '•••') && (await week.locator('.pc-week-bar:visible').count()) === 0);
     await page.click(T('privacy-toggle'));
     await shot(`app-${scheme}-home`);
 

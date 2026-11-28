@@ -598,70 +598,53 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     }
   }
 
-  // Home’s Monday–Sunday view is intentionally limited to dated, recorded expenses.
+  // Seven static columns, oldest first, ending today. Every amount is visible without a tap.
   const weekTotal = el('p', { className: 'pc-week-total', testId: 'home-week-total' });
   const weekCoverage = el('p', { className: 'pc-week-coverage', testId: 'home-week-coverage' });
-  const weekDayLabel = el('span', { className: 'pc-week-selected-label' });
-  const weekDayAmount = el('span', { className: 'pc-week-selected-amount' });
-  const weekDetail = el('p', { className: 'pc-week-detail', testId: 'home-week-detail', attrs: { 'aria-live': 'polite' } }, weekDayLabel, weekDayAmount);
-  let weekData: ReturnType<typeof deriveWeekSpend> | null = null;
-  let selectedWeekDay: string | null = null;
-  const weekNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const weekDays = weekNames.map((name, i) => {
-    const bar = el('span', { className: 'pc-week-bar', attrs: { 'aria-hidden': 'true' } });
-    const buttonEl = button(name.slice(0, 3), `home-week-day-${i}`, () => {
-      const day = weekData?.days[i];
-      if (!day || day.future) return;
-      selectedWeekDay = day.day;
-      renderWeekSelection();
-    }, 'pc-week-day');
-    buttonEl.prepend(el('span', { className: 'pc-week-track', attrs: { 'aria-hidden': 'true' } }, bar));
-    return { buttonEl, bar };
+  const weekNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const dayNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 2, useGrouping: false });
+  const compactDayNumber = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 });
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const amount = el('span', { className: 'pc-week-amount', attrs: { 'aria-hidden': 'true' } });
+    const bar = el('span', { className: 'pc-week-bar' });
+    const label = el('span', { className: 'pc-week-label', attrs: { 'aria-hidden': 'true' } });
+    const accessible = el('span', { className: 'visually-hidden' });
+    const cell = el('li', { className: 'pc-week-day', testId: `home-week-day-${i}` },
+      amount, el('span', { className: 'pc-week-track', attrs: { 'aria-hidden': 'true' } }, bar), label, accessible,
+    );
+    return { cell, amount, bar, label, accessible };
   });
   const homeWeek = el('section', { className: 'pc-card pc-week', testId: 'home-week', attrs: { 'aria-labelledby': 'pc-h-week' } },
-    el('h2', { text: 'Spent this week', attrs: { id: 'pc-h-week' } }),
+    el('h2', { text: 'Spent in the last 7 days', attrs: { id: 'pc-h-week' } }),
     el('div', { className: 'pc-week-head' }, weekTotal, weekCoverage),
-    el('div', { className: 'pc-week-days', attrs: { role: 'group', 'aria-label': 'Spending by day, Monday through Sunday' } }, ...weekDays.map(({ buttonEl }) => buttonEl)),
-    weekDetail,
+    el('ul', { className: 'pc-week-days', attrs: { role: 'list', 'aria-label': 'Daily spending, oldest to today' } }, ...weekDays.map(({ cell }) => cell)),
   );
   homeWeek.hidden = true;
-
-  function renderWeekSelection(): void {
-    if (!weekData) return;
-    for (const [i, { buttonEl }] of weekDays.entries()) {
-      const day = weekData.days[i]!;
-      buttonEl.setAttribute('aria-pressed', String(day.day === selectedWeekDay));
-    }
-    const selectedIndex = weekData.days.findIndex((day) => day.day === selectedWeekDay);
-    const day = weekData.days[selectedIndex];
-    if (!day) return;
-    setText(weekDayLabel, `${weekNames[selectedIndex]}, ${shortDay(`${day.day}T00:00:00Z`)}`);
-    setText(weekDayAmount, day.cardCovered || day.cashCents > 0 ? eur(day.cents) : 'No cash logged');
-  }
 
   function renderWeek(data: PhoneData): void {
     const card = dataSource.kind !== 'sample' && dataSource.spending && data.liveSpending && cardPanel.state === 'ready'
       ? cardPanel.spending : null;
     const connected = dataSource.kind !== 'sample';
-    weekData = deriveWeekSpend(data.snapshot, data.cashEntries, controller.nowIso(), connected ? { kind: 'connected', card } : { kind: 'sample' });
-    const coverage = connected && !card ? 'Logged cash only' : weekData.cardPartial ? 'Card data incomplete' : 'Recorded expenses';
+    const weekData = deriveWeekSpend(data.snapshot, data.cashEntries, controller.nowIso(), connected ? { kind: 'connected', card } : { kind: 'sample' });
+    const coverage = connected && !card ? 'Logged cash only' : weekData.cardPartial ? 'Card data incomplete' : '';
     setText(weekCoverage, coverage);
+    weekCoverage.hidden = coverage === '';
     setText(weekTotal, eur(weekData.totalCents));
-    if (!weekData.days.some((day) => day.day === selectedWeekDay && !day.future)) {
-      selectedWeekDay = [...weekData.days].reverse().find((day) => day.cents > 0)?.day ?? weekData.days.find((day) => day.today)?.day ?? null;
-    }
     const peak = Math.max(1, ...weekData.days.map((day) => day.cents));
-    for (const [i, { buttonEl, bar }] of weekDays.entries()) {
+    for (const [i, { cell, amount, bar, label, accessible }] of weekDays.entries()) {
       const day = weekData.days[i]!;
-      const date = `${weekNames[i]}, ${shortDay(`${day.day}T00:00:00Z`)}`;
-      buttonEl.disabled = day.future;
-      if (day.today) buttonEl.setAttribute('aria-current', 'date');
-      else buttonEl.removeAttribute('aria-current');
-      buttonEl.setAttribute('aria-label', day.future ? date : `${date}: ${!day.cardCovered && day.cents === 0 ? 'no cash logged' : `${eur(day.cents)} recorded`}`);
-      bar.hidden = privacy || day.future || day.cents === 0;
+      const iso = `${day.day}T00:00:00Z`;
+      const name = weekNames[new Date(iso).getUTCDay()]!;
+      const noCoverage = !day.cardCovered && day.cashCents === 0;
+      const value = day.cents / 100;
+      setText(amount, privacy ? '•••' : noCoverage ? '—' : (value >= 100 ? compactDayNumber : dayNumber).format(value));
+      setText(label, day.today ? 'Today' : name.slice(0, 3));
+      setText(accessible, `${day.today ? 'Today, ' : ''}${name}, ${shortDay(iso)}: ${privacy ? 'amount hidden' : noCoverage ? 'card data unavailable, no cash logged' : `${eur(day.cents)}${day.cardCovered ? '' : ' in logged cash'}`}`);
+      if (day.today) cell.setAttribute('aria-current', 'date');
+      else cell.removeAttribute('aria-current');
+      bar.hidden = privacy || day.cents === 0;
       bar.style.height = bar.hidden ? '' : `${Math.max(8, Math.round((day.cents / peak) * 100))}%`;
     }
-    renderWeekSelection();
     homeWeek.hidden = false;
   }
 
