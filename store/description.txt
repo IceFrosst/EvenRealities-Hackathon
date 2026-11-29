@@ -1,0 +1,15 @@
+Can I afford this? Ask out loud and see the answer on your lens.
+
+Hold to talk, say "headphones, 150 euros", and Two Cents answers in three short lines: YES, NO or CLARIFY, with the exact shortfall when it is a NO. One tap saves a NO for later, and Recheck tells you when it becomes a YES.
+
+How it works on G2: the verdict comes from a plain on-device calculation (money free to spend until payday, bills, protected savings goals). An AI never decides the verdict. It only helps turn your words into an amount and category, and explains the result.
+
+Phone companion: set up your budget, log cash with preview and undo, review spending and bills, and ask the read-only AI chat about your own numbers.
+
+AI modes: the Two Cents plan ($2/month after a 14-day free trial) or your own OpenAI, Anthropic or OpenRouter key. Without either, a built-in on-device parser still answers. AI chat and voice ask your permission every session. Credentials never go to an AI.
+
+Read-only: no bank connection, no payments, no trades, no funds held. Optional read-only sources: ether.fi, Bitpanda, Coinbase, Bybit, public wallet balances.
+
+Private: your data is encrypted on your phone. The server keeps nothing and does not log prompts, transcripts, keys or balances.
+
+Not financial advice. During the hackathon, billing runs in Stripe test mode: no real charge.

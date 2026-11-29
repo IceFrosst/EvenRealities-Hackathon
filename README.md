@@ -11,12 +11,13 @@ Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Ass
 
 - **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
 - **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
+- **Even Hub:** package ID `com.twocents.g2`, version 1.0.0. Status: packaged, pending review submission. Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
 - **Demo video (under 3 min):** linked on the DoraHacks build page
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 > **Not financial advice.** Two Cents is read-only. It never holds funds, starts payments or places trades. Billing runs in Stripe **test mode** only: no real charges.
 
-Code lives in `pocketcap/`. That was the project's working codename before it was named Two Cents. The Even Hub package ID `com.pocketcap.g2` and some older documents still use it.
+Code lives in `pocketcap/`. That was the project's working codename before it was named Two Cents. Some older documents still use the codename. The Even Hub package ID is `com.twocents.g2` (renamed from `com.pocketcap.g2` before publication).
 
 **Contents:** [Try it in 60 seconds](#try-it-in-60-seconds) | [Judging criteria map](#how-it-maps-to-the-judging-criteria) | [Architecture](#architecture) | [For reviewers](#for-reviewers-human-or-ai) | [Disclosures and limits](#disclosures-and-honest-limits) | [Roadmap](#roadmap) | [Feature requests](#feature-requests-for-even-hub) | [Licence](#licence)
 

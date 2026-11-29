@@ -1,19 +1,19 @@
 {
-  "package_id": "com.pocketcap.g2",
+  "package_id": "com.twocents.g2",
   "edition": "202601",
   "name": "Two Cents",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "g2-microphone",
-      "desc": "Listens through the G2 glasses microphone when you press and hold to ask whether you can afford a purchase."
+      "desc": "Records a short voice clip from the G2 microphone only while you press and hold to ask whether you can afford a purchase. The clip is turned into text, then discarded."
     },
     {
       "name": "network",
-      "desc": "Sends your voice clip, with your own API key, to the Two Cents server, which passes it to your AI provider to turn it into text, and reads your explanations. Nothing is kept.",
+      "desc": "Talks only to the Two Cents server. It turns your spoken or typed purchase into text and, if you allow it, explains a verdict, using the Two Cents plan or your own OpenAI, Anthropic or OpenRouter key. It also checks plan status. Nothing is stored.",
       "whitelist": [
         "https://two-cents-backend.two-cents-backend.workers.dev"
       ]
