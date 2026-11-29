@@ -16,7 +16,7 @@ Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Ass
 
 - **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
 - **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
-- **Even Hub:** package ID `com.twocents.g2`, version 1.0.0. Status: submitted for review on 2026-11-30 (build 1.0.0). Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
+- **Even Hub:** package ID `com.twocents.g2`, version 1.0.0, submitted for review on 2026-11-30. Packaged build: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk). Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
 - **Demo video (2 min):** <https://www.youtube.com/watch?v=t4N-QNBCcrQ>
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -207,7 +207,7 @@ The live demo uses a sample profile. Billing is Stripe test mode, so no real cha
 - **Exchange connectors:** the live read-only wire formats for Coinbase, Bitpanda and Bybit have unit tests against documented specs and remain flagged for live-account verification (`backend/CONNECTORS.md`).
 - **Public wallet balance:** `/v1/onchain/balance` is implemented, but `PROJECT_STATUS.md` records that on the deployed Worker it returned `502 balance_unavailable` because the price-quote provider returned HTTP 403. Treat it as not working in production.
 - **Test suite:** 6 app test files fail on this tree (see [Known failing tests](#known-failing-tests)).
-- **Package:** no `.ehpk` package is committed to this repository. `evenhub pack` was run locally for earlier milestones (`PROJECT_STATUS.md`).
+- **Package:** the packaged Even Hub build is committed: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk) (package `com.twocents.g2`, built with `evenhub pack app.json dist --sdk-ver 0.0.16`). The same build is submitted for review on Even Hub.
 - **Demand:** no user numbers or customer research exist. Similar apps exist; see `docs/research/POCKETCAP_LLM_COMPETITORS.md`. This submission does not claim to be first.
 
 ---
