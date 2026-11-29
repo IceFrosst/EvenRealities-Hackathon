@@ -166,7 +166,7 @@ describe('Solana (Workers-compatible RPC)', () => {
       const body = init.body ? JSON.parse(init.body as string) : undefined;
       calls.push({ url, body });
       if (url.includes('coingecko')) return Response.json(market());
-      return Response.json({ jsonrpc: '2.0', id: 1, result: body.method === 'getBalance' ? { value: 1500000000 } : { value: account } });
+      return Response.json({ jsonrpc: '2.0', id: 1, result: body.params[0] === OWNER ? { value: { lamports: 1500000000, owner: '11111111111111111111111111111111', data: ['', 'base64'] } } : { value: account } });
     }));
     return calls;
   }
@@ -178,9 +178,26 @@ describe('Solana (Workers-compatible RPC)', () => {
     const res = await (await fresh())(sol);
     const rpc = calls.filter(c => !c.url.includes('coingecko'));
     expect(rpc.every(c => c.url === 'https://solana-rpc.publicnode.com')).toBe(true);
-    expect(rpc.map(c => c.body.method)).toEqual(['getBalance', 'getAccountInfo']);
+    expect(rpc.map(c => c.body.method)).toEqual(['getAccountInfo', 'getAccountInfo']);
+    expect(rpc[0]!.body.params[0]).toBe(OWNER);
     expect(rpc[1]!.body.params[0]).toBe(ATA);
     expect(res).toMatchObject({ nativeAmount: '1.500000000', usdcAmount: '2.500000', balanceMinor: 400 });
+  });
+  it('falls to tatum after a 429 on publicnode; one endpoint serves both reads', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const body = init.body ? JSON.parse(init.body as string) : undefined;
+      if (url.includes('coingecko')) return Response.json(market());
+      calls.push(url);
+      if (url.includes('publicnode')) return new Response('limit', { status: 429 });
+      return Response.json({ jsonrpc: '2.0', id: 1, result: { value: body.params[0] === OWNER ? { lamports: 1500000000 } : token() } });
+    }));
+    expect(await (await fresh())(sol)).toMatchObject({ nativeAmount: '1.500000000', usdcAmount: '2.500000' });
+    expect(calls).toEqual(['https://solana-rpc.publicnode.com', 'https://solana-mainnet.gateway.tatum.io', 'https://solana-mainnet.gateway.tatum.io']);
+  });
+  it('a nonexistent owner account is zero SOL', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('coingecko') ? Response.json(market()) : Response.json({ jsonrpc: '2.0', id: 1, result: { value: null } })));
+    expect(await (await fresh())(sol)).toMatchObject({ nativeAmount: '0.000000000', usdcAmount: '0.000000' });
   });
   it('a missing token account is a zero USDC balance', async () => {
     stubSol(null);
@@ -335,5 +352,50 @@ describe('RPC endpoint fallback', () => {
     expect(warn.mock.calls.map(c => c[0])).toContain(JSON.stringify({ evt: 'wallet_rpc_fallback', chain: 'base', status: 429 }));
     expect(JSON.stringify(warn.mock.calls)).not.toContain(address);
     warn.mockRestore();
+  });
+});
+
+describe('TON provider fallback', () => {
+  const A = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAd99';
+  const ton = { ...input, chain: 'ton', address: A } as const;
+  const V2 = 'https://toncenter.com/api/v2/getAddressBalance?address=' + A, V3 = 'https://toncenter.com/api/v3/account?address=' + A, API = 'https://tonapi.io/v2/accounts/' + A;
+  const v2 = (r: unknown = '1500000000') => Response.json({ ok: true, result: r });
+  const v3 = (b: unknown = '1500000000') => Response.json({ balance: b, status: 'active' });
+  const api = (raw = '{"address":"0:0","balance":1500000000,"status":"active"}') => new Response(raw);
+  const lim = () => new Response('limit', { status: 429 });
+  function stubTon(h: Record<string, () => Response>) {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('coingecko')) return Response.json(market());
+      calls.push(url);
+      return h[url]!();
+    }));
+    return calls;
+  }
+  it('v2 429 then v3 answers', async () => {
+    const calls = stubTon({ [V2]: lim, [V3]: () => v3() });
+    expect(await (await fresh())(ton)).toMatchObject({ nativeAmount: '1.500000000' });
+    expect(calls).toEqual([V2, V3]);
+  });
+  it('v2 and v3 fail, tonapi answers', async () => {
+    const calls = stubTon({ [V2]: lim, [V3]: () => { throw new TypeError('network'); }, [API]: () => api() });
+    expect(await (await fresh())(ton)).toMatchObject({ nativeAmount: '1.500000000' });
+    expect(calls).toEqual([V2, V3, API]);
+  });
+  it('a never-used address is zero on every provider', async () => {
+    stubTon({ [V2]: () => v2('0') });
+    expect(await (await fresh())(ton)).toMatchObject({ nativeAmount: '0.000000000' });
+    stubTon({ [V2]: lim, [V3]: lim, [API]: () => api('{"balance":0,"status":"nonexist"}') });
+    expect(await (await fresh())(ton)).toMatchObject({ nativeAmount: '0.000000000' });
+  });
+  it('every provider failing is an error', async () => {
+    stubTon({ [V2]: lim, [V3]: lim, [API]: lim });
+    await expect((await fresh())(ton)).rejects.toThrow();
+  });
+  it.each([['v2 non-digit', { [V2]: () => v2('1e9') }], ['v2 number', { [V2]: () => v2(5) }], ['v2 ok:false', { [V2]: () => Response.json({ ok: false, result: 'x' }) }], ['v3 malformed', { [V2]: lim, [V3]: () => v3('-5') }], ['v3 number', { [V2]: lim, [V3]: () => v3(5) }], ['v3 bad status', { [V2]: lim, [V3]: () => Response.json({ balance: '5', status: 'weird' }) }],
+    ['tonapi string', { [V2]: lim, [V3]: lim, [API]: () => api('{"balance":"5","status":"active"}') }], ['tonapi float', { [V2]: lim, [V3]: lim, [API]: () => api('{"balance":1.5e9,"status":"active"}') }], ['tonapi unsafe', { [V2]: lim, [V3]: lim, [API]: () => api('{"balance":9007199254740993,"status":"active"}') }]] as const)('malformed %s fails closed without trying the next provider', async (_n, h) => {
+    const calls = stubTon(h as any);
+    await expect((await fresh())(ton)).rejects.toThrow();
+    expect(calls.length).toBe(Object.keys(h).length);
   });
 });

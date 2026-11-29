@@ -36,7 +36,9 @@ export function parseWalletRequest(raw: unknown): WalletRequest {
 // token account (a derived address) with the non-indexed getAccountInfo.
 // Only one key-less endpoint was verified to serve getBalance AND getAccountInfo (checked 2026-11: tatum's gateway
 // gates getBalance behind a paid plan, onfinality 429s, drpc/ankr need a key, the official one blocks Workers).
-const SOL_RPCS = ['https://solana-rpc.publicnode.com'] as const;
+// Tatum's gateway is key-less and answers getAccountInfo (jsonParsed, finalized) but getBalance is paid-only there, so
+// the SOL balance is read as the owner account's lamports through getAccountInfo on every endpoint (null = no account = 0).
+const SOL_RPCS = ['https://solana-rpc.publicnode.com', 'https://solana-mainnet.gateway.tatum.io'] as const;
 const SOL_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const SOL_TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const SOL_ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
@@ -95,7 +97,7 @@ const ATTEMPT_MS = 4500;
 // Fixed, non-identifying User-Agent: Workers' fetch sends none and CoinGecko answers 403 without one.
 const USER_AGENT = 'two-cents-backend/1.0 (+https://github.com/IceFrosst/EvenRealities-Hackathon)';
 const QUOTE_IDS = ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin', 'global-dollar'] as const;
-async function getJson(url: string, body?: unknown, signal?: AbortSignal): Promise<any> {
+async function getText(url: string, body?: unknown, signal?: AbortSignal): Promise<string> {
   const res = await fetch(url, { method: body ? 'POST' : 'GET', redirect: 'manual', signal: signal ?? AbortSignal.timeout(10000), headers: body ? { 'user-agent': USER_AGENT, 'content-type': 'application/json' } : { 'user-agent': USER_AGENT }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!res.ok) {
     await res.body?.cancel();
@@ -103,7 +105,10 @@ async function getJson(url: string, body?: unknown, signal?: AbortSignal): Promi
   }
   const text = await readCapped(res.body, 262144);
   if (text === null) throw new Error('body');
-  return JSON.parse(text);
+  return text;
+}
+async function getJson(url: string, body?: unknown, signal?: AbortSignal): Promise<any> {
+  return JSON.parse(await getText(url, body, signal));
 }
 /** Failure of one endpoint (HTTP error, network error, timeout, JSON-RPC error object): the next endpoint may be tried. */
 class Transient extends Error {
@@ -139,6 +144,49 @@ async function withEndpoints<T>(chain: string, urls: readonly string[], signal: 
       console.warn(JSON.stringify({ evt: 'wallet_rpc_fallback', chain, status: e.status }));
       last = e;
     }
+  }
+  throw last;
+}
+const TON_STATUS = ['active', 'uninit', 'nonexist', 'frozen'];
+const TON_DIGITS = /^(?:0|[1-9]\d{0,29})$/;
+// Same semantics as withEndpoints: one provider per balance; HTTP/network/timeout failures fall through to the next
+// provider, anything malformed fails closed. A never-used address reads as 0 on all three ("0" on toncenter, status
+// "uninit"/"nonexist" with 0 elsewhere), which is a zero balance.
+const TON_PROVIDERS: readonly [string, (addr: string) => string, (text: string) => bigint][] = [
+  ['toncenter-v2', a => `https://toncenter.com/api/v2/getAddressBalance?address=${encodeURIComponent(a)}`, text => {
+    const t = JSON.parse(text);
+    if (t?.ok !== true || typeof t.result !== 'string' || !TON_DIGITS.test(t.result)) throw new Error('ton');
+    return BigInt(t.result);
+  }],
+  ['toncenter-v3', a => `https://toncenter.com/api/v3/account?address=${encodeURIComponent(a)}`, text => {
+    const t = JSON.parse(text);
+    if (!TON_STATUS.includes(t?.status) || typeof t.balance !== 'string' || !TON_DIGITS.test(t.balance)) throw new Error('ton');
+    return BigInt(t.balance);
+  }],
+  ['tonapi', a => `https://tonapi.io/v2/accounts/${encodeURIComponent(a)}`, text => {
+    // Read the digits from the raw text so no float rounding can occur; a value above 2^53 - 1 fails closed.
+    const t = JSON.parse(text);
+    const m = text.match(/"balance"\s*:\s*(0|[1-9]\d*)\s*[,}]/);
+    if (!TON_STATUS.includes(t?.status) || typeof t.balance !== 'number' || !m || text.split('"balance"').length !== 2 || !Number.isSafeInteger(t.balance) || BigInt(m[1]!) !== BigInt(t.balance)) throw new Error('ton');
+    return BigInt(m[1]!);
+  }],
+];
+async function tonNanotons(address: string, signal: AbortSignal): Promise<bigint> {
+  let last: unknown = new Error('ton');
+  for (const [name, url, parse] of TON_PROVIDERS) {
+    signal.throwIfAborted();
+    const attempt = AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)]);
+    let text: string;
+    try {
+      text = await getText(url(address), undefined, attempt);
+    } catch (e) {
+      const status = e instanceof WalletUpstreamStatus ? e.status : e instanceof TypeError || (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) ? 0 : -1;
+      if (status < 0 || signal.aborted) throw e;
+      console.warn(JSON.stringify({ evt: 'wallet_ton_fallback', provider: name, status }));
+      last = e;
+      continue;
+    }
+    return parse(text); // parse errors are not transient
   }
   throw last;
 }
@@ -244,11 +292,13 @@ export async function walletBalance(r: WalletRequest) {
   if (r.chain === 'solana') {
     const ata = await solanaUsdcAta(r.address);
     const [b, t] = await withEndpoints('solana', SOL_RPCS, signal, async call => [
-      await call('getBalance', [r.address, { commitment: 'finalized' }]),
+      await call('getAccountInfo', [r.address, { encoding: 'base64', dataSlice: { offset: 0, length: 0 }, commitment: 'finalized' }]),
       await call('getAccountInfo', [ata, { encoding: 'jsonParsed', commitment: 'finalized' }]),
     ]);
-    if (!Number.isSafeInteger(b?.value) || b.value < 0) throw new Error('balance');
-    native = amount(BigInt(b.value), 9); nativeSymbol = 'SOL'; priceId = 'solana';
+    if (!b || typeof b !== 'object' || !('value' in b)) throw new Error('balance');
+    const lamports = b.value === null ? 0 : b.value?.lamports; // null: the account does not exist, which holds nothing
+    if (!Number.isSafeInteger(lamports) || lamports < 0) throw new Error('balance');
+    native = amount(BigInt(lamports), 9); nativeSymbol = 'SOL'; priceId = 'solana';
     if (!t || typeof t !== 'object' || !('value' in t)) throw new Error('tokens');
     let total = 0n;
     // value === null: no canonical USDC token account at the finalized state, counted as zero. USDC held in
@@ -260,9 +310,7 @@ export async function walletBalance(r: WalletRequest) {
     }
     usdc = amount(total, 6);
   } else if (r.chain === 'ton') {
-    const t = await getJson(`https://toncenter.com/api/v2/getAddressBalance?address=${encodeURIComponent(r.address)}`, undefined, signal);
-    if (t?.ok !== true || typeof t.result !== 'string' || !/^\d{1,30}$/.test(t.result)) throw new Error('ton');
-    native = amount(BigInt(t.result), 9); nativeSymbol = 'TON'; priceId = 'the-open-network';
+    native = amount(await tonNanotons(r.address, signal), 9); nativeSymbol = 'TON'; priceId = 'the-open-network';
   } else {
     const [urls, id, symbol, price, token, stable, stableQuote] = EVM[r.chain];
     const [bal, tok] = await withEndpoints(r.chain, urls, signal, async call => {
