@@ -1,3 +1,4 @@
+import type { VerifiedFactsPayload } from '../contracts/index.ts';
 import { buildAffordContext, affordPrice, scrubAffordText, type AffordReply, type AffordContext } from '../app/afford.ts';
 /**
  * M3 shell integration: connects a SIMULATED transcript (typed text or a labeled fixture
@@ -213,6 +214,8 @@ export interface CheckoutView {
     readonly amountText: string | null;
     readonly categoryId: string | null;
     readonly detailText: string;
+    /** Verified facts behind a YES/NO/REFRESH verdict (absent for parser-level CLARIFY). */
+    readonly facts?: VerifiedFactsPayload;
   };
   /** Currently selected explanation route (applies to the next checkout). */
   readonly explainRoute: ExplainRoute;
@@ -816,6 +819,7 @@ export class PocketCapCheckoutSession {
             categoryId: v ? v.categoryId : null,
             locale: shown.outcome.locale,
             detailText: shown.outcome.templateText,
+            ...(shown.outcome.facts ? { facts: shown.outcome.facts } : {}),
           }
         : null,
       explainRoute: this.explainRoute,

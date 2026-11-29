@@ -1,4 +1,5 @@
 import { WalletSource } from './sources/walletSource.ts';
+import { friendlyAnswer, friendlyHeadline } from './app/friendlyAnswer.ts';
 import { ChatSession } from './app/aiChat.ts';
 import { buildChatContext } from './app/aiChatContext.ts';
 import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
@@ -182,7 +183,7 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
   return {
     decision: r.decision,
     title: [r.amountText ?? '', r.categoryId ? titleCase(r.categoryId) : ''].filter(Boolean).join(' · '),
-    reason: explainedByAi ? x.text : firstSentence(r.detailText),
+    reason: explainedByAi ? x.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText),
     canSave: v.canSave,
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
     origin: v.inputSource === 'fixture' || v.inputSource === 'speech' ? 'glasses' : origin,
@@ -441,9 +442,9 @@ function renderCheckoutPanel(
     renderFixtures(controller.getSnapshot().locale);
     panel.dataset.decision = r ? r.decision : 'NONE';
     verdictEl.textContent = r
-      ? `${r.decision}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${titleCase(r.categoryId)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
+      ? `${friendlyHeadline(r.decision)}${r.amountText ? ` · ${r.amountText}` : ''}${r.categoryId ? ` · ${titleCase(r.categoryId)}` : ''}${r.kind === 'RECHECK' ? ' (recheck)' : ''}`
       : '';
-    reasonEl.textContent = r ? firstSentence(r.detailText) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : '';
+    reasonEl.textContent = r ? (v.explanation?.source === 'provider' ? v.explanation.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText)) : v.canRecheck ? 'Recheck to see the saved item’s current answer.' : '';
     // No placeholder card: the result card exists only once there is an answer (or a saved item to recheck).
     verdictEl.hidden = r === null;
     reasonEl.hidden = reasonEl.textContent === '';
