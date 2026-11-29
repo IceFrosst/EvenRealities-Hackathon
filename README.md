@@ -1,41 +1,105 @@
 # Two Cents
 
-App source lives in `pocketcap/` (original working codename).
+<p align="center">
+  <a href="https://two-cents-backend.two-cents-backend.workers.dev/#/demo"><img src="docs/media/two-cents-demo.gif" alt="Two Cents running in the G2 lens simulator: ask about headphones for 150 euros, the lens says NO because a savings goal would come up short, one tap saves it for later, payday arrives and the same question becomes YES" width="800"></a>
+  <br><sub>Real recording of the live production demo (sample data), from the demo video. Click to try it yourself.</sub>
+</p>
 
-![Two Cents](docs/brand/two-cents-lockup-dark-2000.png)
+**Ask your glasses "Can I afford this?" and get a yes or no from your own budget, at a glance. The math runs on your device. AI only handles language.**
 
-**Instant, deterministic "Can I afford this?" answers on Even G2 smart glasses — backed by a private phone companion.**
+Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Assistants & Work**, for the **Even Realities G2** smart glasses (576 x 288 monochrome display).
 
-Built for **Heads Up: Even Realities Hackathon** (Track 04 — AI Assistants & Work).
+- **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
+- **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
+- **Demo video (under 3 min):** linked on the DoraHacks build page
+- **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
-- **Live Side-by-Side Demo (G2 lens simulator + phone):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
-- **Live Phone Companion App:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
-- **Demo Video (<= 3 min):** _[Add final video link before submission]_
-- **Architecture Deep Dive:** [ARCHITECTURE.md](ARCHITECTURE.md)
+> **Not financial advice.** Two Cents is read-only. It never holds funds, starts payments or places trades. Billing runs in Stripe **test mode** only: no real charges.
 
-> **Not financial advice.** Two Cents is read-only — it never holds funds, initiates payments, or executes trades.
+Code lives in `pocketcap/`. That was the project's working codename before it was named Two Cents. The Even Hub package ID `com.pocketcap.g2` and some older documents still use it.
 
----
-
-## Why the Architecture Is Trustworthy
-
-Most AI finance prototypes ask an LLM to read your bank statement and do math. Two Cents separates **math** from **language**:
-
-1. **100% deterministic local engine:** Safe-to-spend, event-time solvency (checking bills in chronological order before payday), protected savings goals, category caps, and bounded reconciliation (`safeMin`/`safeMax`) all run locally on-device in integer minor units (`EUR`, `USD`, `GBP`). No floating-point money math, and an LLM can never flip a verdict or alter an amount.
-2. **Two AI modes, both optional, and a fail-closed privacy boundary:**
-   - **Two Cents Plan** ($2/month after a 14-day free trial; Stripe **test mode** in this build): the Worker's AI reads what you say, words the explanation, answers read-only chat questions, and transcribes voice, on real connected accounts as well as on sample data.
-   - **Your own API key (BYOK):** OpenAI, Anthropic or OpenRouter, no subscription, same features.
-   - Neither is required: the deterministic engine still answers every purchase, with an on-device parser and templates as the automatic offline fallback.
-   - **What leaves the device:** only what a feature needs, only with a mode chosen. Purchase parsing sends the words (never balances); a checked purchase's explanation sends the allowlisted verdict facts (amount, category, verdict, and the safe-to-spend numbers derived from your balance, never raw transactions or account identifiers); AI chat and voice ask for your permission each session. Read-only bank/exchange credentials never go to an AI.
-   - **Encrypted and stateless:** setup, bills, cash entries, the spending note and any own key are encrypted on-device; Worker responses use `Cache-Control: no-store` and never log prompts, transcripts, keys or balances.
-3. **Zero-framework, high-test footprint:** `pocketcap/` has 2 runtime dependencies (`@evenrealities/even_hub_sdk`, `jose`); `backend/` and `relay/` have 0 runtime dependencies. Covered by **82 Vitest test files** (68 frontend + 14 backend) plus Playwright desktop/mobile walkthroughs.
+**Contents:** [Try it in 60 seconds](#try-it-in-60-seconds) | [Judging criteria map](#how-it-maps-to-the-judging-criteria) | [Architecture](#architecture) | [For reviewers](#for-reviewers-human-or-ai) | [Disclosures and limits](#disclosures-and-honest-limits) | [Roadmap](#roadmap) | [Feature requests](#feature-requests-for-even-hub) | [Licence](#licence)
 
 ---
 
-## Architecture at a Glance
+## Why it belongs on glasses
+
+The moment is small and happens with your hands full: you are at a till or a shop shelf and wonder if you can spend this. Two Cents answers on the lens in three short lines, for example:
 
 ```text
-[ Even G2 576×288 Lens (Even Hub SDK) ] <---> [ Phone Companion Web App (pocketcap/) ]
+NO · €150.00 · Electronics
+Goal €100.00 short
+Tap: Save for later
+```
+
+A "no" can be parked with one tap and rechecked after payday. A cash purchase is logged in two steps (preview, then confirm) and can be undone. Nothing here needs long dictation.
+
+### What the lens shows
+
+Every answer fits in three short lines on the 576 x 288 monochrome display. These are screenshots of the live demo's lens simulator on sample data.
+
+| You ask | The lens answers |
+|---|---|
+| "headphones for 150 euros" | <img src="docs/media/lens-no.png" alt="NO · €150.00 · Electronics / Goal €100.00 short / Tap: Save for later" width="420"> |
+| One tap on the temple or ring | <img src="docs/media/lens-saved.png" alt="NO · €150.00 · Electronics / Goal €100.00 short / Saved for later" width="420"> |
+| "groceries 18.50" | <img src="docs/media/lens-yes-groceries.png" alt="YES · €18.50 · Groceries / Leaves €31.50 safe / Hold to ask again" width="420"> |
+| "headphones" (no price) | <img src="docs/media/lens-clarify.png" alt="CLARIFY / Say the price, e.g. 40 euros / Hold to ask again" width="420"> |
+| The same headphones after payday | <img src="docs/media/lens-yes-payday.png" alt="YES · €150.00 · Electronics / Leaves €100.00 safe / Hold to ask again" width="420"> |
+| Groceries while bank data is stale | <img src="docs/media/lens-refresh.png" alt="REFRESH · €18.50 · Groceries / Data uncertain: refresh first / Hold to ask again" width="420"> |
+
+### The phone app
+
+Setup, reports and the read-only AI chat live on the phone. Screenshots from production with sample data.
+
+| Home | Spending | AI chat |
+|---|---|---|
+| <img src="docs/media/app-home.png" alt="Home: safe to spend €50 until payday, quick actions, seven-day spending" width="260"> | <img src="docs/media/app-spending.png" alt="Spending: the month by category with limits" width="260"> | <img src="docs/media/app-chat.png" alt="AI chat: asks for consent, then answers from your own numbers" width="260"> |
+
+
+---
+
+## Try it in 60 seconds
+
+No setup, no account. Open the [live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo). It shows a simulated G2 lens (576 x 288) on **sample data** next to the phone app. The sample profile has €50.00 free to spend before payday and a protected savings goal. The steps below were run against the live site on 2026-11-29.
+
+1. **Ask a "no".** Tap **Headphones, €150** (or type `headphones for 150 euros` in *Say* and press *Ask*). The lens shows `NO · €150.00 · Electronics`, then `Goal €100.00 short` and `Tap: Save for later`. Below it, a card explains why in plain words.
+2. **Save it for later.** Tap **Save for later**. The line under the lens reads "Saved items: 1".
+3. **Ask a "yes".** Tap **Groceries, €18.50**. The lens shows `YES · €18.50 · Groceries` and `Leaves €31.50 safe`.
+4. **See a missing price.** Tap **Headphones, no price said**. The lens shows `CLARIFY` and asks you to say the price. The app never guesses an amount.
+5. **Change the situation.** Tap **Payday came early: +€200**, then ask the €150 headphones again. The same question now gives `YES · €150.00 · Electronics`, `Leaves €100.00 safe`. Tap **Bank data is out of date**, then ask groceries: the lens shows `REFRESH` and `Data uncertain: refresh first`, because stale data is never trusted. **Back to the start** resets the sample.
+6. **Try your own phrase.** Type something like `coffee 4 euros` or `taxi 35 euros`. The verdict comes from the on-device engine. The exact output for custom phrases was not checked for this guide, so expect a YES, NO or CLARIFY, not a specific one.
+7. **Phone app (optional).** The first run of the phone app asks you to pick the Two Cents plan or your own AI key. The plan button opens a Stripe **sandbox** page (test mode, no card, email prefilled). That page was not completed for this guide, so the next screens are described from the test suite, not from a live run. Per `pocketcap/tests/browser/shell-ui.actions.mjs`, Home then offers three tiles: **Check a purchase**, **Log cash** and **Saved for later**. In the sample profile, **Log cash** with `12.50` previews `Cash on hand €50.00 → €37.50` and shows one button, `Log €12.50 cash`. Nothing is logged until you press it. After logging, an **Undo** toast appears; the ledger never undoes the same entry twice (`pocketcap/tests/m4.cash.test.ts`).
+
+Voice: on glasses you hold the temple or ring and speak. The browser demo uses typed text instead. Real speech and real hardware are not verified (see [limits](#disclosures-and-honest-limits)).
+
+---
+
+## How it maps to the judging criteria
+
+| Criterion (weight) | Evidence | Where to check |
+|---|---|---|
+| **Usefulness on G2 (30%)** | One everyday question ("Can I afford this?") answered in three lens lines. The verdict is YES, NO, CLARIFY or REFRESH_REQUIRED, and a NO carries the exact shortfall. Hands-free by design: voice in, no typing. Not tested on hardware. | [Live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo), `pocketcap/src/shell/checkoutSession.ts`, `pocketcap/tests/m3.shell.test.ts` |
+| **Read and write (25%)** | Read: verdict from a short phrase, with a local parser and an optional AI parse. Write: one-tap **Save for later**, then **Recheck**; cash entries use preview, confirm and undo, with idempotency keys so a repeated tap never double-counts. Smart defaults: a phrase with a price but no recognisable category is still answered (falls back to a shopping category). | `pocketcap/src/cash/ledger.ts`, `pocketcap/src/checkout/wishlist.ts`, `pocketcap/tests/m4.cash.test.ts`, `pocketcap/tests/m4.integration.test.ts`, `pocketcap/src/interpret/` |
+| **Technical execution (20%)** | Deployed end to end on a Cloudflare Worker with a static front end. Typecheck passes in both packages. 90 Vitest files (74 app + 16 backend): 2,848 app tests (2,842 pass, 6 fail, see [Known failing tests](#known-failing-tests)) and 907 backend tests (all pass). Zero-dependency Worker and relay; 2 runtime dependencies in the app. | `backend/src/index.ts`, `backend/test/`, `pocketcap/tests/`, [commands](#verify-it-yourself) |
+| **UX for display and voice (15%)** | Layout rules for 576 x 288: container coordinates inside the display, a 999 UTF-8 byte cap per text container and a 36 display-unit line heuristic, checked across seven scripts. Seven input languages (en, zh, hi, es, ar, fr, bn) with Unicode bidi isolation for Arabic amounts. Glyph shaping and pixel fit are not tested, and Hindi, Arabic and Bengali glyphs were missing in simulator screenshots. | `pocketcap/src/shell/layout576x288.ts`, `pocketcap/src/i18n/bidi.ts`, `pocketcap/tests/m1.i18n-layout.test.ts`, `pocketcap/tests/m6.integration.test.ts` |
+| **Business potential and safety (10%)** | Safety: read-only by design, no funds held, no advice; the verdict can never be changed by an AI; a fail-closed egress boundary sends only allowlisted fields; setup, bills, cash entries and any own key are encrypted on the device; Worker responses are `no-store`; billing is test mode. Business: a $2/month plan with a 14-day trial (test mode) or bring-your-own-key; the plan is the only revenue idea. There are no user numbers and no demand evidence yet. Overlap with existing apps is documented, not hidden. | `ARCHITECTURE.md` (sections 2 and 4), `backend/BILLING.md`, `pocketcap/src/interpret/egress.ts`, `pocketcap/src/checkout/guard.ts`, `docs/research/POCKETCAP_LLM_COMPETITORS.md` |
+
+---
+
+## Architecture
+
+Most AI finance prototypes ask a language model to read your statement and do the math. Two Cents keeps **math** and **language** apart:
+
+1. **Deterministic on-device engine.** Safe-to-spend, event-time solvency (every bill due before payday is checked in date order), protected savings goals, category caps and bounded reconciliation (`safeMin` / `safeMax`; if the two bounds disagree the answer is CLARIFY) all run on the device in integer minor units (cents) for `EUR`, `USD` and `GBP`. There is no floating-point money math, and an AI can never flip a verdict or change an amount.
+2. **Two optional AI modes and a fail-closed privacy boundary.**
+   - **Two Cents Plan** ($2/month after a 14-day trial; Stripe **test mode** in this build): the Worker's AI reads what you say, words the explanation, answers read-only chat questions and transcribes voice.
+   - **Your own API key (BYOK):** OpenAI, Anthropic or OpenRouter, no subscription, same features.
+   - Neither is required. The engine still answers every purchase, with an on-device parser and templates as the automatic offline fallback.
+   - **What leaves the device:** only what a feature needs, and only after a mode is chosen. Purchase parsing sends the words, never balances. An explanation sends the allowlisted verdict facts (amount, category, verdict and the safe-to-spend numbers derived from your balance), never raw transactions or account identifiers. AI chat and voice ask for permission each session. Read-only bank and exchange credentials never go to an AI.
+   - **Stateless and encrypted:** Worker responses use `Cache-Control: no-store`, and the Worker never logs prompts, transcripts, keys or balances.
+
+```text
+[ Even G2 576x288 Lens (Even Hub SDK) ] <---> [ Phone Companion Web App (pocketcap/) ]
                     \                                         /
                      v                                       v
     +---------------------------------------------------------------------+
@@ -50,76 +114,125 @@ Most AI finance prototypes ask an LLM to read your bank statement and do math. T
   [ Cloudflare Worker (backend/) ]              [ Vercel Relay (relay/) ]
   - Serves static SPA + /v1/* API               - Zero-dep egress proxy for
   - /v1/interpret & /v1/explain (strict schema)   ether.fi MCP (403 on CF)
-  - /v1/chat (plan or BYOK; live and sample data)
-  - /v1/stt (BYOK opt-in PCM -> WAV)
-  - /v1/fx/rates, /v1/billing/*, /v1/connect/*
+  - /v1/afford, /v1/chat (plan or BYOK)
+  - /v1/stt (opt-in PCM -> WAV)
+  - /v1/fx/rates, /v1/billing/*
+  - /v1/etherfi/*, /v1/connect/*, /v1/onchain/balance
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete module map, egress matrix, and security invariants.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the module map, the egress matrix and the security invariants.
+
+**Data sources.** The demo runs on a sample profile. The build also contains read-only connectors for ether.fi (through the relay) and for Bitpanda, Coinbase and Bybit (`backend/CONNECTORS.md`). The exchange connectors are checked only against documented specs, not live accounts (see limits). Nothing here connects to a bank.
 
 ---
 
-## Quickstart (30 Seconds)
+## For reviewers (human or AI)
 
-**Requirements:** Node.js 22+ and npm.
+### Where to look first
+
+| Topic | File or folder |
+|---|---|
+| Verdict engine (pure math) | `pocketcap/src/engine/evaluatePurchase.ts`, `solvency.ts`, `reconcile.ts` |
+| Lens shell (576 x 288, mic, taps) | `pocketcap/src/shell/layout576x288.ts`, `shellController.ts`, `checkoutSession.ts`, `micCapture.ts` |
+| Save for later and cash ledger | `pocketcap/src/checkout/wishlist.ts`, `pocketcap/src/cash/ledger.ts` |
+| Privacy boundary (what AI may see) | `pocketcap/src/interpret/egress.ts`, `pocketcap/src/checkout/guard.ts`, `backend/src/guard.ts`, `backend/src/validate.ts` |
+| Worker routes | `backend/src/index.ts` (router), `backend/README.md` (route table) |
+| Even Hub manifest and permissions | `pocketcap/app.json` |
+| Tests | `pocketcap/tests/` (`m2.engine`, `m3.*`, `m4.*`, `m6.*`, `interpret.egress`), `backend/test/` |
+| Claims with evidence links | `pocketcap/claims.json`, `pocketcap/README.md` |
+
+Worker routes (from `backend/src/index.ts`): `GET /health`, `POST /v1/interpret`, `/v1/explain`, `/v1/afford`, `/v1/chat` (enabled by `CHAT_ENABLED=1`), `/v1/stt`, `GET /v1/fx/rates`, `/v1/billing/{config,checkout,confirm,status,cancel,portal}`, `/v1/etherfi/{register,token,refresh,balance,transactions}`, `/v1/onchain/balance`, `/v1/connect/{bitpanda,coinbase,bybit}/{verify,balances,transactions}`.
+
+### Verify it yourself
+
+Requirements: Node.js 22+ and npm.
 
 ```bash
-# 1. Install dependencies for both app and backend
-npm run install:all
-
-# 2. Run the app locally (side-by-side G2 simulator + phone at http://localhost:5173/#/demo)
-npm run dev
-
-# 3. Typecheck and run all 82 test files (68 app + 14 backend)
-npm run typecheck
-npm test
+npm run install:all   # installs pocketcap/ and backend/
+npm run typecheck     # both packages; passes
+npm run build         # builds pocketcap/dist; run this before the app tests
+npm run test:backend  # 16 files, 907 tests; all pass
+npm run test:app      # 74 files, 2,848 tests; see the known failures below
+npm run dev           # local demo at http://localhost:5173/#/demo
+npm --prefix backend run dev   # Worker locally via Wrangler
 ```
 
-> **Known failing test:** `pocketcap/tests/m8.submission.test.ts` ("full submission audit passes on this repository") is expected to fail. It audits the whole repository for owner-supplied submission inputs (demo video URL, licence choice, disclosure sign-off) and for internal invariant evidence that is not part of the public tree. All other test files pass.
+Counts: `find pocketcap/tests -name '*.test.ts' | wc -l` gives 74 and `find backend/test -name '*.test.ts' | wc -l` gives 16. Without `npm run build`, four more bundle-scan tests fail because `pocketcap/dist/` does not exist.
 
-### Other Useful Commands
+### Known failing tests
 
-```bash
-npm run build                  # Build pocketcap/dist (served by Cloudflare Worker static assets)
-npm run test:app               # Run all 68 frontend Vitest test files in pocketcap/
-npm run test:backend           # Run all 14 backend Vitest test files in backend/
-npm --prefix backend run dev   # Run the Cloudflare Worker locally via Wrangler
-```
+After a build, `npm run test:app` reports 6 failing files (2,842 of 2,848 tests pass). They are listed here as found; this README change did not touch code or tests.
+
+- `pocketcap/tests/m8.submission.test.ts` ("full submission audit passes on this repository") is **expected** to fail. It audits owner-supplied submission inputs and internal evidence that is not in the public tree.
+- Five more fail on this tree: `exchange.onboarding.test.ts`, `hostedAi.test.ts`, `m4.integration.test.ts` (a regex over `main.ts` wiring), `product.ui.test.ts` (disclaimer count) and `shell.ui.test.ts`. `PROJECT_STATUS.md` records three of them (hostedAi, M4 wiring, product.ui) as failing on `main` before this change. They look like tests that lag the UI copy, not engine faults, but they have not been investigated one by one.
+
+### Other files you may notice
+
+- `PROJECT_STATUS.md` is a long working log kept by the owner. Treat this README as the current summary; test counts in the log were true on the date written and have since changed.
+- `SPEC.md` is the original M1 to M8 design under the old codename PocketCap. `.pi/` holds internal planning and review records. `run-eval.sh` and `tools/` are owner scripts for offline evaluation experiments and a catalogue scan; the app does not need them.
+- `pocketcap/README.md` was written for an earlier synthetic-only build (it says provider routes are mocks). Where it differs from this file, this file and `ARCHITECTURE.md` are newer.
 
 ---
 
-## Repository Structure
+## Disclosures and honest limits
+
+### Prior work
+No project work on Two Cents existed before **November 23, 2026**. All code, tests and design assets were created during the hackathon window.
+
+### AI-assisted coding
+Code in this repository was authored with AI coding agents under the owner's direction, with independent second-model reviews across milestones and automated test and security gates.
+
+### Demo data and safety
+The live demo uses a sample profile. Billing is Stripe test mode, so no real charge happens. No user funds are held, and nothing in the build starts a payment or a trade. No API keys or secrets are committed; production secrets live in Cloudflare Worker secrets. Test files contain fake key-shaped strings to test the scrubbers.
+
+### Honest limits (not claimed as verified)
+- **Physical G2 hardware:** not yet tested on physical Even G2 glasses. The ring and the temple press are not tested.
+- **EvenHub Simulator (0.9.5 on WSL):** English, Chinese, Spanish and French lens cards rendered on 576 x 288. Hindi, Arabic and Bengali glyphs were missing in sampled screenshots, WSL PulseAudio returned zero PCM bytes, and the touchpad Save did not fire in the tested simulator flow.
+- **Real speech:** the voice route (`/v1/stt`) reached its upstream transcriber with a test tone, but real speech was not tested.
+- **Paired timing trial:** latency harness numbers come from desktop browser runs, not a human phone-versus-glasses study.
+- **i18n review:** non-English copy was drafted with AI assistance and has not been checked by native speakers. Some non-English lens reason lines fall back to the verdict word, while action hints and explanations remain English.
+- **Billing mode:** the optional $2/month plan (14-day trial) runs in Stripe **test mode** only (`STRIPE_MODE=test`). Completing the Stripe page, the customer portal and cancellation with a card are not verified.
+- **Exchange connectors:** the live read-only wire formats for Coinbase, Bitpanda and Bybit have unit tests against documented specs and remain flagged for live-account verification (`backend/CONNECTORS.md`).
+- **Public wallet balance:** `/v1/onchain/balance` is implemented, but `PROJECT_STATUS.md` records that on the deployed Worker it returned `502 balance_unavailable` because the price-quote provider returned HTTP 403. Treat it as not working in production.
+- **Test suite:** 6 app test files fail on this tree (see [Known failing tests](#known-failing-tests)).
+- **Package:** no `.ehpk` package is committed to this repository. `evenhub pack` was run locally for earlier milestones (`PROJECT_STATUS.md`).
+- **Demand:** no user numbers or customer research exist. Similar apps exist; see `docs/research/POCKETCAP_LLM_COMPETITORS.md`. This submission does not claim to be first.
+
+---
+
+## Roadmap
+
+- **Everyday bank accounts.** Next is read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the verdict runs on your real current account. Production access to bank data needs provider review, business verification and a contract, and there was not enough time to complete that within the hackathon week. This build therefore ships with read-only ether.fi and exchange connectors and a sample profile.
+- **Real-device checks.** Test on physical G2 glasses and the ring, and run the paired phone-versus-glasses timing trial (`docs/research/bench/PAIRED_TRIAL_PROTOCOL.md`). Both are listed as outstanding in `PROJECT_STATUS.md`.
+
+---
+
+## Feature requests for Even Hub
+
+Things we ran into while building. Each one cites where it was recorded, and each may have a cause on our side that we did not rule out.
+
+1. **Simulator touchpad click.** In our tested flow a touchpad click reached the bridge but did not trigger Save. Source: `PROJECT_STATUS.md`, "EvenHub Simulator 0.9.5 booted PocketCap on WSL".
+2. **Simulator microphone on WSL.** PulseAudio returned no PCM bytes, so voice could not be tested end to end. The docs say the simulator accepts microphone input; a documented Linux and WSL setup would help. Source: `PROJECT_STATUS.md` (same section) and "Platform facts found while checking".
+3. **Simulator fonts.** Hindi, Arabic and Bengali glyphs were missing in 576 x 288 screenshots while English, Chinese, Spanish and French rendered. Source: `PROJECT_STATUS.md` (same section).
+4. **Simulator ring and temple input.** The simulator has no IMU and no ring-versus-temple input, so those paths cannot be shown without glasses. Source: `PROJECT_STATUS.md`, "Platform facts found while checking".
+5. **CLI language list.** The CLI limited `supported_languages` in `app.json` to `en, zh, es, fr`, while the app handles seven languages. Source: `PROJECT_STATUS.md`, M1 note.
+
+---
+
+## Repository structure
 
 | Path | Role | Docs |
 |---|---|---|
-| `pocketcap/` | Even G2 lens shell + Phone companion SPA, deterministic engine, 7-locale i18n, 68 test files | [pocketcap/README.md](pocketcap/README.md) |
-| `backend/` | Cloudflare Worker API (`/v1/*`, `/health`) + static asset host, 14 test files | [backend/README.md](backend/README.md) |
-| `relay/` | Zero-dependency Vercel serverless relay for ether.fi OAuth/MCP egress | [relay/README.md](relay/README.md) |
-| `docs/brand/` | Two Cents brand lockup SVG and PNG assets | [docs/brand/README.md](docs/brand/README.md) |
-| `ARCHITECTURE.md` | Full system topology, privacy/egress matrix, and module map | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `SPEC.md` | Original M1–M8 baseline design specification (historical codename PocketCap) | [SPEC.md](SPEC.md) |
+| `pocketcap/` | Even G2 lens shell and phone companion app, deterministic engine, 7-locale i18n, 74 test files | [pocketcap/README.md](pocketcap/README.md) |
+| `backend/` | Cloudflare Worker API (`/v1/*`, `/health`) and static asset host, 16 test files | [backend/README.md](backend/README.md) |
+| `relay/` | Zero-dependency Vercel serverless relay for ether.fi OAuth and MCP egress | [relay/README.md](relay/README.md) |
+| `docs/` | Brand assets, hackathon brief and Q&A, research notes and design specs | [docs/brand/README.md](docs/brand/README.md) |
+| `ARCHITECTURE.md` | System topology, privacy and egress matrix, module map | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| `SPEC.md` | Original M1 to M8 baseline specification (codename PocketCap) | [SPEC.md](SPEC.md) |
 
 ---
 
-## Disclosures & Known Limits
-
-### Prior Work
-No project work on Two Cents existed before **November 23, 2026**. All code, tests, and design assets were created during the hackathon window.
-
-### AI-Assisted Coding
-Code in this repository was authored with AI coding agents under the owner's direction, with independent second-model reviews across milestones and automated test/security gates.
-
-### Honest Limits (Not Claimed as Verified)
-- **Physical G2 hardware:** Not yet tested on physical Even G2 glasses.
-- **EvenHub Simulator (0.9.5 on WSL):** English, Chinese, Spanish, and French lens cards rendered on 576×288; Hindi, Arabic, and Bengali glyphs were missing in sampled simulator screenshots, WSL PulseAudio returned zero PCM bytes, and touchpad Save did not fire in the tested simulator flow.
-- **Paired timing trial:** Latency harness numbers come from desktop browser runs, not a human phone-vs-glasses study.
-- **i18n review:** Non-English copy was drafted with AI assistance and has not been checked by native speakers; some non-English lens reason lines fall back to the verdict word while action hints and explanations remain English.
-- **Billing mode:** The optional $2/month managed plan (14-day trial) runs in Stripe **test mode** only (`STRIPE_MODE=test`) — no real charges.
-- **Exchange connectors:** Live read-only wire formats for Coinbase, Bitpanda, and Bybit include unit tests against documented specs and remain flagged for live-account verification (`backend/CONNECTORS.md`).
-
----
-
-## License
+## Licence
 
 **GNU Affero General Public License v3.0 only** ([LICENSE](LICENSE), SPDX `AGPL-3.0-only`).
 
