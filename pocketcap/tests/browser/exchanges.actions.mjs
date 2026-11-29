@@ -292,7 +292,7 @@ async function providerFlow(browser, provider, scheme, secrets) {
   c('Refresh reads again (balance + spending) and stays connected', state.calls.length > before && /Updated \d/.test(await txt(T('onboarding-summary'))));
   await page.tap(`${T('section-about')} > summary`).catch(() => {});
   const about = await page.evaluate(() => document.querySelector('[data-testid="about-lines"]')?.textContent ?? '');
-  c('About this data says which parts are real and which are sample', new RegExp(name).test(about) && /Bills, payday, goals and limits are still a sample/.test(about) && /never sent to an AI/.test(about) && /Only settled card purchases count/.test(about) && (!beta || /beta: not yet tested with a real account/.test(about)), about);
+  c('About this data says which parts are real and which are sample', new RegExp(name).test(about) && /Bills, payday, goals and limits are still a sample/.test(about) && /never saved/.test(about) && /Keys and account identifiers never go to an AI/.test(about) && /Only settled card purchases count/.test(about) && (!beta || /beta: not yet tested with a real account/.test(about)), about);
   await page.evaluate(() => document.querySelector('[data-testid="about-lines"]')?.scrollIntoView());
   await shot('09-about');
 

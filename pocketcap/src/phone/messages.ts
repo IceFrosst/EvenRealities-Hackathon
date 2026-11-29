@@ -5,6 +5,14 @@
  * of the app discloses it once per surface (Welcome sentence, the Home "Sample data" chip and its
  * short "Your data" sheet).
  */
+/**
+ * What leaves the device for a connected (real) source. Read-only: the balance and card activity are fetched through the
+ * Two Cents server and never saved there. AI (the Two Cents Plan or the person's own key) only ever sees the allowlisted
+ * verdict facts of a checked purchase, plus whatever the person allows for an AI chat session.
+ */
+export const LIVE_AI_LINE =
+  'The balance and card activity are read through the Two Cents server and never saved. With AI on (the Two Cents Plan or your own key), a checked purchase sends only its verdict facts: amount, category, verdict and the safe-to-spend numbers worked out from your balance. AI chat sends more, such as recent spending, only after you allow it for that session. Keys and account identifiers never go to an AI.';
+
 /** The one claim about saving: encrypted at rest, key stays on this phone. */
 export const ENCRYPTED_LINE = 'Saved on this phone, encrypted with a key that stays on this phone.';
 
@@ -101,7 +109,7 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
         ? [`Card spending is this month’s ${name} card activity. Only settled card purchases count; pending ones are shown but not counted, and declined, refunded and other activity never counts.`]
         : []),
       'Bills, payday, goals and limits are still a sample month until you change them.',
-      'The balance and card activity are read through the Two Cents server, never saved and never sent to an AI. Your read-only key is kept encrypted on this phone, and each request is signed here.',
+      `${LIVE_AI_LINE} Your read-only key is kept encrypted on this phone, and each request is signed here.`,
       ...(source.provider === 'bitpanda' ? [] : [`${PROVIDER_SHORT[source.provider]} support is beta: not yet tested with a real account.`]),
       savedLine(persist),
       'Asking your glasses about a price never logs spending.',
@@ -119,7 +127,7 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
         ]
       : []),
     'Bills, payday, goals and limits are still a sample month until you change them.',
-    'The balance and card activity are read through the Two Cents server, never saved and never sent to an AI. Only your ether.fi sign-in is kept, so you stay connected.',
+    `${LIVE_AI_LINE} Only your ether.fi sign-in is kept, so you stay connected.`,
     savedLine(persist),
     'Asking your glasses about a price never logs spending.',
   ];
@@ -150,11 +158,6 @@ export function profileNoteText(source: DataSourceView): string {
     ? 'Bank balance comes from the sample ether.fi account. Payday and goal are made up; change them freely.'
     : 'Bank balance comes from ether.fi and can’t be edited here. Payday and goal are made up; change them freely.';
 }
-
-/** Settings > Explanations. "On this phone" is the default; your own provider key lives in the "Explain with AI" block below. */
-export const EXPLANATION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly title: string; readonly detail: string; readonly status: string }> = [
-  { id: 'device', title: 'On this phone', detail: 'Fast, private and free.', status: 'In use' },
-];
 
 /** The paid plan is mentioned here only, as not yet available. */
 export const PLAN_TITLE = 'Two Cents plan · coming soon';

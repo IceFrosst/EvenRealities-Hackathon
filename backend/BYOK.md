@@ -129,7 +129,7 @@ the explanation as plain text …", and "under 300 characters" becomes "under 16
   403 forbidden (permissions/guardrail/moderation), 429 rate limited.
 - Model slug **`openai/gpt-6-luna`** ($0.10 in / $0.50 out per MTok, `max_tokens` supported, native strict
   `response_format: json_schema`, fast non-reasoning responses). Also used when the Worker has `OPENROUTER_API_KEY`
-  configured as a Wrangler secret for hosted demo AI (bounded by `RATE_LIMITER` + `DAILY_REQUEST_CAP`). The user
+  configured as a Wrangler secret for the Two Cents Plan's AI (bounded by `RATE_LIMITER` + `DAILY_REQUEST_CAP`). The user
   cannot choose a model.
 
 ### OpenAI (unchanged)

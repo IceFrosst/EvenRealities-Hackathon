@@ -70,7 +70,7 @@ export interface SpeechCheckoutView {
 
 /** Live route: what is true right now about the saved key. Evaluated at every capture (the key can change any time). */
 export type SpeechAvailability =
-  | { readonly ok: true; readonly provider: string }
+  | { readonly ok: true; readonly provider: string; /** True on the Two Cents Plan (no key of your own). */ readonly plan?: true }
   | { readonly ok: false; readonly reason: 'no_key' | 'provider_unsupported' };
 
 export interface SpeechLiveOptions {
@@ -102,6 +102,7 @@ export const SPEECH_FAILURE_TEXT = {
   network: 'The speech route could not be reached.',
   keyRejected: 'The provider did not accept your API key.',
   keyQuota: 'Your key has no quota left or hit a rate limit.',
+  planRequired: 'Voice needs an active Two Cents Plan or trial, or your own API key.',
   shellError: 'Stopped because the glasses session reported an error.',
   checkFailed: 'The check could not run.',
 } as const;
@@ -111,6 +112,7 @@ function failureForStatus(status: number, code: string | undefined, live: boolea
     if (status === 401) return SPEECH_FAILURE_TEXT.keyRejected;
     if (status === 429) return SPEECH_FAILURE_TEXT.keyQuota;
     if (status === 400 && code === 'provider_unsupported') return SPEECH_VOICE_TEXT.unsupported;
+    if (status === 402) return SPEECH_FAILURE_TEXT.planRequired;
   }
   if (status === 403) return SPEECH_FAILURE_TEXT.consent;
   if (status === 503) return SPEECH_FAILURE_TEXT.disabled;
@@ -131,14 +133,14 @@ function clipRuleFailure(bytes: number): string | null {
 const NOTICE_NO_TRANSCRIPT = { headline: 'No transcript', reason: 'Nothing was checked', hint: 'Hold to speak again' } as const;
 const NOTICE_NO_KEY = {
   message: SPEECH_VOICE_TEXT.noKey,
-  card: { headline: 'Voice needs a key', reason: 'Add your API key in Settings', hint: 'Or type what you would buy' },
+  card: { headline: 'Voice needs AI', reason: 'Start the trial or add your key', hint: 'Or type what you would buy' },
 } as const;
 const NOTICE_UNSUPPORTED = {
   message: SPEECH_VOICE_TEXT.unsupported,
   card: { headline: 'Voice needs OpenAI', reason: 'This provider has no voice', hint: 'Use an OpenAI key or switch' },
 } as const;
-const noticeConsentOff = (provider: string) => ({
-  message: SPEECH_VOICE_TEXT.consentOff(provider),
+const noticeConsentOff = (provider: string, plan = false) => ({
+  message: plan ? SPEECH_VOICE_TEXT.consentOffPlan : SPEECH_VOICE_TEXT.consentOff(provider),
   card: { headline: 'Voice is off', reason: 'Turn it on in Settings', hint: 'Hold to speak again' },
 });
 const PROVIDER_DISPLAY: Readonly<Record<string, string>> = { openai: 'OpenAI', openrouter: 'OpenRouter' };
@@ -350,7 +352,7 @@ export class PocketCapSpeechCheckout {
     if (this.live !== undefined && this.client !== undefined) {
       const a = this.live.availability();
       const blocked =
-        !a.ok ? (a.reason === 'no_key' ? NOTICE_NO_KEY : NOTICE_UNSUPPORTED) : !this.consent ? noticeConsentOff(a.provider) : null;
+        !a.ok ? (a.reason === 'no_key' ? NOTICE_NO_KEY : NOTICE_UNSUPPORTED) : !this.consent ? noticeConsentOff(a.provider, a.plan === true) : null;
       if (blocked !== null) {
         const epoch = this.controller.getCardEpoch(); // captured before emitting
         this.clipMs = capture.durationMs;

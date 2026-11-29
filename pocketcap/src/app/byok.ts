@@ -26,7 +26,7 @@ const KEY_ROW: Record<ByokProviderId, string> = {
 };
 
 export const BYOK_COPY = {
-  title: 'Explain with AI',
+  title: 'Your own API key',
   providerLabel: 'Provider',
   row: (p: ByokProviderId): string => KEY_ROW[p],
   placeholder: (p: ByokProviderId): string => `${BYOK_KEY_PREFIX[p]}…`,
@@ -35,11 +35,11 @@ export const BYOK_COPY = {
   /** One line, shown with the key: the same key also reads the spoken purchase. */
   interpret: (p: ByokProviderId): string =>
     `Your ${BYOK_BILLING_NAME[p]} key also reads what you say on the glasses; Two Cents still checks every amount itself.`,
-  /** The section line above the explanation options: the verdict is never the model's. */
-  sectionNote: 'The yes or no always comes from your numbers. With your own API key the AI also reads what you say and words the explanation; Two Cents checks every amount itself.',
+  /** The section line above the AI options: the verdict is never the model's. */
+  sectionNote: 'The yes or no always comes from your numbers. Choose the Two Cents Plan or your own API key: the AI then reads what you say, words the explanation and can chat; Two Cents checks every amount itself. Without either, answers are made on this phone.',
   /** Financial-egress policy, shown with the key. */
   egress:
-    'Explanation facts (amounts, safe-to-spend, shortfall) go to the AI only while the app shows sample data. Once a balance from ether.fi or a wallet is connected, explanations stay on this phone. Reading what you say never sends your balances or budgets.',
+    'With AI on, explanations send only the verdict facts: amount, category, verdict and the safe-to-spend, shortfall and goal numbers worked out from your balances. Transactions, account details and keys are never part of them. Reading what you say sends only your words, never your balances or budgets. AI chat and voice ask for your permission each session.',
   /** Shown only when OpenAI is the selected provider. */
   hint: 'ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).',
   badKey: (p: ByokProviderId): string => `That does not look like a valid ${BYOK_PROVIDER_LABEL[p]} key (it should start with ${BYOK_KEY_PREFIX[p]}).`,
@@ -93,6 +93,8 @@ export async function testByokKey(client: ExplainClient, provider: ByokProviderI
 
 /** Voice (speech to text with the saved key): the session-only consent switch in Settings. */
 export interface ByokVoiceHooks {
+  /** True when voice would run on the Two Cents Plan (no key of your own saved). */
+  usingPlan(): boolean;
   consent(): boolean;
   setConsent(on: boolean): void;
   /** Called with the current state now and on every change (consent, or a "voice is not set up" message). */
@@ -103,7 +105,7 @@ export interface ByokVoiceHooks {
 export interface ByokHooks {
   /** The saved provider and its `prefix…last4` mask, or null when no key is saved. */
   saved(): { readonly provider: ByokProviderId; readonly masked: string } | null;
-  /** Validates, saves encrypted, and turns "Explain with AI" on. Returns false when it could not be saved. */
+  /** Validates, saves encrypted, and switches AI to your own key. Returns false when it could not be saved. */
   save(provider: ByokProviderId, key: string): Promise<boolean>;
   test(): Promise<ByokTestResult>;
   /** Deletes the key from this session and the encrypted store. False when the stored copy could not be deleted (the key stays saved). */

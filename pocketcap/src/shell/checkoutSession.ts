@@ -680,9 +680,11 @@ export class PocketCapCheckoutSession {
    * Decides, synchronously, whether the explanation can leave the device at all. Only a
    * YES/NO checkout with facts, an English locale, non-fixture data, a client and a provider
    * route starts a call (explain.ts re-enforces all but the route/locale gate).
-   * Financial-egress policy: explanation facts (including derived safe-spend and shortfall amounts) may reach a model
-   * ONLY when the snapshot is sample/synthetic data. Any live source (ether.fi, wallet) keeps the explanation on the
-   * device. Interpretation never sends snapshot amounts at all.
+   * Egress policy: when the person chose a plan or their own key, the allowlisted verified facts (amount, category,
+   * verdict, and the derived safe-spend, shortfall and goal-impact amounts) go to that provider, for sample AND real
+   * connected data. Raw transactions, merchants, account identifiers, keys and tokens never do. The verdict is always
+   * the local engine's; the closed-world guard rejects any answer with an invented number. Interpretation never sends
+   * snapshot amounts at all.
    * Called in the same step that replaces `shown`, so no view of the new result is ever
    * emitted with a settled-looking explanation that later turns into PENDING. Returns the
    * provider to call, or null when the explanation is local and already final.
@@ -697,9 +699,6 @@ export class PocketCapCheckoutSession {
       local = this.localExplanation(outcome, 'keyless_fixture', route === 'keyless' ? undefined : route);
     } else if (route === 'keyless' || this.explainClient === undefined) {
       local = this.localExplanation(outcome, 'not_applicable', route === 'keyless' ? undefined : route);
-    } else if (this.state.hasLiveBalance?.() === true) {
-      // A real balance never leaves the device for an explanation, not even as derived facts.
-      local = this.localExplanation(outcome, 'not_applicable', route);
     } else if (outcome.locale !== 'en') {
       local = this.localExplanation(outcome, 'not_applicable', route);
     }
@@ -762,7 +761,7 @@ export class PocketCapCheckoutSession {
 
   /**
    * For the opt-in local ChatGPT-plan mode only (never called by the default app): the strict verified
-   * facts of the CURRENTLY shown, non-stale, English, synthetic YES/NO checkout, plus an identity token.
+   * facts of the CURRENTLY shown, non-stale, English YES/NO checkout, plus an identity token.
    * A caller must re-read this and compare tokens before publishing anything: a new result, recheck
    * or situation change yields a different token (or null), which fences stale answers.
    */
@@ -770,7 +769,7 @@ export class PocketCapCheckoutSession {
     const shown = this.shown;
     const facts = shown?.outcome.facts;
     if (!shown || !facts || shown.kind !== 'CHECKOUT' || (shown.outcome.decision !== 'YES' && shown.outcome.decision !== 'NO')
-      || shown.outcome.locale !== 'en' || this.shownStateKey !== this.stateKey() || this.state.hasLiveBalance?.() === true) return null;
+      || shown.outcome.locale !== 'en' || this.shownStateKey !== this.stateKey()) return null;
     return { facts, token: shown.outcome };
   }
 

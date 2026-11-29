@@ -52,11 +52,14 @@ export const byokSupportsStt = (p: ByokProviderId): boolean => (BYOK_STT_PROVIDE
 
 /** Plain-words voice messages (glasses card, Demo status line and Settings): never a provider's own text. */
 export const VOICE_TEXT = {
-  noKey: "Voice needs your own API key. Add one in Settings, or type what you'd buy.",
+  noKey: "Voice needs the Two Cents Plan or your own API key. Set one up in Settings, or type what you'd buy.",
   unsupported: 'Voice needs an OpenAI key (or switch provider).',
   consentOff: (provider: string): string =>
     `Voice is off. Turn it on in Settings: your voice clip is sent to ${provider} with your key to turn it into text. Two Cents doesn't keep it.`,
   /** The consent sentence, shown with the switch. */
   consent: (provider: string): string =>
     `Your voice clip is sent to ${provider} with your key to turn it into text. Two Cents doesn't keep it.`,
+  /** Same, for the Two Cents Plan (no key of your own): the clip goes to the Two Cents server and its AI provider. */
+  consentPlan: 'Your voice clip is sent to the Two Cents server and its AI provider to turn it into text. Two Cents doesn\'t keep it.',
+  consentOffPlan: 'Voice is off. Turn it on in Settings: your voice clip is sent to the Two Cents server and its AI provider to turn it into text. Two Cents doesn\'t keep it.',
 } as const;

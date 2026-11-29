@@ -274,15 +274,15 @@ describe('BYOK: checkout session', () => {
     expect(x.provider).toBe(provider);
     expect(x.text).toBe('That would push you past your dining limit.');
   });
-  it('live balance connected: no request at all, template stays', async () => {
+  it('live balance connected: the allowlisted facts go out once and the guarded answer is shown', async () => {
     const post = vi.fn(async () => ({ status: 200, body: okBody('Fits.') }));
     const s = make(post, true);
     s.setExplainRoute('openai');
     await s.submitTranscript(phrase('no'), 'fixture');
     await tick(20);
-    expect(post).not.toHaveBeenCalled();
-    expect(s.getView().explanation!.source).toBe('verified_facts_fallback');
-    expect(s.getView().explanation!.providerCalled).toBe(false);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(s.getView().explanation!.providerCalled).toBe(true);
+    expect(s.getView().explanation!.source).toBe('provider');
   });
   it.each([
     ['wrong figure', 'You would still have €9,999.00 left.'],
@@ -423,7 +423,7 @@ describe('BYOK: durable-write failure is reported and rolled back', () => {
   });
 });
 
-describe('financial egress: explanation facts only for sample data, all providers', () => {
+describe('financial egress: only allowlisted verdict facts go out, for sample and live data, all providers', () => {
   const makeFor = (live: boolean | 'sample', provider: ByokProviderId) => {
     const post = vi.fn(async () => ({ status: 200, body: okBody('That would push you past your dining limit.') }));
     const state = new SyntheticSessionState();
@@ -442,19 +442,23 @@ describe('financial egress: explanation facts only for sample data, all provider
     await tick(20);
     expect(post).toHaveBeenCalledTimes(1);
   });
-  it.each(BYOK_PROVIDER_IDS)('%s: a live source (ether.fi or wallet, sample account too) sends no explanation facts at all', async (provider) => {
+  it.each(BYOK_PROVIDER_IDS)('%s: a live source (ether.fi or wallet, sample account too) sends only the allowlisted facts, once', async (provider) => {
     for (const live of [true, 'sample'] as const) {
       const { s, post } = makeFor(live, provider);
       await s.submitTranscript(phrase('no'), 'fixture');
       await tick(20);
-      expect(post).not.toHaveBeenCalled();
-      expect(s.getView().explanation!.providerCalled).toBe(false);
+      expect(post).toHaveBeenCalledTimes(1);
+      const sent = JSON.stringify(post.mock.calls[0]);
+      // The live balance itself is never a field; only derived verdict facts are.
+      expect(sent).not.toContain('500000');
+      expect(sent).not.toMatch(/merchant|iban|token|account/i);
     }
   });
   it('the policy is stated in the Settings copy', () => {
-    expect(BYOK_COPY.egress).toMatch(/only while the app shows sample data/);
-    expect(BYOK_COPY.egress).toMatch(/stay on this phone/);
+    expect(BYOK_COPY.egress).toMatch(/only the verdict facts/);
+    expect(BYOK_COPY.egress).toMatch(/Transactions, account details and keys are never part of them/);
     expect(BYOK_COPY.sectionNote).not.toMatch(/only changes the wording/);
     expect(BYOK_COPY.sectionNote).toMatch(/reads what you say/);
+    expect(BYOK_COPY.sectionNote).toMatch(/Two Cents Plan or your own API key/);
   });
 });

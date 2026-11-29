@@ -742,6 +742,7 @@ function renderApp(
   const hooks: DemoHooks = {
     voiceDisclosure: () => {
       const saved = memory.byok.saved();
+      if (saved === null && memory.isHostedAiActive()) return VOICE_TEXT.consentPlan;
       return saved === null ? VOICE_TEXT.noKey : byokSupportsStt(saved.provider) ? VOICE_TEXT.consent(BYOK_BILLING_NAME[saved.provider]) : VOICE_TEXT.unsupported;
     },
     openSaved: () => {
@@ -982,7 +983,7 @@ async function boot(root: HTMLElement): Promise<void> {
   // The Two Cents plan: created once the encrypted store is read (below). Until then (and in builds without a server) the
   // included AI behaves exactly as before.
   let planCtl: PlanController | null = null;
-  const hostedWanted = (): boolean => byokCred === null && hostedAi.provider() !== null && hostedAi.enabled();
+  const hostedWanted = (): boolean => byokCred === null && hostedAi.provider() !== null;
   // With the server asking for a plan and none usable here, the included AI is not used at all (no request, no 402):
   // the local reader answers, and the plan is mentioned once, in context.
   const isHostedActive = (): boolean => hostedWanted() && (planCtl?.hostedAllowed() ?? true);
@@ -992,7 +993,7 @@ async function boot(root: HTMLElement): Promise<void> {
   };
   // Hosted-AI requests (no own key) carry the subscription id; a 402 plan_required means the plan is missing or ended.
   const transport = createFetchTransport('', async (url, init) => {
-    const hostedCall = /^\/v1\/(?:interpret|explain)$/.test(url) && !('x-user-ai-key' in init.headers);
+    const hostedCall = /^\/v1\/(?:interpret|explain|stt)$/.test(url) && !('x-user-ai-key' in init.headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
     const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
     if (hostedCall && res.status === 402) planCtl?.noteRequired();
@@ -1022,11 +1023,13 @@ async function boot(root: HTMLElement): Promise<void> {
     MOCK_ROUTES
       ? { client: createSttClient(transport) }
       : {
-          client: createLiveSttClient(transport, () => byokCred),
+          client: createLiveSttClient(transport, () => byokCred, () => byokCred === null && isHostedActive()),
           live: {
             availability: () =>
               byokCred === null
-                ? { ok: false, reason: 'no_key' }
+                ? isHostedActive()
+                  ? { ok: true, provider: 'Two Cents', plan: true }
+                  : { ok: false, reason: 'no_key' }
                 : byokSupportsStt(byokCred.provider)
                   ? { ok: true, provider: BYOK_BILLING_NAME[byokCred.provider] }
                   : { ok: false, reason: 'provider_unsupported' },
@@ -1110,6 +1113,7 @@ async function boot(root: HTMLElement): Promise<void> {
           ? {}
           : {
               voice: {
+                usingPlan: () => byokCred === null && isHostedActive(),
                 consent: () => speech.getView().consent,
                 setConsent: (on: boolean) => speech.setConsent(on),
                 subscribe: (listener) =>

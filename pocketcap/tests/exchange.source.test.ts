@@ -602,8 +602,8 @@ describe('credentials are stored encrypted, in their own field', () => {
 
 // ------------------------------------------------------------------ no egress to models
 
-describe('nothing from an exchange ever goes to a model', () => {
-  it('a live session with balances and card spending makes no provider call and carries no merchant or credential anywhere', async () => {
+describe('no merchant, transaction id or credential from an exchange ever goes to a model', () => {
+  it('a live session sends at most the allowlisted verdict facts and carries no merchant or credential anywhere', async () => {
     const posts: unknown[] = [];
     const transport: BffTransport = { post: async (p, payload) => { posts.push({ p, payload }); return { status: 500, body: null }; } };
     const merchants = ['Zeta Bakery 9000', 'Qwerty Cafe'];
@@ -620,9 +620,14 @@ describe('nothing from an exchange ever goes to a model', () => {
     await session.submitTranscript('headphones for 150 euros', 'typed');
     for (let i = 0; i < 20; i += 1) await new Promise((res) => setTimeout(res, 5));
     expect(session.getView().result).not.toBeNull();
-    expect(posts).toEqual([]);
+    // At most one explanation request, and nothing in it identifies a merchant, a transaction or a credential.
+    expect(posts.length).toBeLessThanOrEqual(1);
+    for (const x of posts) expect((x as { p: string }).p).toBe('/v1/explain');
     const everything = JSON.stringify([r.state.snapshot(), r.state.describe(), r.state.liveSpending(), session.getView()]);
-    for (const needle of [...merchants, 'tx-id-777', 'tx-id-778', BP_KEY]) expect(everything, needle).not.toContain(needle);
+    for (const needle of [...merchants, 'tx-id-777', 'tx-id-778', BP_KEY]) {
+      expect(everything, needle).not.toContain(needle);
+      expect(JSON.stringify(posts), needle).not.toContain(needle);
+    }
     // The only requests the exchange source made went to /v1/connect/*.
     expect(r.calls.every((c) => c.provider === 'bitpanda')).toBe(true);
   });

@@ -97,6 +97,29 @@ describe('createLiveSttClient', () => {
     });
   });
 
+  it('on the Two Cents Plan (no key of your own) the clip carries no key headers; the transport adds the plan header', async () => {
+    const { transport, calls } = fake(heard('hola', 'openrouter'));
+    const c = createLiveSttClient(transport, () => null, () => true);
+    const out = await c.transcribe(new Uint8Array(3200), { signal: new AbortController().signal, consent: true, locale: 'es' });
+    expect(out).toEqual({ transcript: 'hola', provider: 'openrouter' });
+    expect(calls[0]!.headers).toEqual({ 'x-pocketcap-stt-consent': 'granted', 'x-pocketcap-locale': 'es' });
+    // With neither a key nor the plan, nothing is sent.
+    const none = createLiveSttClient(transport, () => null, () => false);
+    await expect(none.transcribe(new Uint8Array(3200), { signal: new AbortController().signal, consent: true })).rejects.toBeInstanceOf(BffClientError);
+    expect(calls).toHaveLength(1);
+    // A plan that has ended (402) is reported in plain words, never as a provider message.
+    const ended = fake(async () => ({ status: 402, body: { error: 'plan_required' } }));
+    await expect(createLiveSttClient(ended.transport, () => null, () => true).transcribe(new Uint8Array(3200), { signal: new AbortController().signal, consent: true }))
+      .rejects.toMatchObject({ status: 402 });
+  });
+
+  it('voice copy: the plan sentence names the Two Cents server and its AI provider, never "your key"', () => {
+    expect(VOICE_TEXT.consentPlan).toMatch(/Two Cents server and its AI provider/);
+    expect(VOICE_TEXT.consentPlan).not.toMatch(/your key/);
+    expect(VOICE_TEXT.consentOffPlan).toMatch(/Voice is off/);
+    expect(SPEECH_FAILURE_TEXT.planRequired).toMatch(/Two Cents Plan or trial, or your own API key/);
+  });
+
   it('rejects without any call: no consent, no credential, empty / odd / too long clip', async () => {
     const { transport, calls } = fake(heard('x'));
     const sig = new AbortController().signal;
@@ -180,11 +203,11 @@ describe('voice is not set up: nothing is sent, the person is told why', () => {
     const r = await rig({ reply: heard('x'), credential: null });
     await capture(r);
     await until(() => r.speech.getView().status === 'BLOCKED', 'blocked');
-    expect(r.speech.getView().failure).toBe("Voice needs your own API key. Add one in Settings, or type what you'd buy.");
+    expect(r.speech.getView().failure).toBe("Voice needs the Two Cents Plan or your own API key. Set one up in Settings, or type what you'd buy.");
     expect(r.speech.getView().failure).toBe(VOICE_TEXT.noKey);
     expect(r.calls).toHaveLength(0);
     expect(r.session.getView().result).toBeNull();
-    await until(() => /voice needs a key/i.test(r.controller.getSnapshot().card?.headlineLine ?? ''), 'card');
+    await until(() => /voice needs ai/i.test(r.controller.getSnapshot().card?.headlineLine ?? ''), 'card');
   });
 
   it('provider without speech (Claude): "Voice needs an OpenAI key (or switch provider)." and zero requests', async () => {

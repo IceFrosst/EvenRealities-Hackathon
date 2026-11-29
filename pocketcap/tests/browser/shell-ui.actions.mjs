@@ -347,13 +347,14 @@ async function walk({ page, viewport }) {
     await shot(`app-${scheme}-bills`);
     await page.click(T('tab-settings'));
     const titles = await page.locator(`${T('section-settings')} .pc-summary-title`).allTextContents();
-    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Spending note|Voice shortcuts|Explanation style|Sample profile|Demo mode|About this data', titles.join('|'));
+    check(p('Settings rows in order'), titles.join('|') === 'Money source|Categories & limits|Spending note|Voice shortcuts|AI mode|Sample profile|Demo mode|About this data', titles.join('|'));
     const groups = await page.locator(`${T('section-settings')} .pc-group-title`).allTextContents();
-    check(p('Settings groups: Your money, Explanations, Preview, About'), groups.join('|') === 'Your money|Explanations|Preview|About', groups.join('|'));
+    check(p('Settings groups: Your money, AI, Preview, About'), groups.join('|') === 'Your money|AI|Preview|About', groups.join('|'));
     check(p('Settings rows start closed'), await page.evaluate(() => [...document.querySelectorAll('.pc-settings-list details')].every((d) => !d.open)));
     await screenChecks(page, check, p('settings'));
     await shot(`app-${scheme}-settings`);
     await page.click(`${T('settings-explain')} > summary`);
+    check(p('AI mode: only the plan or your own key, no "On this phone" mode and no demo switch'), /^Your OpenAI key$/.test(await text(T('explain-overview'))) && (await page.locator(T('hosted-ai-toggle')).count()) === 0 && (await page.locator(T('explain-option-device')).count()) === 0 && !/On this phone|Included demo AI/.test(await text(T('section-explain'))));
     check(p('Explanations: plan only here, as coming soon'), /Two Cents plan · coming soon/.test(await text(T('plan-managed'))) && /\$2\/month or \$20\/year/.test(await text(T('plan-managed-status'))));
     await page.click(`${T('settings-explain')} > summary`);
 

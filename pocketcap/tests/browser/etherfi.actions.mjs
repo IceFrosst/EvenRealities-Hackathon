@@ -190,7 +190,7 @@ async function mockFlow(browser, scheme) {
   c('Refresh keeps it connected', /Updated \d/.test(await txt(T('onboarding-summary'))));
   await page.tap(`${T('limitations')} > summary`).catch(() => {});
   const about = await page.evaluate(() => document.querySelector('[data-testid="about-lines"]')?.textContent ?? '');
-  c('About this data separates real from sample', /sample ether\.fi account/.test(about) && /Bills, payday, goals and limits are still a sample/.test(about) && /never sent to an AI/.test(about), about);
+  c('About this data separates real from sample', /sample ether\.fi account/.test(about) && /Bills, payday, goals and limits are still a sample/.test(about) && /never saved/.test(about) && /Keys and account identifiers never go to an AI/.test(about), about);
   await page.evaluate(() => document.querySelector('[data-testid="about-lines"]')?.scrollIntoView());
   await shot('06-about');
   // Relaunch: the ether.fi choice is remembered, the balance is not: Money source asks to reconnect.

@@ -137,11 +137,11 @@ export async function run({ page, viewport }) {
   check('provider picker offers OpenAI / Claude (Anthropic) / OpenRouter, OpenAI first', JSON.stringify(options) === JSON.stringify(PROVIDERS.map((q) => [q.id, q.label])));
   check('password input, no /v1 request so far, Test and Remove hidden', (await page.getAttribute(T('byok-input'), 'type')) === 'password'
     && (await page.isHidden(T('byok-test'))) && (await page.isHidden(T('byok-remove'))) && calls.length === 0 && interpretCalls.length === 0);
-  check('"Explain with AI" is the neutral title, no ChatGPT branding outside the OpenAI hint', (await text(`${T('byok')} > p.pc-item-title`)) === 'Explain with AI'
+  check('"Your own API key" is the neutral title, no ChatGPT branding outside the OpenAI hint', (await text(`${T('byok')} > p.pc-item-title`)) === 'Your own API key'
     && !/ChatGPT/.test((await text(T('byok'))).replace('ChatGPT Pro and Business plans include monthly API credits (platform.openai.com).', '')));
 
-  check('Settings copy states the egress policy and no longer says "only changes the wording"', /only while the app shows sample data/.test(await text(T('byok-egress')))
-    && /stay on this phone/.test(await text(T('byok-egress'))) && !/only changes the wording/.test(await text(T('section-explain'))));
+  check('Settings copy states the egress policy and no longer says "only changes the wording"', /only the verdict facts/.test(await text(T('byok-egress')))
+    && /Transactions, account details and keys are never part of them/.test(await text(T('byok-egress'))) && !/only changes the wording/.test(await text(T('section-explain'))));
 
   for (const [i, P] of PROVIDERS.entries()) {
     const tag = P.id;

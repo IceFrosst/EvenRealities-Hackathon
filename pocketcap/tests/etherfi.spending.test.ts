@@ -497,7 +497,7 @@ describe('the Month summary with live spending', () => {
 });
 
 describe('transactions and merchants never go to a model or the explain route', () => {
-  it('a live session with card spending makes no provider call and carries no merchant anywhere', async () => {
+  it('a live session with card spending sends at most the allowlisted verdict facts and carries no merchant anywhere', async () => {
     const posts: unknown[] = [];
     const transport: BffTransport = {
       post: async (p, payload) => {
@@ -521,7 +521,10 @@ describe('transactions and merchants never go to a model or the explain route', 
     await session.submitTranscript('headphones for 150 euros', 'typed');
     for (let i = 0; i < 20; i += 1) await new Promise((r) => setTimeout(r, 5));
     expect(session.getView().result).not.toBeNull();
-    expect(posts).toEqual([]);
+    // At most one explanation request (derived verdict facts only); no merchant or transaction id is in it.
+    expect(posts.length).toBeLessThanOrEqual(1);
+    for (const x of posts) expect((x as { p: string }).p).toBe('/v1/explain');
+    for (const needle of [...merchants, 'tx-id-777', 'tx-id-778', 'mystery']) expect(JSON.stringify(posts), needle).not.toContain(needle);
 
     // Nothing in the shared state (what the checkout, the facts and the explain payload are built from) names a merchant or a transaction.
     const everything = JSON.stringify([state.snapshot(), state.describe(), state.liveSpending(), session.getView()]);

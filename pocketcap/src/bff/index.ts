@@ -147,12 +147,16 @@ const LIVE_STT_PROVIDERS = ['openai', 'openrouter'] as const;
  * provider and key headers and the app locale as the language hint. The Worker answers `{text, provider}`. Rejects
  * (no call) without consent or without a saved credential. Never retried.
  */
-export function createLiveSttClient(transport: BffTransport, credential: () => ByokCredential | null): SttClient {
+/**
+ * Live speech client. With the person's own key the clip goes with that key; without one it may go on the Two Cents
+ * Plan (`allowPlan`), in which case the transport adds the subscription header and the server uses its own key.
+ */
+export function createLiveSttClient(transport: BffTransport, credential: () => ByokCredential | null, allowPlan: () => boolean = () => false): SttClient {
   return {
     async transcribe(pcm, options) {
       if (options.consent !== true) throw new BffClientError('stt consent required', 0);
       const c = credential();
-      if (c === null) throw new BffClientError('no credential', 0);
+      if (c === null && !allowPlan()) throw new BffClientError('no credential', 0);
       if (pcm.byteLength === 0 || pcm.byteLength > BFF_MAX_STT_BYTES || pcm.byteLength % 2 !== 0) {
         throw new BffClientError('invalid pcm length', 0);
       }
@@ -163,8 +167,7 @@ export function createLiveSttClient(transport: BffTransport, credential: () => B
           headers: {
             [BFF_STT_CONSENT_HEADER]: BFF_STT_CONSENT_VALUE,
             [BFF_STT_LOCALE_HEADER]: options.locale ?? 'en',
-            [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider],
-            [BFF_USER_KEY_HEADER]: c.key,
+            ...(c !== null ? { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } : {}),
           },
         },
         options.signal,

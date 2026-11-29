@@ -15,7 +15,7 @@ mode) needs `scripts/stripe-setup.mjs` run with that account's key and the print
 | `STRIPE_SECRET_KEY` | **wrangler secret** | `sk_test_…` or `sk_live_…` (a restricted `rk_…` key also works). Never in a file, never logged. |
 | `STRIPE_PRICE_ID` | var | printed by `scripts/stripe-setup.mjs` |
 | `STRIPE_MODE` | var | `test` (default) or `live`. The **only** flag behind the app's "Test mode — no real charge. Use card 4242 4242 4242 4242." line. A key that does not match the mode (live key + `test`) disables billing, so a real charge can never sit behind a "no real charge" label. |
-| `PLAN_GATE` | var | `1` = hosted AI needs a trial/plan (below). Default `0` in `wrangler.toml`. |
+| `PLAN_GATE` | var | `1` = the plan's AI needs a trial/plan (below). `"1"` in `wrangler.toml`; takes effect only with billing configured. |
 | `BILLING_DAILY_CAP` | var | separate `billing` daily counter (default 2000) for every Stripe call |
 
 Billing is **off** until the secret and price id are both set and match the mode. Exposure for the app: `GET /health`
@@ -53,19 +53,20 @@ Gate (`planGate` in `src/index.ts`) is active **only when** billing is configure
 server-funded AI key, nothing else:
 - `POST /v1/interpret` without BYOK headers (hosted OpenRouter or OpenAI key);
 - `POST /v1/explain` without BYOK headers when it would use the server key (`provider: openrouter` or `openai`);
-- `POST /v1/stt` on its server-key branch, which exists only if `STT_SERVER_KEY_ENABLED=1` (off by default; BYOK speech is never gated).
+- `POST /v1/chat` without BYOK headers (the plan's AI, live and sample data);
+- `POST /v1/stt` on its server-key branch, which exists only if `STT_SERVER_KEY_ENABLED=1` (BYOK speech is never gated).
 
 Needs header `x-two-cents-sub: sub_…` of a Two Cents subscription that is `trialing` or `active`; otherwise `402 {"error":"plan_required"}` (a missing/malformed header, an unknown/foreign/ended subscription). Stripe failure while checking → 502/504. The gate runs before the daily-cap counter, so refused requests do not use the AI cap. Status is cached **10 minutes** in `caches.default`, keyed by Stripe mode and subscription id (so a test-mode entry is never used in live mode). An unknown or foreign id is remembered as a **negative entry for 5 minutes**, so repeating a bogus `x-two-cents-sub` makes one Stripe call, not one per request. A Stripe call happens only on a miss and is counted on the `billing` counter; `status`, `confirm` and `cancel` refresh the cache. Note `caches.default` is a no-op on `*.workers.dev` hostnames; it caches only on a custom domain, where the cap above is otherwise the only limit.
 
 Never gated: requests with the user's own key (BYOK headers, including BYOK `/v1/stt`), `/v1/fx/rates`, `/v1/etherfi/*`, `/v1/connect/*`, `/health`, and the app's local reader / sample data (no request at all).
-**Judge demo:** the code has no separate "judge" route; the free/demo path is the hosted demo AI above. It stays fully open while `PLAN_GATE` is not `1` (the default), and judges can also just start the test-mode trial with 4242. The app itself never calls the hosted AI when `planRequired` is true and no usable plan is stored (it uses the local reader), so users do not see 402s.
+**Judge demo:** there is no separate "judge" route and no free demo AI: judges either start the test-mode trial (card `4242 4242 4242 4242`, no real charge) or use their own API key. With `PLAN_GATE=1` and billing configured, the app never calls the plan's AI without a usable plan (it answers on-device), so users do not see 402s.
 
 ## Deploy
 1. `cd backend && STRIPE_SECRET_KEY=sk_test_… node scripts/stripe-setup.mjs` → prints only the price id (idempotent; finds/creates Product "Two Cents plan" and a USD 200-cent monthly Price with lookup key `two-cents-monthly`; refuses an existing price with other terms).
 2. `wrangler secret put STRIPE_SECRET_KEY`; set vars `STRIPE_PRICE_ID` (from step 1) and `STRIPE_MODE=test` in `wrangler.toml` (or the dashboard).
 3. Stripe dashboard (test mode): Settings > Billing > Customer portal: save a configuration (allow payment-method updates; cancellation is done in-app), else `portal` fails with 502.
-4. Optionally `PLAN_GATE=1` once the plan should be required for the hosted AI. `npm --prefix ../pocketcap run build && wrangler deploy`.
-5. Preview deployments must explicitly target `two-cents-preview`, stay in `STRIPE_MODE=test` with `PLAN_GATE=0`, and use a separate rate-limit namespace (reserved for this preview: `731127`, not production's `7311`). Use a temporary copy of `wrangler.toml` in `backend/` with that namespace replaced, and pass it as `wrangler deploy --config <copy> --name two-cents-preview`; do not deploy the temporary config to production.
+4. `PLAN_GATE=1` (the committed default) requires a trial or plan for the plan's AI; it only works once the Stripe secret above is set on that Worker. `npm --prefix ../pocketcap run build && wrangler deploy`.
+5. Preview deployments must explicitly target `two-cents-preview`, stay in `STRIPE_MODE=test` (use `PLAN_GATE=0` only for an open scratch demo), and use a separate rate-limit namespace (reserved for this preview: `731127`, not production's `7311`). Use a temporary copy of `wrangler.toml` in `backend/` with that namespace replaced, and pass it as `wrangler deploy --config <copy> --name two-cents-preview`; do not deploy the temporary config to production.
 6. Going live later requires owner approval: new live key + `node scripts/stripe-setup.mjs` with it, secret, `STRIPE_PRICE_ID`, `STRIPE_MODE=live` (the label disappears; tax/terms/refund policy are outside this change).
 
 ## Known limits

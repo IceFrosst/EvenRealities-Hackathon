@@ -190,7 +190,7 @@ describe('M4 phone UI structure (view.ts)', () => {
     // Empty-state next steps: a sample check (browser preview) or how to ask on the glasses.
     expect(view).toContain('`${prefix}-try`');
     expect(view).toContain('`${prefix}-howto`');
-    for (const prefix of ['settings-group-', 'cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'renewal-confirm-', 'renewal-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-', 'explain-option-']) {
+    for (const prefix of ['settings-group-', 'cash-entry-undo-', 'wish-recheck-', 'wish-result-', 'wish-status-', 'renewal-confirm-', 'renewal-dismiss-', 'cap-edit-', 'cap-remove-', 'cap-row-', 'summary-', 'screen-', 'tab-', 'spending-', 'panel-']) {
       expect(view, prefix).toContain(`\`${prefix}\${`);
     }
   });
@@ -235,11 +235,11 @@ describe('M4 phone UI structure (view.ts)', () => {
       expect(view).toContain(`'${id}'`);
     }
     expect(view).toContain("group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),");
-    expect(view).toContain("group('explain', 'Explanations', explainSection),");
+    expect(view).toContain("group('explain', 'AI', explainSection),");
     expect(view).toContain("group('preview', 'Preview', profileSection, demoSection),");
     expect(view).toContain("group('about', 'About', aboutSection),");
     expect(view).not.toContain("'Phrases'");
-    for (const title of ["'Money source'", "'Categories & limits'", "'Voice shortcuts'", "'Sample profile'", "'Explanation style'", "'About this data'", "'Demo mode'"]) {
+    for (const title of ["'Money source'", "'Categories & limits'", "'Voice shortcuts'", "'Sample profile'", "'AI mode'", "'About this data'", "'Demo mode'"]) {
       expect(view).toContain(title);
     }
     expect(view).not.toMatch(/'details',\s*\{[^}]*open/);

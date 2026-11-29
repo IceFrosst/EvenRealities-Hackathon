@@ -1,9 +1,12 @@
 /**
- * Optional server-funded demo AI discovery + toggle state.
+ * Discovery of the Two Cents Plan's hosted AI.
  * Probes same-origin GET /health once on boot: only when the Two Cents Worker explicitly advertises
- * `hostedAi: 'openrouter' | 'openai'` does the included demo AI become available. Without a server
- * (static preview, offline, or test mocks returning `{ ok: true }`) this stays null and the app
- * remains 100% keyless with zero /v1/interpret or /v1/explain requests.
+ * `hostedAi: 'openrouter' | 'openai'` can the plan's AI be used. Without a server (static preview, offline, or
+ * test mocks returning `{ ok: true }`) this stays null and the app makes zero /v1/interpret or /v1/explain
+ * requests (it answers with the on-device parser and templates).
+ *
+ * There are exactly two AI modes: the plan, or the person's own key (BYOK). There is no separate on/off switch:
+ * on-device parsing and templates are only the automatic fallback.
  *
  * Security/privacy: holds NO keys and NO provider URLs. Any saved BYOK key always takes precedence.
  */
@@ -13,9 +16,6 @@ export type HostedAiProvider = 'openrouter' | 'openai';
 export interface HostedAiHooks {
   /** Provider advertised by the same-origin server's /health, or null when unavailable. */
   provider(): HostedAiProvider | null;
-  /** Whether the included demo AI is turned on (paused automatically while a BYOK key is saved). */
-  enabled(): boolean;
-  setEnabled(on: boolean): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -25,19 +25,12 @@ export interface HostedAiController extends HostedAiHooks {
 
 export function createHostedAiController(initial: HostedAiProvider | null = null): HostedAiController {
   let available: HostedAiProvider | null = initial;
-  let on = true;
   const listeners = new Set<() => void>();
   const notify = (): void => {
     for (const l of listeners) l();
   };
   return {
     provider: () => available,
-    enabled: () => on,
-    setEnabled(next: boolean): void {
-      if (on === next) return;
-      on = next;
-      notify();
-    },
     setAvailable(provider: HostedAiProvider | null): void {
       if (available === provider) return;
       available = provider;

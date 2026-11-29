@@ -22,10 +22,12 @@ Built for **Heads Up: Even Realities Hackathon** (Track 04 — AI Assistants & W
 Most AI finance prototypes ask an LLM to read your bank statement and do math. Two Cents separates **math** from **language**:
 
 1. **100% deterministic local engine:** Safe-to-spend, event-time solvency (checking bills in chronological order before payday), protected savings goals, category caps, and bounded reconciliation (`safeMin`/`safeMax`) all run locally on-device in integer minor units (`EUR`, `USD`, `GBP`). No floating-point money math, and an LLM can never flip a verdict or alter an amount.
-2. **Fail-closed privacy boundary:**
-   - **Keyless / local mode:** Zero network calls. On-device parser + localized templates answer immediately.
-   - **Live connected accounts** (read-only ether.fi, Bitpanda, Coinbase, Bybit, public wallet): Real balances stay on-device. Checkout explanations stay on-device when live data is active, and shared demo-key AI chat is strictly limited to synthetic sample data.
-   - **Encrypted local persistence:** Setup, bills, cash entries, and optional BYOK keys are encrypted on-device; Worker responses use `Cache-Control: no-store` and never log prompts, transcripts, keys, or balances.
+2. **Two AI modes, both optional, and a fail-closed privacy boundary:**
+   - **Two Cents Plan** ($2/month after a 14-day free trial; Stripe **test mode** in this build): the Worker's AI reads what you say, words the explanation, answers read-only chat questions, and transcribes voice, on real connected accounts as well as on sample data.
+   - **Your own API key (BYOK):** OpenAI, Anthropic or OpenRouter, no subscription, same features.
+   - Neither is required: the deterministic engine still answers every purchase, with an on-device parser and templates as the automatic offline fallback.
+   - **What leaves the device:** only what a feature needs, only with a mode chosen. Purchase parsing sends the words (never balances); a checked purchase's explanation sends the allowlisted verdict facts (amount, category, verdict, and the safe-to-spend numbers derived from your balance, never raw transactions or account identifiers); AI chat and voice ask for your permission each session. Read-only bank/exchange credentials never go to an AI.
+   - **Encrypted and stateless:** setup, bills, cash entries, the spending note and any own key are encrypted on-device; Worker responses use `Cache-Control: no-store` and never log prompts, transcripts, keys or balances.
 3. **Zero-framework, high-test footprint:** `pocketcap/` has 2 runtime dependencies (`@evenrealities/even_hub_sdk`, `jose`); `backend/` and `relay/` have 0 runtime dependencies. Covered by **82 Vitest test files** (68 frontend + 14 backend) plus Playwright desktop/mobile walkthroughs.
 
 ---
@@ -48,7 +50,7 @@ Most AI finance prototypes ask an LLM to read your bank statement and do math. T
   [ Cloudflare Worker (backend/) ]              [ Vercel Relay (relay/) ]
   - Serves static SPA + /v1/* API               - Zero-dep egress proxy for
   - /v1/interpret & /v1/explain (strict schema)   ether.fi MCP (403 on CF)
-  - /v1/chat (BYOK live/sample; hosted sample-only)
+  - /v1/chat (plan or BYOK; live and sample data)
   - /v1/stt (BYOK opt-in PCM -> WAV)
   - /v1/fx/rates, /v1/billing/*, /v1/connect/*
 ```

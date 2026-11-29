@@ -341,7 +341,7 @@ describe('live balance in the session state', () => {
     await session.submitTranscript('headphones for 20 euros', 'typed');
     expect(session.getView().result?.decision).not.toBe('REFRESH_REQUIRED');
   });
-  it('the balance never goes to a model or the explanation route', async () => {
+  it('the raw balance never goes to a model; only the derived verdict facts reach the explanation route', async () => {
     const posts: unknown[] = [];
     const transport: BffTransport = {
       post: async (p, payload) => {
@@ -365,8 +365,11 @@ describe('live balance in the session state', () => {
     posts.length = 0;
     const view = await mk(true);
     expect(view.result).not.toBeNull();
-    expect(posts).toEqual([]);
-    expect(view.explanation?.providerCalled ?? false).toBe(false);
+    expect(posts.length).toBe(1);
+    expect((posts[0] as { p: string }).p).toBe('/v1/explain');
+    // The live balance (123457 cents) is never a field of the request; only derived verdict facts are.
+    expect(JSON.stringify(posts)).not.toContain('123457');
+    expect(view.explanation?.providerCalled ?? false).toBe(true);
   });
   it('the sources modules import no model, explanation or speech code', () => {
     const dir = path.resolve(import.meta.dirname, '../src/sources');

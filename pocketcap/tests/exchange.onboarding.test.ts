@@ -94,7 +94,9 @@ describe('data labels', () => {
     expect(about).toMatch(/Only settled card purchases count/);
     expect(about).toMatch(/pending ones are shown but not counted/);
     expect(about).toMatch(/Bills, payday, goals and limits are still a sample/);
-    expect(about).toMatch(/never saved and never sent to an AI/);
+    expect(about).toMatch(/never saved/);
+    expect(about).toMatch(/Keys and account identifiers never go to an AI/);
+    expect(about).toMatch(/AI chat sends more, such as recent spending, only after you allow it/);
     expect(about).toMatch(/beta: not yet tested with a real account/);
     expect(aboutLines({ kind: 'exchange', provider: 'bitpanda' }).join(' ')).not.toMatch(/beta/);
     expect(statusLines(src).join(' ')).toMatch(/updated 14:05[^]*never saved/);

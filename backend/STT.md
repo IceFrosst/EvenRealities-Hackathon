@@ -1,6 +1,6 @@
 # Speech to text (`POST /v1/stt`)
 
-Real speech to text for Two Cents with the user's **own** API key (BYOK). The Worker receives one short clip of raw PCM,
+Real speech to text for Two Cents, with the user's **own** API key (BYOK) or the Two Cents Plan (§5). The Worker receives one short clip of raw PCM,
 wraps it in a WAV container in memory, and sends it with the user's key to the provider's **pinned** transcription URL
 and **pinned** model. It returns `{ text, provider }` and nothing else. All facts below were read on the official pages
 on **2026-11-26**; verify again before changing a pin.
@@ -117,14 +117,15 @@ whitespace collapsed, trimmed, capped at **300** characters (by code point). No 
 upstream status number on failure), stored, cached (`cache-control: no-store`) or echoed. CORS allow-headers include
 `x-pocketcap-stt-consent` and `x-pocketcap-locale`.
 
-## 5. Server-key path (managed plan): built, **OFF**
-Billing does not exist yet. A flag, `STT_SERVER_KEY_ENABLED`, controls whether a request **without** a user key may use the server's
-`OPENAI_API_KEY` for speech.
-- Default (unset, or anything other than exactly `"1"`): such a request gets `401 key_required`; `OPENAI_API_KEY` is **never** used for speech.
-- When set to `"1"` (future managed plan): the request uses `OPENAI_API_KEY` with the pinned OpenAI URL and model, counts toward the
-  existing global `DAILY_REQUEST_CAP` (the `openai` daily counter), and upstream failures are not remapped to `key_rejected`/`key_quota`
-  (the user's key is not involved): 502. Missing server key: 503.
-- Turn it on only together with whatever gates the managed plan (identity/billing); nothing in this repo does that yet.
+## 5. Server-key path (Two Cents Plan)
+`STT_SERVER_KEY_ENABLED=1` lets a request **without** a user key use the Worker's own AI key: **OpenRouter** (`OPENROUTER_API_KEY`,
+`openai/gpt-transcribe`) when set, otherwise `OPENAI_API_KEY` (`gpt-transcribe`).
+- Default (unset, or anything other than exactly `"1"`): such a request gets `401 key_required`; no server key is ever used for speech.
+- Enabled: the request needs a trialing/active plan when `PLAN_GATE=1` and billing is configured (header `x-two-cents-sub`, else
+  `402 plan_required`), counts toward the global `DAILY_REQUEST_CAP` on the hosted provider's counter (`openrouter` or `openai`), and
+  upstream failures are never remapped to `key_rejected`/`key_quota` (the user's key is not involved): generic `502`. No hosted server key
+  configured: `401 key_required`.
+- BYOK requests bypass the plan gate and the server cap. The audio is never stored or logged, with either mode.
 
 ## 6. Open risks
 - **Packaged app origin (UNVERIFIED, needs a real-device check).** What the docs say: the app is "a WebView the Even Realities App hosts"

@@ -45,7 +45,6 @@ import { centsToInput, eur as formatMoney, eurCompact as formatMoneyCompact, iso
 import { categoryBadge, icon, neutralBadge, tabIcon, toneFor, type IconName } from './icons.ts';
 import { billStrip, burnUp, dayCalendar, milledRing, miniRing, ringChart } from './charts.ts';
 import {
-  EXPLANATION_OPTIONS,
   howToAsk,
   NOT_ADVICE,
   PHONE_LIMITATIONS,
@@ -115,7 +114,7 @@ export interface MountOptions {
   readonly sampleCheck?: () => void;
   /** Settings > About this data > Reset app data (after an in-app confirm). Without it the button is not shown. */
   readonly resetData?: () => void;
-  /** Settings > Explanation style > "Explain with AI" (your own OpenAI, Claude or OpenRouter key). Without it the block is not shown. */
+  /** Settings > AI mode > "Your own API key" (your own OpenAI, Claude or OpenRouter key). Without it the block is not shown. */
   readonly byok?: ByokHooks;
   /** Optional server-funded demo AI discovered via /health. Hidden when unavailable. */
   readonly hostedAi?: HostedAiHooks;
@@ -1277,59 +1276,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   );
   const sourceDetails = sourceSection.querySelector('details') as HTMLDetailsElement;
 
-  const explainSummaryMeta = el('span', { className: 'pc-summary-meta', testId: 'explain-overview', text: 'On this phone' });
-  const deviceOptionTag = el('span', { className: 'pc-tag', text: EXPLANATION_OPTIONS[0]!.status });
-  const deviceOptionRow = el(
-    'li',
-    { testId: `explain-option-${EXPLANATION_OPTIONS[0]!.id}`, attrs: { 'data-status': 'current' } },
-    el(
-      'div',
-      { className: 'pc-item' },
-      el('span', { className: 'pc-item-title', text: EXPLANATION_OPTIONS[0]!.title }),
-      el('span', { className: 'pc-item-meta', text: EXPLANATION_OPTIONS[0]!.detail }),
-    ),
-    deviceOptionTag,
-  );
-  const hostedAiMeta = el('span', {
-    className: 'pc-item-meta',
-    text: 'Funded for this demo. Reads what you say and words sample explanations; your numbers still decide.',
-  });
-  const hostedAiSwitch = el('button', {
-    className: 'pc-switch',
-    testId: 'hosted-ai-toggle',
-    text: 'On',
-    attrs: { type: 'button', role: 'switch', 'aria-checked': 'true', 'aria-labelledby': 'pc-h-hosted-ai' },
-  });
-  hostedAiSwitch.addEventListener('click', () => {
-    if (!options.hostedAi || options.byok?.saved() !== null) return;
-    options.hostedAi.setEnabled(!options.hostedAi.enabled());
-  });
-  const hostedAiRow = el(
-    'li',
-    { testId: 'hosted-ai-row', attrs: { 'data-status': 'current' } },
-    el(
-      'div',
-      { className: 'pc-item' },
-      el('span', { className: 'pc-item-title', text: 'Included demo AI', attrs: { id: 'pc-h-hosted-ai' } }),
-      hostedAiMeta,
-    ),
-    hostedAiSwitch,
-  );
-  hostedAiRow.hidden = true;
-  const explainRows = el(
-    'ul',
-    { className: 'pc-list pc-options' },
-    hostedAiRow,
-    deviceOptionRow,
-    ...EXPLANATION_OPTIONS.slice(1).map((o) =>
-      el(
-        'li',
-        { testId: `explain-option-${o.id}`, attrs: { 'data-status': o.status === 'In use' ? 'current' : 'soon' } },
-        el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title', text: o.title }), el('span', { className: 'pc-item-meta', text: o.detail })),
-        el('span', { className: 'pc-tag', text: o.status }),
-      ),
-    ),
-  );
+  const explainSummaryMeta = el('span', { className: 'pc-summary-meta', testId: 'explain-overview', text: 'Not set up' });
   const plan = el(
     'div',
     { className: 'pc-plan', testId: 'plan-managed' },
@@ -1398,33 +1345,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const saved = options.byok?.saved() ?? null;
     const hostedProv = options.hostedAi?.provider() ?? null;
     const pv = options.plan?.view();
-    // PLAN_GATE: the included AI is paused (answers are read on this phone) until a trial/plan or the person's own key.
+    // PLAN_GATE: the plan's AI is paused (answers are read on this phone) until a trial/plan or the person's own key.
     const planPaused = pv?.config?.planRequired === true && !planIsUsable(pv.plan, Date.now());
-    const hostedOn = hostedProv !== null && (options.hostedAi?.enabled() ?? false) && !planPaused;
-    hostedAiRow.hidden = hostedProv === null;
-    if (hostedProv !== null) {
-      const activeHosted = saved === null && hostedOn;
-      hostedAiRow.dataset.status = activeHosted ? 'current' : 'soon';
-      hostedAiSwitch.setAttribute('aria-checked', String(activeHosted));
-      setBlocked(hostedAiSwitch, saved !== null);
-      setText(hostedAiSwitch, saved !== null ? 'Paused' : planPaused ? 'Needs plan' : hostedOn ? 'On' : 'Off');
-      setText(
-        hostedAiMeta,
-        saved !== null
-          ? 'Paused while your own key is saved.'
-          : planPaused
-            ? 'Needs the Two Cents plan or your own key. Until then answers are read on this phone.'
-            : hostedOn
-            ? 'Funded for this demo. Reads what you say and words sample explanations; your numbers still decide.'
-            : 'Off. Everything stays on this phone.',
-      );
-    }
-    const localOnly = saved === null && !hostedOn;
-    deviceOptionRow.dataset.status = localOnly ? 'current' : 'soon';
-    setText(deviceOptionTag, localOnly ? 'In use' : 'Fallback');
     setText(
       explainSummaryMeta,
-      saved !== null ? BYOK_PROVIDER_LABEL[saved.provider] : hostedOn ? 'Included demo AI' : 'On this phone',
+      saved !== null ? `Your ${BYOK_PROVIDER_LABEL[saved.provider]} key` : hostedProv !== null ? (planPaused ? 'Two Cents Plan · needs trial' : 'Two Cents Plan') : 'Not set up',
     );
   };
   // Voice with the saved key: one session-only switch (the clip goes to the provider with the user's key, never kept).
@@ -1447,11 +1372,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   byokVoice.hidden = voice === undefined;
   const paintVoice = (consent: boolean, message: string | null): void => {
     const saved = options.byok?.saved() ?? null;
-    const supported = saved !== null && byokSupportsStt(saved.provider);
+    const usingPlan = saved === null && (voice?.usingPlan() ?? false);
+    const supported = usingPlan || (saved !== null && byokSupportsStt(saved.provider));
     setText(
       byokVoiceNote,
       saved === null
-        ? 'Voice needs your own API key. Add one above, or type what you’d buy.'
+        ? usingPlan
+          ? VOICE_TEXT.consentPlan
+          : 'Voice needs the Two Cents Plan or your own API key. Start the trial, add a key above, or type what you’d buy.'
         : supported
           ? VOICE_TEXT.consent(BYOK_BILLING_NAME[saved.provider])
           : VOICE_TEXT.unsupported,
@@ -1605,7 +1533,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   let planHost: HTMLElement | null = null;
   const unsubscribePlan = planHooks?.onChange(() => {
     renderPlan();
-    renderExplainMode(); // a plan starting or ending changes whether the included AI is on
+    renderExplainMode(); // a plan starting or ending changes whether the plan's AI is on
+    paintVoice(voiceState.consent, voiceState.message); // ...and whether voice can run on it
   });
 
   const explainSection = el(
@@ -1614,11 +1543,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     disclosure(
       'settings-explain',
       'pc-h-explain',
-      'Explanation style',
+      'AI mode',
       explainSummaryMeta,
       'explain',
       el('p', { className: 'pc-note', text: BYOK_COPY.sectionNote, testId: 'explain-section-note' }),
-      explainRows,
       byokBlock,
       plan,
       // Empty by default; filled only by the opt-in local ChatGPT-plan mode (owner-run dev server).
@@ -1787,7 +1715,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
       privacyCard,
       group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),
-      group('explain', 'Explanations', explainSection),
+      group('explain', 'AI', explainSection),
       group('preview', 'Preview', profileSection, demoSection),
       group('about', 'About', aboutSection),
     ),
@@ -1803,21 +1731,15 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     chatBody.replaceChildren();
     const saved = options.byok?.saved() ?? null;
     const hostedProv = options.hostedAi?.provider() ?? null;
-    const hostedEnabled = options.hostedAi?.enabled() ?? false;
     const pv = options.plan?.view();
     const planPaused = pv?.config?.planRequired === true && !planIsUsable(pv.plan, Date.now());
-    const hostedOn = saved === null && hostedProv !== null && hostedEnabled && !planPaused;
+    const hostedOn = saved === null && hostedProv !== null && !planPaused;
     if (saved === null && !hostedOn) {
       if (hostedProv !== null && planPaused) {
         chatBody.append(
           el('p', { text: 'Start your 14-day free trial to use AI chat, or save your own AI key in Settings.' }),
           button(PLAN_COPY.start, 'chat-plan-setup', () => openPlan(), 'pc-primary'),
           button('Set up AI key', 'chat-setup', () => openByok()),
-        );
-      } else if (hostedProv !== null && !hostedEnabled) {
-        chatBody.append(
-          el('p', { text: 'Included AI is turned off in Settings. Turn it on or save your own AI key to use chat.' }),
-          button('Open Settings', 'chat-setup', () => goTo('settings', false)),
         );
       } else {
         chatBody.append(el('p', { text: 'Save your own AI key in Settings to set up chat.' }), button('Set up AI key', 'chat-setup', () => goTo('settings', false)));

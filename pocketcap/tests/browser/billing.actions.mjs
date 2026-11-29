@@ -248,7 +248,8 @@ export async function run({ page, viewport }) {
     check('plan ended: no hosted request is made; the plan is mentioned once, in context', calls.interpret.length === n1 && /needs the plan or your own key/.test(await text(T('plan-notice-text'))));
     await page.click(T('plan-notice-dismiss'));
     await page.click(T('tab-settings'));
-    check('Settings > Explanation style says the included AI needs the plan (not "On")', (await text(T('hosted-ai-toggle'))) === 'Needs plan', await text(T('hosted-ai-toggle')));
+    await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
+    check('Settings > AI mode says the plan needs a trial (there is no on/off switch or "On this phone" mode)', /^Two Cents Plan · needs trial$/.test(await text(T('explain-overview'))) && (await page.locator(T('hosted-ai-toggle')).count()) === 0 && (await page.locator(T('explain-option-device')).count()) === 0, await text(T('explain-overview')));
     await page.click(T('tab-home'));
     await page.fill(T('transcript-input'), 'coffee 4.50 euros');
     await page.click(T('check-button'));

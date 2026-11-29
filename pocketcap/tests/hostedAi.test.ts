@@ -41,23 +41,17 @@ describe('probeHostedAi', () => {
 });
 
 describe('createHostedAiController', () => {
-  it('starts unavailable, notifies on availability and toggle, and stops notifying after unsubscribe', () => {
+  it('starts unavailable, notifies on availability changes, and stops notifying after unsubscribe', () => {
     const c = createHostedAiController();
-    const seen: Array<[string | null, boolean]> = [];
-    const unsub = c.subscribe(() => seen.push([c.provider(), c.enabled()]));
+    const seen: Array<string | null> = [];
+    const unsub = c.subscribe(() => seen.push(c.provider()));
     expect(c.provider()).toBeNull();
-    expect(c.enabled()).toBe(true);
     c.setAvailable('openrouter');
     c.setAvailable('openrouter'); // no-op duplicate
-    c.setEnabled(false);
-    c.setEnabled(true);
+    c.setAvailable('openai');
     unsub();
-    c.setEnabled(false);
-    expect(seen).toEqual([
-      ['openrouter', true],
-      ['openrouter', false],
-      ['openrouter', true],
-    ]);
+    c.setAvailable(null);
+    expect(seen).toEqual(['openrouter', 'openai']);
   });
 });
 
@@ -102,7 +96,7 @@ describe('hosted demo AI orchestration with PocketCapCheckoutSession', () => {
     }
     let byokCred: ByokCredential | null = opts.byok ?? null;
     const hostedAi = createHostedAiController(opts.hosted ?? null);
-    const isHostedActive = () => byokCred === null && hostedAi.provider() !== null && hostedAi.enabled();
+    const isHostedActive = () => byokCred === null && hostedAi.provider() !== null;
     const activeInterpretCred = () => (byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true } : null);
     const controller = new PocketCapShellController({ adapter: new BrowserHarnessBridgeAdapter() });
     const session = new PocketCapCheckoutSession(controller, {
@@ -148,7 +142,7 @@ describe('hosted demo AI orchestration with PocketCapCheckoutSession', () => {
     expect(view.explanation?.text).toBe('This would put your goal at risk.');
   });
 
-  it('enforces financial-egress policy on hosted AI: live balance sends zero /v1/explain calls and no balance in /v1/interpret', async () => {
+  it('on the plan with a real balance: /v1/interpret never carries amounts, /v1/explain carries only the allowlisted verdict facts', async () => {
     const h = await harness({ hosted: 'openrouter', liveBank: true });
     await h.session.submitTranscript('Headphones for 150 euros', 'typed');
     await tick(30);
@@ -156,10 +150,13 @@ describe('hosted demo AI orchestration with PocketCapCheckoutSession', () => {
     const interp = h.calls.filter((c) => c.path === BFF_INTERPRET_PATH);
     const expl = h.calls.filter((c) => c.path === BFF_EXPLAIN_PATH);
     expect(interp).toHaveLength(1);
-    expect(expl).toHaveLength(0);
+    expect(expl).toHaveLength(1);
     expect(JSON.stringify(interp[0]!.json)).not.toMatch(/500000|balance|safeBefore|safeAfter/i);
-    expect(h.session.getView().explanation?.providerCalled).toBe(false);
-    expect(h.session.getView().explanation?.source).toBe('verified_facts_fallback');
+    // The explain request has exactly the verdict-fact fields; the live balance (500000 cents) is not one of them.
+    const facts = (expl[0]!.json as { facts: Record<string, unknown> }).facts;
+    expect(Object.keys(facts).sort()).toEqual(['amountCents', 'categoryId', 'currency', 'dataMode', 'goalImpactCents', 'preExistingShortfallCents', 'projectedShortfallCents', 'reasonCode', 'safeAfterCents', 'safeBeforeCents', 'verdict']);
+    expect(JSON.stringify(expl[0]!.json)).not.toContain('500000');
+    expect(h.session.getView().explanation?.providerCalled).toBe(true);
   });
 
   it('BYOK key takes precedence over hosted AI and adds x-user-ai-* headers; removing BYOK returns to hosted AI', async () => {
@@ -180,9 +177,8 @@ describe('hosted demo AI orchestration with PocketCapCheckoutSession', () => {
     expect(h.session.getView().interpretation).toEqual({ provider: 'openrouter', mode: 'READ_BY_PROVIDER', hosted: true });
   });
 
-  it('turning Included demo AI off makes zero /v1 requests', async () => {
-    const h = await harness({ hosted: 'openrouter' });
-    h.hostedAi.setEnabled(false);
+  it('with neither the plan nor a key, zero /v1 requests are made and the on-device parser and templates answer', async () => {
+    const h = await harness({ hosted: null });
     await h.session.submitTranscript('Headphones for 150 euros', 'typed');
     await tick(30);
     expect(h.calls).toHaveLength(0);

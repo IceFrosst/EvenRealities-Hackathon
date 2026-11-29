@@ -13,7 +13,6 @@ import { SUPPORTED_LOCALES } from '../src/contracts/index.ts';
 import { COPY } from '../src/onboarding/index.ts';
 import {
   DECISION_WORDS,
-  EXPLANATION_OPTIONS,
   INTERNAL_WORDS,
   NOT_ADVICE,
   PHONE_LIMITATIONS,
@@ -279,7 +278,6 @@ describe('sample data is disclosed once per surface', () => {
       ...sentences(onboardingView),
       ...Object.values(COPY).flatMap((v) => (Array.isArray(v) ? v : [v])),
       ...PHONE_LIMITATIONS,
-      ...EXPLANATION_OPTIONS.flatMap((o) => [o.title, o.detail, o.status]),
       PLAN_TITLE,
       PLAN_DETAIL,
       ...Object.values(SAVED_REASON),

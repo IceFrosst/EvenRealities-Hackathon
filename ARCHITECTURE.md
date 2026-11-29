@@ -9,7 +9,7 @@ App source lives in `pocketcap/` (original working codename). Backend lives in `
 ```text
 Spoken / Typed Purchase ("coffee 4.50 euros")
         │
-        ├──► Optional AI parse (/v1/interpret -> openai/gpt-6-luna)
+        ├──► Voice (/v1/stt) and AI parse (/v1/interpret -> openai/gpt-6-luna), plan or own key
         │      • Receives ONLY: transcript, locale, currency, allowed category IDs
         │      • NEVER receives balances, transactions, goals, or bills
         │      • Validated strictly on-device; transport errors fall back to local parser
@@ -25,23 +25,27 @@ Local Deterministic Engine (pocketcap/src/engine/)
         ├──► Immediate G2 576×288 Lens Render + Phone Display
         │
         └──► Optional async explanation (/v1/explain)
-               • Sample-data English ONLY (disabled on live sources so real balances never leave)
+               • English; allowlisted verdict facts only (live and sample), never raw transactions or identifiers
                • Closed-world guard rejects invented/contradictory numbers -> local template fallback
 ```
 
 ---
 
-## 2. Privacy & Egress Matrix
+## 2. Two AI Modes & Egress Matrix
 
-| Feature | Keyless / Local | Hosted Demo AI (`OPENROUTER_API_KEY`) | User BYOK (`OpenAI` / `Anthropic` / `OpenRouter`) | What Leaves the Device |
-|---|---|---|---|---|
-| **Purchase verdict** (`YES`/`NO`/`CLARIFY`) | On-device | On-device | On-device | **Nothing** |
-| **Purchase parsing** (`/v1/interpret`) | Local 7-locale parser | `openai/gpt-6-luna` (under `DAILY_REQUEST_CAP` & optional `PLAN_GATE`) | User's pinned provider | Transcript, locale, currency, allowed category IDs only |
-| **Verdict explanation** (`/v1/explain`) | Local templates | English **sample data** only | English **sample data** only | Allowlisted verdict facts only (never live balances) |
-| **Read-only AI chat** (`/v1/chat`) | Disabled | **Sample data only**, no personal note (`403 sample_only` otherwise) | Live or sample data + optional note (per-session consent + context review) | Consented projected context; credential/IBAN/card regex rejected both client- and server-side |
-| **Voice STT** (`/v1/stt`) | Disabled | Disabled (`STT_SERVER_KEY_ENABLED` off) | OpenAI / OpenRouter BYOK + session consent | Raw 16 kHz s16le mono PCM clip (wrapped in WAV in memory, never stored) |
-| **FX conversion** (`/v1/fx/rates`) | Cached ECB daily reference rates via Worker | Same | Same | Currency codes only |
-| **Live read-only sources** | N/A | `/v1/etherfi/*` (via `relay/`) or `/v1/connect/*` | Same | Read-only OAuth/API credentials forwarded directly; never stored or logged on Worker |
+Users pick the **Two Cents Plan** ($2/mo after a 14-day free trial, Stripe test mode) or **their own API key (BYOK)**. Every AI feature works on **real connected live data and on sample data** (sample data is only a preview). There is no third "local" or demo-AI mode: the on-device parser and templates run only as the automatic offline/timeout/error fallback, and answer every purchase when neither mode is set up.
+
+| Feature | Two Cents Plan (Worker's OpenRouter key) | BYOK (OpenAI / Anthropic / OpenRouter) | What leaves the device |
+|---|---|---|---|
+| **Purchase verdict** (`YES`/`NO`/`CLARIFY`) | On-device deterministic engine | On-device deterministic engine | **Nothing** |
+| **Purchase parsing** (`/v1/interpret`) | `openai/gpt-6-luna` (`PLAN_GATE` + `DAILY_REQUEST_CAP`) | User's pinned provider | Transcript, locale, currency, allowed category IDs only (never balances) |
+| **Verdict explanation** (`/v1/explain`) | `openai/gpt-6-luna` (live + sample) | User's pinned provider (live + sample) | Allowlisted verdict facts: amount, category, verdict and derived safe-to-spend / shortfall / goal-impact numbers. Never raw transactions, merchants, account identifiers, keys. A closed-world guard rejects any answer with an invented number. |
+| **Read-only AI chat** (`/v1/chat`) | `openai/gpt-6-luna` (live + sample + optional note) | User's pinned provider (live + sample + optional note) | Context the person allowed for that session (balances, recent spending, goals, bills, limits, optional note); credential, IBAN and card-number patterns are rejected on the phone and the Worker |
+| **Voice** (`/v1/stt`) | `openai/gpt-transcribe` via OpenRouter (`STT_SERVER_KEY_ENABLED` + `PLAN_GATE`) | OpenAI or OpenRouter + session consent | One 16 kHz s16le mono clip, wrapped in WAV in memory, never stored |
+| **FX conversion** (`/v1/fx/rates`) | ECB daily reference rates via the Worker | Same | Currency codes only |
+| **Live read-only sources** | `/v1/etherfi/*` (via `relay/`) or `/v1/connect/*` | Same | Read-only credentials only reach their own provider; never stored or logged on the Worker, never sent to an AI |
+
+Operational note: `PLAN_GATE="1"` makes the plan's AI require a trial or plan, but only on a Worker that has Stripe configured (`STRIPE_SECRET_KEY`); without it the server-funded AI is open (still under the daily cap).
 
 ---
 
