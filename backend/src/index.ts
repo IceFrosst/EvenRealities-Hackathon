@@ -64,6 +64,8 @@ export interface Env extends BillingEnv {
   ETHERFI_RELAY_URL?: string;
   /** Wrangler secret shared with the relay's RELAY_SECRET. */
   ETHERFI_RELAY_SECRET?: string;
+  /** Egress relay for CoinGecko/TON reads (last resort, same secret). Unset = no relay. */
+  EGRESS_RELAY_URL?: string;
 }
 
 const MAX_ETHERFI_BODY_BYTES = 8192;
@@ -899,7 +901,7 @@ export default {
       catch (e) { return badRequest(e, cors); }
       const capped = await dailyCap(env2, cors, 'connect');
       if (capped) return capped;
-      try { return json(200, await walletBalance(input), cors); }
+      try { return json(200, await walletBalance(input, env), cors); }
       catch { return json(502, { error: 'balance_unavailable' }, cors); }
     }
     const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);

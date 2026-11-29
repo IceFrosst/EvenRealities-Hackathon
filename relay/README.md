@@ -12,6 +12,14 @@ Limits: 16 KB request, 256 KB upstream response, 4 s upstream timeout, no redire
 `{status, headers: {content-type, mcp-session-id}, body}`. Nothing is logged. No CORS.
 Missing `RELAY_SECRET` fails closed with 503.
 
+## Egress reads (`/api/egress`)
+Last-resort GET relay for CoinGecko prices and TON balances (Cloudflare egress is throttled by them).
+`POST /api/egress` with `x-relay-secret`, body `{target, address?}`; targets `coingecko` (the Worker's exact simple/price URL),
+`toncenter_v2`, `toncenter_v3`, `tonapi` (need `address`: raw `0:`/`-1:` + 64 hex or 48-char base64url; validated and URL-encoded).
+Only a fixed User-Agent and `accept: application/json` go upstream. Same caps/timeout, no redirects, nothing logged.
+Returns `{status, body}` (body = upstream text, max 256 KB). The Worker uses `EGRESS_RELAY_URL` and `ETHERFI_RELAY_SECRET`.
+Tests: `cd relay && node --test`.
+
 ## Environment variables (values are never committed)
 - Vercel: `RELAY_SECRET` (shared secret)
 - Worker: `ETHERFI_RELAY_SECRET` (same value, a wrangler secret); `ETHERFI_RELAY_URL` is pinned in `backend/wrangler.toml`.
