@@ -136,7 +136,7 @@ export async function run({ page, viewport }) {
   check('six-step progress on the sample-data path (plan is the new last step), all filled', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '6' && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
   check('plan card: name, $2/month, 2 weeks free, cancel anytime', (await text(T('plan-card'))).includes('Two Cents plan') && (await text(T('plan-card-price'))) === '$2/month'
     && (await text(T('plan-card-detail'))) === '2 weeks free, then $2/month. Cancel anytime.' && (await text(T('plan-card'))).includes('2 weeks free'));
-  check('test mode says so clearly', (await text(T('plan-card-test-note'))) === 'Test mode — no real charge. Use card 4242 4242 4242 4242.');
+  check('test mode says so clearly', (await text(T('plan-card-test-note'))) === 'Test mode — no real charge or card needed. Trial ends after 14 days without a payment method.');
   check('own-key card and Add my key are offered without Not now or Skip; Start free trial is the primary button',
     (await text(T('plan-own-card'))).includes('Use my own AI key') && (await text(T('plan-start'))) === 'Start free trial'
     && (await page.locator(T('plan-skip')).count()) === 0 && (await page.locator(T('onboarding-skip')).count()) === 0
@@ -189,7 +189,7 @@ export async function run({ page, viewport }) {
   check('Settings shows Plan with the trial summary', /^Trial until Mar 1[45], 2027$/.test(await text(T('plan-overview'))));
   await page.click(`${T('settings-plan')} > summary`);
   check('Plan: status, then-$2 line, test-mode line, Manage card, Cancel plan, Switch to my own key',
-    /^Trial active until Mar 1[45], 2027$/.test(await text(T('plan-headline'))) && (await text(T('plan-detail'))) === 'Then $2/month unless you cancel.'
+    /^Trial active until Mar 1[45], 2027$/.test(await text(T('plan-headline'))) && (await text(T('plan-detail'))) === 'Test trial ends without a payment method. No real charge.'
     && (await text(T('plan-test-note'))).startsWith('Test mode — no real charge') && (await text(T('plan-manage'))) === 'Manage card'
     && (await text(T('plan-cancel'))) === 'Cancel plan' && (await text(T('plan-own-key'))) === 'Switch to my own key' && (await page.isHidden(T('plan-settings-start'))));
   check('the old "coming soon" line is gone once billing is live', (await page.locator(T('plan-managed')).count()) === 0 || (await page.isHidden(T('plan-managed'))));

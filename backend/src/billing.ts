@@ -153,7 +153,12 @@ export function checkoutForm(env: BillingEnv, origin: string): Record<string, st
     payment_method_collection: 'always',
     // The sandbox account defaults to Managed Payments, which rejects this test product without a tax code.
     // Do not override the merchant's Managed Payments setting for live checkout.
-    ...(stripeMode(env) === 'test' ? { 'managed_payments[enabled]': 'false' } : {}),
+    ...(stripeMode(env) === 'test' ? {
+      'managed_payments[enabled]': 'false',
+      payment_method_collection: 'if_required',
+      customer_email: 'demo@twocents.app',
+      'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
+    } : {}),
     // Literal Stripe placeholder; the form encoder turns the braces into %7B/%7D and Stripe decodes them back.
     success_url: `${origin}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}/?billing=cancel`,

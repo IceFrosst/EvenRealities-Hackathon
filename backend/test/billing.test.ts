@@ -73,7 +73,9 @@ describe('POST /v1/billing/checkout', () => {
     expect(Object.fromEntries(form)).toEqual({
       mode: 'subscription', 'line_items[0][price]': PRICE, 'line_items[0][quantity]': '1',
       'subscription_data[trial_period_days]': '14', 'subscription_data[metadata][app]': 'two-cents',
-      payment_method_collection: 'always', 'managed_payments[enabled]': 'false',
+      payment_method_collection: 'if_required', 'managed_payments[enabled]': 'false',
+      customer_email: 'demo@twocents.app',
+      'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
       success_url: 'https://w.test/?billing=success&session_id={CHECKOUT_SESSION_ID}',
       cancel_url: 'https://w.test/?billing=cancel',
     });
@@ -84,11 +86,14 @@ describe('POST /v1/billing/checkout', () => {
     const live = billingEnv({ STRIPE_MODE: 'live', STRIPE_SECRET_KEY: 'sk_live_' + 'b'.repeat(24) });
     expect((await run('/v1/billing/checkout', {}, live)).status).toBe(200);
     expect(call(f).form.has('managed_payments[enabled]')).toBe(false);
+    expect(call(f).form.get('payment_method_collection')).toBe('always');
+    expect(call(f).form.has('customer_email')).toBe(false);
+    expect(call(f).form.has('subscription_data[trial_settings][end_behavior][missing_payment_method]')).toBe(false);
   });
   it('accepts a body without returnUrl, rejects bad shapes and oversized bodies', async () => {
     fetchSpy().mockResolvedValue(stripeJson({ url: 'https://checkout.stripe.com/c/pay/x' }));
     expect((await run('/v1/billing/checkout', {})).status).toBe(200);
-    for (const bad of [{ returnUrl: 5 }, { returnUrl: 'x', extra: 1 }, [], 'nope', { returnUrl: 'x'.repeat(600) }]) {
+    for (const bad of [{ email: 'other@example.com' }, { returnUrl: 5 }, { returnUrl: 'x', extra: 1 }, [], 'nope', { returnUrl: 'x'.repeat(600) }]) {
       expect((await run('/v1/billing/checkout', bad)).status).toBe(400);
     }
     expect((await run('/v1/billing/checkout', { returnUrl: 'x'.repeat(5000) })).status).toBe(413);

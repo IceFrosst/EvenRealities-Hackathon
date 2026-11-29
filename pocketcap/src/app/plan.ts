@@ -35,9 +35,9 @@ export const PLAN_COPY = {
   price: '$2/month',
   tag: '2 weeks free',
   detail: '2 weeks free, then $2/month. Cancel anytime.',
-  testMode: 'Test mode — no real charge. Use card 4242 4242 4242 4242.',
-  /** The same sentence in three parts so the card number can be kept on one line. */
-  testModeParts: ['Test mode — no real charge. Use card ', '4242 4242 4242 4242', '.'],
+  testMode: 'Test mode — no real charge or card needed. Trial ends after 14 days without a payment method.',
+  /** The same test-mode helper in three parts for the onboarding layout. */
+  testModeParts: ['Test mode — no real charge or card needed. ', 'Trial ends after 14 days', ' without a payment method.'],
   stepTitle: 'How should Two Cents think?',
   stepLede: 'The yes or no always comes from your numbers. Choose who pays for the AI that reads what you say.',
   start: 'Start free trial',
@@ -120,7 +120,7 @@ export function describePlan(plan: StoredPlan | null, cfg: BillingConfig | null,
     const until = formatPlanDate(plan.trialEnd ?? plan.currentPeriodEnd);
     return {
       headline: until ? `Trial active until ${until}` : 'Trial active',
-      detail: plan.cancelAtPeriodEnd ? 'Canceled: you will not be charged.' : `Then ${price} unless you cancel.`,
+      detail: plan.cancelAtPeriodEnd ? 'Canceled: you will not be charged.' : cfg?.mode === 'test' ? 'Test trial ends without a payment method. No real charge.' : `Then ${price} unless you cancel.`,
       overview: until ? `Trial until ${until}` : 'Trial',
     };
   }

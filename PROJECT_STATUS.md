@@ -15,6 +15,10 @@ _Last updated: 2026-11-29_
 - Home's spending card shows a rolling seven days ending today. Nonzero amounts sit directly above their own bars with the home-currency symbol; zero days only show their weekday and baseline. Verified at desktop/mobile widths in light and dark. There is no large weekly total, generic caption, or selected-day row. The chart never apportions undated category spending or substitutes sample debits for a connected source. It labels missing/partial card coverage and masks both amounts and bar sizes in privacy mode. The monthly Spending calendar remains separate. Verified with typecheck/build, 116 focused tests, 646 shell and 369 mocked ether.fi browser assertions, plus visual inspection on mobile and desktop.
 - Validation: independent review accepted, app typecheck/build and 133 focused tests passed, plus the desktop/mobile shell, phone, billing and speech browser checks. Live charges and production are unchanged. Next: finish the separate onboarding flow and verify Stripe's test-card completion in a regular browser.
 
+## Affordability and wallet integration (`feat/afford-onchain-trial`)
+- Cardless Stripe Checkout implemented in test mode only: 14-day trial, prefilled demo email, and automatic cancellation at trial end if no payment method is on file. GPT review accepted; 94 mocked browser assertions passed and the onboarding/expanded Plan copy was visually checked on desktop and mobile. Real Stripe Checkout is not verified yet.
+- Next: on-chain balance and wallet picker, guarded AI affordability and note sharing, onboarding/calendar/simulator cleanup, then preview-only verification. Production deployment is not authorized.
+
 ## Field watch removed (2026-11-29)
 - Owner decision: the daily field watch (`tools/field-watch/`, `docs/FIELD_WATCH.md`, `docs/field/`) and its systemd timer are deleted. `tools/catalogue-scan` stays; its shared helper moved to `tools/catalogue-scan/lib.mjs`.
 
