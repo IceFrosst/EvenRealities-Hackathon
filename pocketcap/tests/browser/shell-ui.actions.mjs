@@ -85,9 +85,9 @@ async function walk({ page, viewport }) {
   });
   if (viewport === 'mobile') {
     const amber = await tokenRgb(page, 'pending-bg');
-    check('mobile: amber demo bar (no Demo mode pill) pinned to the top', bar.position === 'sticky' && bar.bg === amber && !/Demo mode/i.test(bar.text) && !bar.hasLabel, `${bar.position} ${bar.bg}`);
+    check('mobile: amber demo bar (no Demo mode pill) in normal flow (never overlays the phone)', bar.position === 'static' && bar.bg === amber && !/Demo mode/i.test(bar.text) && !bar.hasLabel, `${bar.position} ${bar.bg}`);
   } else {
-    check('desktop: no Demo mode badge in the header, sample disclosure kept', !/Demo mode/.test(bar.text) && !bar.hasLabel && /Sample data\. Nothing is connected\./.test(bar.text));
+    check('desktop: no Demo mode badge in the header, sample disclosure kept', !/Demo mode/.test(bar.text) && !bar.hasLabel && /two cents/i.test(bar.text));
   }
   const frame = await page.evaluate(() => {
     const v = document.querySelector('.phone-viewport').getBoundingClientRect();
@@ -156,22 +156,24 @@ async function walk({ page, viewport }) {
   await page.click(T('onboarding-next'));
   await page.waitForSelector(`${T('onboarding')}[data-step="connect"]`);
   check('Continue: the wallet Connect step, focus on its heading', (await active()) === 'onboarding-heading' && (await page.isVisible(T('wallet-draft'))));
+  await page.click(T('choose-chain'));
+  await page.getByRole('dialog', { name: 'Choose a chain' }).waitFor();
   await page.click(T('chain-base'));
+  await page.route('**/v1/onchain/balance', route => route.fulfill({ json: { chain: 'base', currency: 'EUR', nativeSymbol: 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', balanceMinor: 55000, asOfIso: new Date().toISOString() } }));
   await page.fill(T('wallet-address'), ADDR);
   await layout(page, check, 'first run wallet');
   await page.focus(T('wallet-address'));
   await page.keyboard.press('Enter');
-  await page.waitForSelector(`${T('onboarding')}[data-step="tip"]`);
-  check('Enter goes to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Ask from your glasses/.test(await text(T('onboarding-heading'))));
-  check('no ChatGPT/OpenRouter options and no plan price in the first run', !/ChatGPT|OpenRouter|\$\d/.test(await page.innerText(T('onboarding'))) && (await page.isVisible(T('onboarding-skip'))));
-  await page.click(T('onboarding-finish'));
+  await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
+  check('Enter goes to the glasses tip (no Explanations step); focus on its heading', (await active()) === 'onboarding-heading' && /Get started/.test(await text(T('onboarding-heading'))));
+  check('Get started has no third AI choice or Skip', (await page.locator('[data-testid^=ai-]').count()) === 0 && !(await page.isVisible(T('onboarding-skip'))));
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
   await page.click(T('plan-byok-save'));
   await page.waitForSelector(`${T('phone-root')}[data-first-run="false"]`);
   check('finish lands on Home; focus on its heading', (await active()) === 'home-heading' && (await page.isVisible(T('home-safe'))));
   check('address never shown after the first run', !(await page.content()).includes(ADDR));
-  check('Money source summary names the network only', /Wallet on Base added for this session/.test(await text(T('onboarding-draft'))));
+  check('Money source summary names the network only', /native coin and tracked USDC/.test(await text(T('onboarding-draft'))));
 
   stage = 'demo mode: NO -> Save for later -> phone';
   check('Demo: Say still labels the input, without the extra caption', await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible() && (await page.locator(T('sim-label')).count()) === 0);
@@ -243,7 +245,7 @@ async function walk({ page, viewport }) {
     await screenChecks(page, check, p('welcome'));
     await shot(`app-${scheme}-welcome`);
     // One decision per step: each fits the screen and passes layout + contrast in this scheme.
-    for (const [id, want] of [['onboarding-start', 'currency'], ['onboarding-next', 'goal'], ['onboarding-next', 'limits'], ['onboarding-next', 'source'], ['onboarding-next', 'tip']]) {
+    for (const [id, want] of [['onboarding-start', 'currency'], ['onboarding-next', 'goal'], ['onboarding-next', 'limits'], ['onboarding-next', 'source'], ['onboarding-next', 'plan']]) {
       await page.click(T(id));
       await page.waitForSelector(`${T('onboarding')}[data-step="${want}"]`);
       check(p(`first run ${want}: focus on its heading`), (await active()) === 'onboarding-heading');
@@ -256,7 +258,6 @@ async function walk({ page, viewport }) {
       }
       await shot(`app-${scheme}-first-run-${want}`);
     }
-    await page.click(T('onboarding-skip'));
     await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
     await settle(page);
     await layout(page, check, p('first run plan'));

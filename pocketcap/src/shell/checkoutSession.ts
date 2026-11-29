@@ -1,3 +1,4 @@
+import { buildAffordContext, affordPrice, scrubAffordText, type AffordReply, type AffordContext } from '../app/afford.ts';
 /**
  * M3 shell integration: connects a SIMULATED transcript (typed text or a labeled fixture
  * phrase) to the deterministic checkout core and renders the authoritative outcome through
@@ -444,10 +445,23 @@ export interface CheckoutSessionOptions {
   readonly explain?: CheckoutExplainConfig;
   /** BYOK interpretation (default: none, always the local parser). */
   readonly interpret?: CheckoutInterpretConfig;
+  readonly afford?: { client: (request: {version:1;provider:string;question:string;locale:string;context:AffordContext}, signal:AbortSignal)=>Promise<AffordReply>; note:()=>string };
 }
 
 export class PocketCapCheckoutSession {
   private readonly state: CheckoutStateSource;
+  private affordConfig: CheckoutSessionOptions['afford'];
+  private purchaseConsent = false;
+  private purchaseNote = false;
+  setPurchaseConsent(context: boolean, note: boolean): void {
+    this.purchaseConsent = context;
+    this.purchaseNote = context && note;
+    ++this.submitSeq;
+    this.shown = null;
+    this.affordLine = null;
+    this.emit();
+  }
+  private affordLine: string | null = null;
 
   private readonly explainClient: ExplainClient | undefined;
   private readonly explainTimeoutMs: number | undefined;
@@ -496,6 +510,7 @@ export class PocketCapCheckoutSession {
     private readonly controller: PocketCapShellController,
     options: CheckoutSessionOptions = {},
   ) {
+    this.affordConfig = options.afford;
     this.explainClient = options.explain?.client;
     this.explainTimeoutMs = options.explain?.timeoutMs;
     this.explainRoute = options.explain?.route ?? 'keyless';
@@ -846,7 +861,7 @@ export class PocketCapCheckoutSession {
   }
 
   private stateKey(): string {
-    return `${this.snapshot.snapshotId}|${this.nowIso()}`;
+    return `${JSON.stringify(this.snapshot)}|${this.nowIso()}`;
   }
 
   private emit(): void {
@@ -880,7 +895,7 @@ export class PocketCapCheckoutSession {
             categoryLabel: categoryLabel ?? (locale === 'en' ? titleCase(v.categoryId) : localizedCategoryLabel(locale, v.categoryId)),
           }
         : { categoryLabel: LOCALE_METADATA[locale].verdictLabels[outcome.decision] }),
-      reasonLine: shortReason(outcome),
+      reasonLine: this.affordLine ?? shortReason(outcome),
       actionHint: hint,
     });
     const seq = this.shownSeq;
@@ -897,6 +912,8 @@ export class PocketCapCheckoutSession {
     source: 'typed' | 'fixture' | 'speech' = 'typed',
     speech?: SpeechSourceInfo,
   ): Promise<CheckoutView> {
+    this.affordLine = null;
+    this.shown = null;
     const text = transcript.trim();
     this.transcript = text;
     this.inputSource = source;
@@ -915,11 +932,11 @@ export class PocketCapCheckoutSession {
     let requestId = requestIdFor();
     const mySubmit = ++this.submitSeq;
     let input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
-    const keyBefore = this.stateKey();
+    let keyBefore = this.stateKey();
     const byok = this.byokProvider();
     let outcome: CheckoutOutcome;
     let interpretation: InterpretationView | null = null;
-    if (byok === null) {
+    if (byok === null || scrubAffordText(text,2000) !== text) {
       outcome = runCheckout(this.snapshot, input); // keyless: the local parser, no request
     } else {
       this.notice = byok.hosted ? 'Reading what you said with Two Cents demo AI…' : 'Reading what you said with your own key…';
@@ -935,6 +952,54 @@ export class PocketCapCheckoutSession {
         requestId = requestIdFor();
         input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
         outcome = this.reevaluateOnCurrentState(input, r.interpreted);
+        keyBefore = this.stateKey();
+      }
+    }
+    const safety = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, '');
+    const verifiedPrice = affordPrice(text, safety.homeCurrency);
+    if (byok && this.purchaseConsent && this.affordConfig && source !== 'fixture' && scrubAffordText(text,2000) === text) {
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 11000);
+      try {
+        const texts = [...this.snapshot.recurringBills.map(b=>b.label), ...this.snapshot.protectedGoals.map(g=>g.name), ...this.snapshot.categoryCaps.map(c=>c.categoryId), this.purchaseNote ? this.affordConfig.note() : ''];
+        if(texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) throw Error('sensitive context');
+        const context = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, this.purchaseNote ? this.affordConfig.note() : '');
+        const reply = await Promise.race([
+          this.affordConfig.client({version:1,provider:byok.provider==='claude'?'anthropic':byok.provider,question:scrubAffordText(text,2000),locale,context},ac.signal),
+          new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(new Error('timeout')),{once:true})),
+        ]);
+        if(mySubmit !== this.submitSeq) return this.getView();
+        if(keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech);
+        const price=affordPrice(text,context.homeCurrency);
+        if(price===null || reply.parsedAmountMinor!==price) {
+          outcome={...outcome,decision:'CLARIFY',templateText:'What price did you see? Please include the currency.',saveForLaterEligible:false};
+          this.affordLine='What price did you see?';
+        } else if(outcome.decision==='YES' && (price>context.safeToSpendMinor || context.limits.some(l=>price>l.remainingMinor))) {
+          outcome={...outcome,decision:'NO',templateText:'This purchase exceeds your available budget or a hard spending limit.',saveForLaterEligible:false};
+          this.affordLine='Keep your budget protected';
+        } else if(outcome.decision==='YES' && outcome.verdict?.amountCents===price) {
+          outcome={...outcome,decision:reply.verdict,templateText:reply.explanation,saveForLaterEligible:false};
+          this.affordLine=reply.lensLine;
+        }
+      } catch { /* Keep deterministic local fallback. */ }
+      finally { clearTimeout(timer); }
+      if(mySubmit !== this.submitSeq) return this.getView();
+        if(keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech);
+    }
+    if (byok && source !== 'fixture') {
+      // A budget check at the explicit price cannot validate an outcome computed at another price.
+      // Fail closed on every route, including consent-off and transport fallback.
+      if (verifiedPrice !== null && outcome.verdict != null && outcome.verdict.amountCents !== verifiedPrice) {
+        outcome = {...checkoutFromInterpretation(this.snapshot, input, {
+          kind: 'CLARIFY', reason: 'AMBIGUOUS_AMOUNT', candidateCategoryIds: [], source: 'LOCAL_ONLY',
+        }), templateText:'What price did you see? Please include the currency.'};
+        this.affordLine = 'What price did you see?';
+      } else if (verifiedPrice === null) {
+        outcome = {...outcome, decision:'CLARIFY', templateText:'What price did you see? Please include the currency.', saveForLaterEligible:false};
+        this.affordLine = 'What price did you see?';
+      } else if (outcome.decision === 'YES' && (verifiedPrice > safety.safeToSpendMinor || safety.limits.some(l => verifiedPrice > l.remainingMinor))) {
+        outcome = {...outcome, decision:'NO', templateText:'This purchase exceeds your available budget or a hard spending limit.', saveForLaterEligible:false};
+        this.affordLine = 'Keep your budget protected';
       }
     }
     this.interpretation = interpretation;
@@ -942,7 +1007,7 @@ export class PocketCapCheckoutSession {
     this.shownSeq += 1;
     this.shownStateKey = this.stateKey();
     this.presentedCard = null;
-    const explainProvider = this.planExplanation(outcome, this.shownSeq);
+    const explainProvider = this.affordLine ? null : this.planExplanation(outcome, this.shownSeq);
     const existing = this.savedByRequest.get(requestId);
     if (existing && outcome.decision === 'NO') {
       this.savedItem = this.state.listWishlist().find((i) => i.itemId === existing) ?? null;

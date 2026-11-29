@@ -120,6 +120,7 @@ export interface MountOptions {
   readonly hostedAi?: HostedAiHooks;
   /** The Two Cents plan (Settings > Plan, and the one-time notices). Hidden until the server says billing is set up. */
   readonly plan?: PlanHooks;
+  readonly purchaseConsent?: (context: boolean, note: boolean) => void;
   readonly spendingNote?: SpendingNoteHooks;
 }
 
@@ -607,6 +608,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
 
   // Seven static columns, oldest first, ending today. Every amount is visible without a tap.
+  const weekPayday = el('p', { className: 'pc-payday-pill', testId: 'home-week-payday' });
   const weekCoverage = el('p', { className: 'pc-week-coverage', testId: 'home-week-coverage' });
   const weekNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const dayNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 2, useGrouping: false });
@@ -623,6 +625,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   });
   const homeWeek = el('section', { className: 'pc-card pc-week', testId: 'home-week', attrs: { 'aria-labelledby': 'pc-h-week' } },
     el('h2', { text: 'Spent in the last 7 days', attrs: { id: 'pc-h-week' } }),
+    weekPayday,
     weekCoverage,
     el('ul', { className: 'pc-week-days', attrs: { role: 'list', 'aria-label': 'Daily spending, oldest to today' } }, ...weekDays.map(({ cell }) => cell)),
   );
@@ -636,6 +639,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const coverage = connected && !card ? 'Logged cash only' : weekData.cardPartial ? 'Card data incomplete' : '';
     setText(weekCoverage, coverage);
     weekCoverage.hidden = coverage === '';
+    setText(weekPayday, `Next payday · ${shortDay(data.snapshot.nextPaydayIso)}`);
     const peak = Math.max(1, ...weekData.days.map((day) => day.cents));
     for (const [i, { cell, amount, bar, label, accessible }] of weekDays.entries()) {
       const day = weekData.days[i]!;
@@ -929,11 +933,13 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   spendingAddBudget.setAttribute('aria-haspopup', 'dialog');
 
   const monthCalendarHost = el('div', { testId: 'month-calendar-grid' });
+  const monthPayday = el('p', { className: 'pc-payday-pill', testId: 'month-payday' });
   const monthCalendarNote = el('p', { className: 'pc-note', testId: 'month-calendar-note' });
   const monthCalendarCard = el(
     'div',
     { className: 'pc-cal-card', testId: 'month-calendar' },
     el('h3', { text: 'Day by day' }),
+    monthPayday,
     monthCalendarHost,
     monthCalendarNote,
   );
@@ -1133,7 +1139,23 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     ),
   );
 
-  // The private note is not part of any checkout or provider request.
+  const purchaseContext = el('input', { testId:'purchase-context-consent', attrs:{type:'checkbox'} });
+  const purchaseNote = el('input', { testId:'purchase-note-consent', attrs:{type:'checkbox'} });
+  purchaseNote.disabled = true;
+  options.purchaseConsent?.(false, false);
+  const updatePurchaseConsent = () => {
+    purchaseNote.disabled = !purchaseContext.checked;
+    if (!purchaseContext.checked) purchaseNote.checked = false;
+    options.purchaseConsent?.(purchaseContext.checked, purchaseNote.checked);
+  };
+  purchaseContext.addEventListener('change', updatePurchaseConsent);
+  purchaseNote.addEventListener('change', updatePurchaseConsent);
+  const purchaseLabel = el('label', {text:'Allow purchase budget summary to selected AI provider for this session (off: local fallback).'});
+  purchaseLabel.prepend(purchaseContext);
+  const purchaseNoteLabel = el('label', {text:'Also include my saved spending note in purchase advice (optional).'});
+  purchaseNoteLabel.prepend(purchaseNote);
+
+  // Purchase consent is independent from chat and saving a note.
   const noteHooks = options.spendingNote;
   const noteText = el('textarea', { className: 'pc-spending-note', testId: 'settings-spending-note-input', attrs: { maxlength: String(SPENDING_NOTE_MAX), rows: '3', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'pc-note-privacy' } });
   const noteMeta = el('span', { className: 'pc-summary-meta' });
@@ -1603,9 +1625,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const chip = sourceChipText(source);
     setText(chipText, chip);
     sampleChip.setAttribute('aria-label', `${chip}: about your data`);
-    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.kind === 'exchange' ? source.provider : source.sample ? 'etherfi-sample' : 'etherfi';
+    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.kind === 'wallet' ? 'wallet' : source.kind === 'exchange' ? source.provider : source.sample ? 'etherfi-sample' : 'etherfi';
     const stale = profileData ? deriveSafeToSpend(profileData.snapshot, controller.nowIso()).isStale : false;
-    app.dataset.freshness = stale ? 'stale' : (source.kind === 'etherfi' && !source.sample) || source.kind === 'exchange' ? 'live' : 'sample';
+    app.dataset.freshness = stale ? 'stale' : (source.kind === 'etherfi' && !source.sample) || source.kind === 'exchange' || source.kind === 'wallet' ? 'live' : 'sample';
     setText(aboutMeta, aboutMetaText(source));
     const lines = aboutLines(source, saveOk);
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
@@ -1715,7 +1737,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
       privacyCard,
       group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),
-      group('explain', 'AI', explainSection),
+      group('explain', 'AI', explainSection, purchaseLabel, purchaseNoteLabel),
       group('preview', 'Preview', profileSection, demoSection),
       group('about', 'About', aboutSection),
     ),
@@ -1724,7 +1746,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   renderPlan();
   const chatHeading = el('h1', { text: 'AI chat', testId: 'chat-heading', attrs: { id: 'pc-h-chat', tabindex: '-1' } });
   const chatBody = el('div', { className: 'pc-stack' });
-  let includeNote = false;
+  let includeNote = true;
   let sending = false;
   const renderChat = (): void => {
     const session = options.chat?.session;
@@ -1752,9 +1774,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       : `Two Cents Plan (${BYOK_BILLING_NAME[hostedProv!]}) · Informational only`;
     chatBody.append(el('p', { text: label }));
     if (!session.consented) {
-      includeNote = false;
+      includeNote = true;
       const noteChildren: Node[] = [];
       const note = el('input', { testId: 'chat-note', attrs: { type: 'checkbox' } });
+      note.checked = includeNote;
       note.addEventListener('change', () => { includeNote = note.checked; });
       noteChildren.push(el('label', {}, note, document.createTextNode('Include remembered note (optional)')));
       chatBody.append(el('p', { text: CHAT_DISCLOSURE }), ...noteChildren,
@@ -2429,7 +2452,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const renderHome = (data: PhoneData): void => {
     const nowIso = controller.nowIso();
     const safe = deriveSafeToSpend(data.snapshot, nowIso);
-    app.dataset.freshness = safe.isStale ? 'stale' : dataSource.kind === 'etherfi' && !dataSource.sample ? 'live' : 'sample';
+    app.dataset.freshness = safe.isStale ? 'stale' : ((dataSource.kind === 'etherfi' && !dataSource.sample) || dataSource.kind === 'wallet' || dataSource.kind === 'exchange') ? 'live' : 'sample';
     homeHero.dataset.glow = safe.safeCents < 0 ? 'fail' : safe.isStale ? 'pending' : 'ok';
     setText(homeSafe, eurHero(safe.safeCents));
     setText(homeConverted, data.converted ? convertedNote(data.converted.from, data.converted.asOfDate) : '');
@@ -2882,7 +2905,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     );
 
     // Daily spend calendar
-    monthCalendarCard.hidden = daily.days.length === 0 && s.totalSpentCents === 0;
+    monthCalendarCard.hidden = false;
+    setText(monthPayday, `Next payday · ${shortDay(data.snapshot.nextPaydayIso)}`);
     if (!monthCalendarCard.hidden) {
       const todayDay = Number(nowIso.slice(8, 10)) || 1;
       monthCalendarHost.replaceChildren(

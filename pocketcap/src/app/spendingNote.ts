@@ -1,10 +1,9 @@
 /**
  * The optional "spending note": a short free-text reminder the person writes about their own spending.
- * Local-only: it lives solely inside the encrypted document (src/app/persistence.ts), is never sent anywhere,
- * never logged and never used for a verdict. Bounded so it cannot bloat the document.
+ * Stored inside the encrypted document; scrubbed text may be sent with purchase advice or consented chat. Bounded so it cannot bloat the document.
  */
 export const SPENDING_NOTE_MAX = 500;
-export const SPENDING_NOTE_PRIVACY = 'Stays on this device. It is not sent to AI and does not change purchase answers.';
+export const SPENDING_NOTE_PRIVACY = 'Stored on this device. Purchase questions send a scrubbed note and bounded budget summary to your selected AI through our server. Chat lets you review and exclude the note. Never include secrets.';
 export interface SpendingNoteHooks {
   note(): string | null;
   setNote(value: string | null): Promise<SpendingNoteResult>;

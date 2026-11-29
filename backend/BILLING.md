@@ -1,9 +1,9 @@
 # Two Cents plan: $2/month, 14 days free (Stripe Checkout)
 
-Hackathon setup: Stripe **test mode**. No real charge; use card `4242 4242 4242 4242`. Card data is typed on Stripe's
+Hackathon setup: Stripe **test mode**. No real charge or card needed. Test Checkout uses the fixed demo email `demo@twocents.app`, collects a payment method only if required, and explicitly cancels at trial end if none is present. Card data is typed on Stripe's
 hosted pages only; this Worker and the app never see it. Sources: docs.stripe.com (Checkout Sessions, Subscriptions,
 Billing Portal sessions, Prices). The test-mode Product/Price exists (`STRIPE_PRICE_ID` in `wrangler.toml` is that sandbox
-price); checkout session creation has been verified directly against Stripe test mode, and automated tests use a mocked
+price); the previous checkout configuration was verified against Stripe test mode; this cardless change is verified locally only. Automated tests use a mocked
 `fetch` (`test/billing.test.ts`). Sandbox Checkout explicitly opts out of Stripe Managed Payments for this session: the
 account enables it by default, but Stripe rejects this test product without a tax code. Live mode leaves the merchant's
 Managed Payments setting unchanged; decide tax configuration as part of live activation. The committed price id belongs to **one** Stripe account: deploying against another account (or live
@@ -14,7 +14,7 @@ mode) needs `scripts/stripe-setup.mjs` run with that account's key and the print
 |---|---|---|
 | `STRIPE_SECRET_KEY` | **wrangler secret** | `sk_test_…` or `sk_live_…` (a restricted `rk_…` key also works). Never in a file, never logged. |
 | `STRIPE_PRICE_ID` | var | printed by `scripts/stripe-setup.mjs` |
-| `STRIPE_MODE` | var | `test` (default) or `live`. The **only** flag behind the app's "Test mode — no real charge. Use card 4242 4242 4242 4242." line. A key that does not match the mode (live key + `test`) disables billing, so a real charge can never sit behind a "no real charge" label. |
+| `STRIPE_MODE` | var | `test` (default) or `live`. The **only** flag behind the app's "Test mode — no real charge or card needed. Trial ends after 14 days without a payment method." line. A key that does not match the mode (live key + `test`) disables billing, so a real charge can never sit behind a "no real charge" label. |
 | `PLAN_GATE` | var | `1` = the plan's AI needs a trial/plan (below). `"1"` in `wrangler.toml`; takes effect only with billing configured. |
 | `BILLING_DAILY_CAP` | var | separate `billing` daily counter (default 2000) for every Stripe call |
 
@@ -28,7 +28,7 @@ Errors: 400 `invalid_request` · 403 origin · 404 `not_found` (unknown **or not
 
 | Route | Body | Does | 200 body |
 |---|---|---|---|
-| `POST /v1/billing/checkout` | `{returnUrl?}` (string ≤ 512, **ignored**) | `POST /v1/checkout/sessions`: `mode=subscription`, `line_items[0][price]=STRIPE_PRICE_ID`, `quantity=1`, `subscription_data[trial_period_days]=14`, `subscription_data[metadata][app]=two-cents`, `payment_method_collection=always`, `success_url=<self origin>/?billing=success&session_id={CHECKOUT_SESSION_ID}`, `cancel_url=<self origin>/?billing=cancel`. Both URLs use the Worker's own origin; client hosts are never used. | `{url}` (must start `https://checkout.stripe.com/`, else 502) |
+| `POST /v1/billing/checkout` | `{returnUrl?}` (string ≤ 512, **ignored**) | `POST /v1/checkout/sessions`: `mode=subscription`, `line_items[0][price]=STRIPE_PRICE_ID`, `quantity=1`, `subscription_data[trial_period_days]=14`, `subscription_data[metadata][app]=two-cents`, `payment_method_collection=always` in live mode; test mode uses `if_required`, `customer_email=demo@twocents.app`, `managed_payments[enabled]=false`, and `subscription_data[trial_settings][end_behavior][missing_payment_method]=cancel`, `success_url=<self origin>/?billing=success&session_id={CHECKOUT_SESSION_ID}`, `cancel_url=<self origin>/?billing=cancel`. Both URLs use the Worker's own origin; client hosts are never used. | `{url}` (must start `https://checkout.stripe.com/`, else 502) |
 | `POST /v1/billing/confirm` | `{sessionId}` `cs_(test\|live)_…` matching the mode | `GET /v1/checkout/sessions/{id}?expand[]=subscription`; needs `status=complete`, `mode=subscription`, a session **created within the last 24 h** (else 409 `session_expired`), an expanded subscription with `metadata.app=two-cents` (a subscription that is not ours is 404 `not_found`, like the other routes) and status `trialing`\|`active` (else 409 `session_incomplete` / `subscription_inactive`) | `{subscriptionId, status, trialEndIso, currentPeriodEndIso, cancelAtPeriodEnd}` |
 | `POST /v1/billing/status` | `{subscriptionId}` `sub_…` | `GET /v1/subscriptions/{id}`; refused (404) unless `metadata.app=two-cents` | same fields (an ended plan is returned with its status) |
 | `POST /v1/billing/cancel` | `{subscriptionId}` | same check, 409 if not trialing/active, then `POST /v1/subscriptions/{id}` `cancel_at_period_end=true` | same fields |
@@ -59,7 +59,7 @@ server-funded AI key, nothing else:
 Needs header `x-two-cents-sub: sub_…` of a Two Cents subscription that is `trialing` or `active`; otherwise `402 {"error":"plan_required"}` (a missing/malformed header, an unknown/foreign/ended subscription). Stripe failure while checking → 502/504. The gate runs before the daily-cap counter, so refused requests do not use the AI cap. Status is cached **10 minutes** in `caches.default`, keyed by Stripe mode and subscription id (so a test-mode entry is never used in live mode). An unknown or foreign id is remembered as a **negative entry for 5 minutes**, so repeating a bogus `x-two-cents-sub` makes one Stripe call, not one per request. A Stripe call happens only on a miss and is counted on the `billing` counter; `status`, `confirm` and `cancel` refresh the cache. Note `caches.default` is a no-op on `*.workers.dev` hostnames; it caches only on a custom domain, where the cap above is otherwise the only limit.
 
 Never gated: requests with the user's own key (BYOK headers, including BYOK `/v1/stt`), `/v1/fx/rates`, `/v1/etherfi/*`, `/v1/connect/*`, `/health`, and the app's local reader / sample data (no request at all).
-**Judge demo:** there is no separate "judge" route and no free demo AI: judges either start the test-mode trial (card `4242 4242 4242 4242`, no real charge) or use their own API key. With `PLAN_GATE=1` and billing configured, the app never calls the plan's AI without a usable plan (it answers on-device), so users do not see 402s.
+**Judge demo:** there is no separate "judge" route and no free demo AI: judges either start the test-mode trial (no card needed, no real charge) or use their own API key. With `PLAN_GATE=1` and billing configured, the app never calls the plan's AI without a usable plan (it answers on-device), so users do not see 402s.
 
 ## Deploy
 1. `cd backend && STRIPE_SECRET_KEY=sk_test_… node scripts/stripe-setup.mjs` → prints only the price id (idempotent; finds/creates Product "Two Cents plan" and a USD 200-cent monthly Price with lookup key `two-cents-monthly`; refuses an existing price with other terms).

@@ -1,3 +1,4 @@
+import { scrubAffordText } from '../app/afford.ts';
 /**
  * M5 client-safe BFF boundary. This module is safe to bundle: it holds NO keys, NO
  * provider URLs and imports nothing from the server-only modules (explainService.ts,
@@ -45,7 +46,7 @@ export interface BffTransportResponse {
 /** Typed transport seam: tests/hosts inject it; nothing here knows about fetch. */
 export interface BffTransport {
   post(
-    path: typeof BFF_EXPLAIN_PATH | typeof BFF_INTERPRET_PATH | typeof BFF_STT_PATH,
+    path: '/v1/afford' | typeof BFF_EXPLAIN_PATH | typeof BFF_INTERPRET_PATH | typeof BFF_STT_PATH,
     payload: { readonly json: unknown; readonly headers?: Record<string, string> } | { readonly pcm: Uint8Array; readonly headers: Record<string, string> },
     signal: AbortSignal,
   ): Promise<BffTransportResponse>;
@@ -209,5 +210,19 @@ export function createFetchTransport(baseUrl: string, fetchImpl: FetchLike): Bff
       }
       return { status: res.status, body };
     },
+  };
+}
+
+export function createAffordClient(transport: BffTransport, credential: () => ByokCredential|null, allowHosted: () => boolean) {
+  return async (request: {version:1;provider:string;question:string;locale:string;context:import('../app/afford.ts').AffordContext}, signal: AbortSignal): Promise<import('../app/afford.ts').AffordReply> => {
+    const texts = [request.question, request.locale, request.context.spendingNote, ...request.context.upcomingBills.map(r=>r.name), ...request.context.goals.map(r=>r.name), ...request.context.limits.map(r=>r.category)];
+    if(texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) throw new BffClientError('sensitive afford text',0);
+    const c=credential();
+    if(!c&&!allowHosted())throw new BffClientError('no credential',0);
+    if(new TextEncoder().encode(JSON.stringify(request)).length>16384)throw new BffClientError('afford payload too large',0);
+    const res=await transport.post('/v1/afford',{json:request,...(c?{headers:{[BFF_USER_PROVIDER_HEADER]:BYOK_HEADER_PROVIDER[c.provider],[BFF_USER_KEY_HEADER]:c.key}}:{})},signal);
+    const r=res.body as import('../app/afford.ts').AffordReply;
+    if(res.status!==200||!r||r.version!==1||!['YES','NO','CLARIFY'].includes(r.verdict)||typeof r.lensLine!=='string'||r.lensLine.length>42||typeof r.explanation!=='string'||r.explanation.length>280||!r.lensLine.trim()||!r.explanation.trim()||(r.parsedAmountMinor!==null&&(!Number.isSafeInteger(r.parsedAmountMinor)||r.parsedAmountMinor<=0))||(r.itemLabel!==null&&(typeof r.itemLabel!=='string'||r.itemLabel.length>60)))throw new BffClientError('invalid afford reply',res.status);
+    return r;
   };
 }

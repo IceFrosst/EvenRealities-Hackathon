@@ -1,10 +1,11 @@
+import { WalletSource } from './sources/walletSource.ts';
 import { ChatSession } from './app/aiChat.ts';
 import { buildChatContext } from './app/aiChatContext.ts';
 import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
+import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
@@ -194,6 +195,7 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
 
 /** What the app remembers about the first run, and the Reset app data action. */
 interface AppMemory {
+  readonly purchaseConsent: (context: boolean, note: boolean) => void;
   readonly spendingNote: SpendingNoteHooks;
   /** The finished first run from an earlier launch, or null (show the first run). */
   readonly onboarding: SavedOnboarding | null;
@@ -575,14 +577,16 @@ function renderApp(
     resetData: () => memory.reset(),
     byok: memory.byok,
     hostedAi: memory.hostedAi,
+    purchaseConsent: memory.purchaseConsent,
     chat: { session: memory.chat, context: (includeNote) => {
       const xs = exchange.status(), es = etherfi.status();
-      const realAccountPresent = xs.saved || xs.provider !== null || ((es.phase === 'connected' || es.phase === 'connecting') && !es.sample) || etherfi.canResume();
-      const competingSources = xs.phase === 'connected' && es.phase === 'connected';
-      const source = competingSources ? null : xs.phase === 'connected' ? xs : es.phase === 'connected' ? es : null;
+      const realAccountPresent = wallet.selected() || xs.saved || xs.provider !== null || ((es.phase === 'connected' || es.phase === 'connecting') && !es.sample) || etherfi.canResume();
+      const competingSources = !wallet.selected() && xs.phase === 'connected' && es.phase === 'connected';
+      const source = wallet.selected() || competingSources ? null : xs.phase === 'connected' ? xs : es.phase === 'connected' ? es : null;
       const bank = state.liveBank();
       // With two connected sources the untagged bank cannot be attributed safely.
-      const matchingBank = source && !(xs.phase === 'connected' && es.phase === 'connected')
+      const matchingBank = wallet.matches(bank) ? bank : !wallet.selected() && source && !(xs.phase === 'connected' && es.phase === 'connected')
+        && (source === xs ? exchange.ownsBank() : etherfi.ownsBank())
         && bank?.fetchedAtIso === source.updatedAtIso ? bank : null;
       const card = source === xs ? exchange.cardSpending() : source === es ? etherfi.cardSpending() : null;
       // The synthetic sample profile is dated by the session clock; judge its freshness against that, not the wall clock.
@@ -626,7 +630,9 @@ function renderApp(
   }
   mount.setSaveStatus(!memory.memoryOnly);
   memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
+  const wallet = new WalletSource(state, () => state.homeCurrency(), () => showSource());
   const showSource = (): void => {
+    if (wallet.selected()) { mount.setDataSource({ kind: 'wallet', spending: false }); mount.setCardSpending({ state: 'none' }); return; }
     const xs = exchange.status();
     if (xs.phase === 'connected' && xs.provider !== null) {
       // A Bitpanda Card / Coinbase / Bybit Card key supplies this phone's spending views.
@@ -668,11 +674,13 @@ function renderApp(
   };
   etherfi.onChange(showSource);
   exchange.onChange(showSource);
+  if (onboardingModel.source === 'wallet') wallet.invalidate();
   showSource();
   const writeOnboardingGoals = createOnboardingGoalWriter(state);
   mountOnboarding(mount.firstRunHost, onboardingModel, {
     spendingNote: memory.spendingNote,
     live: etherfi,
+    wallet,
     exchange,
     startAtSource: returning,
     startAtPlan: backToPlan,
@@ -688,6 +696,7 @@ function renderApp(
       // Re-tags the sample profile (refused once cash or saved items exist) and converts the
       // connected balance and card spending again into the new home currency.
       if (state.setHomeCurrency(currency).ok) {
+        if (wallet.selected()) wallet.invalidate();
         etherfi.rehome();
         exchange.rehome();
       }
@@ -709,7 +718,7 @@ function renderApp(
       }
       return null;
     },
-    initialGoals: () => onboardingGoalDefaults(state),
+    initialGoals: () => ({ ...onboardingGoalDefaults(state), paydayDate: state.getSetup().nextPaydayIso.slice(0, 10) }),
     onPaydayGoal: writeOnboardingGoals,
   });
 
@@ -728,6 +737,7 @@ function renderApp(
   const reasonEl = el('div', { className: 'g2-reason', testId: 'lens-reason' });
   const hintEl = el('div', { className: 'g2-hint', testId: 'lens-hint' });
   bodyEl.append(headlineEl, reasonEl, hintEl);
+  bannerEl.hidden = true;
   lens.append(bannerEl, bodyEl);
 
   const phoneColumn = el('section', { className: 'demo-phone', testId: 'companion-frame', attrs: { 'aria-label': 'Phone app' } });
@@ -808,8 +818,7 @@ function renderApp(
   const glasses = el('section', { className: 'demo-panel', testId: 'glasses-stage', attrs: { 'aria-labelledby': 'glasses-title' } });
   const glassesHead = el('div', { className: 'demo-panel-head' });
   glassesHead.append(
-    el('h2', { text: 'Glasses', attrs: { id: 'glasses-title' } }),
-    el('p', { text: 'Ask the way you would out loud. The answer appears on the lens.' }),
+    el('h2', { text: 'Even Realities G2s', attrs: { id: 'glasses-title' } }),
   );
   const lensFrame = el('figure', { className: 'lens-bezel', testId: 'lens-bezel' });
   const lensCaption = el('figcaption', { className: 'lens-caption' });
@@ -825,7 +834,7 @@ function renderApp(
   echoDot.setAttribute('r', '3');
   echoDot.setAttribute('fill', '#7dff9b');
   echoSvg.append(echoDot);
-  lensCaption.append(echoSvg, document.createTextNode('Simulated Even G2 lens, 576 × 288'));
+  lensCaption.append(echoSvg, document.createTextNode('Simulated Even G2 lens, 576 × 288 · Sample data'));
   lensFrame.append(lens, lensCaption);
   const toPhone = el('button', { className: 'link-button to-phone', text: 'Go to the phone app', testId: 'demo-to-phone', attrs: { type: 'button' } });
   toPhone.addEventListener('click', () => {
@@ -845,7 +854,8 @@ function renderApp(
   exit.addEventListener('click', () => {
     window.location.hash = hashForMode('app');
   });
-  demoBar.append(demoBrand, el('p', { className: 'demo-note', testId: 'shell-status', text: 'Sample data. Nothing is connected.' }), exit);
+  demoBar.append(demoBrand, exit);
+  advanced.append(el('p', { className: 'demo-note', testId: 'shell-status', text: 'Simulator uses sample data for this session. Phone source details identify any connected accounts.' }));
 
   // Three-step walkthrough: the story a first-time viewer should follow.
   const walk = el('ol', { className: 'walkthrough', testId: 'walkthrough', attrs: { 'aria-label': 'Try it in three steps' } });
@@ -993,7 +1003,7 @@ async function boot(root: HTMLElement): Promise<void> {
   };
   // Hosted-AI requests (no own key) carry the subscription id; a 402 plan_required means the plan is missing or ended.
   const transport = createFetchTransport('', async (url, init) => {
-    const hostedCall = /^\/v1\/(?:interpret|explain|stt)$/.test(url) && !('x-user-ai-key' in init.headers);
+    const hostedCall = /^\/v1\/(?:interpret|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
     const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
     if (hostedCall && res.status === 402) planCtl?.noteRequired();
@@ -1004,6 +1014,7 @@ async function boot(root: HTMLElement): Promise<void> {
   // person says (Arm B): /v1/interpret, validated on the phone. Without either, no request is made (local parser).
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
+    afford: { client: createAffordClient(transport, () => byokCred, isHostedActive), note: () => persistence.note() ?? '' },
     explain: { client: explainClient, route: 'keyless' },
     interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });
@@ -1126,6 +1137,7 @@ async function boot(root: HTMLElement): Promise<void> {
     chat,
     plan: planCtl,
     isHostedAiActive: isHostedActive,
+    purchaseConsent: (context, note) => session.setPurchaseConsent(context, note),
     spendingNote: { note: () => persistence.note(), setNote: (value) => persistence.setNote(value) },
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),

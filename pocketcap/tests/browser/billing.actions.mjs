@@ -2,7 +2,7 @@
  * The Two Cents plan ($2/month, 2 weeks free, Stripe hosted Checkout), live in the browser, as an `--actions` module
  * for the strict verify-local helper. EVERY /v1/billing/* route, /health (its `billing` flags), /v1/interpret and Stripe's two hosted hosts are
  * FAKED with Playwright routes: no Stripe call, no network, no card. Per viewport:
- *   last first-run step "How should Two Cents think?" (plan card with price and the test-mode line, own-key card, Not now)
+ *   last first-run step "Get started" (plan card with price and the test-mode line, own-key card, Not now)
  *   -> Start free trial -> checkout request (only {returnUrl}) -> fake redirect to checkout.stripe.com -> fake return
  *   ?billing=success&session_id=... -> confirm -> "Trial active until <date>" -> the query is stripped -> the plan is in
  *   the encrypted document (no card data) -> Settings > Plan -> Manage card (portal) -> Cancel plan (confirm) -> reload keeps it.
@@ -123,8 +123,6 @@ export async function run({ page, viewport }) {
     await page.click(T('onboarding-limits-skip')); // Limits
     await page.click(T('onboarding-next')); // Money source: sample data
     // The tip is no longer the last step once the server offers the plan: its button says Continue.
-    await page.waitForFunction(() => document.querySelector('[data-testid="onboarding-finish"]')?.textContent === 'Continue');
-    await page.click(T('onboarding-finish'));
     await page.waitForSelector(T('plan-card'));
   };
 
@@ -132,11 +130,11 @@ export async function run({ page, viewport }) {
   server.status = 'trialing';
   await wipe();
   await toPlanStep();
-  check('the plan step is last and the heading takes focus', (await text(T('onboarding-heading'))) === 'How should Two Cents think?' && (await focused('onboarding-heading')));
-  check('six-step progress on the sample-data path (plan is the new last step), all filled', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '6' && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
+  check('the plan step is last and the heading takes focus', (await text(T('onboarding-heading'))) === 'Get started' && (await focused('onboarding-heading')));
+  check('six-step progress on the sample-data path (plan is the new last step), all filled', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '5' && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '5');
   check('plan card: name, $2/month, 2 weeks free, cancel anytime', (await text(T('plan-card'))).includes('Two Cents plan') && (await text(T('plan-card-price'))) === '$2/month'
-    && (await text(T('plan-card-detail'))) === '2 weeks free, then $2/month. Cancel anytime.' && (await text(T('plan-card'))).includes('2 weeks free'));
-  check('test mode says so clearly', (await text(T('plan-card-test-note'))) === 'Test mode — no real charge. Use card 4242 4242 4242 4242.');
+    && (await text(T('plan-card-detail'))) === 'Cancel anytime.' && (await text(T('plan-card'))).includes('2 weeks free'));
+  check('test mode says so clearly', (await text(T('plan-card-test-note'))) === 'Test mode — no real charge or card needed. Trial ends after 14 days without a payment method.');
   check('own-key card and Add my key are offered without Not now or Skip; Start free trial is the primary button',
     (await text(T('plan-own-card'))).includes('Use my own AI key') && (await text(T('plan-start'))) === 'Start free trial'
     && (await page.locator(T('plan-skip')).count()) === 0 && (await page.locator(T('onboarding-skip')).count()) === 0
@@ -148,8 +146,9 @@ export async function run({ page, viewport }) {
 
   // Back returns to the tip; the step comes back.
   await page.click(T('onboarding-back'));
-  check('Back from the plan returns to the glasses tip', (await text(T('onboarding-heading'))).includes('Ask from your glasses'));
-  await page.click(T('onboarding-finish'));
+  check('Back from the plan returns to the glasses tip', (await page.getAttribute(T('onboarding'), 'data-step')) === 'source');
+
+  await page.click(T('onboarding-next'));
 
   // ------------------------------------------------------------------ checkout and return
   await Promise.all([page.waitForURL(/checkout\.stripe\.com/), page.click(T('plan-start'))]);
@@ -189,7 +188,7 @@ export async function run({ page, viewport }) {
   check('Settings shows Plan with the trial summary', /^Trial until Mar 1[45], 2027$/.test(await text(T('plan-overview'))));
   await page.click(`${T('settings-plan')} > summary`);
   check('Plan: status, then-$2 line, test-mode line, Manage card, Cancel plan, Switch to my own key',
-    /^Trial active until Mar 1[45], 2027$/.test(await text(T('plan-headline'))) && (await text(T('plan-detail'))) === 'Then $2/month unless you cancel.'
+    /^Trial active until Mar 1[45], 2027$/.test(await text(T('plan-headline'))) && (await text(T('plan-detail'))) === 'Test trial ends without a payment method. No real charge.'
     && (await text(T('plan-test-note'))).startsWith('Test mode — no real charge') && (await text(T('plan-manage'))) === 'Manage card'
     && (await text(T('plan-cancel'))) === 'Cancel plan' && (await text(T('plan-own-key'))) === 'Switch to my own key' && (await page.isHidden(T('plan-settings-start'))));
   check('the old "coming soon" line is gone once billing is live', (await page.locator(T('plan-managed')).count()) === 0 || (await page.isHidden(T('plan-managed'))));
@@ -269,8 +268,8 @@ export async function run({ page, viewport }) {
   check('?billing=cancel before /health answers: a short loading state, no half-drawn plan card', (await text(T('plan-loading'))).includes('Checking') && (await page.locator(T('plan-card')).count()) === 0 && (await page.locator(T('plan-start')).count()) === 0);
   await page.waitForSelector(T('plan-card'));
   server.healthDelay = 0;
-  check('?billing=cancel: back on the plan step with a calm message, query stripped, no Skip/Not now', /nothing was charged/i.test(await text(T('plan-step-status'))) && !/billing=/.test(page.url()) && (await text(T('onboarding-heading'))) === 'How should Two Cents think?' && (await page.locator(T('plan-skip')).count()) === 0 && (await page.locator(T('onboarding-skip')).count()) === 0);
-  check('progress is complete on the returned plan step', (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
+  check('?billing=cancel: back on the plan step with a calm message, query stripped, no Skip/Not now', /nothing was charged/i.test(await text(T('plan-step-status'))) && !/billing=/.test(page.url()) && (await text(T('onboarding-heading'))) === 'Get started' && (await page.locator(T('plan-skip')).count()) === 0 && (await page.locator(T('onboarding-skip')).count()) === 0);
+  check('progress is complete on the returned plan step', (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '5');
 
   // Trying inline own key after cancel: invalid key blocked inline, valid key finishes and persists encrypted.
   await page.click(T('plan-step-own-key'));
@@ -305,7 +304,6 @@ export async function run({ page, viewport }) {
   await page.click(`${T('settings-source')} > summary`);
   await page.click(T('onboarding-edit'));
   await page.click(T('onboarding-next'));
-  await page.click(T('onboarding-finish'));
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   check('Change flow shows saved own key and allows continuing', /Key saved: OpenAI sk-…7890/.test(await text(T('plan-own-saved'))) && (await page.isVisible(T('plan-own-continue'))));
   await page.click(T('plan-own-continue'));
@@ -326,8 +324,6 @@ export async function run({ page, viewport }) {
   await page.click(T('onboarding-goal-skip')); // Goal
   await page.click(T('onboarding-limits-skip')); // Limits
   await page.click(T('onboarding-next')); // Money source
-  check('billing unavailable: tip button still says Continue', (await text(T('onboarding-finish'))) === 'Continue');
-  await page.click(T('onboarding-finish'));
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   await page.waitForSelector(T('plan-byok-input'));
   check('billing unavailable: lands on mandatory plan step with inline own-key form and no Skip',

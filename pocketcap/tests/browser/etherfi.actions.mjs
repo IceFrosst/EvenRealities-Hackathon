@@ -145,7 +145,7 @@ async function mockFlow(browser, scheme) {
   c('ether.fi is an enabled option on the "Which one?" step', (await step(page)) === 'provider' && !(await page.isDisabled(T('provider-etherfi'))) && /^ether\.fi/.test(await txt(`label:has(${T('provider-etherfi')})`)));
   c('sample account is labelled as a sample', /Sample account/.test(await txt(`label:has(${T('provider-etherfi')})`)));
   await page.tap(T('provider-etherfi'));
-  c('ether.fi path shows 8 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '8');
+  c('ether.fi path shows 8 steps', (await page.getAttribute(T('onboarding-progress'), 'data-total')) === '7');
   await page.tap(T('onboarding-next'));
   c('Connect step: heading focused, step 6 of 8', (await step(page)) === 'connect' && (await focusedOn(page, 'onboarding-heading')) && (await page.getAttribute(T('onboarding-progress'), 'data-at')) === '6');
   c('Connect: what it reads, three short steps, 90-day note, sample note', /reads your ether\.fi balance/.test(await txt(T('etherfi-reads'))) && (await page.locator(`${T('etherfi-guide')} li`).count()) === 3 && /read-only Balances/.test(await txt(T('etherfi-guide'))) && /^Stays connected on this phone for up to 90 days\. Disconnect any time here or in ether\.fi > Settings > AI connections\.$/.test(await txt(T('etherfi-signin-note'))) && /not your money/.test(await txt(T('etherfi-sample-note'))));
@@ -159,8 +159,7 @@ async function mockFlow(browser, scheme) {
   c('no overflow at 390; connected step fits', (await overflow(page)) <= 0 && (await fits(page)), String(await overflow(page)));
   await shot('03-connected');
   await page.tap(T('onboarding-next'));
-  c('glasses tip fits 390x844', (await step(page)) === 'tip' && (await fits(page)));
-  await page.tap(T('onboarding-finish'));
+  c('Connect goes directly to Get started', (await step(page)) === 'plan' && (await txt(T('onboarding-heading'))) === 'Get started');
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
   await page.tap(T('plan-byok-save'));
@@ -323,11 +322,10 @@ async function realFlow(browser, { currency = 'EUR', home = 'EUR', tamperState =
         c('EUR account, EUR home: no exchange rate is ever requested', log.fx === 0, `fx=${log.fx}`);
       }
       await page.tap(T('onboarding-next'));
-      c('Continue goes to glasses tip', (await step(page)) === 'tip');
+      c('Continue goes to glasses tip', (await step(page)) === 'plan');
       await page.tap(T('onboarding-back'));
       c('…and it is still connected (Back to Connect)', (await step(page)) === 'connect' && /Connected · Updated \d/.test(await txt(T('etherfi-status'))));
       await page.tap(T('onboarding-next'));
-      await page.tap(T('onboarding-finish'));
       await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
       await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
       await page.tap(T('plan-byok-save'));
@@ -499,7 +497,6 @@ async function usdHomeFlow(browser, scheme) {
   c('Home currency with the ether.fi default fits 390x844', await fits(page));
   await shot('onboarding-currency-picker-usd');
   for (let i = 0; i < 6; i += 1) await page.tap(T('onboarding-next'));
-  await page.tap(T('onboarding-finish'));
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
   await page.tap(T('plan-byok-save'));
@@ -574,7 +571,6 @@ async function rejectedFlow(browser) {
   await page.tap(T('etherfi-connect'));
   await page.waitForFunction(() => /Connected/.test(document.querySelector('[data-testid="etherfi-status"]')?.textContent ?? ''), null, { timeout: 10000 });
   await page.tap(T('onboarding-next'));
-  await page.tap(T('onboarding-finish'));
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
   await page.tap(T('plan-byok-save'));

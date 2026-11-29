@@ -292,9 +292,9 @@
         .to-phone { display: inline-flex; }
       }
       @media (max-width: 640px) {
-        /* Demo mode is unmistakable on a phone: an amber bar pinned to the top. */
+        /* Keep the mobile demo disclosure in flow so it cannot cover the phone preview. */
         .demo-bar {
-          position: sticky; top: 0; z-index: 10; margin: 0 -16px; padding: 6px 12px 6px 16px; gap: 8px;
+          position: static; margin: 0 -16px; padding: 6px 12px 6px 16px; gap: 8px;
           background: var(--tc-pending-bg); border-bottom: 1px solid var(--tc-pending); flex-wrap: nowrap;
         }
         .demo-icon, .demo-note { display: none; }

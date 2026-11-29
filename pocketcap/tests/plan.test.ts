@@ -137,7 +137,8 @@ describe('describing the plan', () => {
   it('trial, active, canceled-at-period-end, payment issue and ended', () => {
     const day = formatPlanDate(trial.trialEnd);
     expect(day).toMatch(/Jan 1[45], 2027/);
-    expect(describePlan(trial, cfg(), NOW)).toMatchObject({ headline: `Trial active until ${day}`, detail: 'Then $2/month unless you cancel.' });
+    expect(describePlan(trial, cfg(), NOW)).toMatchObject({ headline: `Trial active until ${day}`, detail: 'Test trial ends without a payment method. No real charge.' });
+    expect(describePlan(trial, cfg({ mode: 'live' }), NOW).detail).toBe('Then $2/month unless you cancel.');
     expect(describePlan({ ...trial, cancelAtPeriodEnd: true }, cfg(), NOW).detail).toMatch(/you will not be charged/);
     const active = { ...trial, status: 'active', currentPeriodEnd: '2027-02-15T08:00:00.000Z' };
     expect(describePlan(active, cfg(), NOW)).toMatchObject({ headline: 'Plan active' });
@@ -340,7 +341,7 @@ describe('checkout hand-off (Neon review)', () => {
   it('wiring: onboarding saves before Stripe, cancel from Settings returns to Settings, the plan step has a loading state, tip redraws', () => {
     const view = read('src/onboarding/view.ts');
     expect(view).toContain('await options.onSetupChange?.();');
-    expect(view).toContain("(screen === 'plan' || screen === 'tip')");
+    expect(view).toContain("(screen === 'plan')");
     expect(view).toContain('PLAN_COPY.loading');
     expect(view).toContain('options.byok.save');
     expect(view).not.toContain('plan-skip');
@@ -376,12 +377,12 @@ describe('return from Stripe', () => {
 
 describe('copy and wiring', () => {
   it('the plan words are exactly the agreed ones and leak no build words', () => {
-    expect(PLAN_COPY.stepTitle).toBe('How should Two Cents think?');
-    expect(PLAN_COPY.detail).toBe('2 weeks free, then $2/month. Cancel anytime.');
+    expect(PLAN_COPY.stepTitle).toBe('Get started');
+    expect(PLAN_COPY.detail).toBe('Cancel anytime.');
     expect(PLAN_COPY.start).toBe('Start free trial');
     expect(PLAN_COPY.ownKey).toBe('Use my own AI key');
     expect(PLAN_COPY.ownKeySave).toBe('Save key and continue');
-    expect(PLAN_COPY.testMode).toBe('Test mode — no real charge. Use card 4242 4242 4242 4242.');
+    expect(PLAN_COPY.testMode).toBe('Test mode — no real charge or card needed. Trial ends after 14 days without a payment method.');
     expect(PLAN_COPY).not.toHaveProperty('notNow');
     expect(PLAN_COPY).not.toHaveProperty('notNowNote');
     expect(PLAN_COPY.switchToKey).toBe('Switch to my own key');

@@ -1,3 +1,5 @@
+import { AFFORD_BODY_BYTES, validateAfford, affordUpstream } from './afford.ts';
+import { parseWalletRequest, walletBalance } from './onchain.ts';
 import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
@@ -772,6 +774,43 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
   return json(result.status, result.body, cors);
 }
 
+async function handleAfford(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_key' }, cors);
+  let resolved: UserAi;
+  let userKey: boolean;
+  let hosted: HostedAiProvider | null = null;
+  if (ai !== null) {
+    resolved = ai;
+    userKey = true;
+  } else {
+    hosted = hostedAiProvider(env);
+    if (!hosted) return json(401, { error: 'key_required' }, cors);
+    const key = hosted === 'openrouter' ? env.OPENROUTER_API_KEY : env.OPENAI_API_KEY;
+    if (!key) return json(503, { error: 'unavailable' }, cors);
+    resolved = { provider: hosted, key };
+    userKey = false;
+  }
+  let body: unknown;
+  try { body = await readBody(request, AFFORD_BODY_BYTES); }
+  catch (e) { return json(e instanceof TooLarge ? 413 : 400, { error: e instanceof TooLarge ? 'body_too_large' : 'invalid_request' }, cors); }
+  const parsed = validateAfford(body, resolved);
+  if (!parsed) return json(400, { error: 'invalid_request' }, cors);
+  if (userKey) {
+    const blocked = await byokGate(request, env, cors);
+    if (blocked) return blocked;
+  } else {
+    const plan = await planGate(request, env, cors);
+    if (plan) return plan;
+    const capped = await dailyCap(env, cors, hosted!);
+    if (capped) return capped;
+  }
+  const result = await affordUpstream(parsed, resolved, userKey);
+  return json(result.status, result.body, cors);
+}
+
 function badRequest(e: unknown, cors: Record<string, string>): Response {
   if (e instanceof TooLarge) return json(413, { error: 'payload_too_large' }, cors);
   return json(400, { error: 'invalid_request' }, cors); // never echo input or field details
@@ -817,6 +856,11 @@ export default {
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
     }
+    if (url.pathname === '/v1/afford') {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      return handleAfford(request, env, cors);
+    }
     if (url.pathname === '/v1/chat' && env.CHAT_ENABLED === '1') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
@@ -844,6 +888,19 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return handleEtherfi(ef[1]!, request, env, cors, url.origin);
+    }
+    if (url.pathname === '/v1/onchain/balance') {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      const limited = await gate(request, env2, cors);
+      if (limited) return limited;
+      let input;
+      try { input = parseWalletRequest(await readBody(request, 2048)); }
+      catch (e) { return badRequest(e, cors); }
+      const capped = await dailyCap(env2, cors, 'connect');
+      if (capped) return capped;
+      try { return json(200, await walletBalance(input), cors); }
+      catch { return json(input.chain === 'robinhood' ? 503 : 502, { error: 'balance_unavailable' }, cors); }
     }
     const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);
     if (cn) {

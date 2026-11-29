@@ -121,6 +121,9 @@ async function logCash(page, tap, amount, category) {
 async function run(browser, profile, contextOptions) {
   const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
+  // Deterministic local fallback, without unexpected preview-server 404s.
+  await page.route('**/v1/interpret', r => r.fulfill({status: 204}));
+  await page.route('**/v1/explain', r => r.fulfill({status: 204}));
   const origin = new URL(baseUrl).origin;
   const problems = [];
   page.on('request', (rq) => {
@@ -145,7 +148,8 @@ async function run(browser, profile, contextOptions) {
   // 1. Boot: shell, checkout and the phone UI on the same synthetic state; no fixture harness.
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
   await page.waitForSelector(`${T('phone-root')}[data-load="READY"]`);
-  check(p('lens banner'), (await text(page, T('banner'))) === 'SYNTHETIC · SESSION ONLY');
+  check(p('visible simulator sample disclosure'), await page.locator('.lens-caption').isVisible() && /Sample data/.test(await page.locator('.lens-caption').innerText()));
+  check(p('lens banner'), !(await page.isVisible(T('banner'))));
   check(p('Demo mode by default in the browser'), await page.isVisible(T('demo-bar')));
   check(p('phone app starts on its first run'), await page.isVisible(T('onboarding')));
   await tap(T('onboarding-skip'));
@@ -283,7 +287,7 @@ async function run(browser, profile, contextOptions) {
   check(p('phone->glasses: phone row Now REFRESH_REQUIRED'), /^Now Needs fresh data/.test(await text(page, WRES)), await text(page, WRES));
   await waitAttr(page, 'decision', 'NONE');
   await waitText(page, LENS_H, 'Saved item updated');
-  check(p('phone->glasses: panel has no stale verdict and no placeholder card'), (await text(page, T('verdict'))) === '' && !(await page.isVisible(T('result'))) && !/No result yet|Pick a situation/.test(await text(page, T('checkout-panel'))), await text(page, T('verdict')));
+  check(p('phone->glasses: panel has no stale verdict and offers an explicit recheck, not a placeholder'), (await text(page, T('verdict'))) === '' && !(await page.isVisible(T('verdict'))) && (await page.isVisible(T('result'))) && !(await page.isDisabled(T('recheck-button'))) && /Recheck to see the saved item/.test(await text(page, T('verdict-reason'))) && !/No result yet|Pick a situation/.test(await text(page, T('checkout-panel'))), await text(page, T('verdict')));
   check(p('phone->glasses: panel recheck status cleared'), (await page.getAttribute(P, 'data-recheck-status')) === 'NONE');
   check(p('phone->glasses: saved line follows the phone'), (await text(page, T('saved'))) === 'Saved items: 1 · Rechecked 5 times', await text(page, T('saved')));
   check(

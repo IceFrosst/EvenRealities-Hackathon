@@ -236,8 +236,9 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
   });
 
   it('keeps the honest lens and demo disclosures', () => {
-    expect(main).toContain("bannerEl.textContent = 'SYNTHETIC · SESSION ONLY';");
-    expect(main).toContain("testId: 'shell-status', text: 'Sample data. Nothing is connected.'");
+    expect(main).toContain('bannerEl.hidden = true;');
+    expect(main).toContain("text: 'Even Realities G2s'");
+    expect(main).toContain("testId: 'shell-status', text: 'Simulator uses sample data for this session. Phone source details identify any connected accounts.'");
     expect(main).not.toContain('sim-label');
     expect(main).toContain("className: 'say-label', text: 'Say', attrs: { for: 'say-input' }");
     expect(main).toMatch(/Simulated Even G2 lens, 576 × 288/);
@@ -273,9 +274,9 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
     for (const h of [
       'onboarding-done', 'onboarding-summary', 'onboarding-draft', 'onboarding-edit', 'onboarding-heading', 'onboarding-skip',
       'onboarding-form', 'etherfi-guide', 'etherfi-status', 'robinhood-guide', 'robinhood-to-wallet',
-      'robinhood-status', 'wallet-draft', 'wallet-handoff', 'chain-error', 'wallet-address', 'address-hint', 'address-error',
+      'robinhood-status', 'wallet-draft', 'wallet-handoff', 'wallet-address', 'address-error',
       'wallet-notice', 'onboarding-next', 'onboarding-back', 'source-demo', 'source-wallet', 'source-exchange',
-      'source-robinhood', 'onboarding-start', 'onboarding-finish', 'etherfi-reconnect',
+      'source-robinhood', 'onboarding-start', 'etherfi-reconnect',
       // The stepped first run: progress, Home currency step, ether.fi Connect step, Settings "More sources soon".
       'onboarding-progress', 'ob-payday', 'onboarding-goal-skip', 'onboarding-limits-skip', 'ob-limits-toggle', 'ob-goal-add', 'currency-lede', 'currency-from-source', 'etherfi-reads', 'money-source-more',
     ]) {
@@ -358,4 +359,8 @@ describe('targets, focus and motion', () => {
       }
     }
   });
+});
+
+it('keeps the mobile demo header in document flow, out of the phone scroll viewport', () => {
+  expect(html).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.demo-bar \{\s*position: static;/);
 });

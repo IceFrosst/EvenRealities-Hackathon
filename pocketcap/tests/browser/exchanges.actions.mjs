@@ -253,8 +253,7 @@ async function providerFlow(browser, provider, scheme, secrets) {
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));
   await page.tap(T('onboarding-next'));
-  c('Continue from Connect goes to glasses tip', (await step(page)) === 'tip');
-  await page.tap(T('onboarding-finish'));
+  c('Continue from Connect goes to glasses tip', (await step(page)) === 'plan');
   await page.waitForSelector(`${T('onboarding')}[data-step="plan"]`);
   await page.fill(T('plan-byok-input'), 'sk-test-1234567890abcdef1234567890');
   await page.tap(T('plan-byok-save'));
