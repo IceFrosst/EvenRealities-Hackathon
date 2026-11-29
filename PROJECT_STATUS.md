@@ -2,6 +2,12 @@
 
 _Last updated: 2026-11-29_
 
+## Wallet balances on all seven networks (2026-11-30, deployed)
+- Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.
+- Causes fixed: CoinGecko 403 without a User-Agent, then 429 on Cloudflare's shared egress; several public RPCs and all TON providers also rate-limit that egress; api.mainnet-beta.solana.com blocks Workers. Now: per-chain ordered key-less RPC endpoints (one endpoint per balance), Robinhood Chain mainnet with USDG, Solana via publicnode/tatum with the derived USDC account, quotes from CoinGecko, then CoinGecko via the Vercel relay, then Coinbase Exchange (mid price, last trade within 15 min, exact BigInt), TON via toncenter/tonapi then the relay. Every failure is still 502 (fail closed).
+- Gates: backend 977 tests, relay 14 tests. Independent reviews (GPT-6.1 Sol): ACCEPT after two NEEDS WORK rounds.
+- Even Hub: package `com.twocents.g2` 1.0.0 packed (`store/`), not uploaded yet: the owner runs `evenhub login` and submits for review.
+
 ## Submission presentation (2026-11-29, after the deadline)
 - README rewritten for judges and AI reviewers (PR #3, merged): demo GIF at the top (real recording of the production lens simulator), lens screenshots for every verdict (NO, saved, YES, CLARIFY, REFRESH), phone app screenshots, a judging-criteria map with repo paths, a 60-second try-it path run against the live site, the bank roadmap and sourced Even Hub feature requests. Counts re-verified: 90 Vitest files (74 app + 16 backend); backend 907/907 pass; app 2,842 of 2,848 pass after a build, with 6 failing files listed in the README.
 - Repo description, homepage (live demo) and topics set on GitHub.
