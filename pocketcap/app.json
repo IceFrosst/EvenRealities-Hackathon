@@ -13,7 +13,7 @@
     },
     {
       "name": "network",
-      "desc": "Talks only to the Two Cents server. It turns your spoken or typed purchase into text and, if you allow it, explains a verdict, using the Two Cents plan or your own OpenAI, Anthropic or OpenRouter key. It also checks plan status. Nothing is stored.",
+      "desc": "Talks only to the Two Cents server: it reads read-only balances from accounts or wallets you connect, turns your purchase into text and, if you allow it, explains a verdict with the Two Cents plan or your own AI key. Nothing is stored.",
       "whitelist": [
         "https://two-cents-backend.two-cents-backend.workers.dev"
       ]
