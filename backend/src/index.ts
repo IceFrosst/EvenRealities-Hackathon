@@ -756,11 +756,6 @@ async function handleChat(request: Request, env: Env, cors: Record<string, strin
   catch (e) { return json(e instanceof TooLarge ? 413 : 400, { error: e instanceof TooLarge ? 'body_too_large' : 'invalid_request' }, cors); }
   const parsed = validateChat(body, resolved);
   if (!parsed) return json(400, { error: 'invalid_request' }, cors);
-  // Shared server-funded key is strictly limited to synthetic sample data with no personal note.
-  // Live connected balances and personal notes require the user's own BYOK key.
-  if (!userKey && (parsed.context.coverage.source !== 'sample' || parsed.context.note !== '')) {
-    return json(403, { error: 'sample_only' }, cors);
-  }
   if (userKey) {
     const blocked = await byokGate(request, env, cors);
     if (blocked) return blocked;

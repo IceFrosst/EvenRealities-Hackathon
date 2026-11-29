@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Two Cents \u2014 Deterministic spending companion for Even G2 smart glasses and phone",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "install:all": "npm --prefix pocketcap install && npm --prefix backend install",
     "dev": "npm --prefix pocketcap run dev",

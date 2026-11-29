@@ -63,7 +63,6 @@ export class ChatSession {
   async send(question: string, context: ChatContext): Promise<string | null> {
     if (!this.consented || !this.auth) throw new Error('Chat consent required');
     const hosted = isHosted(this.auth);
-    if (hosted && context.coverage.source !== 'sample') throw new Error('Hosted chat is available for sample data only');
     if (!question.trim() || !safeChatText(question, 2000)) throw new Error('Please use a question without credentials');
     if (this.pending) throw new Error('A request is already pending');
     const p = provider(this.auth);
@@ -77,7 +76,7 @@ export class ChatSession {
       bills: context.bills.map(x => ({ name: x.name, dueDate: x.dueDate, amountMinor: x.amountMinor })),
       payday: context.payday ? { date: context.payday.date, amountMinor: context.payday.amountMinor } : null,
       limits: context.limits.map(x => ({ category: x.category, amountMinor: x.amountMinor, period: x.period })),
-      note: !hosted && this.note && safeChatText(context.note, 1000) ? context.note : '',
+      note: this.note && safeChatText(context.note, 1000) ? context.note : '',
     };
     if (!projected.note && !projected.coverage.missing.includes('note')) projected.coverage.missing.push('note');
     if (!validContext(projected)) throw new Error('Financial context is not safe to send');

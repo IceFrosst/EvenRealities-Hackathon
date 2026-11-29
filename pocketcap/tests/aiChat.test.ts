@@ -37,7 +37,7 @@ describe('session chat transport (mock only)', () => {
     chat.revoke(); chat.consent(true); await chat.send('Question', context());
     expect(JSON.parse(fetcher.mock.calls[1]![1].body as string).context.note).toBe('Private note');
   });
-  it('supports hosted sample-only OpenRouter auth, refuses live context, omits note, and revokes on mode switch', async () => {
+  it('supports hosted subscription auth on live data and the opt-in note without key headers, and revokes on mode switch', async () => {
     const fetcher = vi.fn(async (_url: string, _init: RequestInit) => reply('openrouter'));
     const chat = new ChatSession(fetcher);
     chat.configure(true, hosted);
@@ -45,12 +45,9 @@ describe('session chat transport (mock only)', () => {
     expect(chat.mode).toBe('hosted');
     expect(chat.activeProvider).toBe('openrouter');
     chat.consent(true);
-    // Live context must never leave the device on hosted mode.
+    // The subscription serves real connected data (consent was given), with no BYOK headers.
     const liveCtx: ChatContext = { ...context(), coverage: { ...context().coverage, source: 'live' } };
-    await expect(chat.send('Question', liveCtx)).rejects.toThrow();
-    expect(fetcher).not.toHaveBeenCalled();
-    // Sample context succeeds without BYOK headers and never includes the personal note.
-    expect(await chat.send('Question', context())).toBe('<b>Information only</b>');
+    expect(await chat.send('Question', liveCtx)).toBe('<b>Information only</b>');
     const init = fetcher.mock.calls[0]![1];
     const headers = init.headers as Record<string, string>;
     expect('x-user-ai-provider' in headers).toBe(false);
@@ -58,7 +55,7 @@ describe('session chat transport (mock only)', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({
       provider: 'openrouter',
       consent: { granted: true, provider: 'openrouter' },
-      context: { note: '' },
+      context: { coverage: { source: 'live' }, note: 'Private note' },
     });
     chat.configure(true, { provider: 'openrouter', key: 'sk-or-fixture' });
     expect(chat.mode).toBe('byok');

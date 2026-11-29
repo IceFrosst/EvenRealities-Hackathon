@@ -28,21 +28,16 @@ it('requires BYOK when unconfigured, rejects malformed BYOK without server fallb
   expect((await run(body(), 'anthropic')).status).toBe(400);
   expect((await worker.fetch(post('/v1/chat', body(), { authorization: 'Bearer demo' }), noHosted)).status).toBe(401);
   // Malformed BYOK header never falls back to hosted server key.
-  expect((await worker.fetch(post('/v1/chat', body('openrouter', 'sample'), { 'x-user-ai-provider': 'openrouter', 'x-user-ai-key': 'bad' }), hostedEnv({ PLAN_GATE: '0' }))).status).toBe(400);
-  // Hosted server key refuses live financial data and personal notes (403 sample_only) before any plan/cap/upstream call.
-  const liveRes = await run(body('openrouter', 'live'), null, hostedEnv({ PLAN_GATE: '0' }));
-  expect(liveRes.status).toBe(403);
-  expect(await liveRes.json()).toEqual({ error: 'sample_only' });
-  const noteRes = await run(body('openrouter', 'sample', 'My personal budget note'), null, hostedEnv({ PLAN_GATE: '0' }));
-  expect(noteRes.status).toBe(403);
-  expect(await noteRes.json()).toEqual({ error: 'sample_only' });
+  expect((await worker.fetch(post('/v1/chat', body('openrouter', 'live'), { 'x-user-ai-provider': 'openrouter', 'x-user-ai-key': 'bad' }), hostedEnv({ PLAN_GATE: '0' }))).status).toBe(400);
+  // The subscription path must declare its own provider: an OpenAI request cannot ride the OpenRouter server key.
+  expect((await run(body('openai', 'live'), null, hostedEnv({ PLAN_GATE: '0' }))).status).toBe(400);
   expect(f).not.toHaveBeenCalled();
 });
-it('hosted sample-only OpenRouter chat enforces PLAN_GATE, billing + openrouter caps, and disables hidden reasoning', async () => {
+it('hosted OpenRouter chat serves live data and the note under PLAN_GATE, charges billing + openrouter caps, and disables hidden reasoning', async () => {
   const f = vi.spyOn(globalThis, 'fetch');
-  expect((await run(body('openrouter', 'sample'), null, hostedEnv())).status).toBe(402);
-  expect((await run(body('openrouter', 'sample'), null, hostedEnv(), { authorization: 'Bearer demo' })).status).toBe(402);
-  expect((await run(body('openai', 'sample'), null, hostedEnv())).status).toBe(400);
+  expect((await run(body('openrouter', 'live', 'Saving for rent'), null, hostedEnv())).status).toBe(402);
+  expect((await run(body('openrouter', 'live', 'Saving for rent'), null, hostedEnv(), { authorization: 'Bearer demo' })).status).toBe(402);
+  expect((await run(body('openai', 'live'), null, hostedEnv())).status).toBe(400);
   expect(f).not.toHaveBeenCalled();
 
   const kinds: string[] = [];
@@ -52,7 +47,7 @@ it('hosted sample-only OpenRouter chat enforces PLAN_GATE, billing + openrouter 
     } }) } as unknown as DurableObjectNamespace,
   });
   f.mockImplementation(async (u) => (String(u).startsWith('https://api.stripe.com') ? subJson('trialing') : orReply()));
-  const res = await run(body('openrouter', 'sample'), null, env, { 'x-two-cents-sub': SUB });
+  const res = await run(body('openrouter', 'live', 'Saving for rent'), null, env, { 'x-two-cents-sub': SUB });
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ version: 1, provider: 'openrouter', text: 'Hosted advisory reply', advisoryOnly: true });
   expect(kinds).toEqual(['billing', 'openrouter']);
@@ -63,15 +58,15 @@ it('hosted sample-only OpenRouter chat enforces PLAN_GATE, billing + openrouter 
   expect(h['x-title']).toBe('Two Cents');
   expect(JSON.parse(String(init?.body))).toMatchObject({ model: 'openai/gpt-6-luna', reasoning: { effort: 'none' } });
 });
-it('hosted chat enforces daily cap, rate limit, generic 502 on server-key errors, while BYOK allows live + note without plan', async () => {
+it('hosted chat enforces daily cap, rate limit and generic 502 on server-key errors, while BYOK bypasses the plan gate', async () => {
   const f = vi.spyOn(globalThis, 'fetch');
-  expect((await run(body('openrouter', 'sample'), null, hostedEnv({ PLAN_GATE: '0', capAllowed: false }))).status).toBe(429);
-  expect((await run(body('openrouter', 'sample'), null, hostedEnv({ PLAN_GATE: '0', RATE_LIMITER: { limit: async () => ({ success: false }) } }))).status).toBe(429);
+  expect((await run(body('openrouter', 'live'), null, hostedEnv({ PLAN_GATE: '0', capAllowed: false }))).status).toBe(429);
+  expect((await run(body('openrouter', 'live'), null, hostedEnv({ PLAN_GATE: '0', RATE_LIMITER: { limit: async () => ({ success: false }) } }))).status).toBe(429);
   expect(f).not.toHaveBeenCalled();
 
   for (const status of [401, 403, 429, 402]) {
     f.mockResolvedValueOnce(new Response(`leak ${SERVER_OR_KEY}`, { status }));
-    const res = await run(body('openrouter', 'sample'), null, hostedEnv({ PLAN_GATE: '0' }));
+    const res = await run(body('openrouter', 'live'), null, hostedEnv({ PLAN_GATE: '0' }));
     expect(res.status).toBe(502);
     const raw = await res.text();
     expect(JSON.parse(raw)).toEqual({ error: 'upstream_error' });

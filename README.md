@@ -119,4 +119,6 @@ Code in this repository was authored with AI coding agents under the owner's dir
 
 ## License
 
-[MIT](LICENSE)
+**GNU Affero General Public License v3.0 only** ([LICENSE](LICENSE), SPDX `AGPL-3.0-only`).
+
+You may use, study, modify and share this code. If you run a modified version as a network service, the AGPL requires you to offer your users the corresponding source code of that version. Third-party dependencies keep their own licences (the two runtime dependencies, `@evenrealities/even_hub_sdk` and `jose`, are MIT and compatible). The AGPL does not grant any trademark rights in the "Two Cents" name or logo.

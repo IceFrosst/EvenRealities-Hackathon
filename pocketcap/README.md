@@ -140,7 +140,7 @@ OWNER INPUT REQUIRED: aiAssistedCodingDisclosure.confirmedByOwner
 
 - Product name: Two Cents
 - Demo video: OWNER INPUT REQUIRED: demoVideoUrl
-- Licence: OWNER INPUT REQUIRED: licence
+- Licence: AGPL-3.0-only
 - Public repository: OWNER INPUT REQUIRED: publicRepoUrl
 - Submission scope: OWNER INPUT REQUIRED: submissionScope
 - Owner confirmed at: OWNER INPUT REQUIRED: ownerConfirmedAtIso
