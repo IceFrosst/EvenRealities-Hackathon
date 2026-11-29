@@ -74,7 +74,7 @@ const savedLine = (persist: boolean): string => (persist ? ENCRYPTED_LINE : NOT_
 
 /** The "Your data" sheet behind the app-bar chip: three short lines. */
 export function statusLines(source: DataSourceView, persist = true): readonly string[] {
-  if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
+  if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC (USDG on Robinhood Chain) only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
   const saved = savedLine(persist);
   if (source.kind === 'sample') {
     return ['Answers use a sample month: balances, bills and a savings goal. Nothing is connected.', saved];
@@ -102,7 +102,7 @@ export function statusLines(source: DataSourceView, persist = true): readonly st
 
 /** About this data, for the current source: which parts are real and which are sample. */
 export function aboutLines(source: DataSourceView, persist = true): readonly string[] {
-  if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
+  if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC (USDG on Robinhood Chain) only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
   if (source.kind === 'sample') return persist ? PHONE_LIMITATIONS : PHONE_LIMITATIONS.map((t) => (t === ENCRYPTED_LINE ? NOT_SAVED_LINE : t));
   if (source.kind === 'exchange') {
     const name = PROVIDER_NAME[source.provider];
