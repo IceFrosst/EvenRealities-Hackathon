@@ -38,6 +38,12 @@ Goal €100.00 short
 Tap: Save for later
 ```
 
+Then the AI explains the verdict like a person would, in one or two sentences built only from the verified numbers. For the example above:
+
+> "You have €50.00 free to spend before payday, so €150.00 on electronics would dip €100.00 into the money you're setting aside for your goal. If it can wait, save it for later and check again after payday."
+
+The verdict itself never comes from the AI; if no AI mode is set up or it is offline, an on-device template writes the same kind of sentence.
+
 A "no" can be parked with one tap and rechecked after payday. A cash purchase is logged in two steps (preview, then confirm) and can be undone. Nothing here needs long dictation.
 
 ### What the lens shows
