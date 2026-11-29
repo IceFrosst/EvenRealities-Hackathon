@@ -191,3 +191,20 @@ describe('Solana (Workers-compatible RPC)', () => {
     await expect((await fresh())(sol)).rejects.toThrow();
   });
 });
+
+// Differential vectors: (owner, token account) pairs read from 12 recent mainnet USDC transactions on 2026-11-29.
+// 13 of 16 accounts were the canonical associated token account; these are 8 of them.
+const ATA_VECTORS: [string, string][] = [
+  ['GcuykVLyqiLTCvYRRU6jncCWUPgw1qZh4aFFVure23eM', '99aWdnTakApN71cuotHHzMqPcjCgVLsdfiM9RYPXhuc4'],
+  ['CADzDYQSkj7pHcNdxJF2ZkKAneJVCoEodBNg6y7H4ug8', 'yoahGsDeiCqfr7x9wmxdemkrTmEnwCg2yk8ZbzqQwiH'],
+  ['5QtyKPHtWUf45bNb5buQ6UxpL2ekSJxBCK9g8xMCsc9U', '6VHz6WyCN1GuAQBvPn8AVorzRqwsHh91DDovQ5SUHhT4'],
+  ['4dt2eyevqzKT6TCYSEYoKEtCPJKFUpmGR8EPdZHqj5Q6', '6j72FyX525G9UZR2i7BK5DHaB5nXtQdF2VCaWi9tQck3'],
+  ['7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ', '4nvJ5zWdVspxJiNZzB127U6amPH98SFFkBx2JZrAduia'],
+  ['BBBxCUC8QfNgy65JooN29itZuD2Qh27cajDSTZKEDwYd', '9hH4vdEz7LdEayrNfstPCMrMpfck57xDwZ3vDgTiZMaA'],
+  ['9Aq7No2C4QfKuDmuye3KnaC2Bk95RK4nM2ehPU6GeEyM', '7E86JkaSQWXnukatfYKR4kYnFwGsGKAVCSHWYnShw8mU'],
+  ['HueMPvaJ48Ls2RGqorM9SB9TzW3KzZd5dqvTbYgNTNSS', '4VxGVBopu1r3iXwqhv8UhHBbMny4Kyk4cDKHRRZkYtYj'],
+];
+it.each(ATA_VECTORS)('derives the canonical USDC token account of %s', async (owner, ata) => {
+  const { solanaUsdcAta } = await import('../src/onchain.ts');
+  expect(await solanaUsdcAta(owner)).toBe(ata);
+});

@@ -169,7 +169,8 @@ export async function walletBalance(r: WalletRequest) {
     const t = await rpcRead(url, 'getAccountInfo', [ata, { encoding: 'jsonParsed', commitment: 'finalized' }]);
     if (!t || typeof t !== 'object' || !('value' in t)) throw new Error('tokens');
     let total = 0n;
-    // value === null: the owner has no USDC token account, i.e. a genuine zero balance.
+    // value === null: no canonical USDC token account at the finalized state, counted as zero. USDC held in
+    // non-canonical token accounts is not tracked (documented limitation).
     if (t.value !== null) {
       const info = t.value?.data?.parsed?.info;
       if (t.value.owner !== SOL_TOKEN_PROGRAM || info?.mint !== SOL_USDC || info.owner !== r.address || info.tokenAmount?.decimals !== 6 || typeof info.tokenAmount?.amount !== 'string' || !/^\d{1,30}$/.test(info.tokenAmount.amount)) throw new Error('token');
