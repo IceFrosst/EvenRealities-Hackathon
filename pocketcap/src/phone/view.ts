@@ -120,6 +120,7 @@ export interface MountOptions {
   readonly hostedAi?: HostedAiHooks;
   /** The Two Cents plan (Settings > Plan, and the one-time notices). Hidden until the server says billing is set up. */
   readonly plan?: PlanHooks;
+  readonly purchaseConsent?: (context: boolean, note: boolean) => void;
   readonly spendingNote?: SpendingNoteHooks;
 }
 
@@ -1133,7 +1134,23 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     ),
   );
 
-  // The private note is not part of any checkout or provider request.
+  const purchaseContext = el('input', { testId:'purchase-context-consent', attrs:{type:'checkbox'} });
+  const purchaseNote = el('input', { testId:'purchase-note-consent', attrs:{type:'checkbox'} });
+  purchaseNote.disabled = true;
+  options.purchaseConsent?.(false, false);
+  const updatePurchaseConsent = () => {
+    purchaseNote.disabled = !purchaseContext.checked;
+    if (!purchaseContext.checked) purchaseNote.checked = false;
+    options.purchaseConsent?.(purchaseContext.checked, purchaseNote.checked);
+  };
+  purchaseContext.addEventListener('change', updatePurchaseConsent);
+  purchaseNote.addEventListener('change', updatePurchaseConsent);
+  const purchaseLabel = el('label', {text:'Allow purchase budget summary to selected AI provider for this session (off: local fallback).'});
+  purchaseLabel.prepend(purchaseContext);
+  const purchaseNoteLabel = el('label', {text:'Also include my saved spending note in purchase advice (optional).'});
+  purchaseNoteLabel.prepend(purchaseNote);
+
+  // Purchase consent is independent from chat and saving a note.
   const noteHooks = options.spendingNote;
   const noteText = el('textarea', { className: 'pc-spending-note', testId: 'settings-spending-note-input', attrs: { maxlength: String(SPENDING_NOTE_MAX), rows: '3', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'pc-note-privacy' } });
   const noteMeta = el('span', { className: 'pc-summary-meta' });
@@ -1715,7 +1732,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       el('h1', { text: 'Settings', attrs: { id: 'pc-h-settings', tabindex: '-1' } }),
       privacyCard,
       group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),
-      group('explain', 'AI', explainSection),
+      group('explain', 'AI', explainSection, purchaseLabel, purchaseNoteLabel),
       group('preview', 'Preview', profileSection, demoSection),
       group('about', 'About', aboutSection),
     ),
@@ -1724,7 +1741,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   renderPlan();
   const chatHeading = el('h1', { text: 'AI chat', testId: 'chat-heading', attrs: { id: 'pc-h-chat', tabindex: '-1' } });
   const chatBody = el('div', { className: 'pc-stack' });
-  let includeNote = false;
+  let includeNote = true;
   let sending = false;
   const renderChat = (): void => {
     const session = options.chat?.session;
@@ -1752,9 +1769,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       : `Two Cents Plan (${BYOK_BILLING_NAME[hostedProv!]}) · Informational only`;
     chatBody.append(el('p', { text: label }));
     if (!session.consented) {
-      includeNote = false;
+      includeNote = true;
       const noteChildren: Node[] = [];
       const note = el('input', { testId: 'chat-note', attrs: { type: 'checkbox' } });
+      note.checked = includeNote;
       note.addEventListener('change', () => { includeNote = note.checked; });
       noteChildren.push(el('label', {}, note, document.createTextNode('Include remembered note (optional)')));
       chatBody.append(el('p', { text: CHAT_DISCLOSURE }), ...noteChildren,

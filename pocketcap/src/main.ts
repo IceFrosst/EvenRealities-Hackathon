@@ -5,7 +5,7 @@ import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
+import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
@@ -195,6 +195,7 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
 
 /** What the app remembers about the first run, and the Reset app data action. */
 interface AppMemory {
+  readonly purchaseConsent: (context: boolean, note: boolean) => void;
   readonly spendingNote: SpendingNoteHooks;
   /** The finished first run from an earlier launch, or null (show the first run). */
   readonly onboarding: SavedOnboarding | null;
@@ -576,6 +577,7 @@ function renderApp(
     resetData: () => memory.reset(),
     byok: memory.byok,
     hostedAi: memory.hostedAi,
+    purchaseConsent: memory.purchaseConsent,
     chat: { session: memory.chat, context: (includeNote) => {
       const xs = exchange.status(), es = etherfi.status();
       const realAccountPresent = wallet.selected() || xs.saved || xs.provider !== null || ((es.phase === 'connected' || es.phase === 'connecting') && !es.sample) || etherfi.canResume();
@@ -1000,7 +1002,7 @@ async function boot(root: HTMLElement): Promise<void> {
   };
   // Hosted-AI requests (no own key) carry the subscription id; a 402 plan_required means the plan is missing or ended.
   const transport = createFetchTransport('', async (url, init) => {
-    const hostedCall = /^\/v1\/(?:interpret|explain|stt)$/.test(url) && !('x-user-ai-key' in init.headers);
+    const hostedCall = /^\/v1\/(?:interpret|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
     const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
     if (hostedCall && res.status === 402) planCtl?.noteRequired();
@@ -1011,6 +1013,7 @@ async function boot(root: HTMLElement): Promise<void> {
   // person says (Arm B): /v1/interpret, validated on the phone. Without either, no request is made (local parser).
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
+    afford: { client: createAffordClient(transport, () => byokCred, isHostedActive), note: () => persistence.note() ?? '' },
     explain: { client: explainClient, route: 'keyless' },
     interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });
@@ -1133,6 +1136,7 @@ async function boot(root: HTMLElement): Promise<void> {
     chat,
     plan: planCtl,
     isHostedAiActive: isHostedActive,
+    purchaseConsent: (context, note) => session.setPurchaseConsent(context, note),
     spendingNote: { note: () => persistence.note(), setNote: (value) => persistence.setNote(value) },
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
