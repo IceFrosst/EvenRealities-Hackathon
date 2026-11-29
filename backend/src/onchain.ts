@@ -30,6 +30,56 @@ export function parseWalletRequest(raw: unknown): WalletRequest {
   if (!(r.chain === 'solana' ? solAddress(address) : r.chain === 'ton' ? tonAddress(address) : /^0x[\da-fA-F]{40}$/.test(address))) throw new ValidationError('address');
   return { chain: r.chain as Chain, address, currency: r.currency as WalletRequest['currency'] };
 }
+// Solana: the official api.mainnet-beta.solana.com answers 403 "Your IP or provider is blocked" to Cloudflare Workers
+// (it reacts to the cf-worker header Workers add to subrequests), and no key-less public endpoint serves the indexed
+// getTokenAccountsByOwner. So we use publicnode (works from Workers) and read the owner's canonical USDC associated
+// token account (a derived address) with the non-indexed getAccountInfo.
+const SOL_RPC = 'https://solana-rpc.publicnode.com';
+const SOL_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const SOL_TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const SOL_ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+function b58decode(s: string): Uint8Array {
+  let n = 0n;
+  for (const c of s) { const i = B58.indexOf(c); if (i < 0) throw new Error('base58'); n = n * 58n + BigInt(i); }
+  const out: number[] = [];
+  while (n) { out.unshift(Number(n & 255n)); n >>= 8n; }
+  const out32 = [...new Array<number>(s.match(/^1*/)![0].length).fill(0), ...out];
+  if (out32.length !== 32) throw new Error('base58');
+  return Uint8Array.from(out32);
+}
+function b58encode(b: Uint8Array): string {
+  let n = 0n;
+  for (const v of b) n = n * 256n + BigInt(v);
+  let s = '';
+  while (n) { s = B58[Number(n % 58n)]! + s; n /= 58n; }
+  return '1'.repeat(b.findIndex(v => v !== 0) < 0 ? b.length : b.findIndex(v => v !== 0)) + s;
+}
+const P25519 = 2n ** 255n - 19n;
+function powmod(b: bigint, e: bigint): bigint {
+  let r = 1n; b %= P25519;
+  for (; e > 0n; e >>= 1n) { if (e & 1n) r = r * b % P25519; b = b * b % P25519; }
+  return r;
+}
+/** True if the 32 bytes decode to a point on edwards25519 (such a value cannot be a PDA). */
+function onCurve(b: Uint8Array): boolean {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(b[i]! & (i === 31 ? 127 : 255));
+  y %= P25519;
+  const d = P25519 - 121665n * powmod(121666n, P25519 - 2n) % P25519;
+  const u = (y * y - 1n + P25519) % P25519, v = (d * y * y + 1n) % P25519;
+  const x2 = u * powmod(v, P25519 - 2n) % P25519;
+  return x2 === 0n || powmod(x2, (P25519 - 1n) / 2n) === 1n;
+}
+export async function solanaUsdcAta(owner: string): Promise<string> {
+  const seeds = [b58decode(owner), b58decode(SOL_TOKEN_PROGRAM), b58decode(SOL_USDC)];
+  const program = b58decode(SOL_ATA_PROGRAM), tag = new TextEncoder().encode('ProgramDerivedAddress');
+  for (let bump = 255; bump >= 0; bump--) {
+    const input = Uint8Array.from([...seeds.flatMap(x => [...x]), bump, ...program, ...tag]);
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+    if (!onCurve(h)) return b58encode(h);
+  }
+  throw new Error('pda');
+}
 const EVM = {
   ethereum: ['https://ethereum-rpc.publicnode.com', '0x1', 'ETH', 'ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 'USDC', 'usd-coin'],
   base: ['https://mainnet.base.org', '0x2105', 'ETH', 'ethereum', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'USDC', 'usd-coin'],
@@ -111,17 +161,19 @@ export async function walletBalance(r: WalletRequest) {
   const rpcRead = (url: string, method: string, params: unknown[]) => rpc(url, method, params, signal);
   let native: string, usdc = '0.000000', nativeSymbol: string, priceId: string, stableSymbol: 'USDC' | 'USDG' = 'USDC', stableId = 'usd-coin';
   if (r.chain === 'solana') {
-    const url = 'https://api.mainnet-beta.solana.com';
+    const url = SOL_RPC;
     const b = await rpcRead(url, 'getBalance', [r.address, { commitment: 'finalized' }]);
     if (!Number.isSafeInteger(b?.value) || b.value < 0) throw new Error('balance');
     native = amount(BigInt(b.value), 9); nativeSymbol = 'SOL'; priceId = 'solana';
-    const t = await rpcRead(url, 'getTokenAccountsByOwner', [r.address, { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }, { encoding: 'jsonParsed', commitment: 'finalized' }]);
-    if (!Array.isArray(t?.value)) throw new Error('tokens');
+    const ata = await solanaUsdcAta(r.address);
+    const t = await rpcRead(url, 'getAccountInfo', [ata, { encoding: 'jsonParsed', commitment: 'finalized' }]);
+    if (!t || typeof t !== 'object' || !('value' in t)) throw new Error('tokens');
     let total = 0n;
-    for (const row of t.value) {
-      const info = row?.account?.data?.parsed?.info;
-      if (info?.mint !== 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' || info.owner !== r.address || info.tokenAmount?.decimals !== 6 || typeof info.tokenAmount?.amount !== 'string' || !/^\d{1,30}$/.test(info.tokenAmount.amount)) throw new Error('token');
-      total += BigInt(info.tokenAmount.amount);
+    // value === null: the owner has no USDC token account, i.e. a genuine zero balance.
+    if (t.value !== null) {
+      const info = t.value?.data?.parsed?.info;
+      if (t.value.owner !== SOL_TOKEN_PROGRAM || info?.mint !== SOL_USDC || info.owner !== r.address || info.tokenAmount?.decimals !== 6 || typeof info.tokenAmount?.amount !== 'string' || !/^\d{1,30}$/.test(info.tokenAmount.amount)) throw new Error('token');
+      total = BigInt(info.tokenAmount.amount);
     }
     usdc = amount(total, 6);
   } else if (r.chain === 'ton') {

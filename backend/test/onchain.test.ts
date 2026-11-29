@@ -155,3 +155,39 @@ it.each([-121000, 31000])('rejects stale/future market updates %s', async offset
   }));
   await expect(freshWalletBalance(input)).rejects.toThrow('stale quote');
 });
+describe('Solana (Workers-compatible RPC)', () => {
+  const OWNER = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
+  const ATA = '9jrTvdU2Am3UmgSAX8EKS9wwrSufkWRbZzEukDogqpQg'; // verified on mainnet: USDC token account owned by OWNER
+  const sol = { ...input, chain: 'solana', address: OWNER } as const;
+  const token = (over: Record<string, unknown> = {}) => ({ owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: { parsed: { info: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', owner: OWNER, tokenAmount: { amount: '2500000', decimals: 6 } } } }, ...over });
+  function stubSol(account: unknown) {
+    const calls: { url: string; body?: any }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const body = init.body ? JSON.parse(init.body as string) : undefined;
+      calls.push({ url, body });
+      if (url.includes('coingecko')) return Response.json(market());
+      return Response.json({ jsonrpc: '2.0', id: 1, result: body.method === 'getBalance' ? { value: 1500000000 } : { value: account } });
+    }));
+    return calls;
+  }
+  it('derives the USDC associated token account', async () => {
+    expect(await (await import('../src/onchain.ts')).solanaUsdcAta(OWNER)).toBe(ATA);
+  });
+  it('avoids api.mainnet-beta.solana.com (it blocks Cloudflare Workers) and the indexed getTokenAccountsByOwner', async () => {
+    const calls = stubSol(token());
+    const res = await (await fresh())(sol);
+    const rpc = calls.filter(c => !c.url.includes('coingecko'));
+    expect(rpc.every(c => c.url === 'https://solana-rpc.publicnode.com')).toBe(true);
+    expect(rpc.map(c => c.body.method)).toEqual(['getBalance', 'getAccountInfo']);
+    expect(rpc[1]!.body.params[0]).toBe(ATA);
+    expect(res).toMatchObject({ nativeAmount: '1.500000000', usdcAmount: '2.500000', balanceMinor: 400 });
+  });
+  it('a missing token account is a zero USDC balance', async () => {
+    stubSol(null);
+    expect(await (await fresh())(sol)).toMatchObject({ usdcAmount: '0.000000' });
+  });
+  it.each([['wrong mint', token({ data: { parsed: { info: { mint: 'x', owner: OWNER, tokenAmount: { amount: '1', decimals: 6 } } } } })], ['wrong program', token({ owner: '11111111111111111111111111111111' })], ['no parsed data', { owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', data: ['', 'base64'] }], ['undefined', undefined]])('fails closed on %s', async (_n, account) => {
+    stubSol(account);
+    await expect((await fresh())(sol)).rejects.toThrow();
+  });
+});
