@@ -16,7 +16,7 @@ Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Ass
 
 - **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
 - **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
-- **Even Hub:** package ID `com.twocents.g2`, version 1.0.0, submitted for review on 2026-11-30. Packaged build: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk). Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
+- **Even Hub (Even Realities app store):** published to Even Hub and **waiting for review** since 2026-11-30 (package `com.twocents.g2`, version 1.0.0). Once approved it installs from Even Hub inside the Even Realities app. Packaged build: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk). Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
 - **Demo video (2 min):** <https://www.youtube.com/watch?v=t4N-QNBCcrQ>
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -205,7 +205,7 @@ The live demo uses a sample profile. Billing is Stripe test mode, so no real cha
 - **i18n review:** non-English copy was drafted with AI assistance and has not been checked by native speakers. Some non-English lens reason lines fall back to the verdict word, while action hints and explanations remain English.
 - **Billing mode:** the optional $2/month plan (14-day trial) runs in Stripe **test mode** only (`STRIPE_MODE=test`). Completing the Stripe page, the customer portal and cancellation with a card are not verified.
 - **Exchange connectors:** the live read-only wire formats for Coinbase, Bitpanda and Bybit have unit tests against documented specs and remain flagged for live-account verification (`backend/CONNECTORS.md`).
-- **Public wallet balance:** `/v1/onchain/balance` is implemented, but `PROJECT_STATUS.md` records that on the deployed Worker it returned `502 balance_unavailable` because the price-quote provider returned HTTP 403. Treat it as not working in production.
+- **Public wallet balance:** `/v1/onchain/balance` works on production for all seven networks (checked 2026-11-30 in EUR, USD and GBP). It relies on free public data providers with fallbacks; if all of them refuse, it returns `502 balance_unavailable` rather than a guessed number.
 - **Test suite:** 6 app test files fail on this tree (see [Known failing tests](#known-failing-tests)).
 - **Package:** the packaged Even Hub build is committed: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk) (package `com.twocents.g2`, built with `evenhub pack app.json dist --sdk-ver 0.0.16`). The same build is submitted for review on Even Hub.
 - **Demand:** no user numbers or customer research exist. Similar apps exist; see `docs/research/POCKETCAP_LLM_COMPETITORS.md`. This submission does not claim to be first.
