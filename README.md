@@ -1,6 +1,9 @@
 # Two Cents
 
-![Two Cents](docs/brand/two-cents-lockup-dark-2000.png)
+<p align="center">
+  <a href="https://two-cents-backend.two-cents-backend.workers.dev/#/demo"><img src="docs/media/two-cents-demo.gif" alt="Two Cents running in the G2 lens simulator: ask about headphones for 150 euros, the lens says NO because a savings goal would come up short, one tap saves it for later, payday arrives and the same question becomes YES" width="800"></a>
+  <br><sub>Real recording of the live production demo (sample data), from the demo video. Click to try it yourself.</sub>
+</p>
 
 **Ask your glasses "Can I afford this?" and get a yes or no from your own budget, at a glance. The math runs on your device. AI only handles language.**
 
@@ -30,6 +33,28 @@ Tap: Save for later
 ```
 
 A "no" can be parked with one tap and rechecked after payday. A cash purchase is logged in two steps (preview, then confirm) and can be undone. Nothing here needs long dictation.
+
+### What the lens shows
+
+Every answer fits in three short lines on the 576 x 288 monochrome display. These are screenshots of the live demo's lens simulator on sample data.
+
+| You ask | The lens answers |
+|---|---|
+| "headphones for 150 euros" | <img src="docs/media/lens-no.png" alt="NO · €150.00 · Electronics / Goal €100.00 short / Tap: Save for later" width="420"> |
+| One tap on the temple or ring | <img src="docs/media/lens-saved.png" alt="NO · €150.00 · Electronics / Goal €100.00 short / Saved for later" width="420"> |
+| "groceries 18.50" | <img src="docs/media/lens-yes-groceries.png" alt="YES · €18.50 · Groceries / Leaves €31.50 safe / Hold to ask again" width="420"> |
+| "headphones" (no price) | <img src="docs/media/lens-clarify.png" alt="CLARIFY / Say the price, e.g. 40 euros / Hold to ask again" width="420"> |
+| The same headphones after payday | <img src="docs/media/lens-yes-payday.png" alt="YES · €150.00 · Electronics / Leaves €100.00 safe / Hold to ask again" width="420"> |
+| Groceries while bank data is stale | <img src="docs/media/lens-refresh.png" alt="REFRESH · €18.50 · Groceries / Data uncertain: refresh first / Hold to ask again" width="420"> |
+
+### The phone app
+
+Setup, reports and the read-only AI chat live on the phone. Screenshots from production with sample data.
+
+| Home | Spending | AI chat |
+|---|---|---|
+| <img src="docs/media/app-home.png" alt="Home: safe to spend €50 until payday, quick actions, seven-day spending" width="260"> | <img src="docs/media/app-spending.png" alt="Spending: the month by category with limits" width="260"> | <img src="docs/media/app-chat.png" alt="AI chat: asks for consent, then answers from your own numbers" width="260"> |
+
 
 ---
 
