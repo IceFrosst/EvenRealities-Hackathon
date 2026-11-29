@@ -155,6 +155,52 @@ function fiatUnits(raw: string, quote: number): bigint {
   if (shift < 0 || shift > 500) throw new Error('quote range');
   return units * digits * 10n ** BigInt(shift);
 }
+// ---- Keyless fallback: Coinbase Exchange tickers (CoinGecko throttles Cloudflare's shared egress IPs). ----
+// Assumptions: USDC is 1:1 USD at Coinbase (no USDC-USD product); USDG (Robinhood Chain) has no market anywhere on
+// Coinbase and is a fully USD-backed stablecoin, so it is valued at exactly 1 USD. All math is exact BigInt.
+const SCALE = 10n ** 18n;
+const TICKER_TTL_MS = 30000, TICKER_MAX_AGE_MS = 900000, TICKER_MAX_FUTURE_MS = 30000;
+const tickers = new Map<string, { at: number; mid: bigint }>(); // mid = bid+ask scaled by 1e18 (i.e. 2 * mid)
+function decimal(v: unknown): bigint {
+  if (typeof v !== 'string' || !/^\d{1,20}(?:\.\d{1,18})?$/.test(v)) throw new Error('ticker');
+  const [w, f = ''] = v.split('.');
+  const n = BigInt(w!) * SCALE + BigInt(f.padEnd(18, '0'));
+  if (n <= 0n) throw new Error('ticker');
+  return n;
+}
+/** Returns bid+ask (= 2 * mid, scaled by 1e18) of a fresh, tight ticker. */
+async function ticker(product: string, signal: AbortSignal): Promise<bigint> {
+  const hit = tickers.get(product);
+  if (hit && Date.now() - hit.at < TICKER_TTL_MS) return hit.mid;
+  let t: any;
+  try {
+    t = await getJson(`https://api.exchange.coinbase.com/products/${product}/ticker`, undefined, signal);
+  } catch (error) {
+    console.warn(JSON.stringify({ evt: 'wallet_quote_fallback', status: error instanceof WalletUpstreamStatus ? error.status : 0 }));
+    throw error;
+  }
+  const bid = decimal(t?.bid), ask = decimal(t?.ask);
+  if (ask < bid || (ask - bid) * 100n >= ask + bid) throw new Error('ticker spread'); // spread must be under 2 % of mid
+  if (typeof t.time !== 'string') throw new Error('ticker time');
+  const age = Date.now() - Date.parse(t.time);
+  if (!Number.isFinite(age) || age > TICKER_MAX_AGE_MS || age < -TICKER_MAX_FUTURE_MS) throw new Error('stale ticker');
+  const mid = bid + ask;
+  tickers.set(product, { at: Date.now(), mid });
+  return mid;
+}
+function ratio(v: string): [bigint, bigint] {
+  const [w, f = ''] = v.split('.');
+  return [BigInt(w! + f), 10n ** BigInt(f.length)];
+}
+async function fallbackCents(signal: AbortSignal, symbol: string, currency: WalletRequest['currency'], native: string, stable: string): Promise<bigint> {
+  if (!['ETH', 'AVAX', 'SOL', 'TON'].includes(symbol)) throw new Error('ticker');
+  const [px, fx] = await Promise.all([ticker(`${symbol}-USD`, signal), currency === 'USD' ? Promise.resolve(2n * SCALE) : ticker(`USDC-${currency}`, signal)]);
+  // usd = native * px/(2e18) + stable ; fiat = usd * fx/(2e18) ; cents = floor(100 * fiat)
+  const [nn, nd] = ratio(native), [sn, sd] = ratio(stable);
+  const num = (nn * px * sd + sn * nd * 2n * SCALE) * fx * 100n;
+  const den = nd * sd * 2n * SCALE * 2n * SCALE;
+  return num / den;
+}
 export async function walletBalance(r: WalletRequest) {
   const observedAt = Date.now(); // earliest local observation, not chain block time
   const signal = AbortSignal.timeout(12000);
@@ -188,10 +234,19 @@ export async function walletBalance(r: WalletRequest) {
     usdc = amount(hex(await rpcRead(url, 'eth_call', [{ to: token, data: `0x70a08231${r.address.slice(2).padStart(64, '0')}` }, 'latest']), true), 6);
     nativeSymbol = symbol; priceId = price; stableSymbol = stable; stableId = stableQuote;
   }
-  const q = await quotes(signal, [priceId, stableId]);
-  signal.throwIfAborted();
-  if (Date.now() - observedAt > 12000) throw new Error('deadline'); const c = r.currency.toLowerCase();
-  const cents = (fiatUnits(native, q[priceId][c]) + fiatUnits(usdc, q[stableId][c])) / 10n ** 98n;
+  let cents: bigint;
+  try {
+    const q = await quotes(signal, [priceId, stableId]);
+    signal.throwIfAborted();
+    if (Date.now() - observedAt > 12000) throw new Error('deadline');
+    const c = r.currency.toLowerCase();
+    cents = (fiatUnits(native, q[priceId][c]) + fiatUnits(usdc, q[stableId][c])) / 10n ** 98n;
+  } catch (primary) {
+    if (signal.aborted) throw primary;
+    try { cents = await fallbackCents(signal, nativeSymbol, r.currency, native, usdc); } catch { throw primary; }
+    signal.throwIfAborted();
+    if (Date.now() - observedAt > 12000) throw new Error('deadline');
+  }
   if (cents > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('overflow');
   return { chain: r.chain, currency: r.currency, balanceMinor: Number(cents), nativeSymbol, nativeAmount: native, stableSymbol, // `usdcAmount` keeps its name for backward compatibility: it holds the chain's stable amount (USDG on Robinhood), labelled by `stableSymbol`.
     usdcAmount: usdc, asOfIso: new Date(observedAt).toISOString() };

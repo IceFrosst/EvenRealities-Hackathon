@@ -208,3 +208,68 @@ it.each(ATA_VECTORS)('derives the canonical USDC token account of %s', async (ow
   const { solanaUsdcAta } = await import('../src/onchain.ts');
   expect(await solanaUsdcAta(owner)).toBe(ata);
 });
+
+describe('Coinbase Exchange fallback (CoinGecko throttled)', () => {
+  const iso = (ageMs = 5000) => new Date(Date.now() - ageMs).toISOString();
+  const tk = (bid: string, ask: string, ageMs = 5000) => ({ bid, ask, price: bid, time: iso(ageMs) });
+  const defaults: Record<string, any> = {
+    'ETH-USD': tk('2000.00', '2002.00'), 'USDC-EUR': tk('0.905', '0.915'), 'USDC-GBP': tk('0.80', '0.80'),
+  };
+  function stub(opts: { cg?: number; tickers?: Record<string, any>; chainId?: string } = {}) {
+    const calls: string[] = [];
+    const t = { ...defaults, ...opts.tickers };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      calls.push(url);
+      expect(init.redirect).toBe('manual');
+      expect((init.headers as Record<string, string>)['user-agent']).toContain('two-cents-backend');
+      if (url.includes('coingecko')) return opts.cg === undefined ? Response.json(market()) : new Response('throttled', { status: opts.cg });
+      const m = url.match(/products\/([A-Z]+-[A-Z]+)\/ticker/);
+      if (m) return t[m[1]!] === undefined ? new Response('nf', { status: 404 }) : Response.json(t[m[1]!]);
+      const body = JSON.parse(init.body as string);
+      return Response.json({ jsonrpc: '2.0', id: 1, result: body.method === 'eth_chainId' ? (opts.chainId ?? '0x1') : body.method === 'eth_call' ? '0x' + (2500000).toString(16).padStart(64, '0') : '0x' + (10n ** 18n).toString(16) });
+    }));
+    return calls;
+  }
+  it('prices from the mid of bid/ask: exact cents in EUR and USD', async () => {
+    const calls = stub({ cg: 429 });
+    // USD = 1 ETH * mid(2000,2002)=2001 + 2.5 USDC = 2003.5; EUR = 2003.5 * mid(0.905,0.915)=0.91 = 1823.185
+    expect(await (await fresh())(input)).toMatchObject({ currency: 'EUR', balanceMinor: 182318, stableSymbol: 'USDC' });
+    expect(calls.filter(u => u.includes('coinbase')).sort()).toEqual(['https://api.exchange.coinbase.com/products/ETH-USD/ticker', 'https://api.exchange.coinbase.com/products/USDC-EUR/ticker']);
+    expect(await (await fresh())({ ...input, currency: 'USD' })).toMatchObject({ balanceMinor: 200350 });
+    expect(calls.some(u => u.includes('USDC-USD'))).toBe(false);
+  });
+  it('falls back on a CoinGecko network error too', async () => {
+    stub();
+    const f = (fetch as any);
+    const orig = f.getMockImplementation();
+    f.mockImplementation(async (url: string, init: RequestInit) => { if (url.includes('coingecko')) throw new TypeError('net'); return orig(url, init); });
+    expect(await (await fresh())(input)).toMatchObject({ balanceMinor: 182318 });
+  });
+  it('values USDG at exactly 1 USD and keeps stableSymbol USDG', async () => {
+    stub({ cg: 429, chainId: '0x1237' });
+    expect(await (await fresh())({ ...rh, currency: 'USD' })).toMatchObject({ stableSymbol: 'USDG', usdcAmount: '2.500000', balanceMinor: 200350 });
+  });
+  it('fails closed on a stale ticker', async () => {
+    stub({ cg: 429, tickers: { 'ETH-USD': tk('2000', '2002', 16 * 60000) } });
+    await expect((await fresh())(input)).rejects.toThrow();
+    stub({ cg: 429, tickers: { 'USDC-EUR': tk('0.905', '0.915', -31000) } });
+    await expect((await fresh())(input)).rejects.toThrow();
+  });
+  it('fails closed on a spread of 2 % or more', async () => {
+    stub({ cg: 429, tickers: { 'ETH-USD': tk('1980', '2020') } }); // 40 / 2000 = 2 %
+    await expect((await fresh())(input)).rejects.toThrow();
+  });
+  it('fails closed on a missing or malformed ticker', async () => {
+    stub({ cg: 429, tickers: { 'USDC-EUR': undefined } });
+    await expect((await fresh())(input)).rejects.toThrow();
+    stub({ cg: 429, tickers: { 'ETH-USD': tk('0', '2002') } });
+    await expect((await fresh())(input)).rejects.toThrow();
+    stub({ cg: 429, tickers: { 'ETH-USD': tk('2002', '2000') } });
+    await expect((await fresh())(input)).rejects.toThrow();
+  });
+  it('does not call Coinbase when CoinGecko succeeds', async () => {
+    const calls = stub();
+    await (await fresh())(input);
+    expect(calls.some(u => u.includes('coinbase'))).toBe(false);
+  });
+});
