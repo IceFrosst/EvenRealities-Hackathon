@@ -139,7 +139,7 @@ Counts: `find pocketcap/tests -name '*.test.ts' | wc -l` gives 74 and `find back
 After a build, `npm run test:app` reports 6 failing files (2,842 of 2,848 tests pass). They are listed here as found; this README change did not touch code or tests.
 
 - `pocketcap/tests/m8.submission.test.ts` ("full submission audit passes on this repository") is **expected** to fail. It audits owner-supplied submission inputs and internal evidence that is not in the public tree.
-- Five more fail on this tree: `exchange.onboarding.test.ts`, `hostedAi.test.ts`, `m4.integration.test.ts` (a regex over `main.ts` wiring), `product.ui.test.ts` (disclaimer count) and `shell.ui.test.ts`. `PROJECT_STATUS.md` records three of them (hostedAi, M4 wiring, product.ui) as failing on `main` before this change. They look like tests that lag the UI copy, not engine faults, but I have not investigated each.
+- Five more fail on this tree: `exchange.onboarding.test.ts`, `hostedAi.test.ts`, `m4.integration.test.ts` (a regex over `main.ts` wiring), `product.ui.test.ts` (disclaimer count) and `shell.ui.test.ts`. `PROJECT_STATUS.md` records three of them (hostedAi, M4 wiring, product.ui) as failing on `main` before this change. They look like tests that lag the UI copy, not engine faults, but that has not been in each.
 
 ### Other files you may notice
 
