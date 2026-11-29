@@ -16,7 +16,7 @@ Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Ass
 
 - **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
 - **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
-- **Even Hub:** package ID `com.twocents.g2`, version 1.0.0. Status: packaged, pending review submission. Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
+- **Even Hub:** package ID `com.twocents.g2`, version 1.0.0. Status: submitted for review on 2026-11-30 (build 1.0.0). Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
 - **Demo video (2 min):** <https://www.youtube.com/watch?v=t4N-QNBCcrQ>
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
