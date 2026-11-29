@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { ChatSession, safeChatText, type ChatContext } from '../src/app/aiChat.ts';
 const context = (): ChatContext => ({ homeCurrency: 'EUR', asOf: '2026-01-01T00:00:00.000Z', coverage: { from: '2026-01-01', to: '2026-01-01', source: 'sample', missing: ['payday'], truncated: false }, balances: { balanceMinor: 1000, cashMinor: null }, spending: [], goals: [], bills: [], payday: null, limits: [], note: 'Private note' });
 const key = { provider: 'openai' as const, key: 'sk-test-fixture-only' };
-const reply = () => new Response(JSON.stringify({ version: 1, provider: 'openai', advisoryOnly: true, text: '<b>Information only</b>' }));
+const hosted = { provider: 'openrouter' as const, hosted: true as const };
+const reply = (provider = 'openai') => new Response(JSON.stringify({ version: 1, provider, advisoryOnly: true, text: '<b>Information only</b>' }));
 describe('session chat transport (mock only)', () => {
   it('accepts normal words, rejects key patterns, and notifies subscribers', () => {
     for (const ok of ['Is a risk-free goal realistic?', 'Whisk-Bakery', 'desk_top']) expect(safeChatText(ok, 2000)).toBe(true);
@@ -13,13 +14,15 @@ describe('session chat transport (mock only)', () => {
     chat.configure(true, key); expect(fn).toHaveBeenCalledTimes(1);
     off(); chat.configure(false, key); expect(fn).toHaveBeenCalledTimes(1);
   });
-  it('requires capability, saved key and explicit consent before egress', async () => {
+  it('requires capability, saved key or hosted auth, and explicit consent before egress', async () => {
     const fetcher = vi.fn(async () => reply()); const chat = new ChatSession(fetcher);
     chat.configure(false, key); chat.consent();
     await expect(chat.send('Question', context())).rejects.toThrow();
     chat.configure(true, null); chat.consent();
     await expect(chat.send('Question', context())).rejects.toThrow();
     chat.configure(true, key);
+    await expect(chat.send('Question', context())).rejects.toThrow();
+    chat.configure(true, hosted);
     await expect(chat.send('Question', context())).rejects.toThrow();
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -34,7 +37,35 @@ describe('session chat transport (mock only)', () => {
     chat.revoke(); chat.consent(true); await chat.send('Question', context());
     expect(JSON.parse(fetcher.mock.calls[1]![1].body as string).context.note).toBe('Private note');
   });
-  it.each(['revoke', 'replace', 'capability'] as const)('aborts and ignores pending reply on %s', async change => {
+  it('supports hosted sample-only OpenRouter auth, refuses live context, omits note, and revokes on mode switch', async () => {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => reply('openrouter'));
+    const chat = new ChatSession(fetcher);
+    chat.configure(true, hosted);
+    expect(chat.available).toBe(true);
+    expect(chat.mode).toBe('hosted');
+    expect(chat.activeProvider).toBe('openrouter');
+    chat.consent(true);
+    // Live context must never leave the device on hosted mode.
+    const liveCtx: ChatContext = { ...context(), coverage: { ...context().coverage, source: 'live' } };
+    await expect(chat.send('Question', liveCtx)).rejects.toThrow();
+    expect(fetcher).not.toHaveBeenCalled();
+    // Sample context succeeds without BYOK headers and never includes the personal note.
+    expect(await chat.send('Question', context())).toBe('<b>Information only</b>');
+    const init = fetcher.mock.calls[0]![1];
+    const headers = init.headers as Record<string, string>;
+    expect('x-user-ai-provider' in headers).toBe(false);
+    expect('x-user-ai-key' in headers).toBe(false);
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      provider: 'openrouter',
+      consent: { granted: true, provider: 'openrouter' },
+      context: { note: '' },
+    });
+    chat.configure(true, { provider: 'openrouter', key: 'sk-or-fixture' });
+    expect(chat.mode).toBe('byok');
+    expect(chat.consented).toBe(false);
+    expect(chat.messages).toEqual([]);
+  });
+  it.each(['revoke', 'replace', 'capability', 'mode'] as const)('aborts and ignores pending reply on %s', async change => {
     let resolve!: (r: Response) => void;
     const fetcher = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(r => { resolve = r; }));
     const chat = new ChatSession(fetcher); chat.configure(true, key); chat.consent();
@@ -42,6 +73,7 @@ describe('session chat transport (mock only)', () => {
     if (change === 'revoke') chat.revoke();
     if (change === 'replace') chat.configure(true, { ...key, key: 'sk-replacement-fixture' });
     if (change === 'capability') chat.configure(false, key);
+    if (change === 'mode') chat.configure(true, hosted);
     expect(fetcher.mock.calls[0]![1].signal?.aborted).toBe(true);
     resolve(reply()); expect(await pending).toBeNull(); expect(chat.messages).toEqual([]); expect(chat.consented).toBe(false);
   });

@@ -1690,6 +1690,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setText(profileMode, profileNoteText(source));
     pBank.disabled = source.kind !== 'sample' || !(profileData && deriveProfile(profileData.snapshot).bank);
     if (profileData) renderHome(profileData);
+    if (options.chat?.session.mode === 'hosted' && source.kind !== 'sample' && !(source.kind === 'etherfi' && source.sample)) {
+      options.chat.session.revoke();
+    }
+    renderChat();
     // The caller applies the matching card panel immediately after changing source.
   };
 
@@ -1800,19 +1804,50 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const renderChat = (): void => {
     const session = options.chat?.session;
     chatBody.replaceChildren();
-    const saved = options.byok?.saved();
-    if (!saved) {
-      chatBody.append(el('p', { text: 'Save your own AI key in Settings to set up chat.' }), button('Set up AI key', 'chat-setup', () => goTo('settings', false)));
+    const saved = options.byok?.saved() ?? null;
+    const hostedProv = options.hostedAi?.provider() ?? null;
+    const hostedEnabled = options.hostedAi?.enabled() ?? false;
+    const isLiveSource = dataSource.kind !== 'sample' && !(dataSource.kind === 'etherfi' && dataSource.sample);
+    const pv = options.plan?.view();
+    const planPaused = pv?.config?.planRequired === true && !planIsUsable(pv.plan, Date.now());
+    const hostedOn = saved === null && hostedProv !== null && hostedEnabled && !planPaused && !isLiveSource;
+    if (saved === null && !hostedOn) {
+      if (isLiveSource && hostedProv !== null) {
+        chatBody.append(
+          el('p', { text: 'Your live connected data stays private. Save your own AI key in Settings to use AI chat with connected accounts (included AI chat works with sample data only).' }),
+          button('Set up AI key', 'chat-setup', () => openByok(), 'pc-primary'),
+        );
+      } else if (hostedProv !== null && planPaused) {
+        chatBody.append(
+          el('p', { text: 'Start your 14-day free trial to use included AI chat on sample data, or save your own AI key in Settings.' }),
+          button(PLAN_COPY.start, 'chat-plan-setup', () => openPlan(), 'pc-primary'),
+          button('Set up AI key', 'chat-setup', () => openByok()),
+        );
+      } else if (hostedProv !== null && !hostedEnabled) {
+        chatBody.append(
+          el('p', { text: 'Included AI is turned off in Settings. Turn it on or save your own AI key to use chat.' }),
+          button('Open Settings', 'chat-setup', () => goTo('settings', false)),
+        );
+      } else {
+        chatBody.append(el('p', { text: 'Save your own AI key in Settings to set up chat.' }), button('Set up AI key', 'chat-setup', () => goTo('settings', false)));
+      }
       return;
     }
     if (!session?.available) { chatBody.append(el('p', { text: 'Chat is unavailable on this server. Nothing is sent.' })); return; }
-    chatBody.append(el('p', { text: `Your ${BYOK_BILLING_NAME[saved.provider]} key · Informational only` }));
+    const label = saved !== null
+      ? `Your ${BYOK_BILLING_NAME[saved.provider]} key · Informational only`
+      : `Two Cents AI (${BYOK_BILLING_NAME[hostedProv!]}) · Sample data only · Informational only`;
+    chatBody.append(el('p', { text: label }));
     if (!session.consented) {
       includeNote = false;
-      const note = el('input', { testId: 'chat-note', attrs: { type: 'checkbox' } });
-      note.addEventListener('change', () => { includeNote = note.checked; });
-      chatBody.append(el('p', { text: CHAT_DISCLOSURE }), el('label', {}, note, document.createTextNode('Include remembered note (optional)')),
-        button('Allow for this session', 'chat-allow', () => { session.consent(includeNote); renderChat(); }, 'pc-primary'),
+      const noteChildren: Node[] = [];
+      if (saved !== null) {
+        const note = el('input', { testId: 'chat-note', attrs: { type: 'checkbox' } });
+        note.addEventListener('change', () => { includeNote = note.checked; });
+        noteChildren.push(el('label', {}, note, document.createTextNode('Include remembered note (optional)')));
+      }
+      chatBody.append(el('p', { text: CHAT_DISCLOSURE }), ...noteChildren,
+        button('Allow for this session', 'chat-allow', () => { session.consent(saved !== null && includeNote); renderChat(); }, 'pc-primary'),
         button('Not now', 'chat-deny', () => { session.revoke(); goTo('home', false); }));
       return;
     }
@@ -1857,6 +1892,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   document.addEventListener('visibilitychange', onChatVisibility);
   const unsubscribeChatByok = options.byok?.subscribe?.(renderChat);
   const unsubscribeChatHostedAi = options.hostedAi?.subscribe(renderChat);
+  const unsubscribeChatPlan = options.plan?.onChange(renderChat);
   const unsubscribeChatSession = options.chat?.session.subscribe?.(renderChat);
   renderChat();
   screens.append(homeScreen, spendingScreen, chatScreen, settingsScreen);
@@ -3538,6 +3574,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       unsubscribeHostedAi?.();
       unsubscribeChatByok?.();
       unsubscribeChatHostedAi?.();
+      unsubscribeChatPlan?.();
       unsubscribeChatSession?.();
       unsubscribePlan?.();
       app.remove();

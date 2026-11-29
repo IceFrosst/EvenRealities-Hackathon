@@ -1,37 +1,122 @@
-# EvenRealities-Hackathon
+# Two Cents
 
-Project for **Heads Up: Even Realities Hackathon** (Even Realities × TVM Ventures × Daos Hub), a 7-day online hackathon for apps on Even G2 smart glasses.
+App source lives in `pocketcap/` (original working codename).
 
-- Hackathon page (source of truth): <https://dorahacks.io/hackathon/even-realities>
-- **Submission deadline: Nov 29, 2026, 23:59 Dubai** (19:59 UTC, 21:59 EET)
-- Required: public repo with setup README, demo video up to 3 minutes, short description with track
+![Two Cents](docs/brand/two-cents-lockup-dark-2000.png)
 
-## Docs
+**Instant, deterministic "Can I afford this?" answers on Even G2 smart glasses — backed by a private phone companion.**
 
-- [docs/HACKATHON_BRIEF.md](docs/HACKATHON_BRIEF.md): tracks, prizes, schedule, judging, rules, G2 platform constraints, setup steps
-- [docs/HACKATHON_QA.md](docs/HACKATHON_QA.md): organizer clarifications from the Q&A tab
-- [docs/FIELD_WATCH.md](docs/FIELD_WATCH.md): builds other teams have submitted and how crowded each track is (generated daily)
-- [docs/EVEN_HUB_CATALOGUE.md](docs/EVEN_HUB_CATALOGUE.md): the 980 apps already published for G2, counted by track, with reviewed findings on what is saturated and what is open
-- [docs/research/](docs/research/): idea reviews, competitor glasses, and the catalogue review reports
-- [PROJECT_STATUS.md](PROJECT_STATUS.md): current state and next steps
+Built for **Heads Up: Even Realities Hackathon** (Track 04 — AI Assistants & Work).
 
-## Field watch
+- **Live Side-by-Side Demo (G2 lens simulator + phone):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
+- **Live Phone Companion App:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
+- **Demo Video (<= 3 min):** _[Add final video link before submission]_
+- **Architecture Deep Dive:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
-`tools/field-watch/` reads the public builds list on DoraHacks once a day and rewrites `docs/FIELD_WATCH.md` and `docs/field/*.json`, then commits and pushes them.
+> **Not financial advice.** Two Cents is read-only — it never holds funds, initiates payments, or executes trades.
 
-- Run now: `node tools/field-watch/field-watch.mjs` (add `--no-git` to skip the commit)
-- Daily timer (main PC only): `tools/field-watch/install.sh`, remove with `tools/field-watch/install.sh --remove`
-- Flag builds close to our idea: put keywords in `tools/field-watch/our-idea.json`
-- Tests: `node --test tools/field-watch/lib.test.mjs`
+---
 
-## What existed before Nov 23
+## Why the Architecture Is Trustworthy
 
-Nothing. The repository was created on Nov 23, 2026 (hackathon rule: the README must state pre-existing work).
+Most AI finance prototypes ask an LLM to read your bank statement and do math. Two Cents separates **math** from **language**:
 
-## Catalogue scan
+1. **100% deterministic local engine:** Safe-to-spend, event-time solvency (checking bills in chronological order before payday), protected savings goals, category caps, and bounded reconciliation (`safeMin`/`safeMax`) all run locally on-device in integer minor units (`EUR`, `USD`, `GBP`). No floating-point money math, and an LLM can never flip a verdict or alter an amount.
+2. **Fail-closed privacy boundary:**
+   - **Keyless / local mode:** Zero network calls. On-device parser + localized templates answer immediately.
+   - **Live connected accounts** (read-only ether.fi, Bitpanda, Coinbase, Bybit, public wallet): Real balances stay on-device. Checkout explanations stay on-device when live data is active, and shared demo-key AI chat is strictly limited to synthetic sample data.
+   - **Encrypted local persistence:** Setup, bills, cash entries, and optional BYOK keys are encrypted on-device; Worker responses use `Cache-Control: no-store` and never log prompts, transcripts, keys, or balances.
+3. **Zero-framework, high-test footprint:** `pocketcap/` has 2 runtime dependencies (`@evenrealities/even_hub_sdk`, `jose`); `backend/` and `relay/` have 0 runtime dependencies. Covered by **82 Vitest test files** (68 frontend + 14 backend) plus Playwright desktop/mobile walkthroughs.
 
-`tools/catalogue-scan/` collects the public Even Hub catalogue through its search (which returns 6 results per query) and builds the catalogue report.
+---
 
-- Rescan (resumable, about an hour because the API rate-limits): `node tools/catalogue-scan/scan.mjs`
-- Rebuild the report: `node tools/catalogue-scan/report.mjs` (reviewed conclusions live in `docs/catalogue/findings.md`)
-- Tests: `node --test tools/catalogue-scan/report.test.mjs`
+## Architecture at a Glance
+
+```text
+[ Even G2 576×288 Lens (Even Hub SDK) ] <---> [ Phone Companion Web App (pocketcap/) ]
+                    \                                         /
+                     v                                       v
+    +---------------------------------------------------------------------+
+    |  Deterministic On-Device Core (Integer Minor Units, Zero Network)   |
+    |  - Event-time solvency, protected goals, category caps, cash ledger |
+    |  - Local 7-language parser + verified-facts templates + bidi/RTL    |
+    |  - Read-only Checkout & Wishlist | Idempotent Cash Confirm / Undo   |
+    +----------------------------------+----------------------------------+
+                                       | (optional, explicit consent)
+                  +--------------------+--------------------+
+                  v                                         v
+  [ Cloudflare Worker (backend/) ]              [ Vercel Relay (relay/) ]
+  - Serves static SPA + /v1/* API               - Zero-dep egress proxy for
+  - /v1/interpret & /v1/explain (strict schema)   ether.fi MCP (403 on CF)
+  - /v1/chat (BYOK live/sample; hosted sample-only)
+  - /v1/stt (BYOK opt-in PCM -> WAV)
+  - /v1/fx/rates, /v1/billing/*, /v1/connect/*
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete module map, egress matrix, and security invariants.
+
+---
+
+## Quickstart (30 Seconds)
+
+**Requirements:** Node.js 22+ and npm.
+
+```bash
+# 1. Install dependencies for both app and backend
+npm run install:all
+
+# 2. Run the app locally (side-by-side G2 simulator + phone at http://localhost:5173/#/demo)
+npm run dev
+
+# 3. Typecheck and run all 82 test files (68 app + 14 backend)
+npm run typecheck
+npm test
+```
+
+> **Known failing test:** `pocketcap/tests/m8.submission.test.ts` ("full submission audit passes on this repository") is expected to fail. It audits the whole repository for owner-supplied submission inputs (demo video URL, licence choice, disclosure sign-off) and for internal invariant evidence that is not part of the public tree. All other test files pass.
+
+### Other Useful Commands
+
+```bash
+npm run build                  # Build pocketcap/dist (served by Cloudflare Worker static assets)
+npm run test:app               # Run all 68 frontend Vitest test files in pocketcap/
+npm run test:backend           # Run all 14 backend Vitest test files in backend/
+npm --prefix backend run dev   # Run the Cloudflare Worker locally via Wrangler
+```
+
+---
+
+## Repository Structure
+
+| Path | Role | Docs |
+|---|---|---|
+| `pocketcap/` | Even G2 lens shell + Phone companion SPA, deterministic engine, 7-locale i18n, 68 test files | [pocketcap/README.md](pocketcap/README.md) |
+| `backend/` | Cloudflare Worker API (`/v1/*`, `/health`) + static asset host, 14 test files | [backend/README.md](backend/README.md) |
+| `relay/` | Zero-dependency Vercel serverless relay for ether.fi OAuth/MCP egress | [relay/README.md](relay/README.md) |
+| `docs/brand/` | Two Cents brand lockup SVG and PNG assets | [docs/brand/README.md](docs/brand/README.md) |
+| `ARCHITECTURE.md` | Full system topology, privacy/egress matrix, and module map | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| `SPEC.md` | Original M1–M8 baseline design specification (historical codename PocketCap) | [SPEC.md](SPEC.md) |
+
+---
+
+## Disclosures & Known Limits
+
+### Prior Work
+No project work on Two Cents existed before **November 23, 2026**. All code, tests, and design assets were created during the hackathon window.
+
+### AI-Assisted Coding
+Code in this repository was authored with AI coding agents under the owner's direction, with independent second-model reviews across milestones and automated test/security gates.
+
+### Honest Limits (Not Claimed as Verified)
+- **Physical G2 hardware:** Not yet tested on physical Even G2 glasses.
+- **EvenHub Simulator (0.9.5 on WSL):** English, Chinese, Spanish, and French lens cards rendered on 576×288; Hindi, Arabic, and Bengali glyphs were missing in sampled simulator screenshots, WSL PulseAudio returned zero PCM bytes, and touchpad Save did not fire in the tested simulator flow.
+- **Paired timing trial:** Latency harness numbers come from desktop browser runs, not a human phone-vs-glasses study.
+- **i18n review:** Non-English copy was drafted with AI assistance and has not been checked by native speakers; some non-English lens reason lines fall back to the verdict word while action hints and explanations remain English.
+- **Billing mode:** The optional $2/month managed plan (14-day trial) runs in Stripe **test mode** only (`STRIPE_MODE=test`) — no real charges.
+- **Exchange connectors:** Live read-only wire formats for Coinbase, Bitpanda, and Bybit include unit tests against documented specs and remain flagged for live-account verification (`backend/CONNECTORS.md`).
+
+---
+
+## License
+
+[MIT](LICENSE)

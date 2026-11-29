@@ -1,0 +1,18 @@
+{
+  "name": "two-cents-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Two Cents \u2014 Deterministic spending companion for Even G2 smart glasses and phone",
+  "license": "MIT",
+  "scripts": {
+    "install:all": "npm --prefix pocketcap install && npm --prefix backend install",
+    "dev": "npm --prefix pocketcap run dev",
+    "build": "npm --prefix pocketcap run build",
+    "typecheck": "npm --prefix pocketcap run typecheck && npm --prefix backend run typecheck",
+    "test:app": "npm --prefix pocketcap test",
+    "test:backend": "npm --prefix backend test",
+    "test": "npm run test:app && npm run test:backend",
+    "deploy:prod": "npm run build && npm --prefix backend run deploy",
+    "export:public": "bash scripts/export-public-repo.sh"
+  }
+}

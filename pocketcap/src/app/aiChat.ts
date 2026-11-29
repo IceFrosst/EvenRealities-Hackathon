@@ -1,10 +1,12 @@
 /** Session-only read-only chat transport. No history or credentials are persisted here. */
 import type { ByokCredential } from './byokKeys.ts';
+import type { HostedAiProvider } from './hostedAi.ts';
 
 export const CHAT_CONSENT_VERSION = 'chat-full-context-v1' as const;
 export const CHAT_DISCLOSURE = 'Sends one question and current financial context: available balances, cash, recent dated spending, goals, bills, payday, limits and, only if selected, your remembered note. Requests transit the Two Cents Worker to your selected provider; provider retention policies apply. Missing or truncated data is reported. History stays in this session and is not relayed. Clearing or revoking cannot retract previously sent data and does not guarantee provider deletion. Answers are informational, never purchase verdicts; no actions or edits are available.';
 type Provider = 'openai' | 'anthropic' | 'openrouter';
 type Missing = 'balances' | 'cash' | 'spending' | 'goals' | 'bills' | 'payday' | 'limits' | 'note';
+export type ChatAuth = ByokCredential | { readonly provider: HostedAiProvider; readonly hosted: true };
 export interface ChatContext {
   homeCurrency: 'EUR' | 'USD' | 'GBP';
   asOf: string;
@@ -17,14 +19,23 @@ export interface ChatContext {
   limits: { category: string; amountMinor: number; period: 'week' | 'month' }[];
   note: string;
 }
-const provider = (c: ByokCredential): Provider => c.provider === 'claude' ? 'anthropic' : c.provider;
+const isHosted = (a: ChatAuth): a is { readonly provider: HostedAiProvider; readonly hosted: true } => 'hosted' in a && a.hosted === true;
+const provider = (c: ChatAuth): Provider => c.provider === 'claude' ? 'anthropic' : c.provider;
+function sameAuth(a: ChatAuth | null, b: ChatAuth | null): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  if (a.provider !== b.provider) return false;
+  const ah = isHosted(a);
+  if (ah !== isHosted(b)) return false;
+  return ah || (a as ByokCredential).key === (b as ByokCredential).key;
+}
 /** Fail closed on common accidental credential patterns; never surface the offending text. */
 export function safeChatText(value: string, max: number): boolean {
   return value.length <= max && !/[\u0000-\u001f\u007f]|\bsk[-_][a-z0-9_-]{7,}|bearer\s|eyJ[\w-]*\.|(?:api[_ -]?key|password|token|secret)\s*[:=]|(?:\d[ -]?){13,19}|\b[A-Z]{2}\d{2}[A-Z0-9 ]{11,30}\b/i.test(value);
 }
 
 export class ChatSession {
-  private credential: ByokCredential | null = null;
+  private auth: ChatAuth | null = null;
   private capability = false;
   private grant = false;
   private note = false;
@@ -33,14 +44,16 @@ export class ChatSession {
   private readonly listeners = new Set<() => void>();
   readonly messages: { question: string; reply: string }[] = [];
   constructor(private readonly fetchImpl: (url: string, init: RequestInit) => Promise<Response>) {}
-  get available(): boolean { return this.capability && this.credential !== null; }
+  get available(): boolean { return this.capability && this.auth !== null; }
   get consented(): boolean { return this.available && this.grant; }
-  /** Call on every capability or saved credential change, including same-provider key replacement. */
-  configure(capability: boolean, credential: ByokCredential | null): void {
-    const changed = capability !== this.capability || credential?.key !== this.credential?.key || credential?.provider !== this.credential?.provider;
+  get mode(): 'byok' | 'hosted' | null { return this.auth === null ? null : isHosted(this.auth) ? 'hosted' : 'byok'; }
+  get activeProvider(): Provider | null { return this.auth === null ? null : provider(this.auth); }
+  /** Call on every capability or auth change (BYOK vs hosted, provider switch, or same-provider key replacement). */
+  configure(capability: boolean, auth: ChatAuth | null): void {
+    const changed = capability !== this.capability || !sameAuth(auth, this.auth);
     if (changed) this.revoke();
     this.capability = capability;
-    this.credential = credential ? { ...credential } : null;
+    this.auth = auth ? { ...auth } : null;
     if (changed) for (const fn of [...this.listeners]) fn();
   }
   subscribe(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
@@ -48,10 +61,12 @@ export class ChatSession {
   clear(): void { this.generation++; this.pending?.abort(); this.pending = null; this.messages.length = 0; }
   revoke(): void { this.grant = false; this.note = false; this.clear(); }
   async send(question: string, context: ChatContext): Promise<string | null> {
-    if (!this.consented || !this.credential) throw new Error('Chat consent required');
+    if (!this.consented || !this.auth) throw new Error('Chat consent required');
+    const hosted = isHosted(this.auth);
+    if (hosted && context.coverage.source !== 'sample') throw new Error('Hosted chat is available for sample data only');
     if (!question.trim() || !safeChatText(question, 2000)) throw new Error('Please use a question without credentials');
     if (this.pending) throw new Error('A request is already pending');
-    const p = provider(this.credential);
+    const p = provider(this.auth);
     // Reconstruct every field: never serialize upstream objects or runtime extra properties.
     const projected: ChatContext = {
       homeCurrency: context.homeCurrency, asOf: context.asOf,
@@ -62,16 +77,21 @@ export class ChatSession {
       bills: context.bills.map(x => ({ name: x.name, dueDate: x.dueDate, amountMinor: x.amountMinor })),
       payday: context.payday ? { date: context.payday.date, amountMinor: context.payday.amountMinor } : null,
       limits: context.limits.map(x => ({ category: x.category, amountMinor: x.amountMinor, period: x.period })),
-      note: this.note && safeChatText(context.note, 1000) ? context.note : '',
+      note: !hosted && this.note && safeChatText(context.note, 1000) ? context.note : '',
     };
     if (!projected.note && !projected.coverage.missing.includes('note')) projected.coverage.missing.push('note');
     if (!validContext(projected)) throw new Error('Financial context is not safe to send');
     const body = JSON.stringify({ version: 1, provider: p, consent: { granted: true, version: CHAT_CONSENT_VERSION, provider: p }, message: question, context: projected });
     if (new TextEncoder().encode(body).length > 32768) throw new Error('Context is too large');
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (!hosted) {
+      headers['x-user-ai-provider'] = p;
+      headers['x-user-ai-key'] = (this.auth as ByokCredential).key;
+    }
     const generation = this.generation;
     const ctrl = new AbortController(); this.pending = ctrl;
     try {
-      const res = await this.fetchImpl('/v1/chat', { method: 'POST', credentials: 'omit', cache: 'no-store', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', 'x-user-ai-provider': p, 'x-user-ai-key': this.credential.key }, body });
+      const res = await this.fetchImpl('/v1/chat', { method: 'POST', credentials: 'omit', cache: 'no-store', signal: ctrl.signal, headers, body });
       if (generation !== this.generation) return null;
       if (!res.ok) throw new Error('Chat unavailable. Please try again later.');
       const value = await res.json() as Record<string, unknown>;

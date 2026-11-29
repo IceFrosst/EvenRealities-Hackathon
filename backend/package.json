@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Two Cents hosted backend (Cloudflare Worker): /v1/interpret, /v1/explain, /health",
+  "description": "Two Cents Cloudflare Worker backend & static asset host (/v1/interpret, /v1/explain, /v1/chat, /v1/stt, /v1/fx/rates, /v1/billing/*, /v1/etherfi/*, /v1/connect/*, /health)",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

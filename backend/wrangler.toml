@@ -33,6 +33,9 @@ STRIPE_MODE = "test"
 # "1" = the server-funded hosted AI needs a trialing/active plan (header x-two-cents-sub). Anything else = hosted demo AI stays open
 # (BYOK, the local reader and sample data are never gated). Billing must also be configured for the gate to apply.
 PLAN_GATE = "0"
+# Read-only AI chat (POST /v1/chat, see CHAT.md). "1" enables /v1/chat and advertises chat: true on /health.
+# Hosted server-key chat is strictly sample-only; live connected data always requires BYOK.
+CHAT_ENABLED = "1"
 # Separate daily counter for /v1/billing/* Stripe calls and gate status checks (default 2000).
 BILLING_DAILY_CAP = "2000"
 # ether.fi blocks Cloudflare Workers egress; calls go through the Vercel relay (relay/).

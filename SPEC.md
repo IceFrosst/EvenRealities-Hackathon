@@ -1,4 +1,6 @@
-# PocketCap — Architecture & Product Specification
+# PocketCap — Architecture & Product Specification (M1–M8 Baseline)
+
+> **Status note:** This document preserves the original M1–M8 synthetic EUR baseline specification written under the working codename **PocketCap**. For the current **Two Cents** multi-currency app, Cloudflare Worker backend, live read-only connectors, billing, and AI chat architecture, see [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **Status:** Accepted for synthetic prototype build (Track 04 — AI Assistants & Work) following blind critiques from OpenAI (`gpt-6.1-sol`, `c4d65beb`) and verified Gemini 4 Neon High (`125b2688`), with explicit owner waiver of the deferred Claude Fable seat on `2026-11-24`. Live Revolut access remains out of scope for this build. Target: **Thu Nov 26** (internal deadline **Fri Nov 27 EOD Vilnius**).
 

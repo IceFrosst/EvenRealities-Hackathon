@@ -1,0 +1,86 @@
+# Two Cents — Architecture & Security Map
+
+App source lives in `pocketcap/` (original working codename). Backend lives in `backend/` (Cloudflare Worker) and `relay/` (Vercel serverless relay).
+
+---
+
+## 1. Core Architectural Invariant: Deterministic Math, Untrusted LLMs
+
+```text
+Spoken / Typed Purchase ("coffee 4.50 euros")
+        │
+        ├──► Optional AI parse (/v1/interpret -> openai/gpt-6-luna)
+        │      • Receives ONLY: transcript, locale, currency, allowed category IDs
+        │      • NEVER receives balances, transactions, goals, or bills
+        │      • Validated strictly on-device; transport errors fall back to local parser
+        │
+        ▼
+Local Deterministic Engine (pocketcap/src/engine/)
+        │  • Integer minor units (cents) only — rejects floats/NaN
+        │  • Event-time solvency check across every bill due before payday
+        │  • Protected goal guard (no silent reallocation)
+        │  • Bounded reconciliation (safeMin / safeMax -> CLARIFY if verdicts disagree)
+        │  • Output: authoritative YES | NO | CLARIFY | REFRESH_REQUIRED
+        │
+        ├──► Immediate G2 576×288 Lens Render + Phone Display
+        │
+        └──► Optional async explanation (/v1/explain)
+               • Sample-data English ONLY (disabled on live sources so real balances never leave)
+               • Closed-world guard rejects invented/contradictory numbers -> local template fallback
+```
+
+---
+
+## 2. Privacy & Egress Matrix
+
+| Feature | Keyless / Local | Hosted Demo AI (`OPENROUTER_API_KEY`) | User BYOK (`OpenAI` / `Anthropic` / `OpenRouter`) | What Leaves the Device |
+|---|---|---|---|---|
+| **Purchase verdict** (`YES`/`NO`/`CLARIFY`) | On-device | On-device | On-device | **Nothing** |
+| **Purchase parsing** (`/v1/interpret`) | Local 7-locale parser | `openai/gpt-6-luna` (under `DAILY_REQUEST_CAP` & optional `PLAN_GATE`) | User's pinned provider | Transcript, locale, currency, allowed category IDs only |
+| **Verdict explanation** (`/v1/explain`) | Local templates | English **sample data** only | English **sample data** only | Allowlisted verdict facts only (never live balances) |
+| **Read-only AI chat** (`/v1/chat`) | Disabled | **Sample data only**, no personal note (`403 sample_only` otherwise) | Live or sample data + optional note (per-session consent + context review) | Consented projected context; credential/IBAN/card regex rejected both client- and server-side |
+| **Voice STT** (`/v1/stt`) | Disabled | Disabled (`STT_SERVER_KEY_ENABLED` off) | OpenAI / OpenRouter BYOK + session consent | Raw 16 kHz s16le mono PCM clip (wrapped in WAV in memory, never stored) |
+| **FX conversion** (`/v1/fx/rates`) | Cached ECB daily reference rates via Worker | Same | Same | Currency codes only |
+| **Live read-only sources** | N/A | `/v1/etherfi/*` (via `relay/`) or `/v1/connect/*` | Same | Read-only OAuth/API credentials forwarded directly; never stored or logged on Worker |
+
+---
+
+## 3. Module Map
+
+### `pocketcap/src/` — Even G2 Shell & Phone Companion
+| Directory / File | Responsibility |
+|---|---|
+| `contracts/` | Frozen data types (`BudgetSnapshot`, `VerdictResult`, `ExplainRequest`, `CashOperation`, `WishlistItem`, `SupportedCurrency`) |
+| `engine/` | Pure deterministic math: `evaluatePurchase.ts`, `solvency.ts`, `reconcile.ts`, `syntheticFixtures.ts` |
+| `checkout/` | Checkout state machine, strict fact projection, closed-world explanation guard, wishlist store |
+| `cash/` | Separate mutating cash ledger with payload-hash idempotent `confirm` and compensating `undo` |
+| `interpret/` | Optional LLM transcript interpreter client, egress boundary, schema validator, correction overrides |
+| `i18n/` | 7-locale (`en`, `zh`, `hi`, `es`, `ar`, `fr`, `bn`) numeral/amount/category parsing and Unicode LRI/PDI bidi isolation |
+| `shell/` | Even Hub SDK bridge adapter, `576×288` layout engine, mic PCM capture, checkout & speech controllers |
+| `sources/` | Read-only live money connectors (`etherfi.ts`, `exchangeSource.ts`, `exchangeAuth.ts`, `moneySource.ts`) |
+| `onboarding/` | First-run flow (`model.ts`, `view.ts`, `goals.ts`): currency, goal, limits, money source, glasses tip, plan/BYOK |
+| `app/` | Session orchestration: encrypted `secureStore.ts` + `persistence.ts`, `byok.ts`, `hostedAi.ts`, `plan.ts`, `aiChat.ts`, `route.ts` |
+| `phone/` | Companion UI (`controller.ts`, `derive.ts`, `format.ts`, `charts.ts`, `styles.ts`, `view.ts`). *Note: `view.ts` is intentionally organized into marked sections (App Bar, Home Hero, Log Cash sheet, Saved panel, Spending/Bills, Settings, AI Chat, and Renderers).* |
+| `main.ts` | Top-level composition root wiring `SyntheticSessionState`, G2 shell, phone UI, demo harness (`#/demo`), and Worker health probe |
+
+### `backend/src/` — Cloudflare Worker API & Static Host
+| File | Responsibility |
+|---|---|
+| `index.ts` | Router, CORS allowlist, `DailyCap` Durable Object, `RATE_LIMITER`, `planGate`, and all `/v1/*` handlers |
+| `chat.ts` | Strict `/v1/chat` schema validator, secret-pattern scrubber, and upstream provider dispatch |
+| `byok.ts` & `shared/providers.mjs` | Pinned model/URL policy (`openai/gpt-6-luna` with `reasoning: { effort: 'none' }`), BYOK header parsing & error mapping |
+| `billing.ts` | Stripe Checkout, session confirmation, subscription status cache, cancel, and Customer Portal |
+| `etherfi.ts` | OAuth2 PKCE + MCP proxy via `ETHERFI_RELAY_URL` |
+| `connect.ts` & `shared/connectors.mjs` | Read-only Bitpanda, Coinbase, and Bybit balance/transaction proxies |
+| `stt.ts`, `fx.ts`, `validate.ts`, `guard.ts`, `limits.ts` | PCM→WAV STT, FX cache, strict JSON schema checks, closed-world currency guard, bounded stream reads |
+
+### `relay/api/etherfi.js` — Vercel Egress Relay
+Single zero-dependency serverless function pinning outbound targets to `https://mcp.ether.fi/oauth2/register`, `/oauth2/token`, and `/mcp`, authenticated via `x-relay-secret`, with strict 16 KB request / 256 KB response / 4 s timeout bounds and zero logging.
+
+---
+
+## 4. Security & Quality Gates
+
+- **Bundle security (`pocketcap/tests/m1.bundle-security.test.ts`):** Verifies the built frontend bundle contains zero API key prefixes, secret env names, or forbidden bank/open-banking credentials.
+- **Submission audit (`pocketcap/scripts/submissionAudit.ts`):** Checks `claims.json` evidence links, secret/PII scans, and disclosure blocks.
+- **Worker caps (`backend/wrangler.toml`):** Per-IP rate limit (`20 req / 60 s`), global `DAILY_REQUEST_CAP` (`1500/day` hosted AI), separate `CONNECT_DAILY_CAP`, `BYOK_DAILY_CAP`, and `BILLING_DAILY_CAP` counters, all failing closed.

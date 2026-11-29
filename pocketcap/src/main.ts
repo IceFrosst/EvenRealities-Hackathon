@@ -961,7 +961,18 @@ async function boot(root: HTMLElement): Promise<void> {
   // from the encrypted document) and goes out only as the x-user-ai-provider / x-user-ai-key headers on /v1/explain and /v1/interpret.
   let byokCred: ByokCredential | null = null;
   const hostedAi = createHostedAiController();
-  const chat = new ChatSession((url, init) => window.fetch(url, { ...init, redirect: 'error' }));
+  const chat = new ChatSession(async (url, init) => {
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    const hostedCall = url === '/v1/chat' && !('x-user-ai-key' in headers);
+    const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
+    const res = await window.fetch(url, {
+      ...init,
+      headers: sub !== null ? { ...headers, [SUB_HEADER]: sub } : headers,
+      redirect: 'error',
+    });
+    if (hostedCall && res.status === 402) planCtl?.noteRequired();
+    return res;
+  });
   let chatCapability = false;
   // The Two Cents plan: created once the encrypted store is read (below). Until then (and in builds without a server) the
   // included AI behaves exactly as before.
@@ -990,8 +1001,11 @@ async function boot(root: HTMLElement): Promise<void> {
     explain: { client: explainClient, route: 'keyless' },
     interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });
+  const activeChatAuth = () =>
+    byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true as const } : null;
   const syncAiRoute = (): void => {
     session.setExplainRoute(byokCred !== null ? byokCred.provider : isHostedActive() ? hostedAi.provider()! : 'keyless');
+    chat.configure(chatCapability, activeChatAuth());
   };
   hostedAi.subscribe(syncAiRoute);
   // Speech to text. MOCK build: the scripted loopback route. Hosted build: the REAL Worker route (/v1/stt) with the
@@ -1026,8 +1040,7 @@ async function boot(root: HTMLElement): Promise<void> {
   );
   const loaded = await persistence.load();
   byokCred = persistence.byok();
-  chat.configure(chatCapability, byokCred);
-  if (byokCred !== null) syncAiRoute();
+  syncAiRoute();
   planCtl = new PlanController(
     {
       client: createBillingClient((input, init) => window.fetch(input, init)),
@@ -1068,7 +1081,6 @@ async function boot(root: HTMLElement): Promise<void> {
           const cred: ByokCredential = { provider, key };
           if (!(await persistence.setByok(cred))) return false;
           byokCred = cred;
-          chat.configure(chatCapability, byokCred);
           syncAiRoute();
           speech.refresh();
           notify();
@@ -1079,7 +1091,6 @@ async function boot(root: HTMLElement): Promise<void> {
           // Only forget the key in this session once the encrypted store no longer holds it.
           if (!(await persistence.setByok(null))) return false;
           byokCred = null;
-          chat.configure(chatCapability, null);
           syncAiRoute();
           speech.setConsent(false); // the voice consent was for that key
           speech.refresh();
@@ -1197,10 +1208,11 @@ async function boot(root: HTMLElement): Promise<void> {
   if (!MOCK_ROUTES) {
     // One GET /health tells us both the hosted AI and (when the server has it) the plan flags: no extra request.
     void probeHealth((input, init) => window.fetch(input, init)).then(async (health) => {
+      const planReady = planCtl.setConfig(parseBillingConfig(health.billing));
       chatCapability = health.chat;
-      chat.configure(chatCapability, byokCred);
       if (health.hostedAi !== null) hostedAi.setAvailable(health.hostedAi);
-      await planCtl.setConfig(parseBillingConfig(health.billing));
+      syncAiRoute();
+      await planReady;
       if (billingReturn?.kind === 'success') await planCtl.confirmSession(billingReturn.sessionId);
       else if (billingReturn?.kind === 'cancel') planCtl.noteCancelledCheckout();
     });

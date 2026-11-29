@@ -732,6 +732,48 @@ async function handleFx(request: Request, env: Env, cors: Record<string, string>
   }
 }
 
+async function handleChat(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_key' }, cors);
+  let resolved: UserAi;
+  let userKey: boolean;
+  let hosted: HostedAiProvider | null = null;
+  if (ai !== null) {
+    resolved = ai;
+    userKey = true;
+  } else {
+    hosted = hostedAiProvider(env);
+    if (!hosted) return json(401, { error: 'key_required' }, cors);
+    const key = hosted === 'openrouter' ? env.OPENROUTER_API_KEY : env.OPENAI_API_KEY;
+    if (!key) return json(503, { error: 'unavailable' }, cors);
+    resolved = { provider: hosted, key };
+    userKey = false;
+  }
+  let body: unknown;
+  try { body = await readBody(request, CHAT_BODY_BYTES); }
+  catch (e) { return json(e instanceof TooLarge ? 413 : 400, { error: e instanceof TooLarge ? 'body_too_large' : 'invalid_request' }, cors); }
+  const parsed = validateChat(body, resolved);
+  if (!parsed) return json(400, { error: 'invalid_request' }, cors);
+  // Shared server-funded key is strictly limited to synthetic sample data with no personal note.
+  // Live connected balances and personal notes require the user's own BYOK key.
+  if (!userKey && (parsed.context.coverage.source !== 'sample' || parsed.context.note !== '')) {
+    return json(403, { error: 'sample_only' }, cors);
+  }
+  if (userKey) {
+    const blocked = await byokGate(request, env, cors);
+    if (blocked) return blocked;
+  } else {
+    const plan = await planGate(request, env, cors);
+    if (plan) return plan;
+    const capped = await dailyCap(env, cors, hosted!);
+    if (capped) return capped;
+  }
+  const result = await chatUpstream(parsed, resolved, userKey);
+  return json(result.status, result.body, cors);
+}
+
 function badRequest(e: unknown, cors: Record<string, string>): Response {
   if (e instanceof TooLarge) return json(413, { error: 'payload_too_large' }, cors);
   return json(400, { error: 'invalid_request' }, cors); // never echo input or field details
@@ -778,19 +820,9 @@ export default {
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
     }
     if (url.pathname === '/v1/chat' && env.CHAT_ENABLED === '1') {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, cors);
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      const ai = readUserAi(request.headers);
-      if (!ai) return json(ai === null ? 401 : 400, { error: ai === null ? 'key_required' : 'invalid_key' }, cors);
-      let body: unknown;
-      try { body = await readBody(request, CHAT_BODY_BYTES); }
-      catch (e) { return json(e instanceof TooLarge ? 413 : 400, { error: e instanceof TooLarge ? 'body_too_large' : 'invalid_request' }, cors); }
-      const parsed = validateChat(body, ai);
-      if (!parsed) return json(400, { error: 'invalid_request' }, cors);
-      const blocked = await byokGate(request, env, cors);
-      if (blocked) return blocked;
-      const result = await chatUpstream(parsed, ai);
-      return json(result.status, result.body, cors);
+      return handleChat(request, env, cors);
     }
     if (url.pathname === '/v1/stt') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
