@@ -17,6 +17,18 @@ describe('pure chat context', () => {
     expect(c.payday).toBeNull();
     expect(c.limits).toEqual([]);
   });
+  it('the sample-fixture opt-in used by hosted chat never overrides a real or ambiguous account', () => {
+    const real = { ...input(), allowSyntheticFixtures: true };
+    for (const c of [
+      buildChatContext({ ...real, realAccountPresent: true }),
+      buildChatContext({ ...real, competingSources: true }),
+      buildChatContext({ ...real, bank: { ownCents: 987, currency: 'EUR', sample: false, fetchedAtIso: now }, cardFetchedAtIso: now }),
+    ]) {
+      expect(c.coverage.source).toBe('live');
+      expect(c.goals).toEqual([]); expect(c.bills).toEqual([]); expect(c.spending).toEqual([]);
+    }
+    expect(buildChatContext(real).coverage.source).toBe('sample');
+  });
   it('fails closed after failed or disconnected credentials and competing sources', () => {
     for (const realAccountPresent of [false, true]) {
       const c = buildChatContext({ ...input(), realAccountPresent });

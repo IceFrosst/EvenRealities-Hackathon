@@ -43,7 +43,7 @@ export function buildChatContext(input: ChatContextInput): ChatContext {
   if (!homeCurrency || !['EUR', 'USD', 'GBP'].includes(homeCurrency)) throw new Error('Invalid home currency');
   const to = new Date(now).toISOString().slice(0, 10);
   const from = to.slice(0, 8) + '01';
-  const live = !input.allowSyntheticFixtures || input.realAccountPresent || bank?.sample === false || card?.sample === false;
+  const live = !input.allowSyntheticFixtures || input.realAccountPresent || input.competingSources === true || bank?.sample === false || card?.sample === false;
   const c: ChatContext = {
     homeCurrency, asOf: new Date(now).toISOString(),
     coverage: { from, to, source: live ? 'live' : 'sample', missing: [], truncated: false },

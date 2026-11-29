@@ -585,7 +585,12 @@ function renderApp(
       const matchingBank = source && !(xs.phase === 'connected' && es.phase === 'connected')
         && bank?.fetchedAtIso === source.updatedAtIso ? bank : null;
       const card = source === xs ? exchange.cardSpending() : source === es ? etherfi.cardSpending() : null;
-      return buildChatContext({ snapshot: state.snapshot(), setup: state.getSetup(), nowIso: new Date().toISOString(), realAccountPresent, competingSources,
+      // The synthetic sample profile is dated by the session clock; judge its freshness against that, not the wall clock.
+      const hostedSample = memory.chat.mode === 'hosted' && !realAccountPresent && !competingSources;
+      return buildChatContext({ snapshot: state.snapshot(), setup: state.getSetup(), nowIso: hostedSample ? state.nowIso() : new Date().toISOString(), realAccountPresent, competingSources,
+        // Only the included (hosted) chat, which is labelled and server-enforced as sample-data-only, may send the synthetic
+        // sample profile. BYOK chat stays real-only; the builder itself reports source 'live' (and omits the sample) whenever a real account exists.
+        allowSyntheticFixtures: memory.chat.mode === 'hosted',
         bank: matchingBank, card: source?.spending === 'ready' ? card : null, cardFetchedAtIso: source?.updatedAtIso ?? null, cashEntries: state.cashEntries(), includeNote, note: memory.spendingNote.note() });
     } },
     plan: hooksOf(memory.plan, 'settings'),
