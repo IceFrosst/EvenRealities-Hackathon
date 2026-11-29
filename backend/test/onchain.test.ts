@@ -60,11 +60,11 @@ function stubChain(opts: { chainId?: string; quotes?: Record<string, unknown>; s
 async function fresh() { vi.resetModules(); return (await import('../src/onchain.ts')).walletBalance; }
 const rh = { ...input, chain: 'robinhood' } as const;
 describe('Robinhood Chain mainnet', () => {
-  it('calls only the mainnet RPC and checks chain ID 0x1237', async () => {
+  it('calls only mainnet RPCs (publicnode first) and checks chain ID 0x1237', async () => {
     const calls = stubChain();
     await (await fresh())(rh);
     const rpcCalls = calls.filter(c => !c.url.includes('coingecko'));
-    expect(new Set(rpcCalls.map(c => c.url))).toEqual(new Set(['https://rpc.mainnet.chain.robinhood.com']));
+    expect(new Set(rpcCalls.map(c => c.url))).toEqual(new Set(['https://robinhood-rpc.publicnode.com']));
     expect(rpcCalls[0]!.body.method).toBe('eth_chainId');
     expect(calls.every(c => !/testnet/i.test(c.url))).toBe(true);
   });
@@ -271,5 +271,69 @@ describe('Coinbase Exchange fallback (CoinGecko throttled)', () => {
     const calls = stub();
     await (await fresh())(input);
     expect(calls.some(u => u.includes('coinbase'))).toBe(false);
+  });
+});
+
+describe('RPC endpoint fallback', () => {
+  const BASE = ['https://base-rpc.publicnode.com', 'https://base.drpc.org', 'https://mainnet.base.org'];
+  const baseIn = { ...input, chain: 'base' } as const;
+  type H = (url: string, method: string) => Response | Promise<Response>;
+  function stub(handler: H) {
+    const calls: { url: string; method?: string }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const method = init.body ? JSON.parse(init.body as string).method : undefined;
+      calls.push({ url, method });
+      if (url.includes('coingecko')) return Response.json(market());
+      return handler(url, method);
+    }));
+    return calls;
+  }
+  const ok = (method: string, chainId = '0x2105', eth = 1n) => Response.json({ jsonrpc: '2.0', id: 1, result: method === 'eth_chainId' ? chainId : method === 'eth_call' ? '0x' + (1000000).toString(16).padStart(64, '0') : '0x' + (eth * 10n ** 18n).toString(16) });
+  it('falls to the second endpoint after a 429 on the first', async () => {
+    const calls = stub((url, m) => url === BASE[0] ? new Response('limit', { status: 429 }) : ok(m));
+    const res = await (await fresh())(baseIn);
+    expect(res).toMatchObject({ chain: 'base', nativeAmount: '1.000000000000000000', usdcAmount: '1.000000' });
+    expect(calls.filter(c => !c.url.includes('coingecko')).map(c => c.url)).toEqual([BASE[0], ...Array(3).fill(BASE[1])]);
+  });
+  it('falls through on a network error and on a JSON-RPC error object', async () => {
+    stub((url, m) => { if (url === BASE[0]) throw new TypeError('network'); return url === BASE[1] ? Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32005, message: 'x' } }) : ok(m); });
+    expect(await (await fresh())(baseIn)).toMatchObject({ chain: 'base' });
+  });
+  it('a wrong chain ID on the first endpoint fails closed without trying the second', async () => {
+    const calls = stub((_u, m) => ok(m, '0x1'));
+    await expect((await fresh())(baseIn)).rejects.toThrow('chain');
+    expect(calls.filter(c => !c.url.includes('coingecko')).map(c => c.url)).toEqual([BASE[0]]);
+  });
+  it('returns an error when every endpoint fails', async () => {
+    const calls = stub(() => new Response('limit', { status: 429 }));
+    await expect((await fresh())(baseIn)).rejects.toThrow();
+    expect(calls.filter(c => !c.url.includes('coingecko')).map(c => c.url)).toEqual(BASE);
+  });
+  it('uses one endpoint per balance: a mid-read failure restarts every read on the next endpoint', async () => {
+    const calls = stub((url, m) => url === BASE[0] && m === 'eth_call' ? new Response('limit', { status: 429 }) : ok(m, '0x2105', url === BASE[0] ? 9n : 1n));
+    const res = await (await fresh())(baseIn);
+    expect(res.nativeAmount).toBe('1.000000000000000000'); // the first endpoint's 9 ETH was discarded
+    expect(calls.filter(c => !c.url.includes('coingecko')).map(c => `${c.url}|${c.method}`)).toEqual([
+      `${BASE[0]}|eth_chainId`, `${BASE[0]}|eth_getBalance`, `${BASE[0]}|eth_call`,
+      `${BASE[1]}|eth_chainId`, `${BASE[1]}|eth_getBalance`, `${BASE[1]}|eth_call`]);
+  });
+  it('a hung endpoint times out per attempt (real timers) and the next one answers within the deadline', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      const method = init.body ? JSON.parse(init.body as string).method : '';
+      if (url.includes('coingecko')) return Promise.resolve(Response.json(market()));
+      if (url !== BASE[0]) return Promise.resolve(ok(method));
+      return new Promise<Response>((_res, rej) => init.signal!.addEventListener('abort', () => rej(init.signal!.reason)));
+    }));
+    const t0 = Date.now();
+    expect(await (await fresh())(baseIn)).toMatchObject({ chain: 'base' });
+    expect(Date.now() - t0).toBeLessThan(9000);
+  }, 15000);
+  it('logs only the fixed event with chain and numeric status', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stub((url, m) => url === BASE[0] ? new Response('limit', { status: 429 }) : ok(m));
+    await (await fresh())(baseIn);
+    expect(warn.mock.calls.map(c => c[0])).toContain(JSON.stringify({ evt: 'wallet_rpc_fallback', chain: 'base', status: 429 }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(address);
+    warn.mockRestore();
   });
 });

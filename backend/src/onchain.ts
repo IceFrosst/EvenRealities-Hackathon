@@ -34,7 +34,9 @@ export function parseWalletRequest(raw: unknown): WalletRequest {
 // (it reacts to the cf-worker header Workers add to subrequests), and no key-less public endpoint serves the indexed
 // getTokenAccountsByOwner. So we use publicnode (works from Workers) and read the owner's canonical USDC associated
 // token account (a derived address) with the non-indexed getAccountInfo.
-const SOL_RPC = 'https://solana-rpc.publicnode.com';
+// Only one key-less endpoint was verified to serve getBalance AND getAccountInfo (checked 2026-11: tatum's gateway
+// gates getBalance behind a paid plan, onfinality 429s, drpc/ankr need a key, the official one blocks Workers).
+const SOL_RPCS = ['https://solana-rpc.publicnode.com'] as const;
 const SOL_USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const SOL_TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const SOL_ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
@@ -81,13 +83,15 @@ export async function solanaUsdcAta(owner: string): Promise<string> {
   throw new Error('pda');
 }
 const EVM = {
-  ethereum: ['https://ethereum-rpc.publicnode.com', '0x1', 'ETH', 'ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 'USDC', 'usd-coin'],
-  base: ['https://mainnet.base.org', '0x2105', 'ETH', 'ethereum', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'USDC', 'usd-coin'],
-  arbitrum: ['https://arb1.arbitrum.io/rpc', '0xa4b1', 'ETH', 'ethereum', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 'USDC', 'usd-coin'],
-  avalanche: ['https://api.avax.network/ext/bc/C/rpc', '0xa86a', 'AVAX', 'avalanche-2', '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E', 'USDC', 'usd-coin'],
+  ethereum: [['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'], '0x1', 'ETH', 'ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 'USDC', 'usd-coin'],
+  base: [['https://base-rpc.publicnode.com', 'https://base.drpc.org', 'https://mainnet.base.org'], '0x2105', 'ETH', 'ethereum', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'USDC', 'usd-coin'],
+  arbitrum: [['https://arbitrum-one-rpc.publicnode.com', 'https://arb1.arbitrum.io/rpc'], '0xa4b1', 'ETH', 'ethereum', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 'USDC', 'usd-coin'],
+  avalanche: [['https://avalanche-c-chain-rpc.publicnode.com', 'https://api.avax.network/ext/bc/C/rpc'], '0xa86a', 'AVAX', 'avalanche-2', '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E', 'USDC', 'usd-coin'],
   // Robinhood Chain MAINNET only (chain ID 4663). Circle issues no USDC there; the official stablecoin is USDG (6 decimals).
-  robinhood: ['https://rpc.mainnet.chain.robinhood.com', '0x1237', 'ETH', 'ethereum', '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', 'USDG', 'global-dollar'],
+  robinhood: [['https://robinhood-rpc.publicnode.com', 'https://robinhood.drpc.org', 'https://rpc.mainnet.chain.robinhood.com'], '0x1237', 'ETH', 'ethereum', '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', 'USDG', 'global-dollar'],
 } as const;
+// Per-attempt cap so at least two endpoints fit in the shared 12 s deadline.
+const ATTEMPT_MS = 4500;
 // Fixed, non-identifying User-Agent: Workers' fetch sends none and CoinGecko answers 403 without one.
 const USER_AGENT = 'two-cents-backend/1.0 (+https://github.com/IceFrosst/EvenRealities-Hackathon)';
 const QUOTE_IDS = ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin', 'global-dollar'] as const;
@@ -101,10 +105,42 @@ async function getJson(url: string, body?: unknown, signal?: AbortSignal): Promi
   if (text === null) throw new Error('body');
   return JSON.parse(text);
 }
+/** Failure of one endpoint (HTTP error, network error, timeout, JSON-RPC error object): the next endpoint may be tried. */
+class Transient extends Error {
+  constructor(readonly status: number) { super('endpoint unavailable'); }
+}
 async function rpc(url: string, method: string, params: unknown[], signal?: AbortSignal): Promise<any> {
-  const r = await getJson(url, { jsonrpc: '2.0', id: 1, method, params }, signal);
+  let r: any;
+  try {
+    r = await getJson(url, { jsonrpc: '2.0', id: 1, method, params }, signal);
+  } catch (e) {
+    if (e instanceof WalletUpstreamStatus) throw new Transient(e.status);
+    if (e instanceof TypeError || (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError'))) throw new Transient(0);
+    throw e;
+  }
+  if (r?.jsonrpc === '2.0' && r.id === 1 && r.error && typeof r.error === 'object' && r.result === undefined) throw new Transient(0);
   if (r?.jsonrpc !== '2.0' || r.id !== 1 || r.error || r.result === undefined || r.result === null) throw new Error('rpc');
   return r.result;
+}
+/**
+ * Runs `read` against one endpoint at a time. If any call on an endpoint fails transiently the whole read restarts on
+ * the next endpoint, so one balance never mixes answers from two endpoints. Anything else (wrong chain ID, malformed
+ * data) fails closed immediately: it is an error, not a throttle.
+ */
+async function withEndpoints<T>(chain: string, urls: readonly string[], signal: AbortSignal, read: (call: (method: string, params: unknown[]) => Promise<any>) => Promise<T>): Promise<T> {
+  let last: unknown = new Error('rpc');
+  for (const url of urls) {
+    signal.throwIfAborted();
+    const attempt = AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)]);
+    try {
+      return await read((method, params) => rpc(url, method, params, attempt));
+    } catch (e) {
+      if (!(e instanceof Transient) || signal.aborted) throw e;
+      console.warn(JSON.stringify({ evt: 'wallet_rpc_fallback', chain, status: e.status }));
+      last = e;
+    }
+  }
+  throw last;
 }
 function hex(v: unknown, word = false): bigint {
   if (typeof v !== 'string' || !(word ? /^0x[\da-fA-F]{64}$/ : /^0x(?:0|[1-9a-fA-F][\da-fA-F]{0,63})$/).test(v)) throw new Error('quantity');
@@ -204,15 +240,15 @@ async function fallbackCents(signal: AbortSignal, symbol: string, currency: Wall
 export async function walletBalance(r: WalletRequest) {
   const observedAt = Date.now(); // earliest local observation, not chain block time
   const signal = AbortSignal.timeout(12000);
-  const rpcRead = (url: string, method: string, params: unknown[]) => rpc(url, method, params, signal);
   let native: string, usdc = '0.000000', nativeSymbol: string, priceId: string, stableSymbol: 'USDC' | 'USDG' = 'USDC', stableId = 'usd-coin';
   if (r.chain === 'solana') {
-    const url = SOL_RPC;
-    const b = await rpcRead(url, 'getBalance', [r.address, { commitment: 'finalized' }]);
+    const ata = await solanaUsdcAta(r.address);
+    const [b, t] = await withEndpoints('solana', SOL_RPCS, signal, async call => [
+      await call('getBalance', [r.address, { commitment: 'finalized' }]),
+      await call('getAccountInfo', [ata, { encoding: 'jsonParsed', commitment: 'finalized' }]),
+    ]);
     if (!Number.isSafeInteger(b?.value) || b.value < 0) throw new Error('balance');
     native = amount(BigInt(b.value), 9); nativeSymbol = 'SOL'; priceId = 'solana';
-    const ata = await solanaUsdcAta(r.address);
-    const t = await rpcRead(url, 'getAccountInfo', [ata, { encoding: 'jsonParsed', commitment: 'finalized' }]);
     if (!t || typeof t !== 'object' || !('value' in t)) throw new Error('tokens');
     let total = 0n;
     // value === null: no canonical USDC token account at the finalized state, counted as zero. USDC held in
@@ -228,10 +264,13 @@ export async function walletBalance(r: WalletRequest) {
     if (t?.ok !== true || typeof t.result !== 'string' || !/^\d{1,30}$/.test(t.result)) throw new Error('ton');
     native = amount(BigInt(t.result), 9); nativeSymbol = 'TON'; priceId = 'the-open-network';
   } else {
-    const [url, id, symbol, price, token, stable, stableQuote] = EVM[r.chain];
-    if (await rpcRead(url, 'eth_chainId', []) !== id) throw new Error('chain');
-    native = amount(hex(await rpcRead(url, 'eth_getBalance', [r.address, 'latest'])), 18);
-    usdc = amount(hex(await rpcRead(url, 'eth_call', [{ to: token, data: `0x70a08231${r.address.slice(2).padStart(64, '0')}` }, 'latest']), true), 6);
+    const [urls, id, symbol, price, token, stable, stableQuote] = EVM[r.chain];
+    const [bal, tok] = await withEndpoints(r.chain, urls, signal, async call => {
+      if (await call('eth_chainId', []) !== id) throw new Error('chain');
+      return [await call('eth_getBalance', [r.address, 'latest']), await call('eth_call', [{ to: token, data: `0x70a08231${r.address.slice(2).padStart(64, '0')}` }, 'latest'])];
+    });
+    native = amount(hex(bal), 18);
+    usdc = amount(hex(tok, true), 6);
     nativeSymbol = symbol; priceId = price; stableSymbol = stable; stableId = stableQuote;
   }
   let cents: bigint;
