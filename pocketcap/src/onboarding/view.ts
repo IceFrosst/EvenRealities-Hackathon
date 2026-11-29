@@ -197,7 +197,7 @@ export interface OnboardingOptions {
 
 /** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet; plan is always last. */
 type GoalDraftRow = { -readonly [K in keyof OnboardingGoalRow]: OnboardingGoalRow[K] };
-type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip' | 'plan';
+type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'plan';
 
 /**
  * Mounts the stepped full-screen first run, one decision per screen: Welcome -> Home currency ->
@@ -225,10 +225,10 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   /** The steps after Welcome for the chosen source (the progress shows exactly these). */
   const path = (): Screen[] =>
     inGroup()
-      ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip', 'plan']
+      ? ['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'plan']
       : model.source === 'wallet'
-        ? ['currency', 'goal', 'limits', 'source', 'connect', 'tip', 'plan']
-        : ['currency', 'goal', 'limits', 'source', 'tip', 'plan'];
+        ? ['currency', 'goal', 'limits', 'source', 'connect', 'plan']
+        : ['currency', 'goal', 'limits', 'source', 'plan'];
   /** What the Connect step asks for while no key is saved: held in memory only, wiped on success, Back and Skip. */
   const draft: { apiKey: string; apiSecret: string; keyName: string; pem: string; region: 'eu' | 'global' | null } = { apiKey: '', apiSecret: '', keyName: '', pem: '', region: null };
   const clearDraft = (): void => {
@@ -527,8 +527,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     ownKeyError = '';
     clearDraft();
     if (screen === 'plan') {
-      go('tip');
-    } else if (screen === 'tip') {
       model.back();
       go(needsConnect() ? 'connect' : 'source');
     } else if (screen === 'connect') go(inGroup() ? 'provider' : 'source');
@@ -589,7 +587,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
                   ? limits()
                   : screen === 'plan'
                     ? planStep()
-                    : tip();
+                    : planStep();
     if (drawn !== screen) body.classList.add('ob-enter');
     drawn = screen;
     host.replaceChildren(top, body);
@@ -654,7 +652,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       if (!inGroup()) dropOtherSources();
       if (inGroup()) go('provider');
       else if (model.source === 'wallet') go('connect');
-      else if (model.next()) go('tip');
+      else if (model.next()) go('plan');
     });
     f.append(heading(COPY.sourceTitle));
     const fs = el('fieldset', 'ob-group');
@@ -738,7 +736,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         void (async () => {
           const ok = await options.wallet?.connect(model.chain!, address);
           walletBusy = false;
-          if (ok && model.source === 'wallet' && model.next()) go('tip');
+          if (ok && model.source === 'wallet' && model.next()) go('plan');
           else { focusAfter = 'wallet-status'; render(); }
         })();
       });
@@ -757,7 +755,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         render();
         return;
       }
-      if (model.next()) go('tip');
+      if (model.next()) go('plan');
     });
     f.append(heading(connected ? COPY.etherfiConnectedTitle : COPY.etherfiTitle));
     if (st === null || st.phase === 'unavailable' || st.phase === 'checking') {
@@ -786,7 +784,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   /** Step: the home currency, suggested by a connected source. */
   const currency = (): HTMLElement => {
     const f = stepForm(() => {
-      monthDraft = null;
       monthError = '';
       limitsDraft = null;
       limitsError = '';
@@ -906,7 +903,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const connecting = x !== null && x.phase === 'connecting';
     const f = stepForm(() => {
       if (connected) {
-        if (model.next()) go('tip');
+        if (model.next()) go('plan');
         return;
       }
       if (connecting) return;
@@ -1279,7 +1276,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const choose = (): void => {
       if (model.step === 2) model.complete();
     };
-    b.append(heading(PLAN_COPY.stepTitle), el('p', 'ob-lede', PLAN_COPY.stepLede));
+    b.append(heading(PLAN_COPY.stepTitle));
 
     const showOwnForm = ownKeyOpen || (billingUnavailable && !usablePlan && savedKey === null);
 
@@ -1460,26 +1457,6 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     return b;
   };
 
-  const tip = (): HTMLElement => {
-    const b = el('div', 'ob-body ob-tip');
-    const quote = el('p', 'ob-quote', model.homeCurrency === 'USD' ? COPY.tipExampleUsd : model.homeCurrency === 'GBP' ? COPY.tipExampleGbp : COPY.tipExample);
-    b.append(
-      heading(COPY.tipTitle),
-      el('p', 'ob-lede', COPY.tipBody),
-      quote,
-      el('p', 'ob-note', COPY.tipAfter),
-      el('p', 'ob-note', 'You can set your payday and goal on Home.'),
-    );
-    b.append(
-      foot(
-        btn(COPY.next, 'onboarding-finish', 'primary', () => {
-          go('plan');
-        }),
-      ),
-    );
-    return b;
-  };
-
   render();
   const onLiveChange = (): void => {
     // A connected account suggests its own currency until the person picks one.
@@ -1494,7 +1471,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       renderSummary();
       return;
     }
-    if (model.step !== 1 || screen === 'welcome' || screen === 'tip' || screen === 'plan') return;
+    if (model.step !== 1 || screen === 'welcome' || screen === 'plan') return;
     // Keep the focused control focused across the redraw.
     const active = document.activeElement;
     if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
@@ -1502,7 +1479,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   };
   // The plan arrives after the page loads (and Stripe answers in the background): redraw its step in place.
   options.plan?.onChange(() => {
-    if (model.step !== 'done' && (screen === 'plan' || screen === 'tip')) {
+    if (model.step !== 'done' && (screen === 'plan')) {
       const active = document.activeElement;
       if (focusAfter === null && active instanceof HTMLElement && host.contains(active) && active.dataset.testid) focusAfter = active.dataset.testid;
       render();

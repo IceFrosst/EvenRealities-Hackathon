@@ -608,6 +608,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   }
 
   // Seven static columns, oldest first, ending today. Every amount is visible without a tap.
+  const weekPayday = el('p', { className: 'pc-payday-pill', testId: 'home-week-payday' });
   const weekCoverage = el('p', { className: 'pc-week-coverage', testId: 'home-week-coverage' });
   const weekNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const dayNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 2, useGrouping: false });
@@ -624,6 +625,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   });
   const homeWeek = el('section', { className: 'pc-card pc-week', testId: 'home-week', attrs: { 'aria-labelledby': 'pc-h-week' } },
     el('h2', { text: 'Spent in the last 7 days', attrs: { id: 'pc-h-week' } }),
+    weekPayday,
     weekCoverage,
     el('ul', { className: 'pc-week-days', attrs: { role: 'list', 'aria-label': 'Daily spending, oldest to today' } }, ...weekDays.map(({ cell }) => cell)),
   );
@@ -637,6 +639,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const coverage = connected && !card ? 'Logged cash only' : weekData.cardPartial ? 'Card data incomplete' : '';
     setText(weekCoverage, coverage);
     weekCoverage.hidden = coverage === '';
+    setText(weekPayday, `Next payday · ${shortDay(data.snapshot.nextPaydayIso)}`);
     const peak = Math.max(1, ...weekData.days.map((day) => day.cents));
     for (const [i, { cell, amount, bar, label, accessible }] of weekDays.entries()) {
       const day = weekData.days[i]!;
@@ -930,11 +933,13 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   spendingAddBudget.setAttribute('aria-haspopup', 'dialog');
 
   const monthCalendarHost = el('div', { testId: 'month-calendar-grid' });
+  const monthPayday = el('p', { className: 'pc-payday-pill', testId: 'month-payday' });
   const monthCalendarNote = el('p', { className: 'pc-note', testId: 'month-calendar-note' });
   const monthCalendarCard = el(
     'div',
     { className: 'pc-cal-card', testId: 'month-calendar' },
     el('h3', { text: 'Day by day' }),
+    monthPayday,
     monthCalendarHost,
     monthCalendarNote,
   );
@@ -2900,7 +2905,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     );
 
     // Daily spend calendar
-    monthCalendarCard.hidden = daily.days.length === 0 && s.totalSpentCents === 0;
+    monthCalendarCard.hidden = false;
+    setText(monthPayday, `Next payday · ${shortDay(data.snapshot.nextPaydayIso)}`);
     if (!monthCalendarCard.hidden) {
       const todayDay = Number(nowIso.slice(8, 10)) || 1;
       monthCalendarHost.replaceChildren(

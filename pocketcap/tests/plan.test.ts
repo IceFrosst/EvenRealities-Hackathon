@@ -341,7 +341,7 @@ describe('checkout hand-off (Neon review)', () => {
   it('wiring: onboarding saves before Stripe, cancel from Settings returns to Settings, the plan step has a loading state, tip redraws', () => {
     const view = read('src/onboarding/view.ts');
     expect(view).toContain('await options.onSetupChange?.();');
-    expect(view).toContain("(screen === 'plan' || screen === 'tip')");
+    expect(view).toContain("(screen === 'plan')");
     expect(view).toContain('PLAN_COPY.loading');
     expect(view).toContain('options.byok.save');
     expect(view).not.toContain('plan-skip');
@@ -377,8 +377,8 @@ describe('return from Stripe', () => {
 
 describe('copy and wiring', () => {
   it('the plan words are exactly the agreed ones and leak no build words', () => {
-    expect(PLAN_COPY.stepTitle).toBe('How should Two Cents think?');
-    expect(PLAN_COPY.detail).toBe('2 weeks free, then $2/month. Cancel anytime.');
+    expect(PLAN_COPY.stepTitle).toBe('Get started');
+    expect(PLAN_COPY.detail).toBe('Cancel anytime.');
     expect(PLAN_COPY.start).toBe('Start free trial');
     expect(PLAN_COPY.ownKey).toBe('Use my own AI key');
     expect(PLAN_COPY.ownKeySave).toBe('Save key and continue');

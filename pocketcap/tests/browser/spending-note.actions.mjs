@@ -12,7 +12,6 @@ export async function run({ page }) {
   await t('ob-spending-note').fill(initial);
   await t('onboarding-next').click(); // Preferences.
   await t('onboarding-next').click(); // Sample source.
-  await t('onboarding-finish').click(); // Glasses tip.
   await t('plan-byok-input').fill('sk-test-1234567890abcdef1234567890');
   await t('plan-byok-save').click();
   await t('home-safe').waitFor();

@@ -718,7 +718,7 @@ function renderApp(
       }
       return null;
     },
-    initialGoals: () => onboardingGoalDefaults(state),
+    initialGoals: () => ({ ...onboardingGoalDefaults(state), paydayDate: state.getSetup().nextPaydayIso.slice(0, 10) }),
     onPaydayGoal: writeOnboardingGoals,
   });
 
@@ -737,6 +737,7 @@ function renderApp(
   const reasonEl = el('div', { className: 'g2-reason', testId: 'lens-reason' });
   const hintEl = el('div', { className: 'g2-hint', testId: 'lens-hint' });
   bodyEl.append(headlineEl, reasonEl, hintEl);
+  bannerEl.hidden = true;
   lens.append(bannerEl, bodyEl);
 
   const phoneColumn = el('section', { className: 'demo-phone', testId: 'companion-frame', attrs: { 'aria-label': 'Phone app' } });
@@ -817,8 +818,7 @@ function renderApp(
   const glasses = el('section', { className: 'demo-panel', testId: 'glasses-stage', attrs: { 'aria-labelledby': 'glasses-title' } });
   const glassesHead = el('div', { className: 'demo-panel-head' });
   glassesHead.append(
-    el('h2', { text: 'Glasses', attrs: { id: 'glasses-title' } }),
-    el('p', { text: 'Ask the way you would out loud. The answer appears on the lens.' }),
+    el('h2', { text: 'Even Realities G2s', attrs: { id: 'glasses-title' } }),
   );
   const lensFrame = el('figure', { className: 'lens-bezel', testId: 'lens-bezel' });
   const lensCaption = el('figcaption', { className: 'lens-caption' });
@@ -834,7 +834,7 @@ function renderApp(
   echoDot.setAttribute('r', '3');
   echoDot.setAttribute('fill', '#7dff9b');
   echoSvg.append(echoDot);
-  lensCaption.append(echoSvg, document.createTextNode('Simulated Even G2 lens, 576 × 288'));
+  lensCaption.append(echoSvg, document.createTextNode('Simulated Even G2 lens, 576 × 288 · Sample data'));
   lensFrame.append(lens, lensCaption);
   const toPhone = el('button', { className: 'link-button to-phone', text: 'Go to the phone app', testId: 'demo-to-phone', attrs: { type: 'button' } });
   toPhone.addEventListener('click', () => {
@@ -854,7 +854,8 @@ function renderApp(
   exit.addEventListener('click', () => {
     window.location.hash = hashForMode('app');
   });
-  demoBar.append(demoBrand, el('p', { className: 'demo-note', testId: 'shell-status', text: 'Sample data. Nothing is connected.' }), exit);
+  demoBar.append(demoBrand, exit);
+  advanced.append(el('p', { className: 'demo-note', testId: 'shell-status', text: 'Simulator uses sample data for this session. Phone source details identify any connected accounts.' }));
 
   // Three-step walkthrough: the story a first-time viewer should follow.
   const walk = el('ol', { className: 'walkthrough', testId: 'walkthrough', attrs: { 'aria-label': 'Try it in three steps' } });

@@ -30,7 +30,7 @@ const summary = block('const renderSummary = (): void =>', 'const back = (): voi
 
 describe('first run: one decision per step', () => {
   it('has a data-step for every screen, with Connect only on the ether.fi and wallet paths and plan always last', () => {
-    expect(view).toContain("type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'tip' | 'plan';");
+    expect(view).toContain("type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider' | 'connect' | 'plan';");
     expect(view).toContain('host.dataset.step = screen;');
     expect(view).toContain("host.dataset.step = 'done';");
     expect(view).toContain("const needsConnect = (): boolean => model.source === 'wallet' || inGroup();");
@@ -39,12 +39,12 @@ describe('first run: one decision per step', () => {
     expect(currencyStep).toContain("go('goal')");
     expect(sourceStep).toContain("if (inGroup()) go('provider');");
     expect(sourceStep).toContain("else if (model.source === 'wallet') go('connect');");
-    expect(sourceStep).toContain("else if (model.next()) go('tip');");
-    expect(connectStep).toContain("go('tip')");
+    expect(sourceStep).toContain("else if (model.next()) go('plan');");
+    expect(connectStep).toContain("go('plan')");
     // The four crypto card / exchange options sit behind ONE source card and a picker step; plan is always last.
-    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'tip', 'plan']");
-    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'connect', 'tip', 'plan']");
-    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'tip', 'plan']");
+    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'provider', 'connect', 'plan']");
+    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'connect', 'plan']");
+    expect(view).toContain("['currency', 'goal', 'limits', 'source', 'plan']");
     expect(view).toContain("if (screen !== 'plan') top.append(btn(COPY.skip, 'onboarding-skip', 'ob-quiet', skip));");
     expect(view).not.toContain('plan-skip');
     expect(view).toContain("go('plan');");

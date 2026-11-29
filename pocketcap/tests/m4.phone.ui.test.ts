@@ -235,7 +235,7 @@ describe('M4 phone UI structure (view.ts)', () => {
       expect(view).toContain(`'${id}'`);
     }
     expect(view).toContain("group('money', 'Your money', sourceSection, capsSection, ...(noteHooks ? [noteSection] : []), corrSection),");
-    expect(view).toContain("group('explain', 'AI', explainSection),");
+    expect(view).toContain("group('explain', 'AI', explainSection, purchaseLabel, purchaseNoteLabel),");
     expect(view).toContain("group('preview', 'Preview', profileSection, demoSection),");
     expect(view).toContain("group('about', 'About', aboutSection),");
     expect(view).not.toContain("'Phrases'");
@@ -284,4 +284,10 @@ describe('owner UI cleanup: removed texts stay removed', () => {
     expect(css).not.toMatch(/\[data-tab='\w+'\] \.pc-screens \{ padding-bottom/);
     expect(css).not.toMatch(/pc-fab/);
   });
+});
+
+it('lets the long wallet data chip shrink and wrap without pushing appbar controls off-screen', () => {
+  const css = read('src/phone/styles.ts');
+  expect(css).toContain('.pc-phone .pc-appbar-right { flex: 1 1 0;');
+  expect(css).toMatch(/\.pc-phone button\.pc-scope \{[^}]*flex: 0 1 auto;[^}]*white-space: normal; overflow-wrap: anywhere;/);
 });

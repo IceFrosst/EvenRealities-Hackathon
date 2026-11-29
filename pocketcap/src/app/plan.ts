@@ -34,11 +34,11 @@ export const PLAN_COPY = {
   title: 'Two Cents plan',
   price: '$2/month',
   tag: '2 weeks free',
-  detail: '2 weeks free, then $2/month. Cancel anytime.',
+  detail: 'Cancel anytime.',
   testMode: 'Test mode — no real charge or card needed. Trial ends after 14 days without a payment method.',
   /** The same test-mode helper in three parts for the onboarding layout. */
   testModeParts: ['Test mode — no real charge or card needed. ', 'Trial ends after 14 days', ' without a payment method.'],
-  stepTitle: 'How should Two Cents think?',
+  stepTitle: 'Get started',
   stepLede: 'The yes or no always comes from your numbers. Choose who pays for the AI that reads what you say.',
   start: 'Start free trial',
   starting: 'Opening the secure checkout…',

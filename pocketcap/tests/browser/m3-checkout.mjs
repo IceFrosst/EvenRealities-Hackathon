@@ -83,7 +83,8 @@ async function run(profile, contextOptions) {
 
   // Boot: banner, PTT-ready, no off-origin network.
   await page.waitForSelector(`${T('meta')}:has-text("PTT_READY")`, { state: 'attached' });
-  check(p('boot banner'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
+  check(p('visible simulator sample disclosure'), await page.locator('.lens-caption').isVisible() && /Sample data/.test(await page.locator('.lens-caption').innerText()));
+  check(p('boot banner'), !(await page.isVisible(T('banner'))));
   check(p('boot has no off-origin request'), requests.every((u) => u.startsWith(origin) || u.startsWith('data:')), requests.filter((u) => !u.startsWith(origin)).join(','));
   check(p('Demo mode by default in the browser harness'), await page.isVisible(T('demo-bar')));
   check(p('Say labels the typed input without the redundant caption'), (await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible()) && (await page.locator(T('sim-label')).count()) === 0);
@@ -98,7 +99,7 @@ async function run(profile, contextOptions) {
   check(p('NO verdict text'), /^NO · €150\.00/.test((await page.textContent(T('verdict'))) ?? ''));
   check(p('lens headline NO €150.00'), /NO.*€150\.00/.test((await page.textContent(T('lens-headline'))) ?? ''));
   check(p('lens hint names the next action only'), ((await page.textContent(T('lens-hint'))) ?? '').trim() === 'Tap: Save for later');
-  check(p('lens banner unchanged'), (await page.textContent(T('banner')))?.trim() === 'SYNTHETIC · SESSION ONLY');
+  check(p('lens banner unchanged'), !(await page.isVisible(T('banner'))));
   const lensFonts = await page.evaluate(() =>
     [...document.querySelectorAll('.g2-lens, .g2-lens *')].map((n) => {
       const c = getComputedStyle(n);

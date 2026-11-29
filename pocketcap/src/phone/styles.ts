@@ -159,6 +159,7 @@ const categoryClasses = Object.keys(PHONE_CATEGORY_TONES.light)
   .join('\n');
 
 export const PHONE_CSS = `
+.pc-phone .pc-payday-pill { display: inline-block; width: fit-content; border: 1px solid currentColor; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
 .pc-phone {
   ${tokenVars(PHONE_THEMES.light as unknown as Readonly<Record<string, string>>)}
   ${tokenVars(PHONE_MATERIAL)}
@@ -216,14 +217,14 @@ ${categoryClasses}
   padding: 6px max(12px, calc((100% - 560px) / 2 + 12px)) 6px max(20px, calc((100% - 560px) / 2 + 20px));
   background: var(--pc-ground);
 }
-.pc-phone .pc-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pc-phone .pc-brand { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pc-phone .pc-brand-icon { width: 28px; height: 28px; border-radius: 7px; flex: 0 0 auto; }
 .pc-phone .pc-brand-name { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pc-phone .pc-appbar-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.pc-phone .pc-appbar-right { flex: 1 1 0; justify-content: flex-end; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .pc-phone button.pc-scope {
-  flex: 0 0 auto; min-height: 44px; min-width: 44px; padding: 0 4px;
+  flex: 0 1 auto; min-height: 44px; min-width: 44px; padding: 0 4px;
   display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 0; border-radius: 10px;
-  color: var(--pc-muted); font-size: 13px; font-weight: 600; letter-spacing: 0.01em; text-align: left; white-space: nowrap;
+  color: var(--pc-muted); font-size: 13px; font-weight: 600; letter-spacing: 0.01em; text-align: left; white-space: normal; overflow-wrap: anywhere;
 }
 .pc-phone button.pc-scope > span { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; text-decoration-color: var(--pc-muted); }
 .pc-phone button.pc-scope::before {
@@ -1173,6 +1174,8 @@ ${categoryClasses}
 .pc-phone .onboarding .ob-panel > button.primary { align-self: stretch; }
 
 @media (max-width: 480px) {
+  /* The demo frame is narrower than the viewport; reserve room for the live-source label. */
+  body[data-mode="demo"] .pc-phone .pc-brand-name { display: none; }
   .pc-phone .pc-screens { padding-left: 16px; padding-right: 16px; }
   .pc-phone .pc-appbar { padding-left: 16px; padding-right: 8px; }
   .pc-phone .pc-firstrun { padding-left: 16px; padding-right: 16px; }
