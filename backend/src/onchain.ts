@@ -152,37 +152,67 @@ const TON_DIGITS = /^(?:0|[1-9]\d{0,29})$/;
 // Same semantics as withEndpoints: one provider per balance; HTTP/network/timeout failures fall through to the next
 // provider, anything malformed fails closed. A never-used address reads as 0 on all three ("0" on toncenter, status
 // "uninit"/"nonexist" with 0 elsewhere), which is a zero balance.
+const parseV2 = (text: string): bigint => {
+  const t = JSON.parse(text);
+  if (t?.ok !== true || typeof t.result !== 'string' || !TON_DIGITS.test(t.result)) throw new Error('ton');
+  return BigInt(t.result);
+};
+const parseV3 = (text: string): bigint => {
+  const t = JSON.parse(text);
+  if (!TON_STATUS.includes(t?.status) || typeof t.balance !== 'string' || !TON_DIGITS.test(t.balance)) throw new Error('ton');
+  return BigInt(t.balance);
+};
+const parseApi = (text: string): bigint => {
+  // Read the digits from the raw text so no float rounding can occur; a value above 2^53 - 1 fails closed.
+  const t = JSON.parse(text);
+  const m = text.match(/"balance"\s*:\s*(0|[1-9]\d*)\s*[,}]/);
+  if (!TON_STATUS.includes(t?.status) || typeof t.balance !== 'number' || !m || text.split('"balance"').length !== 2 || !Number.isSafeInteger(t.balance) || BigInt(m[1]!) !== BigInt(t.balance)) throw new Error('ton');
+  return BigInt(m[1]!);
+};
 const TON_PROVIDERS: readonly [string, (addr: string) => string, (text: string) => bigint][] = [
-  ['toncenter-v2', a => `https://toncenter.com/api/v2/getAddressBalance?address=${encodeURIComponent(a)}`, text => {
-    const t = JSON.parse(text);
-    if (t?.ok !== true || typeof t.result !== 'string' || !TON_DIGITS.test(t.result)) throw new Error('ton');
-    return BigInt(t.result);
-  }],
-  ['toncenter-v3', a => `https://toncenter.com/api/v3/account?address=${encodeURIComponent(a)}`, text => {
-    const t = JSON.parse(text);
-    if (!TON_STATUS.includes(t?.status) || typeof t.balance !== 'string' || !TON_DIGITS.test(t.balance)) throw new Error('ton');
-    return BigInt(t.balance);
-  }],
-  ['tonapi', a => `https://tonapi.io/v2/accounts/${encodeURIComponent(a)}`, text => {
-    // Read the digits from the raw text so no float rounding can occur; a value above 2^53 - 1 fails closed.
-    const t = JSON.parse(text);
-    const m = text.match(/"balance"\s*:\s*(0|[1-9]\d*)\s*[,}]/);
-    if (!TON_STATUS.includes(t?.status) || typeof t.balance !== 'number' || !m || text.split('"balance"').length !== 2 || !Number.isSafeInteger(t.balance) || BigInt(m[1]!) !== BigInt(t.balance)) throw new Error('ton');
-    return BigInt(m[1]!);
-  }],
+  ['toncenter-v2', a => `https://toncenter.com/api/v2/getAddressBalance?address=${encodeURIComponent(a)}`, parseV2],
+  ['toncenter-v3', a => `https://toncenter.com/api/v3/account?address=${encodeURIComponent(a)}`, parseV3],
+  ['tonapi', a => `https://tonapi.io/v2/accounts/${encodeURIComponent(a)}`, parseApi],
 ];
-async function tonNanotons(address: string, signal: AbortSignal): Promise<bigint> {
+// Last resort: the same providers through the Vercel egress relay (Cloudflare egress is throttled by all three).
+const TON_RELAY: readonly [string, string, (text: string) => bigint][] = [
+  ['relay-tonapi', 'tonapi', parseApi], ['relay-toncenter-v3', 'toncenter_v3', parseV3], ['relay-toncenter-v2', 'toncenter_v2', parseV2],
+];
+/** Egress relay settings; both must be present (https) or relay steps are skipped. */
+export interface RelayEnv { EGRESS_RELAY_URL?: string; ETHERFI_RELAY_SECRET?: string }
+const MAX_RELAY_ENVELOPE_BYTES = 1_600_000;
+/** One pinned read through the relay. Returns the upstream body of a 200, throws WalletUpstreamStatus otherwise (transient). */
+async function relayText(env: RelayEnv, target: string, address: string | undefined, signal: AbortSignal): Promise<string> {
+  let u: URL;
+  try { u = new URL(env.EGRESS_RELAY_URL ?? ''); } catch { throw new WalletUpstreamStatus(0); }
+  if (u.protocol !== 'https:' || !env.ETHERFI_RELAY_SECRET) throw new WalletUpstreamStatus(0);
+  const res = await fetch(u.href, {
+    method: 'POST', redirect: 'manual', signal,
+    headers: { 'user-agent': USER_AGENT, 'content-type': 'application/json', 'x-relay-secret': env.ETHERFI_RELAY_SECRET },
+    body: JSON.stringify(address === undefined ? { target } : { target, address }),
+  });
+  if (!res.ok) { await res.body?.cancel(); throw new WalletUpstreamStatus(res.status); }
+  const raw = await readCapped(res.body, MAX_RELAY_ENVELOPE_BYTES);
+  let e: any;
+  try { e = raw === null ? null : JSON.parse(raw); } catch { e = null; }
+  if (!e || typeof e.status !== 'number' || typeof e.body !== 'string' || e.body.length > 262144) throw new WalletUpstreamStatus(502);
+  if (e.status !== 200) throw new WalletUpstreamStatus(e.status);
+  return e.body;
+}
+const relayConfigured = (env: RelayEnv) => !!env.EGRESS_RELAY_URL && !!env.ETHERFI_RELAY_SECRET;
+const isTransient = (e: unknown) => e instanceof WalletUpstreamStatus || e instanceof TypeError || (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError'));
+async function tonNanotons(address: string, signal: AbortSignal, env: RelayEnv): Promise<bigint> {
   let last: unknown = new Error('ton');
-  for (const [name, url, parse] of TON_PROVIDERS) {
+  const steps: [string, () => Promise<string>, (text: string) => bigint][] = TON_PROVIDERS.map(([name, url, parse]) => [name, (): Promise<string> => getText(url(address), undefined, AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)])), parse]);
+  if (relayConfigured(env)) for (const [name, target, parse] of TON_RELAY) steps.push([name, () => relayText(env, target, address, AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)])), parse]);
+  for (const [name, read, parse] of steps) {
     signal.throwIfAborted();
-    const attempt = AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)]);
     let text: string;
     try {
-      text = await getText(url(address), undefined, attempt);
+      text = await read();
     } catch (e) {
-      const status = e instanceof WalletUpstreamStatus ? e.status : e instanceof TypeError || (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) ? 0 : -1;
-      if (status < 0 || signal.aborted) throw e;
-      console.warn(JSON.stringify({ evt: 'wallet_ton_fallback', provider: name, status }));
+      if (!isTransient(e) || signal.aborted) throw e;
+      console.warn(JSON.stringify({ evt: 'wallet_ton_fallback', provider: name, status: e instanceof WalletUpstreamStatus ? e.status : 0 }));
       last = e;
       continue;
     }
@@ -207,22 +237,35 @@ function usable(q: any): boolean {
   const age = Date.now() - q.last_updated_at * 1000;
   return Number.isFinite(age) && age >= -30000 && age <= 120000;
 }
+function validateQuotes(data: any, needed: readonly string[]): void {
+  for (const id of needed) {
+    if (!['eur', 'usd', 'gbp'].every(c => typeof data?.[id]?.[c] === 'number' && Number.isFinite(data[id][c]) && data[id][c] > 0)) throw new Error('quote');
+    if (!usable(data[id])) throw new Error('stale quote');
+  }
+}
+const CG_URL = `https://api.coingecko.com/api/v3/simple/price?ids=${QUOTE_IDS.join(',')}&vs_currencies=eur,usd,gbp&include_last_updated_at=true`;
 // Freshness is required only for the ids this request prices; a cached body is re-checked for those ids too.
-async function quotes(signal: AbortSignal, needed: readonly string[]): Promise<any> {
+// Order: direct CoinGecko, then CoinGecko through the egress relay; relay data gets the same validation and cache.
+async function quotes(signal: AbortSignal, needed: readonly string[], env: RelayEnv): Promise<any> {
   if (prices && Date.now() - prices.at < 60000 && needed.every(id => usable(prices!.data[id]))) return prices.data;
+  const attempt = () => AbortSignal.any([signal, AbortSignal.timeout(ATTEMPT_MS)]);
   let data: any;
   try {
-    data = await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${QUOTE_IDS.join(',')}&vs_currencies=eur,usd,gbp&include_last_updated_at=true`, undefined, signal);
+    data = await getJson(CG_URL, undefined, attempt());
+    validateQuotes(data, needed);
   } catch (error) {
     // Fixed event name and numeric status only; do not log wallet or provider payloads.
     if (error instanceof WalletUpstreamStatus) {
       console.warn(JSON.stringify({ evt: 'wallet_quote_http_error', status: error.status }));
     }
-    throw error;
-  }
-  for (const id of needed) {
-    if (!['eur', 'usd', 'gbp'].every(c => typeof data?.[id]?.[c] === 'number' && Number.isFinite(data[id][c]) && data[id][c] > 0)) throw new Error('quote');
-    if (!usable(data[id])) throw new Error('stale quote');
+    if (signal.aborted || !relayConfigured(env)) throw error;
+    try {
+      data = JSON.parse(await relayText(env, 'coingecko', undefined, attempt()));
+      validateQuotes(data, needed);
+    } catch (relayError) {
+      console.warn(JSON.stringify({ evt: 'wallet_quote_relay_error', status: relayError instanceof WalletUpstreamStatus ? relayError.status : 0 }));
+      throw error;
+    }
   }
   prices = { at: Date.now(), data };
   return data;
@@ -244,7 +287,13 @@ function fiatUnits(raw: string, quote: number): bigint {
 // Coinbase and is a fully USD-backed stablecoin, so it is valued at exactly 1 USD. All math is exact BigInt.
 const SCALE = 10n ** 18n;
 const TICKER_TTL_MS = 30000, TICKER_MAX_AGE_MS = 900000, TICKER_MAX_FUTURE_MS = 30000;
-const tickers = new Map<string, { at: number; mid: bigint }>(); // mid = bid+ask scaled by 1e18 (i.e. 2 * mid)
+interface Tick { at: number; time: number; mid: bigint } // time = exchange timestamp (ms); mid = bid+ask scaled by 1e18 (i.e. 2 * mid)
+const tickers = new Map<string, Tick>();
+/** Cache age and exchange-time bounds, checked on every use (hit, fresh fetch and right before valuation). */
+function tickFresh(t: Tick): boolean {
+  const now = Date.now(), age = now - t.time;
+  return now - t.at >= 0 && now - t.at < TICKER_TTL_MS && Number.isFinite(age) && age <= TICKER_MAX_AGE_MS && age >= -TICKER_MAX_FUTURE_MS;
+}
 function decimal(v: unknown): bigint {
   if (typeof v !== 'string' || !/^\d{1,20}(?:\.\d{1,18})?$/.test(v)) throw new Error('ticker');
   const [w, f = ''] = v.split('.');
@@ -252,10 +301,10 @@ function decimal(v: unknown): bigint {
   if (n <= 0n) throw new Error('ticker');
   return n;
 }
-/** Returns bid+ask (= 2 * mid, scaled by 1e18) of a fresh, tight ticker. */
-async function ticker(product: string, signal: AbortSignal): Promise<bigint> {
+/** Returns a fresh, tight ticker (mid = bid+ask, 2 * mid scaled by 1e18). */
+async function ticker(product: string, signal: AbortSignal): Promise<Tick> {
   const hit = tickers.get(product);
-  if (hit && Date.now() - hit.at < TICKER_TTL_MS) return hit.mid;
+  if (hit && tickFresh(hit)) return hit;
   let t: any;
   try {
     t = await getJson(`https://api.exchange.coinbase.com/products/${product}/ticker`, undefined, signal);
@@ -266,11 +315,10 @@ async function ticker(product: string, signal: AbortSignal): Promise<bigint> {
   const bid = decimal(t?.bid), ask = decimal(t?.ask);
   if (ask < bid || (ask - bid) * 100n >= ask + bid) throw new Error('ticker spread'); // spread must be under 2 % of mid
   if (typeof t.time !== 'string') throw new Error('ticker time');
-  const age = Date.now() - Date.parse(t.time);
-  if (!Number.isFinite(age) || age > TICKER_MAX_AGE_MS || age < -TICKER_MAX_FUTURE_MS) throw new Error('stale ticker');
-  const mid = bid + ask;
-  tickers.set(product, { at: Date.now(), mid });
-  return mid;
+  const entry: Tick = { at: Date.now(), time: Date.parse(t.time), mid: bid + ask };
+  if (!tickFresh(entry)) throw new Error('stale ticker');
+  tickers.set(product, entry);
+  return entry;
 }
 function ratio(v: string): [bigint, bigint] {
   const [w, f = ''] = v.split('.');
@@ -278,14 +326,17 @@ function ratio(v: string): [bigint, bigint] {
 }
 async function fallbackCents(signal: AbortSignal, symbol: string, currency: WalletRequest['currency'], native: string, stable: string): Promise<bigint> {
   if (!['ETH', 'AVAX', 'SOL', 'TON'].includes(symbol)) throw new Error('ticker');
-  const [px, fx] = await Promise.all([ticker(`${symbol}-USD`, signal), currency === 'USD' ? Promise.resolve(2n * SCALE) : ticker(`USDC-${currency}`, signal)]);
+  const [pxT, fxT] = await Promise.all([ticker(`${symbol}-USD`, signal), currency === 'USD' ? Promise.resolve(null) : ticker(`USDC-${currency}`, signal)]);
+  // The parallel fetches may have taken time: revalidate every required ticker immediately before valuing.
+  if (!tickFresh(pxT) || (fxT && !tickFresh(fxT))) throw new Error('stale ticker');
+  const px = pxT.mid, fx = fxT ? fxT.mid : 2n * SCALE;
   // usd = native * px/(2e18) + stable ; fiat = usd * fx/(2e18) ; cents = floor(100 * fiat)
   const [nn, nd] = ratio(native), [sn, sd] = ratio(stable);
   const num = (nn * px * sd + sn * nd * 2n * SCALE) * fx * 100n;
   const den = nd * sd * 2n * SCALE * 2n * SCALE;
   return num / den;
 }
-export async function walletBalance(r: WalletRequest) {
+export async function walletBalance(r: WalletRequest, env: RelayEnv = {}) {
   const observedAt = Date.now(); // earliest local observation, not chain block time
   const signal = AbortSignal.timeout(12000);
   let native: string, usdc = '0.000000', nativeSymbol: string, priceId: string, stableSymbol: 'USDC' | 'USDG' = 'USDC', stableId = 'usd-coin';
@@ -310,7 +361,7 @@ export async function walletBalance(r: WalletRequest) {
     }
     usdc = amount(total, 6);
   } else if (r.chain === 'ton') {
-    native = amount(await tonNanotons(r.address, signal), 9); nativeSymbol = 'TON'; priceId = 'the-open-network';
+    native = amount(await tonNanotons(r.address, signal, env), 9); nativeSymbol = 'TON'; priceId = 'the-open-network';
   } else {
     const [urls, id, symbol, price, token, stable, stableQuote] = EVM[r.chain];
     const [bal, tok] = await withEndpoints(r.chain, urls, signal, async call => {
@@ -323,7 +374,7 @@ export async function walletBalance(r: WalletRequest) {
   }
   let cents: bigint;
   try {
-    const q = await quotes(signal, [priceId, stableId]);
+    const q = await quotes(signal, [priceId, stableId], env);
     signal.throwIfAborted();
     if (Date.now() - observedAt > 12000) throw new Error('deadline');
     const c = r.currency.toLowerCase();

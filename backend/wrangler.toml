@@ -42,6 +42,8 @@ BILLING_DAILY_CAP = "2000"
 # ether.fi blocks Cloudflare Workers egress; calls go through the Vercel relay (relay/).
 # Secret (never in this file): wrangler secret put ETHERFI_RELAY_SECRET
 ETHERFI_RELAY_URL = "https://two-cents-relay.vercel.app/api/etherfi"
+# Last-resort relay for CoinGecko/TON reads (reuses the ETHERFI_RELAY_SECRET secret).
+EGRESS_RELAY_URL = "https://two-cents-relay.vercel.app/api/egress"
 
 # Serve the built web app from the same origin (Workers Static Assets). Build it first:
 #   (cd ../pocketcap && npm run build)   # vite build; outputs ../pocketcap/dist (public/_headers is copied)
