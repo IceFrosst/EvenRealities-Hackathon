@@ -2,7 +2,7 @@
 
 ![Two Cents](docs/brand/two-cents-lockup-dark-2000.png)
 
-**Ask your glasses "Can I afford this?" and get a yes or no from your own budget, in about a glance. The math runs on your device. AI only handles language.**
+**Ask your glasses "Can I afford this?" and get a yes or no from your own budget, at a glance. The math runs on your device. AI only handles language.**
 
 Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Assistants & Work**, for the **Even Realities G2** smart glasses (576 x 288 monochrome display).
 
@@ -42,8 +42,8 @@ No setup, no account. Open the [live demo](https://two-cents-backend.two-cents-b
 3. **Ask a "yes".** Tap **Groceries, €18.50**. The lens shows `YES · €18.50 · Groceries` and `Leaves €31.50 safe`.
 4. **See a missing price.** Tap **Headphones, no price said**. The lens shows `CLARIFY` and asks you to say the price. The app never guesses an amount.
 5. **Change the situation.** Tap **Payday came early: +€200**, then ask the €150 headphones again. The same question now gives `YES · €150.00 · Electronics`, `Leaves €100.00 safe`. Tap **Bank data is out of date**, then ask groceries: the lens shows `REFRESH` and `Data uncertain: refresh first`, because stale data is never trusted. **Back to the start** resets the sample.
-6. **Try your own phrase.** Type something like `coffee 4 euros` or `taxi 35 euros`. The verdict comes from the on-device engine. I did not check the exact output for custom phrases, so expect a YES, NO or CLARIFY, not a specific one.
-7. **Phone app (optional).** The first run of the phone app asks you to pick the Two Cents plan or your own AI key. The plan button opens a Stripe **sandbox** page (test mode, no card, email prefilled). I did not complete that page, so the next screens are described from the test suite, not from a live run. Per `pocketcap/tests/browser/shell-ui.actions.mjs`, Home then offers three tiles: **Check a purchase**, **Log cash** and **Saved for later**. In the sample profile, **Log cash** with `12.50` previews `Cash on hand €50.00 → €37.50` and shows one button, `Log €12.50 cash`. Nothing is logged until you press it. After logging, an **Undo** toast appears; the ledger never undoes the same entry twice (`pocketcap/tests/m4.cash.test.ts`).
+6. **Try your own phrase.** Type something like `coffee 4 euros` or `taxi 35 euros`. The verdict comes from the on-device engine. The exact output for custom phrases was not checked for this guide, so expect a YES, NO or CLARIFY, not a specific one.
+7. **Phone app (optional).** The first run of the phone app asks you to pick the Two Cents plan or your own AI key. The plan button opens a Stripe **sandbox** page (test mode, no card, email prefilled). That page was not completed for this guide, so the next screens are described from the test suite, not from a live run. Per `pocketcap/tests/browser/shell-ui.actions.mjs`, Home then offers three tiles: **Check a purchase**, **Log cash** and **Saved for later**. In the sample profile, **Log cash** with `12.50` previews `Cash on hand €50.00 → €37.50` and shows one button, `Log €12.50 cash`. Nothing is logged until you press it. After logging, an **Undo** toast appears; the ledger never undoes the same entry twice (`pocketcap/tests/m4.cash.test.ts`).
 
 Voice: on glasses you hold the temple or ring and speak. The browser demo uses typed text instead. Real speech and real hardware are not verified (see [limits](#disclosures-and-honest-limits)).
 
@@ -136,7 +136,7 @@ Counts: `find pocketcap/tests -name '*.test.ts' | wc -l` gives 74 and `find back
 
 ### Known failing tests
 
-After a build, `npm run test:app` reports 6 failing files (2,842 of 2,848 tests pass). I did not fix them, because this submission is documentation only.
+After a build, `npm run test:app` reports 6 failing files (2,842 of 2,848 tests pass). They are listed here as found; this README change did not touch code or tests.
 
 - `pocketcap/tests/m8.submission.test.ts` ("full submission audit passes on this repository") is **expected** to fail. It audits owner-supplied submission inputs and internal evidence that is not in the public tree.
 - Five more fail on this tree: `exchange.onboarding.test.ts`, `hostedAi.test.ts`, `m4.integration.test.ts` (a regex over `main.ts` wiring), `product.ui.test.ts` (disclaimer count) and `shell.ui.test.ts`. `PROJECT_STATUS.md` records three of them (hostedAi, M4 wiring, product.ui) as failing on `main` before this change. They look like tests that lag the UI copy, not engine faults, but I have not investigated each.
