@@ -214,7 +214,8 @@ The live demo uses a sample profile. Billing is Stripe test mode, so no real cha
 
 ## Roadmap
 
-- **Everyday bank accounts.** Next is read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the verdict runs on your real current account. Production access to bank data needs provider review, business verification and a contract, and there was not enough time to complete that within the hackathon week. This build therefore ships with read-only ether.fi and exchange connectors and a sample profile.
+- **Everyday bank accounts.** Next is read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the verdict runs on your real current account. Production access to bank data needs provider review, business verification and a contract, and there was not enough time to complete that within the hackathon week. This build therefore ships with read-only ether.fi and exchange connectors, public wallets on seven networks, and a sample profile.
+- **Reaching everyday users.** Beta testers now, everyday banks next, then publication on Even Hub (`com.twocents.g2`) for every G2 owner.
 - **Real-device checks.** Test on physical G2 glasses and the ring, and run the paired phone-versus-glasses timing trial (`docs/research/bench/PAIRED_TRIAL_PROTOCOL.md`). Both are listed as outstanding in `PROJECT_STATUS.md`.
 
 ---
