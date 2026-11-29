@@ -1,6 +1,6 @@
 /**
  * Two Cents onboarding model: pure, in-memory, no I/O. The wallet address is held only inside an
- * OnboardingModel instance; it is never serialised, logged, stored, put in a URL or sent anywhere.
+ * OnboardingModel instance; it is never serialised, logged, stored, or put in a URL. The view sends it to the read-only balance endpoint on submission.
  * Address checks are local format checks only: nothing here queries a chain or proves ownership.
  */
 import { isSupportedCurrency, type SupportedCurrency } from '../contracts/money.ts';
@@ -55,7 +55,7 @@ export const CHAINS: readonly ChainOption[] = Object.freeze(
       },
       {
         id: 'solana',
-        label: 'Solana Mainnet',
+        label: 'Solana',
         family: 'solana',
         chainId: null,
         detail: 'Base58 address',
@@ -64,7 +64,7 @@ export const CHAINS: readonly ChainOption[] = Object.freeze(
       },
       {
         id: 'ton',
-        label: 'TON Mainnet',
+        label: 'TON',
         family: 'ton',
         chainId: null,
         detail: '48-character address',
@@ -144,7 +144,7 @@ export const COPY = Object.freeze({
   tonWorkchain: 'Only basechain (workchain 0) TON wallet addresses are supported.',
   tonZero: 'That is the all-zero TON address, not a wallet. Enter your TON wallet address.',
   walletNotice:
-    'Two Cents does not query or read on-chain balances yet, so answers keep using sample data. The address stays in memory for this session.',
+    'Estimated fiat value of native coin and tracked USDC only; other tokens, NFTs and positions are excluded. Bills and goals remain sample data. Address held only for this session.',
   goalTitle: 'Save toward a goal',
   goalBody: 'Optional. Name it and set an amount. Add or change it later in Settings.',
   goalNamePlaceholder: 'e.g. New laptop',

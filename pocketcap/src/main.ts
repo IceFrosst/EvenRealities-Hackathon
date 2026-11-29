@@ -1,3 +1,4 @@
+import { WalletSource } from './sources/walletSource.ts';
 import { ChatSession } from './app/aiChat.ts';
 import { buildChatContext } from './app/aiChatContext.ts';
 import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
@@ -577,12 +578,13 @@ function renderApp(
     hostedAi: memory.hostedAi,
     chat: { session: memory.chat, context: (includeNote) => {
       const xs = exchange.status(), es = etherfi.status();
-      const realAccountPresent = xs.saved || xs.provider !== null || ((es.phase === 'connected' || es.phase === 'connecting') && !es.sample) || etherfi.canResume();
-      const competingSources = xs.phase === 'connected' && es.phase === 'connected';
-      const source = competingSources ? null : xs.phase === 'connected' ? xs : es.phase === 'connected' ? es : null;
+      const realAccountPresent = wallet.selected() || xs.saved || xs.provider !== null || ((es.phase === 'connected' || es.phase === 'connecting') && !es.sample) || etherfi.canResume();
+      const competingSources = !wallet.selected() && xs.phase === 'connected' && es.phase === 'connected';
+      const source = wallet.selected() || competingSources ? null : xs.phase === 'connected' ? xs : es.phase === 'connected' ? es : null;
       const bank = state.liveBank();
       // With two connected sources the untagged bank cannot be attributed safely.
-      const matchingBank = source && !(xs.phase === 'connected' && es.phase === 'connected')
+      const matchingBank = wallet.matches(bank) ? bank : !wallet.selected() && source && !(xs.phase === 'connected' && es.phase === 'connected')
+        && (source === xs ? exchange.ownsBank() : etherfi.ownsBank())
         && bank?.fetchedAtIso === source.updatedAtIso ? bank : null;
       const card = source === xs ? exchange.cardSpending() : source === es ? etherfi.cardSpending() : null;
       // The synthetic sample profile is dated by the session clock; judge its freshness against that, not the wall clock.
@@ -626,7 +628,9 @@ function renderApp(
   }
   mount.setSaveStatus(!memory.memoryOnly);
   memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
+  const wallet = new WalletSource(state, () => state.homeCurrency(), () => showSource());
   const showSource = (): void => {
+    if (wallet.selected()) { mount.setDataSource({ kind: 'wallet', spending: false }); mount.setCardSpending({ state: 'none' }); return; }
     const xs = exchange.status();
     if (xs.phase === 'connected' && xs.provider !== null) {
       // A Bitpanda Card / Coinbase / Bybit Card key supplies this phone's spending views.
@@ -668,11 +672,13 @@ function renderApp(
   };
   etherfi.onChange(showSource);
   exchange.onChange(showSource);
+  if (onboardingModel.source === 'wallet') wallet.invalidate();
   showSource();
   const writeOnboardingGoals = createOnboardingGoalWriter(state);
   mountOnboarding(mount.firstRunHost, onboardingModel, {
     spendingNote: memory.spendingNote,
     live: etherfi,
+    wallet,
     exchange,
     startAtSource: returning,
     startAtPlan: backToPlan,
@@ -688,6 +694,7 @@ function renderApp(
       // Re-tags the sample profile (refused once cash or saved items exist) and converts the
       // connected balance and card spending again into the new home currency.
       if (state.setHomeCurrency(currency).ok) {
+        if (wallet.selected()) wallet.invalidate();
         etherfi.rehome();
         exchange.rehome();
       }

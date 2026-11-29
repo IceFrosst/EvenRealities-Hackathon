@@ -1,3 +1,4 @@
+import { ownedBank } from './ownedBank.ts';
 /**
  * The ether.fi money source as the UI sees it: availability, connect / refresh / disconnect and one
  * status object. It applies a successful balance read to a target (the shared session state) and
@@ -104,11 +105,13 @@ export class EtherfiSource implements LiveSourceUi {
   /** Increments per balance read: an older read or spending load that finishes late must not apply anything. */
   private gen = 0;
 
+  private readonly target: ReturnType<typeof ownedBank>;
   constructor(
     private readonly connector: EtherfiConnector,
-    private readonly target: LiveBankTarget,
+    target: LiveBankTarget,
     options: EtherfiSourceOptions = {},
   ) {
+    this.target = ownedBank(target);
     this.now = options.now ?? (() => Date.now());
     this.fetchRates = options.fetchFxRates ?? (async () => null);
     this.setTimer = options.setTimer ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
@@ -136,16 +139,22 @@ export class EtherfiSource implements LiveSourceUi {
    */
   async resume(): Promise<void> {
     if (this.phase === 'connecting' || this.phase === 'connected') return;
+    this.target.claim();
     this.set({ phase: 'connecting', message: null });
+    const gen = this.gen;
     const r = await this.connector.resume();
+    if (gen !== this.gen) return;
     if (!r.ok) return this.failConnect(r.failure, r.failure.kind !== 'reconnect');
     await this.read(true, true);
   }
 
   /** Back from ether.fi: finish the sign-in, then read the balance once. */
   async handleCallback(params: CallbackParams): Promise<void> {
+    this.target.claim();
     this.set({ phase: 'connecting', message: null });
+    const gen = this.gen;
     const r = await this.connector.completeCallback(params);
+    if (gen !== this.gen) return;
     if (!r.ok) return this.failConnect(r.failure);
     await this.read(true);
   }
@@ -165,6 +174,8 @@ export class EtherfiSource implements LiveSourceUi {
     };
   }
 
+  ownsBank(): boolean { return this.target.owns(); }
+
   cardSpending(): CardSpending | null {
     return this.card;
   }
@@ -182,11 +193,14 @@ export class EtherfiSource implements LiveSourceUi {
 
   connect(): void {
     if (this.phase === 'checking' || this.phase === 'unavailable' || this.phase === 'connecting' || this.refreshing) return;
+    this.target.claim();
     const wasConnected = this.phase === 'connected';
     this.set({ phase: 'connecting', message: null });
     // A kept sign-in is tried first; only when ether.fi refuses it does the full sign-in start.
     if (!wasConnected && this.connector.hasStoredConnection()) {
+      const gen = this.gen;
       void this.connector.resume().then(async (r) => {
+        if (gen !== this.gen) return;
         if (r.ok) return this.read(true, true);
         if (r.failure.kind !== 'reconnect') return this.failConnect(r.failure, true);
         return this.beginSignIn(false);
@@ -197,7 +211,9 @@ export class EtherfiSource implements LiveSourceUi {
   }
 
   private beginSignIn(wasConnected: boolean): void {
+    const gen = this.gen;
     void this.connector.begin().then(async (r) => {
+      if (gen !== this.gen) return;
       if (!r.ok) {
         if (wasConnected && this.live) this.set({ phase: 'connected', message: r.failure.message });
         else this.failConnect(r.failure);
@@ -215,6 +231,7 @@ export class EtherfiSource implements LiveSourceUi {
   }
 
   disconnect(): void {
+    // Withdrawal must not activate an inactive source or take another source's bank.
     this.connector.disconnect();
     this.clearLive();
     this.refreshing = false;

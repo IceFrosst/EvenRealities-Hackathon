@@ -1603,9 +1603,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const chip = sourceChipText(source);
     setText(chipText, chip);
     sampleChip.setAttribute('aria-label', `${chip}: about your data`);
-    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.kind === 'exchange' ? source.provider : source.sample ? 'etherfi-sample' : 'etherfi';
+    sampleChip.dataset.source = source.kind === 'sample' ? 'sample' : source.kind === 'wallet' ? 'wallet' : source.kind === 'exchange' ? source.provider : source.sample ? 'etherfi-sample' : 'etherfi';
     const stale = profileData ? deriveSafeToSpend(profileData.snapshot, controller.nowIso()).isStale : false;
-    app.dataset.freshness = stale ? 'stale' : (source.kind === 'etherfi' && !source.sample) || source.kind === 'exchange' ? 'live' : 'sample';
+    app.dataset.freshness = stale ? 'stale' : (source.kind === 'etherfi' && !source.sample) || source.kind === 'exchange' || source.kind === 'wallet' ? 'live' : 'sample';
     setText(aboutMeta, aboutMetaText(source));
     const lines = aboutLines(source, saveOk);
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
@@ -2429,7 +2429,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   const renderHome = (data: PhoneData): void => {
     const nowIso = controller.nowIso();
     const safe = deriveSafeToSpend(data.snapshot, nowIso);
-    app.dataset.freshness = safe.isStale ? 'stale' : dataSource.kind === 'etherfi' && !dataSource.sample ? 'live' : 'sample';
+    app.dataset.freshness = safe.isStale ? 'stale' : ((dataSource.kind === 'etherfi' && !dataSource.sample) || dataSource.kind === 'wallet' || dataSource.kind === 'exchange') ? 'live' : 'sample';
     homeHero.dataset.glow = safe.safeCents < 0 ? 'fail' : safe.isStale ? 'pending' : 'ok';
     setText(homeSafe, eurHero(safe.safeCents));
     setText(homeConverted, data.converted ? convertedNote(data.converted.from, data.converted.asOfDate) : '');

@@ -17,7 +17,8 @@ _Last updated: 2026-11-29_
 
 ## Affordability and wallet integration (`feat/afford-onchain-trial`)
 - Cardless Stripe Checkout implemented in test mode only: 14-day trial, prefilled demo email, and automatic cancellation at trial end if no payment method is on file. GPT review accepted; 94 mocked browser assertions passed and the onboarding/expanded Plan copy was visually checked on desktop and mobile. Real Stripe Checkout is not verified yet.
-- Next: on-chain balance and wallet picker, guarded AI affordability and note sharing, onboarding/calendar/simulator cleanup, then preview-only verification. Production deployment is not authorized.
+- The wallet picker and read-only balance source are implemented and reviewed. Source ownership, stale/failed balances, and startup cleanup have regression coverage; browser checks used mocked balances. Robinhood is unavailable pending a verified public mainnet RPC. Public RPC/CoinGecko integration is not yet smoke-tested on preview.
+- Next: guarded AI affordability and note sharing, onboarding/calendar/simulator cleanup, then preview-only verification. Production deployment is not authorized.
 
 ## Field watch removed (2026-11-29)
 - Owner decision: the daily field watch (`tools/field-watch/`, `docs/FIELD_WATCH.md`, `docs/field/`) and its systemd timer are deleted. `tools/catalogue-scan` stays; its shared helper moved to `tools/catalogue-scan/lib.mjs`.

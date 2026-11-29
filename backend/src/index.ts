@@ -1,3 +1,4 @@
+import { parseWalletRequest, walletBalance } from './onchain.ts';
 import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
@@ -844,6 +845,19 @@ export default {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
       return handleEtherfi(ef[1]!, request, env, cors, url.origin);
+    }
+    if (url.pathname === '/v1/onchain/balance') {
+      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      const limited = await gate(request, env2, cors);
+      if (limited) return limited;
+      let input;
+      try { input = parseWalletRequest(await readBody(request, 2048)); }
+      catch (e) { return badRequest(e, cors); }
+      const capped = await dailyCap(env2, cors, 'connect');
+      if (capped) return capped;
+      try { return json(200, await walletBalance(input), cors); }
+      catch { return json(input.chain === 'robinhood' ? 503 : 502, { error: 'balance_unavailable' }, cors); }
     }
     const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);
     if (cn) {

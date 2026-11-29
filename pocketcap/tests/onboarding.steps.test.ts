@@ -76,7 +76,7 @@ describe('first run: one decision per step', () => {
     // Fields start empty (placeholder, not prefilled values).
     expect(view).toContain("goalName: '', goalTargetText: ''");
     expect(view).toContain("limitsDraft = {};");
-    expect(view).toContain("inp.setAttribute('placeholder', selected?.placeholder ?? '');");
+    expect(view).toContain("inp.setAttribute('placeholder', 'Public address');");
   });
 
   it('the removed onboarding lines are gone', () => {
@@ -175,4 +175,11 @@ describe('first run styles', () => {
     expect(PHONE_CSS.match(/\.ob-enter/g)?.length).toBe(1);
     expect(PHONE_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.pc-phone \*, \.pc-phone \*::before, \.pc-phone \*::after \{ transition-duration: 0\.01ms !important; animation: none !important; \}/);
   });
+});
+
+it('locks wallet identity while reading and restores chain picker focus on dismissal', () => {
+  expect(view).toContain('inp.disabled = walletBusy');
+  expect(view).toContain('choose.disabled = walletBusy');
+  expect(view).toContain("chainPicker = false; focusAfter = 'choose-chain'; render();");
+  expect(view).toContain("focusAfter = errors.chain ? 'choose-chain' : 'wallet-address'");
 });

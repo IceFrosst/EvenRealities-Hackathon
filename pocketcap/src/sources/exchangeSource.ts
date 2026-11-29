@@ -1,3 +1,4 @@
+import { ownedBank } from './ownedBank.ts';
 /**
  * The exchange/card money source (Bitpanda Card, Coinbase, Bybit Card) as the UI sees it: connect (verify first),
  * refresh, disconnect and one status object. Mirrors EtherfiSource (src/sources/moneySource.ts):
@@ -96,13 +97,15 @@ export class ExchangeSource implements ExchangeUi {
   private readonly now: () => number;
   private readonly fetchRates: () => Promise<FxRates | null>;
 
+  private readonly bank: ReturnType<typeof ownedBank>;
   constructor(
     env: ExchangeEnv,
-    private readonly bank: LiveBankTarget,
+    bank: LiveBankTarget,
     private readonly hooks: ExchangeStoreHooks,
     stored: ExchangeCredential | null = null,
     options: ExchangeSourceOptions = {},
   ) {
+    this.bank = ownedBank(bank);
     this.now = options.now ?? (() => Date.now());
     this.fetchRates = options.fetchFxRates ?? (async () => null);
     this.cred = stored;
@@ -133,6 +136,8 @@ export class ExchangeSource implements ExchangeUi {
     };
   }
 
+  ownsBank(): boolean { return this.bank.owns(); }
+
   cardSpending(): CardSpending | null {
     return this.card;
   }
@@ -151,6 +156,7 @@ export class ExchangeSource implements ExchangeUi {
   // ------------------------------------------------------------------ actions
 
   async connect(input: ExchangeCredential): Promise<boolean> {
+    this.bank.claim();
     if (this.phase === 'connecting' || this.refreshing) return false;
     const wasConnected = this.phase === 'connected';
     const cred = parseExchangeCredential(input);
@@ -174,12 +180,16 @@ export class ExchangeSource implements ExchangeUi {
       this.set({ phase: wasConnected ? 'connected' : 'idle', message: failure.message });
       return false;
     };
+    const gen = this.gen;
     const opened = await this.open(cred);
+    if (gen !== this.gen) return false;
     if (!opened.ok) return stop(opened.failure);
     // Verify first: a key that can trade or move money is refused here, before anything is saved or read.
     const verified = await opened.value.verify();
+    if (gen !== this.gen) return false;
     if (!verified.ok) return stop(verified.failure);
     if (!(await this.hooks.save(cred))) return stop({ kind: 'cannot_save', message: EXCHANGE_MESSAGES.cannot_save });
+    if (gen !== this.gen) return false;
     this.clearLive();
     this.cred = cred;
     this.session = opened.value;
@@ -187,11 +197,14 @@ export class ExchangeSource implements ExchangeUi {
   }
 
   async resume(): Promise<void> {
+    this.bank.claim();
     if (this.phase === 'connecting' || this.phase === 'connected' || !this.cred) return;
     const cred = this.cred;
     this.target = cred.provider;
     this.set({ phase: 'connecting', message: null });
+    const gen = this.gen;
     const opened = await this.open(cred);
+    if (gen !== this.gen) return;
     if (!opened.ok) {
       await this.dropCredential(opened.failure.message);
       return;
@@ -211,6 +224,7 @@ export class ExchangeSource implements ExchangeUi {
   }
 
   async disconnect(): Promise<boolean> {
+    this.gen++;
     if (!(await this.hooks.remove())) {
       this.set({ message: DELETE_FAILED_MESSAGE, refreshing: false });
       return false;

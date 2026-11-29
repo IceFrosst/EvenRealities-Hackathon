@@ -52,6 +52,7 @@ export function howToAsk(currency: 'EUR' | 'USD' | 'GBP'): string {
 /** Where the bank balance on the phone comes from (set by main.ts from the shared session state). */
 export type DataSourceView =
   | { readonly kind: 'sample' }
+  | { readonly kind: 'wallet'; readonly spending?: false }
   | {
       readonly kind: 'etherfi';
       readonly sample: boolean;
@@ -73,6 +74,7 @@ const savedLine = (persist: boolean): string => (persist ? ENCRYPTED_LINE : NOT_
 
 /** The "Your data" sheet behind the app-bar chip: three short lines. */
 export function statusLines(source: DataSourceView, persist = true): readonly string[] {
+  if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
   const saved = savedLine(persist);
   if (source.kind === 'sample') {
     return ['Answers use a sample month: balances, bills and a savings goal. Nothing is connected.', saved];
@@ -100,6 +102,7 @@ export function statusLines(source: DataSourceView, persist = true): readonly st
 
 /** About this data, for the current source: which parts are real and which are sample. */
 export function aboutLines(source: DataSourceView, persist = true): readonly string[] {
+  if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
   if (source.kind === 'sample') return persist ? PHONE_LIMITATIONS : PHONE_LIMITATIONS.map((t) => (t === ENCRYPTED_LINE ? NOT_SAVED_LINE : t));
   if (source.kind === 'exchange') {
     const name = PROVIDER_NAME[source.provider];
@@ -135,6 +138,7 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
 
 /** The Home chip (and its short form in About this data). */
 export function sourceChipText(source: DataSourceView): string {
+  if (source.kind === 'wallet') return 'Wallet · estimated balance';
   if (source.kind === 'sample') return 'Sample data';
   if (source.kind === 'exchange') return `Live · ${PROVIDER_SHORT[source.provider]}`;
   // Short on purpose: the header pill must stay on one line on a 390 px phone.
@@ -142,6 +146,7 @@ export function sourceChipText(source: DataSourceView): string {
 }
 
 export function aboutMetaText(source: DataSourceView): string {
+  if (source.kind === 'wallet') return 'Wallet · estimated balance';
   if (source.kind === 'sample') return 'Sample month, nothing connected';
   if (source.kind === 'exchange') {
     return source.spending ? `Live balance and card spending · ${PROVIDER_SHORT[source.provider]}` : `Live ${PROVIDER_SHORT[source.provider]} balance, sample bills and goals`;
@@ -152,6 +157,7 @@ export function aboutMetaText(source: DataSourceView): string {
 
 /** Settings > Sample profile note. */
 export function profileNoteText(source: DataSourceView): string {
+  if (source.kind === 'wallet') return 'Wallet · estimated balance';
   if (source.kind === 'sample') return 'Made-up numbers. Change them to see how answers on your glasses change.';
   if (source.kind === 'exchange') return `Bank balance comes from ${PROVIDER_NAME[source.provider]} and can’t be edited here. Payday and goal are made up; change them freely.`;
   return source.sample

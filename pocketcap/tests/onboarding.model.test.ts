@@ -13,8 +13,8 @@ describe('onboarding chains and address', () => {
       ['arbitrum', 'Arbitrum One', 'evm', 42161],
       ['avalanche', 'Avalanche C-Chain', 'evm', 43114],
       ['robinhood', 'Robinhood Chain', 'evm', 4663],
-      ['solana', 'Solana Mainnet', 'solana', null],
-      ['ton', 'TON Mainnet', 'ton', null],
+      ['solana', 'Solana', 'solana', null],
+      ['ton', 'TON', 'ton', null],
     ]);
     expect(Object.isFrozen(CHAINS) && CHAINS.every((c) => Object.isFrozen(c))).toBe(true);
     expect(new OnboardingModel().chain).toBeNull();
@@ -191,7 +191,7 @@ describe('onboarding flow and copy', () => {
     expect(JSON.stringify(COPY)).not.toMatch(/\$\d|per month|\/month|\/year/);
     expect(COPY.etherfiStatus).toMatch(/Not connected/);
     expect(COPY.etherfiGuide.join(' ')).toMatch(/read-only Balances/);
-    expect(COPY.walletNotice).toMatch(/does not query or read on-chain balances/);
+    expect(COPY.walletNotice).toMatch(/Estimated fiat value/);
     expect(COPY.walletNotice).toMatch(/sample data/);
     expect(COPY).not.toHaveProperty('welcomeSample');
   });

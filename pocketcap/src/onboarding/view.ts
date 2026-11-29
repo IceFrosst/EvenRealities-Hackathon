@@ -1,3 +1,4 @@
+import { chainIcon } from './chainIcons.ts';
 import { cloneLockup } from '../app/brand.ts';
 import { SPENDING_NOTE_MAX, SPENDING_NOTE_PRIVACY, type SpendingNoteHooks } from '../app/spendingNote.ts';
 import type { GoalSaveError, OnboardingGoalDefaults, OnboardingGoalRow, OnboardingPaydayGoalInput } from './goals.ts';
@@ -163,6 +164,7 @@ export interface OnboardingOptions {
   readonly onSummary?: (text: string) => void;
   /** The ether.fi connection (absent: ether.fi is shown as needing the server). */
   readonly live?: LiveSourceUi;
+  readonly wallet?: { connect(chain: import('./model.ts').ChainId, address: string): Promise<boolean>; disconnect(): void; onChange(fn: () => void): () => void; message(): string };
   /** The Bitpanda Card / Coinbase / Bybit Card connection (absent: those are not offered). */
   readonly exchange?: ExchangeUi;
   /** Open on the Connect step (returning from ether.fi) instead of Welcome. */
@@ -241,14 +243,17 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   let providerError = false;
   /** The connected provider other than the chosen one is dropped (one money source at a time). */
   const dropOtherSources = (): void => {
-    if (model.source !== 'etherfi' && isLive()) live?.disconnect();
+    if (model.source !== 'wallet') options.wallet?.disconnect();
+    if (model.source !== 'etherfi') live?.disconnect();
     const x = xStatus();
-    if (x !== null && x.provider !== null && x.provider !== model.source && (x.phase === 'connected' || x.saved)) void exchange?.disconnect();
+    if (x !== null && x.provider !== null && x.provider !== model.source) void exchange?.disconnect();
   };
   // Returning from ether.fi lands back on its Connect step.
   let screen: Screen = options.startAtPlan ? 'plan' : options.startAtSource ? (needsConnect() ? 'connect' : 'source') : 'welcome';
   let errors: { chain?: string; address?: string } = {};
   let address = '';
+  let walletBusy = false;
+  let chainPicker = false;
   let monthDraft: { paydayDate: string; goals: GoalDraftRow[] } | null = null;
   let goalRowSeq = 0;
   let limitsOn = false;
@@ -289,6 +294,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     // Earlier steps reset to Sample data and jump to the final plan/AI-key choice. On the glasses tip,
     // Skip keeps the chosen source and draft and moves directly to that final step.
     if (model.step !== 2) {
+      options.wallet?.disconnect();
       model.skipToPlan();
       address = '';
       clearDraft();
@@ -331,7 +337,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
             : reconnectNeeded
               ? 'Sample data · reconnect ether.fi'
               : wallet && chain
-                ? `Sample data · wallet on ${chain.label}`
+                ? `Wallet · ${chain.label}`
                 : 'Sample data',
     );
     if (!target) return;
@@ -386,7 +392,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       const reconnect = btn(xs?.phase === 'connecting' ? EXCHANGE_COPY.connecting : again ? EXCHANGE_COPY.tryAgain : EXCHANGE_COPY.reconnect(name), 'exchange-reconnect', 'primary', () => {
         if (again) void exchange.resume();
         else {
-          model.reset();
+          options.wallet?.disconnect();
+        model.reset();
           screen = 'connect';
           focusAfter = 'onboarding-heading';
           options.onRestart?.();
@@ -445,19 +452,17 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         done.append(el('p', 'ob-summary-meta', st.phase === 'checking' ? COPY.etherfiChecking : COPY.etherfiNeedsServer, 'etherfi-reconnect-note'));
       }
     } else {
-      const summary = el('p', 'ob-summary-text', model.skipped ? COPY.skipped : COPY.summaryDemo, 'onboarding-summary');
+      const summary = el('p', 'ob-summary-text', wallet ? `Wallet · ${chain?.label ?? 'Choose a chain'}` : model.skipped ? COPY.skipped : COPY.summaryDemo, 'onboarding-summary');
       summary.tabIndex = -1;
       done.append(summary);
     }
     if (wallet) {
-      const where = chain?.label ?? 'no network';
+      done.append(btn('Reconnect / retry', 'wallet-retry', undefined, () => { model.back(); model.back(); screen = 'connect'; options.onRestart?.(); render(); }));
       done.append(
         el(
           'p',
           'ob-summary-meta',
-          model.summary().hasAddress
-            ? `Wallet on ${where} added for this session. Balances aren’t read yet, so answers use sample data.`
-            : `Wallet on ${where} chosen. The address isn’t kept after you close the app, and balances aren’t read yet, so answers use sample data.`,
+          options.wallet?.message() ?? 'Reconnect your wallet for this session.',
           'onboarding-draft',
         ),
       );
@@ -465,6 +470,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     done.append(el('p', 'ob-summary-meta', `Home currency: ${model.homeCurrency}. To change it, use Reset app data in Settings.`, 'home-currency-note'));
     done.append(
       btn(COPY.change, 'onboarding-edit', undefined, () => {
+        options.wallet?.disconnect();
         model.reset();
         clearOwnKey();
         monthDraft = null;
@@ -484,7 +490,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     const toWallet = btn(COPY.robinhoodToWallet, 'robinhood-to-wallet', undefined, () => {
       // In-app switch only: no link, no app launch, no network. Reopens the first run on the
       // wallet step with the network still unselected.
-      model.reset();
+      options.wallet?.disconnect();
+        model.reset();
       clearOwnKey();
       model.setSource('wallet');
       // A Robinhood Wallet address is a new one: the network and address start empty.
@@ -654,6 +661,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     fs.append(el('legend', 'visually-hidden', 'Money source'));
     const pick = (s: SourceChoice) => (): void => {
       // The group card keeps a provider that is already chosen; otherwise the next step asks.
+      if (s !== 'wallet') options.wallet?.disconnect();
       model.setSource(s === 'exchange' && inGroup() ? model.source : s);
       errors = {};
       etherfiError = false;
@@ -722,14 +730,21 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     if (isExchangeChoice(model.source) && exchange) return exchangeStep(model.source);
     if (model.source === 'wallet') {
       const f = stepForm(() => {
+        if (walletBusy) return;
         errors = model.validateSource();
-        if (Object.keys(errors).length === 0 && model.next()) go('tip');
-        else {
-          focusAfter = errors.chain ? 'chain-ethereum' : 'wallet-address';
-          render();
-        }
+        if (Object.keys(errors).length) { focusAfter = errors.chain ? 'choose-chain' : 'wallet-address'; render(); return; }
+        walletBusy = true;
+        render();
+        void (async () => {
+          const ok = await options.wallet?.connect(model.chain!, address);
+          walletBusy = false;
+          if (ok && model.source === 'wallet' && model.next()) go('tip');
+          else { focusAfter = 'wallet-status'; render(); }
+        })();
       });
-      f.append(heading(COPY.walletTitle), walletPanel(), foot(nextButton()));
+      const next = nextButton();
+      next.disabled = walletBusy;
+      f.append(heading(COPY.walletTitle), walletPanel(), foot(next));
       return f;
     }
     const st = liveStatus();
@@ -1003,60 +1018,59 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       w.append(h);
     }
     w.append(el('p', 'ob-note', COPY.walletIntro));
-    const cf = el('fieldset', 'ob-group ob-chains');
-    cf.append(el('legend', 'ob-legend', 'Network'));
-    for (const c of CHAINS) {
-      const l = el('label', 'ob-choice');
-      const i = el('input');
-      i.type = 'radio';
-      i.name = 'chain';
-      i.value = c.id;
-      i.checked = model.chain === c.id;
-      i.dataset.testid = `chain-${c.id}`;
-      i.addEventListener('change', () => {
-        model.setChain(c.id);
-        delete errors.chain;
-        // Re-check only if the user already saw an address error, so guidance matches the new network.
-        if (errors.address !== undefined) {
-          const next = model.validateSource().address;
-          if (next === undefined) delete errors.address;
-          else errors.address = next;
-        }
-        focusAfter = `chain-${c.id}`;
-        render();
-      });
-      l.append(i, el('span', 'ob-chain-name', c.label), document.createTextNode(' '), el('span', 'ob-chain-detail', c.detail));
-      cf.append(l);
+    const chosen = chainById(model.chain);
+    const choose = btn(chosen?.label ?? 'Choose a chain', 'choose-chain', undefined, () => { chainPicker = true; render(); });
+    choose.disabled = walletBusy;
+    choose.setAttribute('aria-haspopup', 'dialog');
+    if (chosen) choose.prepend(chainIcon(chosen.id));
+    choose.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:10px';
+    w.append(choose);
+    if (chainPicker) {
+      const sheet = document.createElement('dialog');
+      sheet.setAttribute('aria-label', 'Choose a chain');
+      sheet.style.cssText = 'width:min(420px,calc(100vw - 32px));border:1px solid #999;border-radius:20px;padding:20px;max-height:85vh;overflow:auto';
+      for (const c of CHAINS) {
+        const item = btn(c.label, `chain-${c.id}`, undefined, () => {
+          options.wallet?.disconnect();
+          model.setChain(c.id); chainPicker = false; focusAfter = 'choose-chain'; render();
+        });
+        item.prepend(chainIcon(c.id));
+        item.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;margin:4px 0;text-align:left';
+        item.disabled = c.id === 'robinhood';
+        sheet.append(item);
+      }
+      sheet.append(el('p', 'ob-note', 'Robinhood Chain unavailable: no verified official mainnet RPC.'));
+      sheet.append(btn('Close', 'chain-close', undefined, () => { chainPicker = false; focusAfter = 'choose-chain'; render(); }));
+      sheet.addEventListener('cancel', event => { event.preventDefault(); chainPicker = false; focusAfter = 'choose-chain'; render(); });
+      w.append(sheet);
+      queueMicrotask(() => { if (sheet.isConnected) sheet.showModal(); });
     }
-    if (errors.chain) {
-      const e = el('p', 'ob-error', errors.chain, 'chain-error');
-      e.setAttribute('role', 'alert');
-      cf.append(e);
-    }
-    w.append(cf);
+    if (errors.chain) w.append(el('p', 'ob-error', errors.chain));
+    const status = el('p', 'ob-note', walletBusy ? 'Reading wallet balance…' : options.wallet?.message() ?? '', 'wallet-status');
+    status.tabIndex = -1;
+    status.setAttribute('role', 'status');
+    w.append(status);
     const lab = el('label', 'ob-legend', 'Public wallet address');
     lab.htmlFor = 'ob-address';
     const inp = el('input', undefined, undefined, 'wallet-address');
+    inp.disabled = walletBusy;
     inp.id = 'ob-address';
     inp.type = 'text';
     inp.value = address;
     inp.autocomplete = 'off';
     inp.spellcheck = false;
     inp.setAttribute('autocapitalize', 'none');
-    const selected = chainById(model.chain);
-    inp.setAttribute('placeholder', selected?.placeholder ?? '');
-    inp.setAttribute('aria-describedby', 'ob-address-hint ob-address-err');
+    inp.setAttribute('placeholder', 'Public address');
+    inp.setAttribute('aria-describedby', 'ob-address-err');
     if (errors.address) inp.setAttribute('aria-invalid', 'true');
     inp.addEventListener('input', () => {
       address = inp.value;
       model.setAddress(address);
     });
-    const hint = el('p', 'ob-note', selected?.hint ?? COPY.chainHintNone, 'address-hint');
-    hint.id = 'ob-address-hint';
     const err = el('p', 'ob-error', errors.address ?? '', 'address-error');
     err.id = 'ob-address-err';
     if (errors.address) err.setAttribute('role', 'alert');
-    w.append(lab, inp, hint, err, el('p', 'ob-note', COPY.walletNotice, 'wallet-notice'));
+    w.append(lab, inp, err, el('p', 'ob-note', COPY.walletNotice, 'wallet-notice'));
     return w;
   };
 
@@ -1494,6 +1508,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       render();
     }
   });
+  options.wallet?.onChange(() => { if (model.step === 'done') renderSummary(); });
   live?.onChange(onLiveChange);
   exchange?.onChange(onLiveChange);
 }
