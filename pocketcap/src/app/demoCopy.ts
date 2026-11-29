@@ -15,7 +15,7 @@ export const DEMO_SCENARIO_LABELS: Readonly<Record<SyntheticChange, string>> = {
 const EN_SITUATIONS: Readonly<Record<string, string>> = {
   no: 'Headphones, €150',
   yes: 'Groceries, €18.50',
-  clarify: '€35, no item said',
+  clarify: 'Headphones, no price said',
 };
 
 /**

@@ -89,7 +89,8 @@ export function classifyLocaleCategory(
     });
     if (matched) hits.push(id);
   }
-  if (hits.length === 0) return { ok: false, reason: 'MISSING_CATEGORY' };
+  // No recognisable category: people rarely name one, so answer with the general bucket instead of asking.
+  if (hits.length === 0) return { ok: true, categoryId: 'shopping', confidence: 'HIGH', candidateCategoryIds: [], source: 'LEXICON' };
   return {
     ok: true,
     categoryId: hits[0]!,

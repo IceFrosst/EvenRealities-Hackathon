@@ -83,9 +83,32 @@ export function buildIntent(
   });
 }
 
+/** Fallback when the item names no recognisable category: people rarely say one, so never ask. */
+export function fallbackCategoryId(allowed: readonly string[]): string {
+  return allowed.includes('shopping') ? 'shopping' : allowed.includes('discretionary') ? 'discretionary' : allowed[0]!;
+}
+
+/**
+ * Best-answer policy: a CLARIFY whose only problem is the category is rewritten to RESOLVE with the fallback
+ * category (the amount still goes through every grounding gate below). Amount/currency clarifies are untouched.
+ */
+function resolveCategoryClarify(raw: unknown, ctx: ValidatorContext): unknown {
+  if (raw === null || typeof raw !== 'object') return raw;
+  const o = raw as Record<string, unknown>;
+  if (o['action'] !== 'CLARIFY' || o['clarifyReason'] !== 'CATEGORY') return raw;
+  if (typeof o['amountCents'] !== 'number' || (ctx.legacyNoSpan !== true && typeof o['amountSpan'] !== 'string')) return raw;
+  if (ctx.allowedCategoryIds.length === 0) return raw;
+  return {
+    action: 'RESOLVE',
+    amountCents: o['amountCents'],
+    ...(typeof o['amountSpan'] === 'string' ? { amountSpan: o['amountSpan'] } : {}),
+    categoryId: fallbackCategoryId(ctx.allowedCategoryIds),
+  };
+}
+
 export function validateModelOutput(raw: unknown, ctx: ValidatorContext): InterpretOutcome {
   // Gate 1: schema + allowed IDs.
-  const parsed = parseModelOutput(raw, { requireSpan: ctx.legacyNoSpan !== true });
+  const parsed = parseModelOutput(resolveCategoryClarify(raw, ctx), { requireSpan: ctx.legacyNoSpan !== true });
   if (!parsed.ok) return clarify('SCHEMA_INVALID');
   const out = parsed.output;
   if (out.action === 'CLARIFY') return clarify('MODEL_CLARIFY');
@@ -142,7 +165,8 @@ export function validateModelOutput(raw: unknown, ctx: ValidatorContext): Interp
 
 function finish(ctx: ValidatorContext, amount: number, categoryId: string, candidates: readonly string[]): InterpretOutcome {
   try {
-    return { kind: 'INTENT', intent: buildIntent(ctx, amount, categoryId, candidates.length >= 2 ? candidates : []), source: 'MODEL_VALIDATED' };
+    // Best-answer policy: an ambiguous category resolves to its first (preferred) candidate instead of asking.
+    return { kind: 'INTENT', intent: buildIntent(ctx, amount, candidates.length >= 2 ? candidates[0]! : categoryId, []), source: 'MODEL_VALIDATED' };
   } catch {
     return clarify('SCHEMA_INVALID');
   }

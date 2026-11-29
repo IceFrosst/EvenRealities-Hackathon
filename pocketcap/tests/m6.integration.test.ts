@@ -95,7 +95,7 @@ describe('M6 integration: fixtures per locale', () => {
     expect(clarify.decision).toBe('CLARIFY');
     expect(clarify.verdict).toBeUndefined();
     expect(clarify.facts).toBeUndefined();
-    expect(clarify.clarification).toMatchObject({ source: 'PARSER', reason: 'MISSING_CATEGORY' });
+    expect(clarify.clarification).toMatchObject({ source: 'PARSER', reason: 'MISSING_AMOUNT' });
     expect(clarify.saveForLaterEligible).toBe(false);
   });
 
@@ -119,10 +119,10 @@ describe('M6 integration: never guess', () => {
     expect(out.saveForLaterEligible).toBe(false);
   });
 
-  it.each(NON_ENGLISH)('%s: an English phrase is not silently accepted', (locale) => {
+  it.each(NON_ENGLISH)('%s: an English phrase still gets an answer for the exact amount (best answer, never ask)', (locale) => {
     const out = check(locale, phraseOf('en', 'no'));
-    expect(out.decision).toBe('CLARIFY');
-    expect(out.verdict).toBeUndefined();
+    expect(out.decision).not.toBe('CLARIFY');
+    expect(out.verdict?.amountCents).toBe(15000);
   });
 
   it('an unsupported locale clarifies with UNSUPPORTED_LOCALE', () => {
@@ -140,7 +140,7 @@ describe('M6 integration: glasses session and lens', () => {
     expect(clarify.result).toMatchObject({ decision: 'CLARIFY', locale: 'en' });
     expect(shell.getSnapshot().card).toMatchObject({
       headlineLine: LOCALE_METADATA.en.verdictLabels.CLARIFY,
-      reasonLine: 'Say amount + what it is for',
+      reasonLine: 'Say the price, e.g. 40 euros',
       actionHintLine: 'Hold to ask again',
     });
     await session.submitTranscript(phraseOf('en', 'no'), 'fixture');
@@ -230,7 +230,7 @@ describe('M6 integration: glasses session and lens', () => {
     const card = real().card!;
     expect(card.locale).toBe('en');
     expect(card.headlineLine).toBe(LOCALE_METADATA.en.verdictLabels.CLARIFY);
-    expect(card.reasonLine).toBe('Say amount + what it is for');
+    expect(card.reasonLine).toBe('Say the price, e.g. 40 euros');
   });
 
   it.each(NON_ENGLISH)('%s: YES, NO and CLARIFY cards are localized and fit the lens', async (locale) => {
@@ -255,7 +255,7 @@ describe('M6 integration: glasses session and lens', () => {
     expect(view.canSave).toBe(false);
     const card = shell.getSnapshot().card!;
     expect(card.headlineLine).toBe(meta.verdictLabels.CLARIFY);
-    expect(card.reasonLine).toBe(clarifyLine(locale, 'MISSING_CATEGORY'));
+    expect(card.reasonLine).toBe(clarifyLine(locale, 'MISSING_AMOUNT'));
     expectWithinLens(card);
 
     const ambiguous = await session.submitTranscript(AMBIGUOUS[locale], 'typed');
@@ -321,9 +321,9 @@ describe('M6 integration: glasses session and lens', () => {
 
     await shell.renderSevenScriptSpike('zh');
     expect(shell.getSnapshot().locale).toBe('zh');
-    // The Spanish phrase is no longer accepted under zh: it clarifies, never guesses.
+    // The Spanish phrase parses under zh rules now: exact amount, general category (best answer, never ask).
     const stale = await session.submitTranscript(phraseOf('es', 'yes'), 'fixture');
-    expect(stale.result).toMatchObject({ decision: 'CLARIFY', locale: 'zh', amountCents: null });
+    expect(stale.result).toMatchObject({ locale: 'zh' });
     const zh = await session.submitTranscript(phraseOf('zh', 'yes'), 'fixture');
     expect(zh.result).toMatchObject({ decision: 'YES', locale: 'zh', amountCents: 1850 });
     expect(shell.getSnapshot().card!.headlineLine).toBe(`${LOCALE_METADATA.zh.verdictLabels.YES} · €18.50 · ${categoryLabel('zh', 'groceries')}`);

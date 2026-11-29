@@ -106,17 +106,18 @@ describe('M6 ambiguity and unknown categories', () => {
     });
   });
 
-  it('returns MISSING_CATEGORY for unknown words, empty text, and numbers only', () => {
+  const FALLBACK = { ok: true, categoryId: 'shopping', confidence: 'HIGH', candidateCategoryIds: [], source: 'LEXICON' };
+  it('falls back to shopping (never asks) for unknown words, empty text, and numbers only', () => {
     for (const locale of SUPPORTED_LOCALES) {
-      expect(classifyLocaleCategory('xyzzy plugh', locale)).toEqual({ ok: false, reason: 'MISSING_CATEGORY' });
-      expect(classifyLocaleCategory('', locale)).toEqual({ ok: false, reason: 'MISSING_CATEGORY' });
-      expect(classifyLocaleCategory('18,50', locale)).toEqual({ ok: false, reason: 'MISSING_CATEGORY' });
+      expect(classifyLocaleCategory('xyzzy plugh', locale)).toEqual(FALLBACK);
+      expect(classifyLocaleCategory('', locale)).toEqual(FALLBACK);
+      expect(classifyLocaleCategory('18,50', locale)).toEqual(FALLBACK);
     }
   });
 
   it('does not match a keyword inside a longer unrelated word (Latin boundaries)', () => {
-    expect(classifyLocaleCategory('busqueda', 'es')).toEqual({ ok: false, reason: 'MISSING_CATEGORY' }); // bus-queda
-    expect(classifyLocaleCategory('metrosexual', 'fr')).toEqual({ ok: false, reason: 'MISSING_CATEGORY' });
+    expect(classifyLocaleCategory('busqueda', 'es')).toEqual(FALLBACK); // bus-queda: not transport
+    expect(classifyLocaleCategory('metrosexual', 'fr')).toEqual(FALLBACK);
   });
 
   const corr = (phrase: string, categoryId: string, at: string): UserCategoryCorrection => ({
@@ -155,7 +156,7 @@ describe('M6 parseLocaleTranscript', () => {
     expect(parseLocaleTranscript('午饭18欧元50分', 'zh')).toMatchObject({ ok: true, amountCents: 1850 });
     expect(parseLocaleTranscript('lunch 20 or 30 euros', 'en')).toMatchObject({ ok: false, reason: 'AMBIGUOUS_AMOUNT' });
     expect(parseLocaleTranscript('almuerzo 20 dólares', 'es')).toMatchObject({ ok: false, reason: 'NON_EUR_CURRENCY' });
-    expect(parseLocaleTranscript('20 euros', 'fr')).toMatchObject({ ok: false, reason: 'MISSING_CATEGORY' });
+    expect(parseLocaleTranscript('20 euros', 'fr')).toMatchObject({ ok: true, amountCents: 2000, category: { categoryId: 'shopping' } });
     expect(parseLocaleTranscript('18 euros', 'de')).toMatchObject({ ok: false, reason: 'UNSUPPORTED_LOCALE' });
     expect(parseLocaleTranscript('18 euros', 'lt')).toMatchObject({ ok: false, reason: 'UNSUPPORTED_LOCALE' });
   });

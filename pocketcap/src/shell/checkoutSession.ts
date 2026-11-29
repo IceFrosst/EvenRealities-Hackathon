@@ -79,7 +79,7 @@ export interface CheckoutFixturePhrase {
 export const CHECKOUT_FIXTURE_PHRASES: readonly CheckoutFixturePhrase[] = [
   { id: 'no', label: 'Headphones €150 (expect NO)', transcript: 'Headphones for 150 euros' },
   { id: 'yes', label: 'Groceries €18.50 (expect YES)', transcript: 'Groceries eighteen euros fifty' },
-  { id: 'clarify', label: 'Missing category (expect CLARIFY)', transcript: '35 euros' },
+  { id: 'clarify', label: 'Missing price (expect CLARIFY)', transcript: 'New headphones' },
 ];
 
 /**
@@ -92,32 +92,32 @@ export const CHECKOUT_FIXTURE_PHRASES_BY_LOCALE: Record<SupportedLocale, readonl
   zh: [
     { id: 'no', label: '耳机 €150 (expect NO)', transcript: '耳机150欧元' },
     { id: 'yes', label: '超市买菜 €18.50 (expect YES)', transcript: '超市买菜18.50欧元' },
-    { id: 'clarify', label: '缺少类别 (expect CLARIFY)', transcript: '35欧元' },
+    { id: 'clarify', label: '没说价格 (expect CLARIFY)', transcript: '耳机' },
   ],
   hi: [
     { id: 'no', label: 'हेडफोन €150 (expect NO)', transcript: 'हेडफोन 150 यूरो' },
     { id: 'yes', label: 'किराना €18.50 (expect YES)', transcript: 'किराना 18.50 यूरो' },
-    { id: 'clarify', label: 'श्रेणी नहीं (expect CLARIFY)', transcript: '35 यूरो' },
+    { id: 'clarify', label: 'कीमत नहीं (expect CLARIFY)', transcript: 'हेडफोन' },
   ],
   es: [
     { id: 'no', label: 'Auriculares €150 (expect NO)', transcript: 'auriculares 150 euros' },
     { id: 'yes', label: 'Supermercado €18,50 (expect YES)', transcript: 'supermercado 18,50 euros' },
-    { id: 'clarify', label: 'Falta categoría (expect CLARIFY)', transcript: '35 euros' },
+    { id: 'clarify', label: 'Falta el precio (expect CLARIFY)', transcript: 'auriculares' },
   ],
   ar: [
     { id: 'no', label: '€150 سماعات (expect NO)', transcript: 'سماعات ١٥٠ يورو' },
     { id: 'yes', label: '€18.50 بقالة (expect YES)', transcript: 'بقالة ١٨٫٥٠ يورو' },
-    { id: 'clarify', label: 'فئة مفقودة (expect CLARIFY)', transcript: '٣٥ يورو' },
+    { id: 'clarify', label: 'السعر مفقود (expect CLARIFY)', transcript: 'سماعات' },
   ],
   fr: [
     { id: 'no', label: 'Casque €150 (expect NO)', transcript: 'casque 150 euros' },
     { id: 'yes', label: 'Courses €18,50 (expect YES)', transcript: 'courses 18,50 euros' },
-    { id: 'clarify', label: 'Catégorie manquante (expect CLARIFY)', transcript: '35 euros' },
+    { id: 'clarify', label: 'Prix manquant (expect CLARIFY)', transcript: 'casque' },
   ],
   bn: [
     { id: 'no', label: 'হেডফোন €150 (expect NO)', transcript: 'হেডফোন ১৫০ ইউরো' },
     { id: 'yes', label: 'মুদি €18.50 (expect YES)', transcript: 'মুদি ১৮.৫০ ইউরো' },
-    { id: 'clarify', label: 'বিভাগ নেই (expect CLARIFY)', transcript: '৩৫ ইউরো' },
+    { id: 'clarify', label: 'দাম নেই (expect CLARIFY)', transcript: 'হেডফোন' },
   ],
 };
 
@@ -259,7 +259,7 @@ function shortReason(outcome: CheckoutOutcome): string {
   const f = outcome.facts;
   const locale = isSupportedLocale(outcome.locale) ? outcome.locale : 'en';
   if (!f) {
-    if (locale === 'en') return 'Say amount + what it is for';
+    if (locale === 'en') return 'Say the price, e.g. 40 euros';
     const reason = outcome.clarification?.reason;
     return clarifyLine(locale, reason === 'EMPTY_INPUT' || reason === 'UNSUPPORTED_LOCALE' || reason === 'MISSING_AMOUNT' || reason === 'AMBIGUOUS_AMOUNT' || reason === 'NON_EUR_CURRENCY' || reason === 'NON_HOME_CURRENCY' || reason === 'MISSING_CATEGORY' ? reason : 'MISSING_AMOUNT');
   }

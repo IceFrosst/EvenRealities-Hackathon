@@ -98,7 +98,6 @@ describe('M3 scenarios', () => {
   it('CLARIFY: parser-level (missing amount / category / non-EUR / locale) makes no verdict', () => {
     for (const [text, reason] of [
       ['headphones', 'MISSING_AMOUNT'],
-      ['twenty euros', 'MISSING_CATEGORY'],
       ['20 dollars of groceries', 'NON_EUR_CURRENCY'],
     ] as const) {
       const out = runCheckout(session, { transcript: text, requestId: 'r-c', nowIso: NOW });
@@ -109,10 +108,8 @@ describe('M3 scenarios', () => {
       expect(out.saveForLaterEligible).toBe(false);
     }
     const zh = runCheckout(session, { transcript: '20 euros groceries', requestId: 'r-zh', nowIso: NOW, locale: 'zh' });
-    expect(zh.decision).toBe('CLARIFY');
-    expect(zh.verdict).toBeUndefined();
-    expect(zh.facts).toBeUndefined();
-    expect(zh.clarification).toMatchObject({ reason: 'MISSING_CATEGORY' });
+    expect(zh.decision).not.toBe('CLARIFY'); // amount is exact; the unknown category falls back
+    expect(zh.verdict).toMatchObject({ amountCents: 2000, categoryId: 'shopping' });
     const lt = runCheckout(session, { transcript: '20 euros groceries', requestId: 'r-lt', nowIso: NOW, locale: 'lt' as never });
     expect(lt.decision).toBe('CLARIFY');
     expect(lt.verdict).toBeUndefined();
@@ -138,7 +135,10 @@ describe('M3 scenarios', () => {
 
   it('remembered exact category corrections override the lexicon and persist in a NEW snapshot', () => {
     const unknown = runCheckout(session, { transcript: 'twenty euros blorp', requestId: 'r1', nowIso: NOW });
-    expect(unknown.clarification).toMatchObject({ reason: 'MISSING_CATEGORY' });
+    expect(unknown.verdict?.categoryId).toBe('shopping'); // no category said: best answer, never ask
+    const bare = runCheckout(session, { transcript: 'twenty euros', requestId: 'r0', nowIso: NOW });
+    expect(bare.decision).not.toBe('CLARIFY');
+    expect(bare.verdict).toMatchObject({ amountCents: 2000, categoryId: 'shopping' });
 
     const taught = rememberCategoryCorrection(session, 'Blorp', 'groceries', NOW);
     expect(taught).not.toBe(session);

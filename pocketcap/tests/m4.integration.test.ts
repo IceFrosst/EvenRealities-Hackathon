@@ -323,7 +323,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
 
   it('category edits: remembered corrections drive the checkout; new limits start from real spend; unitemized spend is protected', async () => {
     const { state, phone } = await setup();
-    expect(check(state, 'corner shop 12 euros').decision).toBe('CLARIFY');
+    expect(check(state, 'corner shop 12 euros').verdict?.categoryId).toBe('shopping');
     expect(await phone.addCorrection({ phrase: 'Corner shop', categoryId: 'groceries' })).toBe(true);
     const corrected = check(state, 'corner shop 12 euros');
     expect(corrected.verdict?.categoryId).toBe('groceries');
@@ -346,7 +346,7 @@ describe('M4 integration: phone UI + cash ledger + checkout on one session state
     expect(state.snapshot().categoryCaps.some((c) => c.categoryId === 'groceries')).toBe(true);
     expect(await phone.removeCategoryCap('electronics')).toBe(true);
     expect(await phone.removeCorrection('corner shop')).toBe(true);
-    expect(check(state, 'corner shop 12 euros').decision).toBe('CLARIFY');
+    expect(check(state, 'corner shop 12 euros').verdict?.categoryId).toBe('shopping');
   });
 
   it('bill confirmation resolves the uncertainty gate; repeated decisions are harmless', async () => {

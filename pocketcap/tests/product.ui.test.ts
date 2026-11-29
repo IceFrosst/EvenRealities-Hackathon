@@ -155,7 +155,7 @@ describe('plain words on the phone', () => {
         expect(label.length).toBeGreaterThan(1);
       }
     }
-    expect(CHECKOUT_FIXTURE_PHRASES.map((p) => fixtureChipLabel('en', p.id, p.label))).toEqual(['Headphones, €150', 'Groceries, €18.50', '€35, no item said']);
+    expect(CHECKOUT_FIXTURE_PHRASES.map((p) => fixtureChipLabel('en', p.id, p.label))).toEqual(['Headphones, €150', 'Groceries, €18.50', 'Headphones, no price said']);
     for (const t of Object.values(DEMO_SCENARIO_LABELS)) expect(t).not.toMatch(/synthetic|\b(YES|NO)\b/i);
   });
 });

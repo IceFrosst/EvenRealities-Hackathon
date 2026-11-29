@@ -32,7 +32,7 @@ export const ENGLISH_CATEGORY_LEXICON: Readonly<Record<KnownCategoryId, readonly
   groceries: ['grocery', 'groceries', 'supermarket', 'food shopping', 'produce'],
   dining: ['coffee', 'lunch', 'dinner', 'breakfast', 'restaurant', 'cafe', 'takeaway', 'pizza', 'burger'],
   transport: ['taxi', 'uber', 'bus', 'train', 'tram', 'fuel', 'petrol', 'parking', 'ticket'],
-  electronics: ['headphone', 'headphones', 'laptop', 'phone', 'charger', 'tv', 'camera', 'keyboard', 'monitor'],
+  electronics: ['headphone', 'headphones', 'laptop', 'phone', 'charger', 'tv', 'camera', 'keyboard', 'monitor', 'vr', 'headset', 'console', 'playstation', 'xbox', 'tablet', 'ipad', 'iphone', 'smartwatch', 'speaker', 'drone', 'computer', 'gpu'],
   entertainment: ['movie', 'cinema', 'concert', 'game', 'games', 'netflix', 'spotify'],
   health: ['pharmacy', 'medicine', 'doctor', 'dentist', 'vitamins'],
   shopping: ['shirt', 'shoes', 'jacket', 'clothes', 'jeans', 'dress', 'sneakers'],

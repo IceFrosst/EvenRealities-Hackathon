@@ -56,7 +56,7 @@ export function interpretLocally(req: InterpretRequest): InterpretOutcome {
     return {
       kind: 'INTENT',
       source: 'LOCAL_ONLY',
-      intent: buildIntent(req, parsed.amountCents, cat.categoryId, cat.confidence === 'AMBIGUOUS' ? cat.candidateCategoryIds : []),
+      intent: buildIntent(req, parsed.amountCents, cat.categoryId, []), // best answer: first candidate, never ask
     };
   } catch {
     return fail('SCHEMA_INVALID');

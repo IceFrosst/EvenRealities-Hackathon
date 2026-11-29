@@ -534,7 +534,7 @@ describe('M5 speech path: press-to-talk clip -> consent -> BFF -> SCRIPTED trans
     const v = rig.session.getView();
     expect(v.result).toMatchObject({ locale: 'es', decision: 'NO', amountCents: 15000 });
     expect(v.inputSource).toBe('speech');
-    // the same English phrase under the Spanish rules is not parsed as the English NO
+    // the same English phrase under the Spanish rules still gets an answer for the exact amount (never asks)
     const mock2 = createMockUpstream();
     await new Promise<void>((r) => { const s = server!; server = null; s.closeAllConnections(); s.close(() => r()); });
     await startServer(mockSpeechEnv(), mock2);
@@ -542,7 +542,7 @@ describe('M5 speech path: press-to-talk clip -> consent -> BFF -> SCRIPTED trans
     await capture(rig2);
     await settledSpeech(rig2);
     await until(() => rig2.session.getView().result !== null, 'result 2');
-    expect(rig2.session.getView().result!.decision).toBe('CLARIFY');
+    expect(rig2.session.getView().result!.amountCents).toBe(15000);
   });
 
   it('the placeholder speech key is not a secret pattern', () => {

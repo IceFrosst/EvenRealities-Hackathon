@@ -448,7 +448,7 @@ function renderCheckoutPanel(
     verdictEl.hidden = r === null;
     reasonEl.hidden = reasonEl.textContent === '';
     result.hidden = r === null && !v.canRecheck;
-    guidance.textContent = r?.decision === 'CLARIFY' ? 'Add the amount and a category (for example, groceries), then ask again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
+    guidance.textContent = r?.decision === 'CLARIFY' ? 'Say the price, for example “VR headset for 600 euros”, then ask again.' : r?.decision === 'REFRESH_REQUIRED' ? refreshGuidance(v.syntheticState.stale, v.canRecheck) : '';
     const fromSpeech = r !== null && v.inputSource === 'speech';
     inputSourceEl.textContent = fromSpeech && r.kind === 'CHECKOUT' ? v.inputLabel : '';
     if (fromSpeech && r.kind === 'CHECKOUT' && v.transcript !== null && v.transcript !== lastSpokenShown) input.value = v.transcript;

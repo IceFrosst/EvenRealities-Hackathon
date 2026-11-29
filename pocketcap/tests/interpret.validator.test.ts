@@ -152,18 +152,19 @@ describe('gates 4 and 5: corrections', () => {
     const c = [tc('bolt', 'transport', '2026-01-01T00:00:00Z'), tc('bolt', 'entertainment', '2026-06-01T00:00:00Z')];
     expect(matchTaughtCategory('bolt 8 euros', 'en', c)).toMatchObject({ kind: 'SINGLE', categoryId: 'entertainment' });
   });
-  it('same phrase + same newest timestamp + distinct categories -> AMBIGUOUS_CATEGORY', () => {
+  it('same phrase + same newest timestamp + distinct categories -> best answer: first candidate, never ask', () => {
     const c = [tc('bolt', 'transport', '2026-06-01T00:00:00Z'), tc('bolt', 'entertainment', '2026-06-01T00:00:00Z')];
     const o = run(resolve(800, 'transport', '8 euros'), 'bolt 8 euros', 'en', c);
     expect(o.kind).toBe('INTENT');
     if (o.kind === 'INTENT') {
-      expect(o.intent.categoryConfidence).toBe('AMBIGUOUS');
-      expect([...(o.intent.candidateCategoryIds ?? [])].sort()).toEqual(['entertainment', 'transport']);
+      expect(o.intent.categoryConfidence).toBe('HIGH');
+      expect(['entertainment', 'transport']).toContain(o.intent.categoryId);
+      expect(o.intent.candidateCategoryIds).toBeUndefined();
     }
   });
   it('taught phrase overrides a model that ignores it (no declared item category)', () => {
     const o = run(resolve(800, 'dining', '8 euros'), 'bolt 8 euros', 'en', corr);
-    expect(o.kind === 'INTENT' && o.intent.categoryConfidence).toBe('AMBIGUOUS');
+    expect(o.kind === 'INTENT' && o.intent).toMatchObject({ categoryId: 'transport', categoryConfidence: 'HIGH' });
     const same = run(resolve(800, 'transport', '8 euros'), 'bolt 8 euros', 'en', corr);
     expect(same.kind === 'INTENT' && same.intent.categoryId).toBe('transport');
   });
@@ -171,11 +172,17 @@ describe('gates 4 and 5: corrections', () => {
     const o = run(resolve(2500, 'electronics', '25 euros', { itemCategoryId: 'electronics' }), 'apple charger at the shop 25 euros', 'en', corr);
     expect(o.kind === 'INTENT' && o.intent).toMatchObject({ categoryId: 'electronics', categoryConfidence: 'HIGH' });
   });
-  it('conflict signalled by the model -> AMBIGUOUS_CATEGORY([taught, item])', () => {
+  it('conflict signalled by the model -> the taught category wins (best answer, never ask)', () => {
     const o = run(resolve(1200, 'discretionary', '12 euros', { itemCategoryId: 'discretionary', correctionConflict: true }), 'corner shop snacks 12 euros', 'en', corr);
-    expect(o.kind === 'INTENT' && o.intent.candidateCategoryIds).toEqual(['groceries', 'discretionary']);
+    expect(o.kind === 'INTENT' && o.intent).toMatchObject({ categoryId: 'groceries', categoryConfidence: 'HIGH' });
     const amb = run({ action: 'AMBIGUOUS_CATEGORY', amountCents: 1200, candidateCategoryIds: ['discretionary', 'health'], amountSpan: '12 euros' }, 'corner shop snacks 12 euros', 'en', corr);
-    expect(amb.kind === 'INTENT' && amb.intent.candidateCategoryIds).toEqual(['groceries', 'discretionary', 'health']);
+    expect(amb.kind === 'INTENT' && amb.intent).toMatchObject({ categoryId: 'groceries', categoryConfidence: 'HIGH' });
+  });
+  it('a model CLARIFY about the category only is answered with the fallback category; amount clarifies stay', () => {
+    const o = run({ action: 'CLARIFY', clarifyReason: 'CATEGORY', amountCents: 60000, amountSpan: '600eur' }, 'can I buy VR set for 600eur', 'en', []);
+    expect(o.kind === 'INTENT' && o.intent).toMatchObject({ amountCents: 60000, categoryId: 'shopping', categoryConfidence: 'HIGH' });
+    const amt = run({ action: 'CLARIFY', clarifyReason: 'AMOUNT', amountCents: null, amountSpan: null }, 'can I buy a VR set', 'en', []);
+    expect(amt.kind).toBe('CLARIFY');
   });
   it('matches zh taught phrases and is deterministic', () => {
     const c = [tc('小卖部', 'groceries', '2026-11-01T10:00:00Z')];
