@@ -1,8 +1,13 @@
 # Two Cents
 
 <p align="center">
+  <a href="https://www.youtube.com/watch?v=t4N-QNBCcrQ"><img src="docs/media/video-thumb.jpg" alt="Two Cents demo video on YouTube (2 minutes)" width="800"></a>
+  <br><sub><b>Demo video (2 min, YouTube):</b> click to play.</sub>
+</p>
+
+<p align="center">
   <a href="https://two-cents-backend.two-cents-backend.workers.dev/#/demo"><img src="docs/media/two-cents-demo.gif" alt="Two Cents running in the G2 lens simulator: ask about headphones for 150 euros, the lens says NO because a savings goal would come up short, one tap saves it for later, payday arrives and the same question becomes YES" width="800"></a>
-  <br><sub>Real recording of the live production demo (sample data), from the demo video. Click to try it yourself.</sub>
+  <br><sub>Real recording of the live production demo (sample data). Click to try it yourself.</sub>
 </p>
 
 **Ask your glasses "Can I afford this?" and get a yes or no from your own budget, at a glance. The math runs on your device. AI only handles language.**
@@ -12,7 +17,7 @@ Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Ass
 - **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
 - **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
 - **Even Hub:** package ID `com.twocents.g2`, version 1.0.0. Status: packaged, pending review submission. Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
-- **Demo video (under 3 min):** linked on the DoraHacks build page
+- **Demo video (2 min):** <https://www.youtube.com/watch?v=t4N-QNBCcrQ>
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 > **Not financial advice.** Two Cents is read-only. It never holds funds, starts payments or places trades. Billing runs in Stripe **test mode** only: no real charges.
@@ -216,7 +221,7 @@ Things we ran into while building. Each one cites where it was recorded, and eac
 2. **Simulator microphone on WSL.** PulseAudio returned no PCM bytes, so voice could not be tested end to end. The docs say the simulator accepts microphone input; a documented Linux and WSL setup would help. Source: `PROJECT_STATUS.md` (same section) and "Platform facts found while checking".
 3. **Simulator fonts.** Hindi, Arabic and Bengali glyphs were missing in 576 x 288 screenshots while English, Chinese, Spanish and French rendered. Source: `PROJECT_STATUS.md` (same section).
 4. **Simulator ring and temple input.** The simulator has no IMU and no ring-versus-temple input, so those paths cannot be shown without glasses. Source: `PROJECT_STATUS.md`, "Platform facts found while checking".
-5. **CLI language list.** The CLI limited `supported_languages` in `app.json` to `en, zh, es, fr`, while the app handles seven languages. Source: `PROJECT_STATUS.md`, M1 note.
+5. **Wake word to open an app.** Apps are foreground-only, so you must open Two Cents before asking. A trigger phrase spoken by the wearer that launches a chosen app would make the checkout moment fully hands-free. Source: owner request; foreground-only rule in the Even Hub FAQ.
 
 ---
 
