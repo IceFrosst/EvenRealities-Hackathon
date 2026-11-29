@@ -90,3 +90,25 @@ test('upstream network error is 502, non-POST is 405', async () => {
   assert.equal((await call({ target: 'coingecko' })).status, 502);
   assert.equal((await call({}, { method: 'GET' })).status, 405);
 });
+
+const realTimeout = AbortSignal.timeout;
+const withTimeout = async (ms, fn) => {
+  AbortSignal.timeout = () => AbortSignal.timeout.make(ms);
+  AbortSignal.timeout.make = (m) => { const c = new AbortController(); setTimeout(() => c.abort(new DOMException('t', 'TimeoutError')), m); return c.signal; };
+  try { return await fn(); } finally { AbortSignal.timeout = realTimeout; }
+};
+test('valid JSON prefix then stalled body until timeout -> 504, no partial body', async () => {
+  stub(() => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"a":1}')); } }), { status: 200 }));
+  const r = await withTimeout(30, () => call({ target: 'coingecko' }));
+  assert.equal(r.status, 504);
+  assert.deepEqual(r.json, { error: 'upstream_timeout' });
+});
+test('already-aborted signal -> 504, no body', async () => {
+  stub(() => new Response('{"a":1}', { status: 200 }));
+  AbortSignal.timeout = () => { const c = new AbortController(); c.abort(); return c.signal; };
+  try {
+    const r = await call({ target: 'coingecko' });
+    assert.equal(r.status, 504);
+    assert.equal(r.json.body, undefined);
+  } finally { AbortSignal.timeout = realTimeout; }
+});

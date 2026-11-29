@@ -43,6 +43,7 @@ async function readRequest(req, max) {
 }
 
 async function readResponse(res, max, signal) {
+  if (signal.aborted) throw new Error('aborted');
   if (!res.body) return '';
   const reader = res.body.getReader();
   const chunks = [];
@@ -52,6 +53,7 @@ async function readResponse(res, max, signal) {
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      if (signal.aborted) throw new Error('aborted');
       if (done) break;
       total += value.byteLength;
       if (total > max) { await reader.cancel().catch(() => {}); return null; }
@@ -60,6 +62,8 @@ async function readResponse(res, max, signal) {
   } finally {
     signal.removeEventListener('abort', onAbort);
   }
+  // reader.cancel() on timeout can surface as a clean EOF; never return a partial body as success.
+  if (signal.aborted) throw new Error('aborted');
   return Buffer.concat(chunks).toString('utf8');
 }
 
