@@ -505,8 +505,9 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
 }
 
 /**
- * POST /v1/stt: one clip of raw 16 kHz s16le mono PCM -> {text, provider}. BYOK only (server-key path behind
- * STT_SERVER_KEY_ENABLED, off by default). The audio and the key are never logged, stored, cached or echoed.
+ * POST /v1/stt: one clip of raw 16 kHz s16le mono PCM -> {text, provider}. The user's own key (BYOK), or the Two Cents
+ * subscription (server key: OpenRouter preferred, else OpenAI; behind STT_SERVER_KEY_ENABLED and PLAN_GATE). The audio and
+ * the key are never logged, stored, cached or echoed.
  */
 async function handleStt(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
   const limited = await gate(request, env, cors);
@@ -522,9 +523,11 @@ async function handleStt(request: Request, env: Env, cors: Record<string, string
   const serverKey = ai === null;
   if (serverKey && env.STT_SERVER_KEY_ENABLED !== '1') return json(401, { error: 'key_required' }, cors);
   if (ai !== null && !supportsStt(ai.provider)) return json(400, { error: 'provider_unsupported' }, cors);
-  const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
+  const hosted: HostedAiProvider | null = serverKey ? hostedAiProvider(env) : null;
+  if (serverKey && !hosted) return json(401, { error: 'key_required' }, cors);
+  const bearer = ai !== null ? ai.key : hosted === 'openrouter' ? env.OPENROUTER_API_KEY : env.OPENAI_API_KEY;
   if (!bearer) return json(503, { error: 'unavailable' }, cors);
-  const provider: SttProvider = ai === null ? 'openai' : (ai.provider as SttProvider);
+  const provider: SttProvider = ai === null ? hosted! : (ai.provider as SttProvider);
 
   const declared = request.headers.get('content-length');
   if (declared !== null) {
@@ -537,7 +540,7 @@ async function handleStt(request: Request, env: Env, cors: Record<string, string
   } else {
     const planned = await planGate(request, env, cors); // only reachable once STT_SERVER_KEY_ENABLED=1
     if (planned) return planned;
-    const capped = await dailyCap(env, cors, 'openai');
+    const capped = await dailyCap(env, cors, hosted!);
     if (capped) return capped;
   }
   const pcm = await readCappedBytes(request.body, MAX_STT_PCM_BYTES);

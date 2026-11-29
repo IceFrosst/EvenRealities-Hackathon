@@ -160,7 +160,7 @@ describe('POST /v1/stt: gates and validation (no upstream call)', () => {
     f.mockResolvedValue(new Response('{}', { status: 401 }));
     expect((await run(req(PCM(), base({}, null)), env)).status).toBe(502);
     expect((await run(req(PCM(), base({}, null)), makeEnv({ STT_SERVER_KEY_ENABLED: '1', capAllowed: false }))).status).toBe(429);
-    expect((await run(req(PCM(), base({}, null)), makeEnv({ STT_SERVER_KEY_ENABLED: '1', OPENAI_API_KEY: undefined }))).status).toBe(503);
+    expect((await run(req(PCM(), base({}, null)), makeEnv({ STT_SERVER_KEY_ENABLED: '1', OPENAI_API_KEY: undefined, OPENROUTER_API_KEY: undefined }))).status).toBe(401); // no server key configured: the subscription path is simply unavailable
   });
 
   it('flag on and PLAN_GATE=1 with billing configured: the server-key path needs a plan (402), BYOK is untouched', async () => {
@@ -171,6 +171,30 @@ describe('POST /v1/stt: gates and validation (no upstream call)', () => {
     expect(await res.json()).toEqual({ error: 'plan_required' });
     expect(f).not.toHaveBeenCalled();
     expect((await run(req(PCM(), base()), env)).status).toBe(200);
+  });
+
+  it('subscription STT: OpenRouter server key is preferred, plan-gated (402 without, 200 with a trialing plan), counted on the openrouter cap, with generic errors', async () => {
+    const SERVER = `sk-or-v1-${'e'.repeat(64)}`;
+    const SUB = 'sub_1AbCdEfGhIjKlMnO';
+    const billing = { STT_SERVER_KEY_ENABLED: '1', OPENROUTER_API_KEY: SERVER, STRIPE_SECRET_KEY: 'sk_test_' + 'a'.repeat(24), STRIPE_PRICE_ID: 'price_1AbCdEfGhIjKl', STRIPE_MODE: 'test', PLAN_GATE: '1' };
+    const kinds: string[] = [];
+    const cap = { idFromName: () => ({}), get: () => ({ fetch: async (_u: string, i: RequestInit) => { kinds.push(JSON.parse(String(i.body)).kind); return Response.json({ allowed: true }); } }) } as unknown as DurableObjectNamespace;
+    const f = vi.spyOn(globalThis, 'fetch');
+    expect((await run(req(PCM(), base({}, null)), makeEnv(billing))).status).toBe(402);
+    expect(f).not.toHaveBeenCalled();
+    f.mockImplementation(async (u) => String(u).startsWith('https://api.stripe.com')
+      ? Response.json({ object: 'subscription', id: SUB, status: 'trialing', customer: 'cus_1234', trial_end: 1_800_000_000, current_period_end: 1_800_000_000, cancel_at_period_end: false, metadata: { app: 'two-cents' } })
+      : upOk('tea please'));
+    const res = await run(req(PCM(), base({ 'x-two-cents-sub': SUB }, null)), makeEnv({ ...billing, DAILY_CAP: cap }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: 'tea please', provider: 'openrouter' });
+    expect(kinds).toEqual(['billing', 'openrouter']);
+    const call = f.mock.calls.find(([u]) => String(u) === OPENROUTER_STT_URL)!;
+    expect(((call[1] as RequestInit).headers as Record<string, string>).authorization).toBe(`Bearer ${SERVER}`);
+    f.mockImplementation(async () => new Response(`leak ${SERVER}`, { status: 401 }));
+    const bad = await run(req(PCM(), base({}, null)), makeEnv({ ...billing, PLAN_GATE: '0' }));
+    expect(bad.status).toBe(502);
+    expect(await bad.text()).not.toContain(SERVER);
   });
 
   it('wrong content type: 400', async () => {
