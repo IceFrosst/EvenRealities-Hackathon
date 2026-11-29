@@ -38,7 +38,10 @@ const EVM = {
 } as const;
 async function getJson(url: string, body?: unknown, signal?: AbortSignal): Promise<any> {
   const res = await fetch(url, { method: body ? 'POST' : 'GET', redirect: 'manual', signal: signal ?? AbortSignal.timeout(10000), headers: body ? { 'content-type': 'application/json' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (!res.ok) throw new Error('upstream');
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new WalletUpstreamStatus(res.status);
+  }
   const text = await readCapped(res.body, 262144);
   if (text === null) throw new Error('body');
   return JSON.parse(text);
@@ -56,10 +59,22 @@ function amount(v: bigint, decimals: number): string {
   const s = v.toString().padStart(decimals + 1, '0');
   return `${s.slice(0, -decimals)}.${s.slice(-decimals)}`;
 }
+class WalletUpstreamStatus extends Error {
+  constructor(readonly status: number) { super('upstream HTTP error'); }
+}
 let prices: { at: number; data: any } | null = null;
 async function quotes(signal: AbortSignal): Promise<any> {
   if (prices && Date.now() - prices.at < 60000 && Object.values(prices.data).every((q: any) => { const age = Date.now() - q.last_updated_at * 1000; return age >= -30000 && age <= 120000; })) return prices.data;
-  const data = await getJson('https://api.coingecko.com/api/v3/simple/price?ids=ethereum,avalanche-2,solana,the-open-network,usd-coin&vs_currencies=eur,usd,gbp&include_last_updated_at=true', undefined, signal);
+  let data: any;
+  try {
+    data = await getJson('https://api.coingecko.com/api/v3/simple/price?ids=ethereum,avalanche-2,solana,the-open-network,usd-coin&vs_currencies=eur,usd,gbp&include_last_updated_at=true', undefined, signal);
+  } catch (error) {
+    // Fixed event name and numeric status only; do not log wallet or provider payloads.
+    if (error instanceof WalletUpstreamStatus) {
+      console.warn(JSON.stringify({ evt: 'wallet_quote_http_error', status: error.status }));
+    }
+    throw error;
+  }
   for (const id of ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin']) for (const c of ['eur', 'usd', 'gbp']) if (typeof data?.[id]?.[c] !== 'number' || !Number.isFinite(data[id][c]) || data[id][c] <= 0) throw new Error('quote');
   for (const id of ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin']) {
     const age = Date.now() - data[id].last_updated_at * 1000;
