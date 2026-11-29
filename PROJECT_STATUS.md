@@ -2,6 +2,13 @@
 
 _Last updated: 2026-11-29_
 
+## Submission presentation (2026-11-29, after the deadline)
+- README rewritten for judges and AI reviewers (PR #3, merged): demo GIF at the top (real recording of the production lens simulator), lens screenshots for every verdict (NO, saved, YES, CLARIFY, REFRESH), phone app screenshots, a judging-criteria map with repo paths, a 60-second try-it path run against the live site, the bank roadmap and sourced Even Hub feature requests. Counts re-verified: 90 Vitest files (74 app + 16 backend); backend 907/907 pass; app 2,842 of 2,848 pass after a build, with 6 failing files listed in the README.
+- Repo description, homepage (live demo) and topics set on GitHub.
+- Branch cleanup: merged branches and their clean worktrees removed locally and on GitHub. Kept: branches whose worktrees hold uncommitted edits (`fix/no-clarify`, `feat/afford-onchain-trial`, `two-cents/chat-navigation`, `two-cents/onboarding-guidance`, `two-cents/siwc`) and two unmerged ones (`feat/home-banner-polish`: two reverts of work now on main; `two-cents/spending-note`: an earlier version of the spending note that main has in another form). Local siwc drafts in the main checkout were stashed (`git stash list`), not deleted, before fast-forwarding.
+- Demo video v3 (local, `demo-video/`, not in Git): one-take ElevenLabs narration per section, real simulator demo, roadmap, disclosures, music. Reviewed blind by Claude Opus 5.5 and Gemini 4 Neon (proxy-verified `gemini-4-neon-high`). The AI-generated store scene was dropped because G2 has no speaker or camera; a replacement prompt is in `demo-video/STORE_SCENE_PROMPT.md`.
+- Known open risk: `/v1/onchain/balance` still returns 502 `balance_unavailable` on production (price provider blocks the Worker), while the video and app present seven wallet networks.
+
 ## Stripe subscription (preview only)
 - The $2/month plan with a 14-day trial is available in Stripe **test mode** on `two-cents-preview`. Fixed a Checkout 502: the sandbox account defaults to Managed Payments and the test product has no tax code. The checkout request opts out in test mode only. The live site and judge access are unchanged; `PLAN_GATE=0` on preview.
 - Real Stripe verified the USD 200-cent monthly test price, the hosted trial page, and a session with $0 due today and card available. The hosted page did not render its payment fields in the automated browser, so real sandbox completion, portal entry, and cancellation are **not verified**. A manual test-card run is next; live seller/tax setup, account recovery and entitlement review remain separate.
