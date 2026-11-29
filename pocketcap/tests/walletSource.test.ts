@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { WalletSource } from '../src/sources/walletSource.ts';
 afterEach(() => vi.unstubAllGlobals());
-const raw = { chain: 'ethereum', currency: 'EUR', balanceMinor: 12345, nativeSymbol: 'ETH', nativeAmount: '1.000000000000000000', usdcAmount: '0.000000', asOfIso: new Date().toISOString() };
+const raw = { chain: 'ethereum', currency: 'EUR', balanceMinor: 12345, nativeSymbol: 'ETH', nativeAmount: '1.000000000000000000', usdcAmount: '0.000000', stableSymbol: 'USDC', asOfIso: new Date().toISOString() };
 it('applies verified minor units without persisting addresses', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(raw))));
   const setLiveBank = vi.fn(); const source = new WalletSource({ setLiveBank }, () => 'EUR', () => {});

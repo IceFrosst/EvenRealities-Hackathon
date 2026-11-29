@@ -31,13 +31,18 @@ export function parseWalletRequest(raw: unknown): WalletRequest {
   return { chain: r.chain as Chain, address, currency: r.currency as WalletRequest['currency'] };
 }
 const EVM = {
-  ethereum: ['https://ethereum-rpc.publicnode.com', '0x1', 'ETH', 'ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
-  base: ['https://mainnet.base.org', '0x2105', 'ETH', 'ethereum', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'],
-  arbitrum: ['https://arb1.arbitrum.io/rpc', '0xa4b1', 'ETH', 'ethereum', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'],
-  avalanche: ['https://api.avax.network/ext/bc/C/rpc', '0xa86a', 'AVAX', 'avalanche-2', '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E'],
+  ethereum: ['https://ethereum-rpc.publicnode.com', '0x1', 'ETH', 'ethereum', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 'USDC', 'usd-coin'],
+  base: ['https://mainnet.base.org', '0x2105', 'ETH', 'ethereum', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 'USDC', 'usd-coin'],
+  arbitrum: ['https://arb1.arbitrum.io/rpc', '0xa4b1', 'ETH', 'ethereum', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 'USDC', 'usd-coin'],
+  avalanche: ['https://api.avax.network/ext/bc/C/rpc', '0xa86a', 'AVAX', 'avalanche-2', '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E', 'USDC', 'usd-coin'],
+  // Robinhood Chain MAINNET only (chain ID 4663). Circle issues no USDC there; the official stablecoin is USDG (6 decimals).
+  robinhood: ['https://rpc.mainnet.chain.robinhood.com', '0x1237', 'ETH', 'ethereum', '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', 'USDG', 'global-dollar'],
 } as const;
+// Fixed, non-identifying User-Agent: Workers' fetch sends none and CoinGecko answers 403 without one.
+const USER_AGENT = 'two-cents-backend/1.0 (+https://github.com/IceFrosst/EvenRealities-Hackathon)';
+const QUOTE_IDS = ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin', 'global-dollar'] as const;
 async function getJson(url: string, body?: unknown, signal?: AbortSignal): Promise<any> {
-  const res = await fetch(url, { method: body ? 'POST' : 'GET', redirect: 'manual', signal: signal ?? AbortSignal.timeout(10000), headers: body ? { 'content-type': 'application/json' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const res = await fetch(url, { method: body ? 'POST' : 'GET', redirect: 'manual', signal: signal ?? AbortSignal.timeout(10000), headers: body ? { 'user-agent': USER_AGENT, 'content-type': 'application/json' } : { 'user-agent': USER_AGENT }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!res.ok) {
     await res.body?.cancel();
     throw new WalletUpstreamStatus(res.status);
@@ -63,11 +68,17 @@ class WalletUpstreamStatus extends Error {
   constructor(readonly status: number) { super('upstream HTTP error'); }
 }
 let prices: { at: number; data: any } | null = null;
-async function quotes(signal: AbortSignal): Promise<any> {
-  if (prices && Date.now() - prices.at < 60000 && Object.values(prices.data).every((q: any) => { const age = Date.now() - q.last_updated_at * 1000; return age >= -30000 && age <= 120000; })) return prices.data;
+function usable(q: any): boolean {
+  if (!['eur', 'usd', 'gbp'].every(c => typeof q?.[c] === 'number' && Number.isFinite(q[c]) && q[c] > 0)) return false;
+  const age = Date.now() - q.last_updated_at * 1000;
+  return Number.isFinite(age) && age >= -30000 && age <= 120000;
+}
+// Freshness is required only for the ids this request prices; a cached body is re-checked for those ids too.
+async function quotes(signal: AbortSignal, needed: readonly string[]): Promise<any> {
+  if (prices && Date.now() - prices.at < 60000 && needed.every(id => usable(prices!.data[id]))) return prices.data;
   let data: any;
   try {
-    data = await getJson('https://api.coingecko.com/api/v3/simple/price?ids=ethereum,avalanche-2,solana,the-open-network,usd-coin&vs_currencies=eur,usd,gbp&include_last_updated_at=true', undefined, signal);
+    data = await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${QUOTE_IDS.join(',')}&vs_currencies=eur,usd,gbp&include_last_updated_at=true`, undefined, signal);
   } catch (error) {
     // Fixed event name and numeric status only; do not log wallet or provider payloads.
     if (error instanceof WalletUpstreamStatus) {
@@ -75,10 +86,9 @@ async function quotes(signal: AbortSignal): Promise<any> {
     }
     throw error;
   }
-  for (const id of ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin']) for (const c of ['eur', 'usd', 'gbp']) if (typeof data?.[id]?.[c] !== 'number' || !Number.isFinite(data[id][c]) || data[id][c] <= 0) throw new Error('quote');
-  for (const id of ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin']) {
-    const age = Date.now() - data[id].last_updated_at * 1000;
-    if (!Number.isFinite(age) || age < -30000 || age > 120000) throw new Error('stale quote');
+  for (const id of needed) {
+    if (!['eur', 'usd', 'gbp'].every(c => typeof data?.[id]?.[c] === 'number' && Number.isFinite(data[id][c]) && data[id][c] > 0)) throw new Error('quote');
+    if (!usable(data[id])) throw new Error('stale quote');
   }
   prices = { at: Date.now(), data };
   return data;
@@ -96,11 +106,10 @@ function fiatUnits(raw: string, quote: number): bigint {
   return units * digits * 10n ** BigInt(shift);
 }
 export async function walletBalance(r: WalletRequest) {
-  if (r.chain === 'robinhood') throw new Error('unavailable'); // Official docs expose testnet only; never price testnet money.
   const observedAt = Date.now(); // earliest local observation, not chain block time
   const signal = AbortSignal.timeout(12000);
   const rpcRead = (url: string, method: string, params: unknown[]) => rpc(url, method, params, signal);
-  let native: string, usdc = '0.000000', nativeSymbol: string, priceId: string;
+  let native: string, usdc = '0.000000', nativeSymbol: string, priceId: string, stableSymbol: 'USDC' | 'USDG' = 'USDC', stableId = 'usd-coin';
   if (r.chain === 'solana') {
     const url = 'https://api.mainnet-beta.solana.com';
     const b = await rpcRead(url, 'getBalance', [r.address, { commitment: 'finalized' }]);
@@ -120,16 +129,17 @@ export async function walletBalance(r: WalletRequest) {
     if (t?.ok !== true || typeof t.result !== 'string' || !/^\d{1,30}$/.test(t.result)) throw new Error('ton');
     native = amount(BigInt(t.result), 9); nativeSymbol = 'TON'; priceId = 'the-open-network';
   } else {
-    const [url, id, symbol, price, token] = EVM[r.chain];
+    const [url, id, symbol, price, token, stable, stableQuote] = EVM[r.chain];
     if (await rpcRead(url, 'eth_chainId', []) !== id) throw new Error('chain');
     native = amount(hex(await rpcRead(url, 'eth_getBalance', [r.address, 'latest'])), 18);
     usdc = amount(hex(await rpcRead(url, 'eth_call', [{ to: token, data: `0x70a08231${r.address.slice(2).padStart(64, '0')}` }, 'latest']), true), 6);
-    nativeSymbol = symbol; priceId = price;
+    nativeSymbol = symbol; priceId = price; stableSymbol = stable; stableId = stableQuote;
   }
-  const q = await quotes(signal);
+  const q = await quotes(signal, [priceId, stableId]);
   signal.throwIfAborted();
   if (Date.now() - observedAt > 12000) throw new Error('deadline'); const c = r.currency.toLowerCase();
-  const cents = (fiatUnits(native, q[priceId][c]) + fiatUnits(usdc, q['usd-coin'][c])) / 10n ** 98n;
+  const cents = (fiatUnits(native, q[priceId][c]) + fiatUnits(usdc, q[stableId][c])) / 10n ** 98n;
   if (cents > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('overflow');
-  return { chain: r.chain, currency: r.currency, balanceMinor: Number(cents), nativeSymbol, nativeAmount: native, usdcAmount: usdc, asOfIso: new Date(observedAt).toISOString() };
+  return { chain: r.chain, currency: r.currency, balanceMinor: Number(cents), nativeSymbol, nativeAmount: native, stableSymbol, // `usdcAmount` keeps its name for backward compatibility: it holds the chain's stable amount (USDG on Robinhood), labelled by `stableSymbol`.
+    usdcAmount: usdc, asOfIso: new Date(observedAt).toISOString() };
 }

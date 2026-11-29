@@ -1033,10 +1033,8 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         });
         item.prepend(chainIcon(c.id));
         item.style.cssText = 'display:flex;align-items:center;gap:12px;width:100%;margin:4px 0;text-align:left';
-        item.disabled = c.id === 'robinhood';
         sheet.append(item);
       }
-      sheet.append(el('p', 'ob-note', 'Robinhood Chain unavailable: no verified official mainnet RPC.'));
       sheet.append(btn('Close', 'chain-close', undefined, () => { chainPicker = false; focusAfter = 'choose-chain'; render(); }));
       sheet.addEventListener('cancel', event => { event.preventDefault(); chainPicker = false; focusAfter = 'choose-chain'; render(); });
       w.append(sheet);

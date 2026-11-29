@@ -37,10 +37,92 @@ it('accepts fresh confirmed zero only with complete balances and positive quotes
   }));
   expect(await walletBalance(input)).toMatchObject({ chain: 'ethereum', currency: 'EUR', balanceMinor: 0, nativeSymbol: 'ETH' });
 });
-it('does not call a testnet for Robinhood', async () => {
-  const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
-  await expect(walletBalance({ ...input, chain: 'robinhood' })).rejects.toThrow('unavailable');
-  expect(fetch).not.toHaveBeenCalled();
+const ALL_IDS = ['ethereum', 'avalanche-2', 'solana', 'the-open-network', 'usd-coin', 'global-dollar'];
+const nowS = () => Math.floor(Date.now() / 1000);
+function market(overrides: Record<string, unknown> = {}) {
+  const base = Object.fromEntries(ALL_IDS.map(id => [id, { eur: 1, usd: 1, gbp: 1, last_updated_at: nowS() }]));
+  const out: Record<string, unknown> = { ...base, ...overrides };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+const USDG = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
+function stubChain(opts: { chainId?: string; quotes?: Record<string, unknown>; stable?: unknown } = {}) {
+  const calls: { url: string; init: RequestInit; body?: any }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    const body = init.body ? JSON.parse(init.body as string) : undefined;
+    calls.push({ url, init, body });
+    if (url.includes('coingecko')) return Response.json(opts.quotes ?? market());
+    const m = body.method;
+    return Response.json({ jsonrpc: '2.0', id: 1, result: m === 'eth_chainId' ? (opts.chainId ?? '0x1237') : m === 'eth_call' ? (opts.stable ?? '0x' + (2500000).toString(16).padStart(64, '0')) : '0x' + (10n ** 18n).toString(16) });
+  }));
+  return calls;
+}
+async function fresh() { vi.resetModules(); return (await import('../src/onchain.ts')).walletBalance; }
+const rh = { ...input, chain: 'robinhood' } as const;
+describe('Robinhood Chain mainnet', () => {
+  it('calls only the mainnet RPC and checks chain ID 0x1237', async () => {
+    const calls = stubChain();
+    await (await fresh())(rh);
+    const rpcCalls = calls.filter(c => !c.url.includes('coingecko'));
+    expect(new Set(rpcCalls.map(c => c.url))).toEqual(new Set(['https://rpc.mainnet.chain.robinhood.com']));
+    expect(rpcCalls[0]!.body.method).toBe('eth_chainId');
+    expect(calls.every(c => !/testnet/i.test(c.url))).toBe(true);
+  });
+  it('fails closed on a wrong chain ID', async () => {
+    stubChain({ chainId: '0x1' });
+    await expect((await fresh())(rh)).rejects.toThrow('chain');
+  });
+  it('reads USDG from the official contract and prices it with global-dollar', async () => {
+    const calls = stubChain({ quotes: market({ ethereum: { eur: 2000, usd: 2000, gbp: 2000, last_updated_at: nowS() }, 'global-dollar': { eur: 0.5, usd: 1, gbp: 1, last_updated_at: nowS() }, 'usd-coin': { eur: 100, usd: 100, gbp: 100, last_updated_at: nowS() } }) });
+    const res = await (await fresh())(rh);
+    const call = calls.find(c => c.body?.method === 'eth_call')!;
+    expect(call.body.params[0].to).toBe(USDG);
+    expect(JSON.stringify(calls.map(c => c.body))).not.toMatch(/0xA0b86991|0x8335|0xaf88d0/i);
+    // 1 ETH * 2000 + 2.5 USDG * 0.5 EUR = 2001.25 EUR
+    expect(res).toMatchObject({ chain: 'robinhood', nativeSymbol: 'ETH', stableSymbol: 'USDG', usdcAmount: '2.500000', balanceMinor: 200125 });
+    expect(Object.keys(res).sort()).toEqual(['asOfIso', 'balanceMinor', 'chain', 'currency', 'nativeAmount', 'nativeSymbol', 'stableSymbol', 'usdcAmount']);
+  });
+  it('a missing USDG balance fails closed instead of becoming zero', async () => {
+    stubChain({ stable: '0x' });
+    await expect((await fresh())(rh)).rejects.toThrow();
+  });
+  it('labels the stablecoin USDC on Ethereum', async () => {
+    stubChain({ chainId: '0x1' });
+    expect(await (await fresh())(input)).toMatchObject({ stableSymbol: 'USDC' });
+  });
+});
+describe('quote freshness is per used asset', () => {
+  const stale = { eur: 1, usd: 1, gbp: 1, last_updated_at: nowS() - 3600 };
+  it.each([['stale', stale], ['missing', undefined]])('a %s quote for an unused asset does not break another chain', async (_n, q) => {
+    stubChain({ chainId: '0x1', quotes: market({ 'global-dollar': q, solana: q, 'the-open-network': q }) });
+    expect(await (await fresh())(input)).toMatchObject({ chain: 'ethereum' });
+  });
+  it('a cached response is re-checked for the ids a later request needs', async () => {
+    const calls = stubChain({ chainId: '0x1', quotes: market({ 'global-dollar': stale }) });
+    const w = await fresh();
+    await w(input);
+    stubChain({ quotes: market() }); // Robinhood now needs global-dollar; cache has it stale, so refetch.
+    const calls2 = (fetch as any).mock.calls;
+    expect(await w(rh)).toMatchObject({ chain: 'robinhood' });
+    expect(calls2.some((c: any[]) => String(c[0]).includes('coingecko'))).toBe(true);
+    expect(calls.length).toBeGreaterThan(0);
+  });
+  it('a stale quote for a USED asset still fails', async () => {
+    stubChain({ chainId: '0x1', quotes: market({ 'usd-coin': stale }) });
+    await expect((await fresh())(input)).rejects.toThrow('stale quote');
+    stubChain({ quotes: market({ 'global-dollar': stale }) });
+    await expect((await fresh())(rh)).rejects.toThrow('stale quote');
+  });
+});
+it('sends a fixed non-identifying User-Agent on every outbound request', async () => {
+  const calls = stubChain({ chainId: '0x1' });
+  await (await fresh())(input);
+  expect(calls.some(c => c.url.includes('coingecko'))).toBe(true);
+  for (const c of calls) {
+    const ua = (c.init.headers as Record<string, string>)['user-agent'];
+    expect(ua).toBe('two-cents-backend/1.0 (+https://github.com/IceFrosst/EvenRealities-Hackathon)');
+    expect(ua).not.toContain(address);
+  }
 });
 
 describe('wallet endpoint gates', () => {

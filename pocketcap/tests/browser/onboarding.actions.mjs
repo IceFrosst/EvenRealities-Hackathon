@@ -75,7 +75,7 @@ async function flow(browser, label, viewport, touch) {
   await page.route('**/v1/onchain/balance', route => {
     const { chain, address, currency } = route.request().postDataJSON();
     if (!CHAIN_LABELS.some(([id]) => id === chain) || !address || !['EUR', 'USD', 'GBP'].includes(currency)) throw new Error('Invalid wallet read contract');
-    return route.fulfill({ json: { chain, currency, nativeSymbol: chain === 'solana' ? 'SOL' : chain === 'ton' ? 'TON' : chain === 'avalanche' ? 'AVAX' : 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', balanceMinor: 150000, asOfIso: new Date().toISOString() } });
+    return route.fulfill({ json: { chain, currency, nativeSymbol: chain === 'solana' ? 'SOL' : chain === 'ton' ? 'TON' : chain === 'avalanche' ? 'AVAX' : 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', stableSymbol: chain === 'robinhood' ? 'USDG' : 'USDC', balanceMinor: 150000, asOfIso: new Date().toISOString() } });
   });
   const chooseChain = async id => {
     await page.getByTestId('choose-chain').click();
@@ -157,7 +157,7 @@ async function flow(browser, label, viewport, touch) {
   await page.click(T('onboarding-next'));
   c('focus on chain picker after validation', await focused('choose-chain'));
   await page.click(T('choose-chain'));
-  c('accessible chain modal with unavailable Robinhood', await page.getByRole('dialog', { name: 'Choose a chain' }).isVisible() && await page.isDisabled(T('chain-robinhood')));
+  c('accessible chain modal with Robinhood enabled', await page.getByRole('dialog', { name: 'Choose a chain' }).isVisible() && !(await page.isDisabled(T('chain-robinhood'))));
   c('seven chains listed', await page.locator('dialog [data-testid^="chain-"]:not([data-testid="chain-close"])').count() === 7);
   await page.click(T('chain-close'));
   await page.fill(T('wallet-address'), '0x123');
@@ -461,7 +461,7 @@ async function fitFlow(browser, scheme) {
   await page.route('**/v1/onchain/balance', route => {
     const { chain, address, currency } = route.request().postDataJSON();
     if (!CHAIN_LABELS.some(([id]) => id === chain) || !address || !['EUR', 'USD', 'GBP'].includes(currency)) throw new Error('Invalid wallet read contract');
-    return route.fulfill({ json: { chain, currency, nativeSymbol: chain === 'solana' ? 'SOL' : chain === 'ton' ? 'TON' : chain === 'avalanche' ? 'AVAX' : 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', balanceMinor: 150000, asOfIso: new Date().toISOString() } });
+    return route.fulfill({ json: { chain, currency, nativeSymbol: chain === 'solana' ? 'SOL' : chain === 'ton' ? 'TON' : chain === 'avalanche' ? 'AVAX' : 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', stableSymbol: chain === 'robinhood' ? 'USDG' : 'USDC', balanceMinor: 150000, asOfIso: new Date().toISOString() } });
   });
   const chooseChain = async id => {
     await page.getByTestId('choose-chain').click();
