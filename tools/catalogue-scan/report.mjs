@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { md } from "../field-watch/lib.mjs";
+import { md } from "./lib.mjs";
 import { BRING_YOUR_OWN_KEY, GROUPS, PAID, WRITES } from "./themes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));

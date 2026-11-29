@@ -20,7 +20,7 @@ for f in README.md ARCHITECTURE.md LICENSE package.json SPEC.md .gitignore; do
   [ -f "$SRC/$f" ] && cp "$SRC/$f" "$DEST/$f"
 done
 
-# Brand assets only (excludes docs/catalogue, docs/field, docs/research, FIELD_WATCH)
+# Brand assets only (excludes docs/catalogue, docs/research)
 [ -d "$SRC/docs/brand" ] && cp -R "$SRC/docs/brand" "$DEST/docs/brand"
 
 # Product packages: pocketcap/, backend/, relay/

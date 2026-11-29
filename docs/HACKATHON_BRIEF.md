@@ -152,5 +152,4 @@ Questions go to the Q&A tab on the hackathon page, or the community channel anno
 
 ## What already exists
 
-- Builds other teams have submitted, with track and app concentration, refreshed daily: [FIELD_WATCH.md](FIELD_WATCH.md)
 - Apps already published in the Even Hub catalogue, by track: [EVEN_HUB_CATALOGUE.md](EVEN_HUB_CATALOGUE.md)

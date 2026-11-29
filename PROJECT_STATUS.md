@@ -15,6 +15,9 @@ _Last updated: 2026-11-29_
 - Home's spending card shows a rolling seven days ending today. Nonzero amounts sit directly above their own bars with the home-currency symbol; zero days only show their weekday and baseline. Verified at desktop/mobile widths in light and dark. There is no large weekly total, generic caption, or selected-day row. The chart never apportions undated category spending or substitutes sample debits for a connected source. It labels missing/partial card coverage and masks both amounts and bar sizes in privacy mode. The monthly Spending calendar remains separate. Verified with typecheck/build, 116 focused tests, 646 shell and 369 mocked ether.fi browser assertions, plus visual inspection on mobile and desktop.
 - Validation: independent review accepted, app typecheck/build and 133 focused tests passed, plus the desktop/mobile shell, phone, billing and speech browser checks. Live charges and production are unchanged. Next: finish the separate onboarding flow and verify Stripe's test-card completion in a regular browser.
 
+## Field watch removed (2026-11-29)
+- Owner decision: the daily field watch (`tools/field-watch/`, `docs/FIELD_WATCH.md`, `docs/field/`) and its systemd timer are deleted. `tools/catalogue-scan` stays; its shared helper moved to `tools/catalogue-scan/lib.mjs`.
+
 ## Production deploy (2026-11-29, owner "deploy prod")
 - `two-cents-backend` runs `main` at `38aeed7` (version `b0262e86`): `PLAN_GATE=1`, `CHAT_ENABLED=1`, `STT_SERVER_KEY_ENABLED=1`, Stripe **test mode**. The Stripe test secret was set on the production Worker first (secret names now: `ETHERFI_RELAY_SECRET`, `OPENROUTER_API_KEY`, `STRIPE_SECRET_KEY`), so the gate really applies.
 - Live checks on production: `/health` shows chat + billing (test, planRequired, 14-day trial, $2); `/v1/interpret` and `/v1/stt` return 402 `plan_required` without a plan; Checkout session creation works; with a Stripe test-mode trial subscription (made by API, then cancelled and deleted) `/v1/interpret` parsed "coffee 4 euros", `/v1/explain` and `/v1/chat` (live-labelled data) answered through OpenRouter in about 1 s. Voice reached the upstream transcriber (a tone returned `no_text`); real speech was not tested (no TTS here), nor card entry or the portal.
@@ -60,9 +63,6 @@ _Last updated: 2026-11-29_
   - `docs/HACKATHON_BRIEF.md`: tracks, prizes, schedule, judging weights, submission requirements, rules, G2 platform constraints, setup steps.
   - `docs/HACKATHON_QA.md`: organizer answers from all 17 Q&A threads, plus the questions still unanswered.
 - `docs/EVEN_HUB_CATALOGUE.md`: the 980 published G2 apps counted by track, with reviewed findings (see "Catalogue scan" below).
-- Field watch (`tools/field-watch/`): reads the DoraHacks builds list, writes `docs/FIELD_WATCH.md` (track, app and theme concentration, new builds, overlap with our idea, trend) and `docs/field/*.json`, commits and pushes on `main`.
-  - Scheduled on the main PC as systemd user timer `er-field-watch.timer`, daily at 09:00 Vilnius time. Stops doing anything after Dec 1 (end of judging).
-  - It uses the pi agent's visible Chrome. If DoraHacks shows a human check it waits 3 minutes for someone to solve it, then gives up for that run and marks the report as failed. It never solves the check itself.
 
 - **ChatGPT-plan mode:** The three-seat [local OAuth design](docs/research/TWO_CENTS_SIWC_SPEC.md) is accepted for offline implementation. The current app does not yet invoke the real provider. WSL process preflight passed; system-browser loopback, plan eligibility, and an owner-operated live check remain open. This does not change the separate Revolut testing requirement.
 
@@ -71,8 +71,6 @@ _Last updated: 2026-11-29_
 - **Phone companion redesign (2026-11-26, merged):** neutral light/graphite theme separate from the green G2 lens, cash logging first, settings collapsed. Verified Neon review passed; 138 focused tests and a 133-check desktop/mobile walkthrough (keyboard, touch, contrast) passed.
 
 ## Validation
-- `node --test tools/field-watch/lib.test.mjs tools/catalogue-scan/report.test.mjs`: 14 of 14 pass.
-- Field watch: live runs on 2026-11-23 and 2026-11-24 read 26 builds, matching the page counter; the systemd service ran end to end (browser start, scrape, commit, push).
 - Catalogue report: generated from data, with pattern tests for look-alike words. Counts in its tables are keyword matches and are labelled as such.
 - PocketCap has TypeScript and Vite build gates plus a client secret-pattern test; no standalone lint script. The M8 draft passes typecheck, keyless build, 18 M1 tests and 125 audit fixture tests. A clean clone of M8 commit `d8ee328` passed all ten rehearsal steps: install, typecheck, build and seven milestone test suites. The real-repo audit is intentionally separate and fails on eight missing owner inputs and IA-03 through IA-07.
 - Browser UX changes passed typecheck, the keyless build, focused Vitest gates, and live desktop/mobile checks of checkout, shared Save/Recheck, cash, locale fixtures and keyless/mock speech. Actual desktop and mobile screenshots were inspected. This is not a physical-hardware or screen-reader validation. Submission audit checks a–e remain green. The owner confirmed the Two Cents name and that no project work predates November 23, 2026. Six owner inputs remain missing; the invariant gate is unchanged. The new name was verified in desktop/mobile browser screenshots and packaged locally with the existing EvenHub package ID.
@@ -112,7 +110,6 @@ _Last updated: 2026-11-29_
 - Architecture council (`.pi/architecture-council.json`) is accepted with explicit owner waiver of the deferred Claude (`claude-fable-5-2`) seat (OpenAI `gpt-6.1-sol` and verified Gemini `gemini-4-neon:high` completed; `SPEC.md` and `.pi/INVARIANTS.md` synthesized; DP-1 & DP-2 passed).
 - Not confirmed here whether the owner has registered for the hackathon on DoraHacks.
 - The submission repo must be public. This repo is private and the whole-repository scan flagged 62 personal-data or machine-detail findings outside PocketCap. Prefer a fresh PocketCap-only public export, but do not create or publish it without owner approval. Next: settle the public export scope, required owner disclosures and demo recording. For the simulator, investigate touchpad Save and retest microphone capture with a Windows input device; keep the demo keyless or mock-only.
-- The field watch only runs while the main PC and WSL are up; a missed 09:00 run happens at the next start.
 - App and theme detection reads only each build's title, short description and tags, so it undercounts. Open a build's page before ruling out overlap.
 - The DoraHacks page can change (more sponsor prizes, Q&A answers). The brief is a snapshot; re-check before submitting.
 
@@ -131,5 +128,4 @@ _Last updated: 2026-11-29_
 3. **Data-source roadmap (owner decision 2026-11-26):** the hackathon build ships read-only ether.fi (balance, card transactions, 90-day connection), Bitpanda Card, Coinbase and Bybit Card connectors plus the public wallet address. Gnosis Pay is rejected: its login token can freeze or void cards, its terms restrict unapproved third-party apps, and consumer cards end 20 Dec 2026. **Enable Banking (Swedbank, SEB, Luminor, Revolut, Paysera) is post-hackathon roadmap,** to widen reach if first users show traction. Its free restricted mode only reads the developer's own linked accounts, so testers and judges cannot use it; public use needs a company, KYB and a contract. Research: Neon run `8c611654`.
 4. Evaluate provider-supported read-only Revolut testing for judges and users without business verification. Distinguish sandbox, own-account testing, and multi-tester real-account access. Verify consent, isolation, freshness, pending visibility, settlement lag, and deduplication. Get explicit owner approval before account actions or live banking access.
 5. Prove the simulator decision and cash-confirmation loop with synthetic data; test language accuracy/latency and compare chart variants.
-6. Add PocketCap overlap terms to `tools/field-watch/our-idea.json` when the scope is accepted.
 7. DoraHacks Details, Tracks, Announcements, Builds and Q&A re-checked Nov 24 evening. No PocketCap ruling found. The Nov 29 deadline is unchanged. Simulator mic input is supported per Even Hub docs.

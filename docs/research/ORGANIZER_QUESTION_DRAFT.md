@@ -2,7 +2,7 @@
 
 Prepared 2026-11-24. Nothing has been posted or sent. The owner decides whether and where to send it.
 
-**Where to send it.** The Q&A tab on the hackathon page is public, and other teams read it (this repo's field watch reads theirs). The full version below describes most of the idea. Two options:
+**Where to send it.** The Q&A tab on the hackathon page is public, and other teams read it. The full version below describes most of the idea. Two options:
 
 - **Private (recommended):** the "Message" button next to TVM Ventures on the hackathon page sends a direct message to the organizer. An organizer told another team "We sent you a DoraHacks message", so they do use it.
 - **Public:** post only the short version, which gives away much less.

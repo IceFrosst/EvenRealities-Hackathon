@@ -1,4 +1,4 @@
-// Pure helpers for the field watch: classification, snapshot merge, report.
+// Shared helpers for the catalogue scan (formatting, classification). The daily field watch that first used them was removed on 2026-11-29.
 // No I/O here, so everything is unit-testable (see lib.test.mjs).
 
 export const TRACKS = ["Messaging & News", "Crypto & DeFi", "Exchanges & Stocks", "AI Assistants & Work"];

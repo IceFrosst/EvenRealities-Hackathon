@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { APPS } from "../field-watch/lib.mjs";
+import { APPS } from "./lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(resolve(here, "..", ".."), "docs", "catalogue");
