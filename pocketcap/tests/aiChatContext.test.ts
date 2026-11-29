@@ -93,7 +93,7 @@ it('projects attributed wallet balance into chat without addresses or fixture fa
   const current = new Date().toISOString();
   let bank: ChatContextInput['bank'] = null;
   const wallet = new WalletSource({ setLiveBank: value => { bank = value; } }, () => 'EUR', () => {});
-  vi.stubGlobal('fetch', async () => Response.json({ chain: 'base', currency: 'EUR', balanceMinor: 12345, nativeSymbol: 'ETH', nativeAmount: '1.000000000000000000', usdcAmount: '0.000000', asOfIso: current }));
+  vi.stubGlobal('fetch', async () => Response.json({ chain: 'base', currency: 'EUR', balanceMinor: 12345, nativeSymbol: 'ETH', nativeAmount: '1.000000000000000000', usdcAmount: '0.000000', stableSymbol: 'USDC', asOfIso: current }));
   try {
     await wallet.connect('base', '0x1111111111111111111111111111111111111111');
     const context = buildChatContext({ ...input(), nowIso: current, realAccountPresent: true, allowSyntheticFixtures: true, bank: wallet.matches(bank) ? bank : null });

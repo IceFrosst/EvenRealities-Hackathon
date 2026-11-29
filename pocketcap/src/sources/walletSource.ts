@@ -41,7 +41,7 @@ export class WalletSource {
       if (gen !== this.generation || currency !== this.currency() || !this.bank.owns()) return false;
       this.verifiedAt = balance.asOfIso;
       this.bank.setLiveBank({ ownCents: balance.balanceMinor, fetchedAtIso: balance.asOfIso, sample: false, currency });
-      this.text = `Estimated ${currency} ${(balance.balanceMinor / 100).toFixed(2)} · native coin and tracked USDC only. Other assets excluded; bills and goals remain sample. Address not saved.`;
+      this.text = `Estimated ${currency} ${(balance.balanceMinor / 100).toFixed(2)} · native coin and tracked ${balance.stableSymbol} only. Other assets excluded; bills and goals remain sample. Address not saved.`;
       this.emit(); return true;
     } catch (error) {
       if (gen !== this.generation || currency !== this.currency() || !this.bank.owns()) return false;

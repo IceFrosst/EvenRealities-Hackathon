@@ -900,7 +900,7 @@ export default {
       const capped = await dailyCap(env2, cors, 'connect');
       if (capped) return capped;
       try { return json(200, await walletBalance(input), cors); }
-      catch { return json(input.chain === 'robinhood' ? 503 : 502, { error: 'balance_unavailable' }, cors); }
+      catch { return json(502, { error: 'balance_unavailable' }, cors); }
     }
     const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);
     if (cn) {

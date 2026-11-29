@@ -144,7 +144,7 @@ export const COPY = Object.freeze({
   tonWorkchain: 'Only basechain (workchain 0) TON wallet addresses are supported.',
   tonZero: 'That is the all-zero TON address, not a wallet. Enter your TON wallet address.',
   walletNotice:
-    'Estimated fiat value of native coin and tracked USDC only; other tokens, NFTs and positions are excluded. Bills and goals remain sample data. Address held only for this session.',
+    'Estimated fiat value of native coin and the tracked stablecoin only (USDC, or USDG on Robinhood Chain); other tokens, NFTs and positions are excluded. Bills and goals remain sample data. Address held only for this session.',
   goalTitle: 'Save toward a goal',
   goalBody: 'Optional. Name it and set an amount. Add or change it later in Settings.',
   goalNamePlaceholder: 'e.g. New laptop',

@@ -159,7 +159,7 @@ async function walk({ page, viewport }) {
   await page.click(T('choose-chain'));
   await page.getByRole('dialog', { name: 'Choose a chain' }).waitFor();
   await page.click(T('chain-base'));
-  await page.route('**/v1/onchain/balance', route => route.fulfill({ json: { chain: 'base', currency: 'EUR', nativeSymbol: 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', balanceMinor: 55000, asOfIso: new Date().toISOString() } }));
+  await page.route('**/v1/onchain/balance', route => route.fulfill({ json: { chain: 'base', currency: 'EUR', nativeSymbol: 'ETH', nativeAmount: '1.0', usdcAmount: '0.000000', stableSymbol: 'USDC', balanceMinor: 55000, asOfIso: new Date().toISOString() } }));
   await page.fill(T('wallet-address'), ADDR);
   await layout(page, check, 'first run wallet');
   await page.focus(T('wallet-address'));
