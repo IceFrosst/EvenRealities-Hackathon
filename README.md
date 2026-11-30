@@ -52,7 +52,7 @@ Screenshots of the live demo's lens simulator on sample data, 2026-11-30. AI wor
 | You do | The lens shows |
 |---|---|
 | Ask "headphones for $150" (foreign price) | <img src="docs/media/lens-ai-no-fx.png" alt="NO · $150 ≈ €137.69 / $150 is about €137.69, exceeding your €50 safe-to-spend balance. / Tap: Save for later" width="420"> |
-| Ask "headphones for 150 euros" | <img src="docs/media/lens-ai-no.png" alt="NO · €150 / The headphones exceed your €50 safe-to-spend balance. / Tap: Save for later. There is no €20 limit any more." width="420"> |
+| Ask "headphones for 150 euros" | <img src="docs/media/lens-ai-no.png" alt="NO · €150 / The headphones exceed your €50 safe-to-spend balance. / Tap: Save for later" width="420"> |
 | Tap to save the NO | <img src="docs/media/lens-ai-saved.png" alt="NO · €150 / The headphones exceed your €50 safe-to-spend balance. / Saved for later" width="420"> |
 | Ask "groceries 18.50" | <img src="docs/media/lens-ai-yes.png" alt="YES · €18.50 / It fits your safe-to-spend balance and grocery limit, though it exceeds one day's allowance. / Hold to ask again" width="420"> |
 | Say "seventy five euros for shoes" | <img src="docs/media/lens-ai-spoken.png" alt="NO · €75 / The shoes cost €25 more than your €50 safe-to-spend balance. / Tap: Save for later" width="420"> |
@@ -150,9 +150,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the module map, the egress matrix and
 
 ---
 
-
----
-
 ## For reviewers (human or AI)
 
 ### Where to look first
@@ -169,22 +166,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the module map, the egress matrix and
 | Claims with evidence links | `pocketcap/claims.json`, `pocketcap/README.md` |
 
 Worker routes (from `backend/src/index.ts`): `GET /health`, `POST /v1/interpret`, `/v1/personalise`, `/v1/explain`, `/v1/afford`, `/v1/chat` (enabled by `CHAT_ENABLED=1`), `/v1/stt`, `GET /v1/fx/rates`, `/v1/billing/{config,checkout,confirm,status,cancel,portal}`, `/v1/etherfi/{register,token,refresh,balance,transactions}`, `/v1/onchain/balance`, `/v1/connect/{bitpanda,coinbase,bybit}/{verify,balances,transactions}`.
-
-### Verify it yourself
-
-Requirements: Node.js 22+ and npm.
-
-```bash
-npm run install:all   # installs pocketcap/ and backend/
-npm run typecheck     # both packages; passes
-npm run build         # builds pocketcap/dist; run this before the app tests
-npm run test:backend  # 16 files, 907 tests; all pass
-npm run test:app      # 74 files, 2,848 tests; see the known failures below
-npm run dev           # local demo at http://localhost:5173/#/demo
-npm --prefix backend run dev   # Worker locally via Wrangler
-```
-
-Counts: `find pocketcap/tests -name '*.test.ts' | wc -l` gives 74 and `find backend/test -name '*.test.ts' | wc -l` gives 16. Without `npm run build`, four more bundle-scan tests fail because `pocketcap/dist/` does not exist.
 
 ### Verify it yourself
 
@@ -213,9 +194,6 @@ One test fails, as found on a full Linux run on 2026-11-30 (counts above):
 - `PROJECT_STATUS.md` is a long working log kept by the owner. Treat this README as the current summary; test counts in the log were true on the date written and have since changed.
 - `SPEC.md` is the original M1 to M8 design under the old codename PocketCap. `.pi/` holds internal planning and review records. `run-eval.sh` and `tools/` are owner scripts for offline evaluation experiments and a catalogue scan; the app does not need them.
 - `pocketcap/README.md` was written for an earlier synthetic-only build (it says provider routes are mocks). Where it differs from this file, this file and `ARCHITECTURE.md` are newer.
-
----
-
 
 ---
 
