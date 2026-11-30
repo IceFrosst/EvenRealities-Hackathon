@@ -1,6 +1,26 @@
 # Project status
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-11-30_
+
+## Owner to-do (main PC, when back home)
+
+Added 2026-11-30. Both need the owner in person (microphone, bank login); an agent cannot do them alone.
+
+1. **Speech test with a real voice.** Real speech has never been tested (README, Honest limits).
+   - Open the live demo in Chrome, then in one other browser. Say each phrase and note what was heard against what was said: "headphones for 150 euros", "groceries 18.50", "coffee 4 euros", one phrase with no price.
+   - The demo microphone button, the spending session ("tonight, fifty euros", "drinks, twelve") and voice personalisation ("raise my dining limit to 200 euros") are on branches `feat/demo-voice`, `feat/spending-session` and `feat/personalise-backend` until merged. Test those phrases too once they are live.
+   - Test the app's own voice route (`/v1/stt`) once with the plan trial or an own key: hold to speak in the phone app.
+   - If G2 glasses are at hand: hold the temple or ring and repeat two phrases.
+   - Record the results here and update the "Real speech" line in the README limits. A failed phrase is a result too.
+2. **Connect the owner's own Revolut through Enable Banking (read-only).**
+   - Enable Banking has a free restricted mode: register, create an application, and activate it by linking your own bank accounts. It then returns only those linked accounts. Testers and judges cannot connect theirs; that needs a company, a contract and business verification (see `docs/research/TWO_CENTS_REVOLUT_TESTING.md`).
+   - Their Lithuania documentation covers the Revolut approval flow. Check Swedbank, SEB, Luminor and Paysera on their bank list before relying on them.
+   - Request account information only, no payment permission. Prefer a secondary account or pocket with a small balance. Hide the IBAN and name in any recording.
+   - Registration and the bank approval need the owner's own login and phone. Store the application keys in 1Password, never in the repo.
+   - The connector in the app is not built yet. Ask the agent to start it once the application is active; the design limits are in `docs/research/TWO_CENTS_REVOLUT_TESTING.md`.
+   - Goal: a verdict that runs on a live read-only balance from a real current account, in place of sample data or crypto sources.
+
+Related: an enquiry about partner test access was sent to Salt Edge on 2026-11-30. Waiting for a reply.
 
 ## Wallet balances on all seven networks (2026-11-30, deployed)
 - Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.
