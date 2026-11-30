@@ -11,10 +11,15 @@ The purchase answer is **AI-first**. When an AI route is available (the demo AI 
 ```text
 Spoken / Typed Purchase ("headphones for $150")
         │
+        ├── snapshot stale (older than its freshness window)? ── yes ──► NO /v1/afford call; the engine's card shows
+        │      (REFRESH · "Data uncertain: refresh first" for a purchase it could afford). A data PRECONDITION, not a veto
+        │      of an AI answer: a verdict on numbers known to be out of date is not an AI judgement call.
+        │
         ├── AI route available? ── yes ──► POST /v1/afford (ONE call; no /v1/interpret, no /v1/explain first)
         │      • Model: openai/gpt-6.1-terra, reasoning none (OPENROUTER_AFFORD_MODEL); BYOK keeps its own pinned model
         │      • Sends: the question + a bounded budget summary (safe to spend, daily allowance, days to payday,
-        │        bills, goals, limits, optional note) + live FX rates when the question names another currency
+        │        bills, goals, limits (each with its label and the words it covers) + itemCategory (the purchase category as the on-device
+        │        matcher read it when confident, else null; a category limit applies only to that category), optional note) + live FX rates when the question names another currency
         │      • Reply: verdict, lensLine, explanation, parsedAmountMinor, itemLabel, quotedPrice (strict schema)
         │      • Foreign price: the model converts with the ECB rates the Worker adds, decides on the converted
         │        amount and shows both ("NO · $150 ≈ €138"); no rates -> it asks for the price in the home currency

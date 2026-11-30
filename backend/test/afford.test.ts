@@ -2,7 +2,7 @@ import { describe,it,expect,vi,afterEach } from 'vitest';
 import { SYNTHETIC_SESSION_SNAPSHOT as appSample } from '../../pocketcap/src/engine/index.ts';
 import { AFFORD_SAMPLE_NAMES, isSampleProfile, validateAfford, validateAffordReply, extractAffordJson, fxForModel, mentionsForeignCurrency, AFFORD_SYSTEM_PROMPT, type AffordRequest, type AffordReply } from '../src/afford.ts';
 import { OPENROUTER_AFFORD_MODEL, OPENROUTER_MODEL } from '../src/shared/providers.mjs';
-const request:AffordRequest={version:1,provider:'openrouter',question:'Can I buy coffee for €5?',locale:'en',context:{homeCurrency:'EUR',source:'sample',safeToSpendMinor:1000,dailyAllowanceMinor:100,daysUntilPayday:5,paydayDate:'2026-07-01',upcomingBills:[],goals:[],limits:[],spendingNote:''}};
+const request:AffordRequest={version:1,provider:'openrouter',question:'Can I buy coffee for €5?',locale:'en',context:{homeCurrency:'EUR',source:'sample',safeToSpendMinor:1000,dailyAllowanceMinor:100,daysUntilPayday:5,paydayDate:'2026-07-01',upcomingBills:[],goals:[],limits:[],itemCategory:null,spendingNote:''}};
 const reply:AffordReply={version:1,verdict:'YES',lensLine:'Within budget',explanation:'This fits your available budget.',parsedAmountMinor:500,itemLabel:'coffee',quotedPrice:null};
 describe('afford boundary',()=>{
  it('accepts exact live and sample shapes',()=>{expect(validateAfford(request,{provider:'openrouter'})).toEqual(request);expect(validateAfford({...request,context:{...request.context,source:'live'}},{provider:'openrouter'})).not.toBeNull();});
@@ -31,13 +31,15 @@ it('route bounds body and requires origin, credentials, rate gate and hosted pla
 });
 it.each(['0x'+'a'.repeat(40),'EQ'+'a'.repeat(46),'0:'+'a'.repeat(64),'7'+'a'.repeat(43)])('rejects address-bearing upstream fields %s',async(address)=>{
  const fetch=vi.spyOn(globalThis,'fetch');
- for(const field of ['question','note','bill','goal','limit']){
+ for(const field of ['question','note','bill','goal','limit','limitlabel','covers']){
  const r=structuredClone(request);
  if(field==='question')r.question=address;
  if(field==='note')r.context.spendingNote=address;
  if(field==='bill')r.context.upcomingBills=[{name:address,dueDate:'2026-12-01',amountMinor:1}];
  if(field==='goal')r.context.goals=[{name:address,targetMinor:1,savedMinor:0}];
- if(field==='limit')r.context.limits=[{category:address,remainingMinor:1,period:'month'}];
+ if(field==='limit')r.context.limits=[{category:address,label:'x',covers:[],remainingMinor:1,period:'month'}];
+ if(field==='limitlabel')r.context.limits=[{category:'dining',label:address,covers:[],remainingMinor:1,period:'month'}];
+ if(field==='covers')r.context.limits=[{category:'dining',label:'Dining',covers:[address],remainingMinor:1,period:'month'}];
  expect(validateAfford(r,{provider:'openrouter'})).toBeNull();
  const res=await worker.fetch(post('/v1/afford',r,{'x-user-ai-provider':'openrouter','x-user-ai-key':`sk-or-v1-${'a'.repeat(64)}`}),makeEnv());
  expect(res.status).not.toBe(200);
@@ -131,13 +133,36 @@ describe('demo cap bypass',()=>{
   expect(res.status).toBe(200);expect(calls).toEqual(['demo']);
  });
  it('claimed sample data with personal names or a note is not the demo branch: 402 without a plan, no demo counter',async()=>{
-  for(const ctx of [{spendingNote:'rent is due'},{upcomingBills:[{name:'My landlord',dueDate:'2026-12-01',amountMinor:1}]},{goals:[{name:'Trip to Japan',targetMinor:1,savedMinor:0}]},{limits:[{category:'vet bills',remainingMinor:1,period:'month' as const}]}]){
+  for(const ctx of [{spendingNote:'rent is due'},{upcomingBills:[{name:'My landlord',dueDate:'2026-12-01',amountMinor:1}]},{goals:[{name:'Trip to Japan',targetMinor:1,savedMinor:0}]},{limits:[{category:'vet bills',label:'Vet',covers:[],remainingMinor:1,period:'month' as const}]}]){
    calls.length=0;
    const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({}));
    const res=await worker.fetch(post('/v1/afford',{...request,context:{...request.context,...ctx}}),env());
    expect(res.status).toBe(402);expect(f).not.toHaveBeenCalled();expect(calls).not.toContain('demo');
    f.mockRestore();
   }
+ });
+ it('limit labels, covers and itemCategory are validated strictly',()=>{
+  const ok={category:'dining',label:'Dining',covers:['coffee','lunch'],remainingMinor:100,period:'month' as const};
+  const withCtx=(c:Record<string,unknown>)=>({...request,context:{...request.context,...c}});
+  const v=(r:unknown)=>validateAfford(r,{provider:'openrouter'});
+  expect(v(withCtx({limits:[ok],itemCategory:'electronics'}))).not.toBeNull();
+  expect(v(withCtx({limits:[ok],itemCategory:null}))).not.toBeNull();
+  const {label:_l,...noLabel}=ok;const {covers:_c,...noCovers}=ok;
+  expect(v(withCtx({limits:[noLabel]}))).toBeNull();
+  expect(v(withCtx({limits:[noCovers]}))).toBeNull();
+  expect(v(withCtx({limits:[{...ok,extra:1}]}))).toBeNull();
+  expect(v(withCtx({limits:[{...ok,covers:'coffee'}]}))).toBeNull();
+  expect(v(withCtx({limits:[{...ok,covers:Array(9).fill('a')}]}))).toBeNull();
+  expect(v(withCtx({limits:[{...ok,covers:[1]}]}))).toBeNull();
+  expect(v(withCtx({limits:[{...ok,label:'x'.repeat(61)}]}))).toBeNull();
+  const {itemCategory:_i,...noItem}=request.context as Record<string,unknown>;
+  expect(v({...request,context:noItem})).toBeNull();
+  for(const bad of [undefined,5,'',' ','Electronics','x'.repeat(61),'a b','0x'+'a'.repeat(40)])expect(v(withCtx({itemCategory:bad}))).toBeNull();
+ });
+ it('the prompt scopes a category limit to the matching category and itemCategory',()=>{
+  expect(AFFORD_SYSTEM_PROMPT).toMatch(/applies ONLY when the purchase belongs to that category/);
+  expect(AFFORD_SYSTEM_PROMPT).toMatch(/itemCategory/);
+  expect(AFFORD_SYSTEM_PROMPT).toMatch(/unsure do NOT apply a category limit/);
  });
  it('the sample allowlist equals the app sample fixture',()=>{
   expect([...AFFORD_SAMPLE_NAMES.bills].sort()).toEqual(appSample.recurringBills.map(b=>b.label).sort());

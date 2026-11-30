@@ -334,3 +334,37 @@ describe('client reply validation', () => {
     await expect(good(req, new AbortController().signal, true)).resolves.toMatchObject({ verdict: 'NO' });
   });
 });
+
+describe('limits are scoped to the purchase category; stale data never reaches the model', () => {
+  it('headphones: itemCategory electronics and every limit carries label + covers', async () => {
+    const client = vi.fn(async (_r: any, _s?: AbortSignal) => reply());
+    const { session } = await setup(client);
+    await session.submitTranscript('headphones for 150 euros');
+    const ctx = client.mock.calls[0]![0].context;
+    expect(ctx.itemCategory).toBe('electronics');
+    const d = ctx.limits.find((l: any) => l.category === 'discretionary');
+    expect(d).toMatchObject({ label: 'Treats & fun', remainingMinor: 2000 });
+    expect(d.covers).toEqual(expect.arrayContaining(['gift', 'treat', 'fun', 'snack']));
+    for (const l of ctx.limits) expect(Object.keys(l).sort()).toEqual(['category', 'covers', 'label', 'period', 'remainingMinor']);
+  });
+  it('a gift is read as discretionary; an unknown item is null', async () => {
+    const client = vi.fn(async (_r: any, _s?: AbortSignal) => reply());
+    const { session } = await setup(client);
+    await session.submitTranscript('birthday gift 25 euros');
+    expect(client.mock.calls[0]![0].context.itemCategory).toBe('discretionary');
+    await session.submitTranscript('a zorblax for 30 euros');
+    expect(client.mock.calls[1]![0].context.itemCategory).toBeNull();
+  });
+  it('a stale snapshot makes no /v1/afford call and shows the engine REFRESH card', async () => {
+    const client = vi.fn(async (_r: any, _s?: AbortSignal) => reply());
+    const state = new SyntheticSessionState();
+    const { controller, session, interpret } = await setup(client, { state });
+    state.applySyntheticChange('GO_STALE');
+    const v = await session.submitTranscript('coffee for 3 euros');
+    expect(client).not.toHaveBeenCalled();
+    expect(interpret).not.toHaveBeenCalled();
+    expect(v.result?.decision).toBe('REFRESH_REQUIRED');
+    expect(v.aiAnswer).toBeFalsy();
+    expect(lens(controller)[0]).toMatch(/^REFRESH/);
+  });
+});

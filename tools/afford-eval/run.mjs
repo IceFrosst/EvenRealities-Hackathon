@@ -1,8 +1,15 @@
-// Usage: USER_AI_KEY=... node --experimental-strip-types tools/afford-eval/run.mjs [--dry] [--limit N]
+// Usage: USER_AI_KEY=... node --experimental-transform-types tools/afford-eval/run.mjs [--dry] [--limit N]
 // Calls the shipped affordUpstream (backend/src/afford.ts); a fetch tap captures the RAW model text (affordUpstream
 // (the shipped affordUpstream no longer applies any deterministic guard: the model answer is validated here for scoring). No key is ever logged.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { AsyncLocalStorage } from 'node:async_hooks';
 import { affordUpstream, validateAffordReply, extractAffordJson } from '../../backend/src/afford.ts';
+import { readItemCategory } from '../../pocketcap/src/app/afford.ts';
+import { ENGLISH_CATEGORY_LEXICON, isKnownCategoryId } from '../../pocketcap/src/checkout/categories.ts';
+import { CATEGORY_DISPLAY } from '../../pocketcap/src/phone/copy.ts';
+import { SYNTHETIC_SESSION_SNAPSHOT } from '../../pocketcap/src/engine/index.ts';
+// cases.json is frozen and predates limit labels / itemCategory: enrich the context here exactly as the app now builds it
+// (label + covers per limit, itemCategory from the app's own on-device category matcher; English questions only).
+const enrich = (ctx, c) => ({ ...ctx, limits: ctx.limits.map(l => ({ category: l.category, label: CATEGORY_DISPLAY[l.category] ?? l.category, covers: isKnownCategoryId(l.category) ? ENGLISH_CATEGORY_LEXICON[l.category].slice(0, 8) : [], remainingMinor: l.remainingMinor, period: l.period })), itemCategory: c.locale === 'en' ? readItemCategory(c.question, SYNTHETIC_SESSION_SNAPSHOT) : null });
 const dir = new URL('./', import.meta.url);
 const args = process.argv.slice(2), dry = args.includes('--dry'), li = args.indexOf('--limit');
 // --cases <file>: an alternative case file (e.g. fx-cases.json, cases may carry `fx: {USD:'0.925926'}` = the rate passed to the model and
@@ -59,7 +66,7 @@ const PACE = 3500; let gate = Promise.resolve();
 const paced = () => { const p = gate.then(() => new Promise(r => setTimeout(r, PACE))); gate = p; return p; };
 async function callOnce(c) {
   await paced();
-  const rec = {}; const req = { version: 1, provider: 'openrouter', question: c.question, locale: c.locale, context: contexts[c.context] };
+  const rec = {}; const req = { version: 1, provider: 'openrouter', question: c.question, locale: c.locale, context: enrich(contexts[c.context], c) };
   const fx = c.fx ? { asOfDate: '2026-11-24', homeCurrency: contexts[c.context].homeCurrency, homeValueOfOne: c.fx } : null;
   const t0 = performance.now(); let timer;
   const r = await Promise.race([als.run(rec, () => affordUpstream(req, { provider: 'openrouter', key }, false, fx)), new Promise(res => { timer = setTimeout(() => res({ status: 504 }), TIMEOUT); })]); clearTimeout(timer);

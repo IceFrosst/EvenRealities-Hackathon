@@ -46,7 +46,7 @@ it.each(['0x'+'a'.repeat(40),'EQ'+'a'.repeat(46),'0:'+'a'.repeat(64),'7'+'a'.rep
  if(field==='note')context.spendingNote=address;
  if(field==='bill')context.upcomingBills=[{name:address,dueDate:'2026-12-01',amountMinor:1}];
  if(field==='goal')context.goals=[{name:address,targetMinor:1,savedMinor:0}];
- if(field==='limit')context.limits=[{category:address,remainingMinor:1,period:'month'}];
+ if(field==='limit')context.limits=[{category:address,label:'x',covers:[],remainingMinor:1,period:'month'}];
  await expect(client({version:1,provider:'openai',question:field==='question'?address:'€5',locale:'en',context},new AbortController().signal,false)).rejects.toThrow();
  } expect(post).not.toHaveBeenCalled();
  expect(scrubAffordText('coffee groceries savings',2000)).toBe('coffee groceries savings');

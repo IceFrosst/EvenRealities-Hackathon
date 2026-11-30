@@ -1,5 +1,5 @@
 import type { VerifiedFactsPayload } from '../contracts/index.ts';
-import { buildAffordContext, scrubAffordText, validateAffordReplyClient, type AffordReply, type AffordContext } from '../app/afford.ts';
+import { affordDataNeedsRefresh, buildAffordContext, scrubAffordText, validateAffordReplyClient, type AffordReply, type AffordContext } from '../app/afford.ts';
 /**
  * M3 shell integration: connects a SIMULATED transcript (typed text or a labeled fixture
  * phrase) to the deterministic checkout core and renders the authoritative outcome through
@@ -996,7 +996,10 @@ export class PocketCapCheckoutSession {
     // AI first: with an AI route (demo AI on sample data, the plan, or the person's own key plus the purchase consent) ONE
     // /v1/afford call decides (verdict, amount, label, lens line, explanation). The parser and engine answer only when that
     // call fails (network, timeout, 429/402/5xx, invalid reply), silently, labelled as on-device.
-    const target = this.affordTarget(source, text);
+    // Data precondition (NOT a veto of an AI answer): when the snapshot is stale/uncertain the engine answers REFRESH_REQUIRED, and a
+    // verdict on numbers known to be out of date is not an AI judgement call, so no /v1/afford call is made and the engine's REFRESH card shows.
+    const staleData = affordDataNeedsRefresh(this.snapshot, this.nowIso());
+    const target = staleData ? null : this.affordTarget(source, text);
     let fellBack = false;
     if (target !== null) {
       this.notice = target.hosted ? 'Asking Two Cents demo AI…' : 'Asking your own AI key…';
@@ -1017,7 +1020,7 @@ export class PocketCapCheckoutSession {
         outcome = runCheckout(this.snapshot, input);
         interpretation = { provider: target.provider, mode: 'LOCAL_FALLBACK', ...(target.hosted ? { hosted: true } : {}) };
       }
-    } else if (byok === null || scrubAffordText(text,2000) !== text) {
+    } else if (staleData || byok === null || scrubAffordText(text,2000) !== text) {
       outcome = runCheckout(this.snapshot, input); // keyless: the local parser, no request
     } else {
       this.notice = byok.hosted ? 'Reading what you said with Two Cents demo AI…' : 'Reading what you said with your own key…';
@@ -1126,7 +1129,7 @@ export class PocketCapCheckoutSession {
     try {
       const texts = [...this.snapshot.recurringBills.map(b=>b.label), ...this.snapshot.protectedGoals.map(g=>g.name), ...this.snapshot.categoryCaps.map(c=>c.categoryId), this.purchaseNote ? cfg.note() : ''];
       if (texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) return null;
-      const context = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, this.purchaseNote ? cfg.note() : '');
+      const context = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, this.purchaseNote ? cfg.note() : '', locale === 'en' ? text : '');
       const raw = await Promise.race([
         cfg.client({version:1,provider:target.provider==='claude'?'anthropic':target.provider,question:scrubAffordText(text,2000),locale,context},ac.signal,target.hosted),
         new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(new Error('timeout')),{once:true})),
@@ -1316,7 +1319,7 @@ export class PocketCapCheckoutSession {
     const savedLabel = this.savedLabels.get(item.itemId);
     const phrase = savedLabel !== undefined && scrubAffordText(savedLabel, 60) === savedLabel ? savedLabel : titleCase(item.categoryId);
     const question = `Can I buy ${phrase} for ${eur(item.amountCents, item.currency)}?`;
-    const target = this.affordTarget('typed', question);
+    const target = affordDataNeedsRefresh(this.snapshot, this.nowIso()) ? null : this.affordTarget('typed', question); // stale data: engine REFRESH, no AI call
     if (target !== null) {
       this.notice = target.hosted ? 'Rechecking with Two Cents demo AI…' : 'Rechecking with your own AI key…';
       this.emit();

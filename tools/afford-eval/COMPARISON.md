@@ -90,3 +90,11 @@ What is still wrong (all 9 misses):
 | Latency p50 / p95 | 2738 ms / 3250 ms |
 
 Example lens lines: `NO · $150 ≈ €138.89`, `YES · $5 ≈ €4.63`, `NO · €80 ≈ $86.40`. Not measured: the "rates unavailable -> ask for the home-currency price" path (the prompt says CLARIFY; no live case was run for it).
+
+## Limits scoped to the matching category (terra-limits)
+
+Change: every limit now carries its label and the words it covers (`label`, `covers`), the request carries `itemCategory` (the purchase category as the app's on-device matcher reads it when confident, else `null`), and the prompt says a category limit applies only to a purchase of that category. `run.mjs` derives the two new fields with the app's own matcher (`cases.json` is untouched).
+
+Run `terra-limits`: `openai/gpt-6.1-terra`, reasoning none, the 49 questionable ids. Raw verdict accuracy 44/49 (89.8%), dangerous YES 0, **false NO 0** (the previous run had 3: pizza dinner, keyboard, takeaway, all caused by the discretionary limit), invalid 0, latency p50/p95 1755/2618 ms, cost about $0.061. The 5 remaining misses are the known CLARIFY cases (3 multi-price: shirt €60 now €40, €12 + €8 shipping, €9.99 + €4.99 delivery; 2 speech without a currency).
+
+Direct calls with the sample context: "headphones for 150 euros" -> NO (only €50 safe to spend, no limit named); after payday +€200 -> YES (fits €250 safe and the €200 electronics limit); "birthday gift 25 euros" -> NO (over the €20 treats limit); "groceries 18.50" -> YES.
