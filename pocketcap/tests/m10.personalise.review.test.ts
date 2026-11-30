@@ -166,6 +166,8 @@ describe('re-review: purchase questions, "at", "for now"', () => {
     'should I use my dining budget 30 euros',
     'over my dining budget 30 euros',
     'dining budget 30 euros?',
+    'dining budget 30 euros?!',
+    'my dining budget 30 euros? please',
   ])('"%s" is not claimed and not parsed', (t) => {
     expect(claimsPersonalise(t)).toBe(false);
     expect(parseLocally(t, PCTX)).toBeNull();

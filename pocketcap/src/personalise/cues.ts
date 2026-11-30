@@ -59,11 +59,11 @@ const VERBLESS_LEAD: ReadonlySet<string> = new Set(['my', 'the', 'set', 'ok', 's
 
 /**
  * True when a verbless limit phrase ("dining limit 200 euros") reads as a setup phrase and not as a purchase question:
- * no question mark, and nothing but my / the / set / ok / so before the category ("will this fit my dining budget 20
+ * no question mark anywhere, and nothing but my / the / set / ok / so before the category ("will this fit my dining budget 20
  * euros", "is this within my dining budget", "over my dining budget" all have other words there).
  */
 export function verblessLeadOk(text: string, categoryStart: number): boolean {
-  if (text.trim().endsWith('?')) return false;
+  if (/[?¿？]/.test(text)) return false;
   const toks = tokenize(text);
   return toks.slice(0, categoryStart).every((t) => t.word === '' || VERBLESS_LEAD.has(t.word));
 }
