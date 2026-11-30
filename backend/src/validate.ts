@@ -1,5 +1,5 @@
 // Strict request validation: exact allowed keys, bounded sizes. Mirrors pocketcap/src/contracts (explain.ts, locale.ts, verdict.ts).
-import type { InterpretInput } from './shared/openai.mjs';
+import type { InterpretInput, PersonaliseInput } from './shared/openai.mjs';
 
 export const SUPPORTED_LOCALES = ['en', 'zh', 'hi', 'es', 'ar', 'fr', 'bn'] as const;
 export const EXPLAIN_PROVIDERS = ['claude', 'openai', 'openrouter'] as const;
@@ -79,6 +79,24 @@ export function validateInterpretRequest(input: unknown): InterpretInput {
     return { phraseNormalized: str(co.phraseNormalized, 'correction.phraseNormalized', 80), categoryId, updatedAtIso };
   });
   return { locale, transcript, allowedCategoryIds: allowed, userCategoryCorrections: corrections, homeCurrency };
+}
+
+/** /v1/personalise body: exactly locale, transcript, allowedCategoryIds (+ optional homeCurrency); same value rules and cap as interpret. */
+export function validatePersonaliseRequest(input: unknown): PersonaliseInput & { homeCurrency: 'EUR' | 'USD' | 'GBP' } {
+  const o = obj(input, 'body');
+  exactKeys(o, ['locale', 'transcript', 'allowedCategoryIds'], 'body', ['homeCurrency']);
+  const homeCurrency = o.homeCurrency === undefined ? 'EUR' : oneOf(o.homeCurrency, SUPPORTED_CURRENCIES, 'homeCurrency');
+  const locale = oneOf(o.locale, SUPPORTED_LOCALES, 'locale');
+  const transcript = str(o.transcript, 'transcript', MAX_TRANSCRIPT_CHARS);
+  if (transcript.trim() === '') fail('transcript invalid');
+  const ids = o.allowedCategoryIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_CATEGORIES) fail('allowedCategoryIds invalid');
+  const allowed = ids.map((x) => {
+    if (typeof x !== 'string' || !CATEGORY_ID.test(x)) fail('allowedCategoryIds invalid');
+    return x;
+  });
+  if (new Set(allowed).size !== allowed.length) fail('allowedCategoryIds duplicate');
+  return { locale, transcript, allowedCategoryIds: allowed, homeCurrency };
 }
 
 export interface ExplainInput {

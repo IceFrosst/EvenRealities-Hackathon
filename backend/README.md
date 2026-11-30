@@ -11,6 +11,7 @@ Stateless Cloudflare Worker (zero runtime dependencies) that serves the built `p
 |---|---|---|---|
 | `/health` | `GET` | Public | Advertises `ok`, `hostedAi` (`openrouter`\|`openai`), `chat`, and `billing` config |
 | `/v1/interpret` | `POST` | Plan (`PLAN_GATE` + `DAILY_REQUEST_CAP`) or BYOK | Parses spoken/typed purchase text into `{ amount, currency, category }` (`openai/gpt-6-luna`); never receives balances |
+| `/v1/personalise` | `POST` | Plan (`PLAN_GATE` + the same `DAILY_REQUEST_CAP` counter as interpret) or BYOK | Turns one spoken budget-setup change (category limit, goal target/date, new goal, pause goal, payday) into exactly one closed-list change object `{ action, categoryId, goalSpan, amountCents, amountSpan, month, day, dateSpan }`; receives only transcript, locale, home currency and allowed category ids, never applies anything, never receives balances, goals, bills or transactions (the app re-validates and applies it on the device); invalid model output is `502 invalid_output` |
 | `/v1/explain` | `POST` | Plan or BYOK | Short English explanation from allowlisted verdict facts (live and sample data; no raw transactions or identifiers) |
 | `/v1/chat` | `POST` | `CHAT_ENABLED=1`; Plan or BYOK (live and sample data, optional note) | Read-only advisory chat over consented context |
 | `/v1/stt` | `POST` | Plan (`STT_SERVER_KEY_ENABLED=1`, plan-gated) or BYOK, plus mic consent | Wraps 16 kHz s16le mono PCM in WAV and transcribes in memory (`openai/gpt-transcribe`) |

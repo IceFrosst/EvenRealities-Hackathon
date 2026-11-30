@@ -3,9 +3,10 @@ import { parseWalletRequest, walletBalance } from './onchain.ts';
 import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
-  normalizeInterpretation,
+  normalizeInterpretation, buildPersonaliseRequest, normalizePersonalise,
 } from './shared/openai.mjs';
 import {
+  buildAnthropicPersonalise, buildOpenRouterPersonalise,
   buildAnthropicInterpret, buildOpenRouterInterpret, extractAnthropicJsonText, extractOpenRouterJsonText, OPENROUTER_INTERPRET_TIMEOUT_MS,
 } from './shared/providers.mjs';
 import {
@@ -33,7 +34,7 @@ import {
 import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
   MAX_EXPLAIN_BODY_BYTES, MAX_INTERPRET_BODY_BYTES, ValidationError, validateExplainRequest,
-  validateInterpretRequest,
+  validateInterpretRequest, validatePersonaliseRequest,
 } from './validate.ts';
 
 export interface Env extends BillingEnv {
@@ -442,6 +443,24 @@ async function callInterpretProvider(
   cors: Record<string, string>,
   serverProvider: HostedAiProvider = 'openai',
 ): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
+  return callStructuredProvider(ai, input, env, cors, serverProvider, {
+    openai: buildInterpretRequest, anthropic: buildAnthropicInterpret, openrouter: buildOpenRouterInterpret,
+  });
+}
+
+type StructuredBuilders = {
+  openai: (input: any) => unknown; anthropic: (input: any) => unknown; openrouter: (input: any) => unknown;
+};
+
+/** Shared by /v1/interpret and /v1/personalise: identical pinned URLs, headers, timeouts and error mapping; only the request builders differ. */
+async function callStructuredProvider(
+  ai: UserAi | null,
+  input: unknown,
+  env: Env,
+  cors: Record<string, string>,
+  serverProvider: HostedAiProvider,
+  build: StructuredBuilders,
+): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
   const provider = ai === null ? serverProvider : ai.provider;
   const userKey = ai !== null;
   let r: Awaited<ReturnType<typeof callUpstream>>;
@@ -449,19 +468,19 @@ async function callInterpretProvider(
   if (provider === 'anthropic') {
     r = await callUpstream(
       ANTHROPIC_URL, { 'x-api-key': ai!.key, 'anthropic-version': ANTHROPIC_VERSION },
-      buildAnthropicInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
+      build.anthropic(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
     text = extractAnthropicJsonText;
   } else if (provider === 'openrouter') {
     const bearer = ai === null ? env.OPENROUTER_API_KEY : ai.key;
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
     r = await callUpstream(
       OPENROUTER_URL, { authorization: `Bearer ${bearer}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
-      buildOpenRouterInterpret(input), OPENROUTER_INTERPRET_TIMEOUT_MS, cors, userKey, 'invalid_output');
+      build.openrouter(input), OPENROUTER_INTERPRET_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOpenRouterJsonText;
   } else {
     const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
-    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
+    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, build.openai(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOutputText;
   }
   if (!r.ok) return r;
@@ -504,6 +523,44 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
   // Same checks for every provider. Output the model did give but that is unusable is a different failure from a
   // transport error: the app must CLARIFY on it (never fall back to the local parser), so it gets its own code.
   const n = normalizeInterpretation(r.data, input.transcript, input.allowedCategoryIds);
+  if (!n.ok) return json(502, { error: 'invalid_output' }, cors);
+  return json(200, n.value, cors);
+}
+
+/**
+ * POST /v1/personalise: one spoken budget-setup change -> one change object from a closed list. Same sequence, gates and
+ * counters as handleInterpret. The Worker only proposes the change; it never applies anything and never receives balances,
+ * goals, bills or transactions. The app validates again on the device.
+ */
+async function handlePersonalise(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_request' }, cors);
+  let input;
+  try {
+    input = validatePersonaliseRequest(await readBody(request, MAX_INTERPRET_BODY_BYTES));
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  let serverProvider: HostedAiProvider = 'openai';
+  if (ai !== null) {
+    const g = await byokGate(request, env, cors);
+    if (g) return g;
+  } else {
+    const hosted = hostedAiProvider(env);
+    if (!hosted) return json(503, { error: 'unavailable' }, cors);
+    serverProvider = hosted;
+    const plan = await planGate(request, env, cors);
+    if (plan) return plan;
+    const capped = await dailyCap(env, cors, hosted);
+    if (capped) return capped;
+  }
+  const r = await callStructuredProvider(ai, input, env, cors, serverProvider, {
+    openai: buildPersonaliseRequest, anthropic: buildAnthropicPersonalise, openrouter: buildOpenRouterPersonalise,
+  });
+  if (!r.ok) return r.res;
+  const n = normalizePersonalise(r.data, input.transcript, input.allowedCategoryIds);
   if (!n.ok) return json(502, { error: 'invalid_output' }, cors);
   return json(200, n.value, cors);
 }
@@ -853,9 +910,10 @@ export default {
         ...(billingConfigured(env) ? { billing: billingPublicConfig(env) } : {}),
       }, cors);
     }
-    if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain') {
+    if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain' || url.pathname === '/v1/personalise') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      if (url.pathname === '/v1/personalise') return handlePersonalise(request, env, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
     }
     if (url.pathname === '/v1/afford') {

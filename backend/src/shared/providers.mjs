@@ -2,7 +2,10 @@
 // Plain .mjs so the Worker (src/byok.ts, src/index.ts) AND scripts/eval-holdout.mjs use the identical request.
 // Same system prompt, same user message and the same strict schema as the OpenAI route (src/shared/openai.mjs).
 // Sources: backend/BYOK.md.
-import { INTERPRET_MAX_OUTPUT_TOKENS, INTERPRET_SCHEMA, interpretSystemPrompt, interpretUserMessage } from './openai.mjs';
+import {
+  INTERPRET_MAX_OUTPUT_TOKENS, INTERPRET_SCHEMA, interpretSystemPrompt, interpretUserMessage,
+  PERSONALISE_MAX_OUTPUT_TOKENS, PERSONALISE_SCHEMA, personaliseSystemPrompt, personaliseUserMessage,
+} from './openai.mjs';
 
 /** Pinned upstream URLs: one host per provider, constants only. */
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -54,6 +57,34 @@ export function buildOpenRouterInterpret(input) {
       { role: 'user', content: interpretUserMessage(input) },
     ],
     response_format: { type: 'json_schema', json_schema: { name: 'interpretation', strict: true, schema: INTERPRET_SCHEMA } },
+    reasoning: OPENROUTER_REASONING,
+    provider: { require_parameters: true },
+  };
+}
+
+/** /v1/personalise on Anthropic: same pinned model/URL/thinking policy as interpret, own prompt and strict schema. */
+export function buildAnthropicPersonalise(input) {
+  return {
+    model: ANTHROPIC_MODEL,
+    max_tokens: PERSONALISE_MAX_OUTPUT_TOKENS,
+    system: personaliseSystemPrompt(input.homeCurrency ?? 'EUR'),
+    messages: [{ role: 'user', content: personaliseUserMessage(input) }],
+    thinking: { type: 'disabled' },
+    output_config: { format: { type: 'json_schema', schema: PERSONALISE_SCHEMA } },
+  };
+}
+
+/** /v1/personalise on OpenRouter: same pinned model/routing policy as interpret, own prompt and strict schema. */
+export function buildOpenRouterPersonalise(input) {
+  return {
+    model: OPENROUTER_MODEL,
+    max_tokens: PERSONALISE_MAX_OUTPUT_TOKENS,
+    stream: false,
+    messages: [
+      { role: 'system', content: personaliseSystemPrompt(input.homeCurrency ?? 'EUR') },
+      { role: 'user', content: personaliseUserMessage(input) },
+    ],
+    response_format: { type: 'json_schema', json_schema: { name: 'personalise_change', strict: true, schema: PERSONALISE_SCHEMA } },
     reasoning: OPENROUTER_REASONING,
     provider: { require_parameters: true },
   };
