@@ -2,6 +2,13 @@
 
 _Last updated: 2026-11-30_
 
+## Judge-ready repo (2026-11-30, evening)
+- Tag `submission-2026-11-29` = `2c6f572`, the last commit before the deadline; README lists all later work under "After the deadline" (owner decision: keep all, mark clearly).
+- Answer fix deployed (Worker `eea0c50c`): limits sent with label + covered words + on-device `itemCategory`, so a category limit applies only to that category; stale data shows the engine REFRESH card without an AI call. Hard-subset eval 89.8%, 0 wrong YES, 0 wrong NO.
+- Tests: outdated expectations fixed; full run app 85 files / 3,274 tests, 3,273 pass, 1 fail (`m8.submission` full audit: needs owner sign-off in `submission.json`, IA-03..07 only partly met, keyless-bundle guard predates hosted AI); backend 17 files / 1,159 pass.
+- README rewritten for the judging criteria with new lens media and GIF from the live demo; GitHub description and topics updated.
+- Owner action if wanted: fill `submission.json` sign-off fields to turn the last audit test green (only if the statements are true).
+
 ## AI-first purchase answer + lens flows (merged to `main` 2026-11-30)
 
 **Deployed to production 2026-11-30:** Worker `two-cents-backend` version `d20fe9a1` (main `5014ce5`). Live check on `#/demo` (desktop + 390 px): `headphones for $150` → `NO · $150 ≈ €137.69`, `groceries 18.50` → `YES · €18.50`, one `/v1/afford` call each. The first request after deploy got 429 and fell back silently to the engine (lens CLARIFY); the next ones answered. Preview `two-cents-preview` runs the same build (`000d05b8`, now `PLAN_GATE=1` from `wrangler.toml`).
