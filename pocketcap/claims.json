@@ -2,7 +2,7 @@
   "claims": [
     {
       "id": "verdict-deterministic-eur-cents",
-      "text": "Each verdict is computed by fixed integer-cent EUR rules, and the same inputs always give the same answer.",
+      "text": "The on-device engine computes its verdict by fixed integer-cent EUR rules, and the same inputs always give the same answer. It answers when no AI route is on, or when the AI call fails.",
       "status": "tested",
       "evidence": [
         {
@@ -20,6 +20,48 @@
         {
           "file": "tests/m3.checkout.test.ts",
           "testName": "identical inputs give identical outcomes (deterministic)"
+        }
+      ]
+    },
+    {
+      "id": "ai-first-purchase-answer",
+      "text": "With an AI route on, one purchase call decides the verdict, amount, item label and wording, and the app shows that answer as received (a YES above safe to spend stays YES). The on-device engine answers only when that call fails, with no error card. A NO from the AI can be saved for later and rechecked through the AI. Tests use a stand-in AI client, not a live model.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "a YES over safe-to-spend stays YES (no deterministic veto), one call, no interpret/explain"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "no AI route (no consent) answers on-device without calling the AI"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "saves the model amount and label (shopping category fallback), rechecks via the AI"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "recheck falls back to the engine silently when the AI fails"
+        }
+      ]
+    },
+    {
+      "id": "ai-answer-lens-card",
+      "text": "An AI answer on the lens shows the verdict line first, then the explanation wrapped over the free lines, then the hint. A long explanation ends in an ellipsis, and the verdict and hint lines are never cut. Tests check display units and the byte limit, not pixel fit.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "verdict first, explanation wrapped over free lines, hint last"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "a long explanation is truncated with an ellipsis; verdict and hint stay intact"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "keeps verdict and hint when wide characters would blow the byte ceiling"
         }
       ]
     },
@@ -460,6 +502,135 @@
     {
       "id": "live-revolut",
       "text": "Live Revolut and real bank data are not in this build.",
+      "status": "not_in_build"
+    },
+    {
+      "id": "spending-session-lens",
+      "text": "A spoken spending session on the lens (start with an amount, then items) ends in one pending hold for the total that lowers safe to spend, and a repeated tap records it once. Tests use the lens test harness, not glasses.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m9.session.lens.test.ts",
+          "testName": "\"tonight, fifty euros\" starts a session; \"drinks, twelve\" and \"taxi, forty-five\" add items"
+        },
+        {
+          "file": "tests/m9.session.lens.test.ts",
+          "testName": "tap on END records exactly ONE hold for the total; safe to spend drops by it; LOGGED card; session cleared"
+        },
+        {
+          "file": "tests/m9.session.lens.test.ts",
+          "testName": "two taps in quick succession on END leave exactly one hold and the LOGGED card (the undo waits for a shown card)"
+        },
+        {
+          "file": "tests/m9.session.machine.test.ts",
+          "testName": "logging names ONE hold derived from the session id, for the total, any number of times"
+        }
+      ]
+    },
+    {
+      "id": "spending-session-phone-holds",
+      "text": "Session holds are saved across launches and listed on the phone as pending with a Remove button, and removing one puts the money back into safe to spend.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m9.session.persistence.test.ts",
+          "testName": "writes the session (END) and the holds, and a fresh launch restores both"
+        },
+        {
+          "file": "tests/m9.session.phone.test.ts",
+          "testName": "Remove puts the money back (safe to spend) and a second Remove is a plain failure"
+        }
+      ]
+    },
+    {
+      "id": "personalise-local-first",
+      "text": "Personalise by voice reads one English setup change with an on-device grammar first, and asks the model only when the grammar finds nothing and an AI mode is on. Without an AI mode no request is made.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m10.personalise.flow.test.ts",
+          "testName": "no network call when the local grammar succeeds"
+        },
+        {
+          "file": "tests/m10.personalise.flow.test.ts",
+          "testName": "the model is asked only when the grammar finds no change, and its answer is proposed (not applied)"
+        },
+        {
+          "file": "tests/m10.personalise.flow.test.ts",
+          "testName": "no network call without an AI mode, and the local grammar is all there is"
+        }
+      ]
+    },
+    {
+      "id": "personalise-tap-apply-undo",
+      "text": "A spoken setup change is shown on the lens and changes nothing until a tap, which applies it through replaceSetup. A tap within 5 seconds undoes it.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m10.personalise.flow.test.ts",
+          "testName": "shows the exact card and changes nothing until a tap"
+        },
+        {
+          "file": "tests/m10.personalise.flow.test.ts",
+          "testName": "a tap applies at once, once, through replaceSetup"
+        },
+        {
+          "file": "tests/m10.personalise.flow.test.ts",
+          "testName": "a tap within 5 seconds undoes it: the exact previous setup is back"
+        }
+      ]
+    },
+    {
+      "id": "personalise-egress-allowlist",
+      "text": "A personalise request to /v1/personalise carries exactly four keys (locale, transcript, allowed category ids, home currency). It never carries balances, goals, bills or limits, and an over-long transcript is refused, not cut.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/m10.personalise.logic.test.ts",
+          "testName": "has exactly the four keys, in the allowlisted shape"
+        },
+        {
+          "file": "tests/m10.personalise.logic.test.ts",
+          "testName": "refuses an over-long transcript instead of cutting it, and an empty one"
+        },
+        {
+          "file": "tests/m10.personalise.wiring.test.ts",
+          "testName": "posts exactly the four-key DTO to /v1/personalise with the saved key headers"
+        }
+      ]
+    },
+    {
+      "id": "demo-voice-browser-speech",
+      "text": "The demo Speak button puts the text from the browser's speech recognition into the Say box and submits it like typed text. Its own code makes no network request and does not use the Worker speech route. Tests use a stand-in recogniser.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/demoVoice.test.ts",
+          "testName": "shows interim text in the input while speaking, then submits the final once, trimmed"
+        },
+        {
+          "file": "tests/demoVoice.test.ts",
+          "testName": "the voice path makes no request of its own and never touches the speech route or the glasses bridge"
+        },
+        {
+          "file": "tests/demoVoice.test.ts",
+          "testName": "unsupported: never starts, says to type instead"
+        }
+      ]
+    },
+    {
+      "id": "demo-voice-real-speech",
+      "text": "The demo Speak button has not been tried with real speech. The browser may send the audio to its own speech service, and Firefox gets a disabled button.",
+      "status": "not_verified"
+    },
+    {
+      "id": "lens-flows-english-only",
+      "text": "Spending session cues, personalise and the two new lens lines (Or say: dining limit 200 euros, and Tap: save · Hold: change limit) are English only.",
+      "status": "not_in_build"
+    },
+    {
+      "id": "phone-first-goal-only",
+      "text": "The phone shows and edits only the first protected goal. A goal added by voice counts in safe to spend but is not listed on the phone, and a paused goal cannot be resumed (only the 5-second undo restores it).",
       "status": "not_in_build"
     }
   ]

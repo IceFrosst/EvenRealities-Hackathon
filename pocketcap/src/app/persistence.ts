@@ -2,7 +2,8 @@
  * Remembers the app across launches on THIS phone (the Even app WebView may be suspended and its
  * JavaScript state destroyed at any time): the finished first run and its choice, the setup edits
  * (profile, payday, goal, limits, voice shortcuts, confirmed or dismissed bills), the cash you
- * logged, the items saved for later and, in a separate field, the ether.fi sign-in that keeps the
+ * logged, the items saved for later, a running spending session with its pending holds (an optional
+ * top-level field, like the plan and the note) and, in a separate field, the ether.fi sign-in that keeps the
  * app connected for up to 90 days.
  *
  * Everything is ENCRYPTED at rest (src/app/secureStore.ts): one AES-GCM envelope under the key
@@ -24,6 +25,7 @@ import { isByokKey, parseByokCredential, type ByokCredential } from './byokKeys.
 import { parseStoredPlan, type StoredPlan } from './plan.ts';
 import { normalizeSpendingNote, parseSpendingNote, type SpendingNoteResult } from './spendingNote.ts';
 import { parseExchangeCredential, type ExchangeCredential } from './exchangeKeys.ts';
+import { parseSavedSpending, type SavedSpendingSession } from '../session/saved.ts';
 
 /** The one key (its name carries the format version, and so does the value). */
 export const STORAGE_KEY = ENVELOPE_KEY;
@@ -170,6 +172,11 @@ export interface SavedDocument {
   readonly plan?: StoredPlan;
   /** The optional local-only spending note. Only ever read from the encrypted v2 document, never from the legacy plaintext. */
   readonly note?: string;
+  /**
+   * The spending session (ACTIVE or on its END card) and the pending holds of logged sessions: an optional top-level field
+   * like `plan` and `note`. Absent in older documents; a malformed value is dropped on its own, the rest still loads.
+   */
+  readonly spendingSession?: SavedSpendingSession;
 }
 
 /** `{provider, key}`; a document from the OpenAI-only version holds a bare `openaiKey` string, migrated to provider openai. */
@@ -205,7 +212,8 @@ export function parseDocument(plaintext: string | null): SavedDocument {
   if (v.v !== DOCUMENT_VERSION) return none;
   const plan = parseStoredPlan(v.plan);
   const note = parseSpendingNote(v.note);
-  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v), exchange: parseExchangeCredential(v.exchange), ...(plan ? { plan } : {}), ...(note ? { note } : {}) };
+  const spendingSession = parseSavedSpending(v.spendingSession);
+  return { app: parseSavedValue(v.app), connection: parseConnection(v.connection), byok: parseByok(v), exchange: parseExchangeCredential(v.exchange), ...(plan ? { plan } : {}), ...(note ? { note } : {}), ...(spendingSession ? { spendingSession } : {}) };
 }
 
 /** What would be written for this state right now (pure read; no live balance by construction). */
@@ -276,6 +284,8 @@ export function restoreSaved(state: SyntheticSessionState, saved: SavedApp): boo
 }
 
 export interface PersistenceOptions {
+  /** What to remember of the spending session at each write (null/absent = nothing). Called only when a document is written. */
+  readonly collectSpending?: () => SavedSpendingSession | null;
   readonly delayMs?: number;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
@@ -300,6 +310,7 @@ export class AppPersistence {
   private byokChain: Promise<void> = Promise.resolve();
   private chain: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<(memoryOnly: boolean) => void>();
+  private readonly collectSpending: (() => SavedSpendingSession | null) | undefined;
   private readonly delayMs: number;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
@@ -310,6 +321,7 @@ export class AppPersistence {
     options: PersistenceOptions = {},
   ) {
     this.memory = store === null;
+    this.collectSpending = options.collectSpending;
     this.delayMs = options.delayMs ?? SAVE_DELAY_MS;
     this.setTimer = options.setTimer ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
     this.clearTimer = options.clearTimer ?? ((h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>));
@@ -544,7 +556,8 @@ export class AppPersistence {
     const run = async (): Promise<boolean> => {
       if (this.disabled || this.memory || !this.store) return false;
       try {
-        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred, exchange: this.xcred, ...(this.splan ? { plan: this.splan } : {}), ...(this.snote ? { note: this.snote } : {}) };
+        const spending = this.collectSpending?.() ?? null;
+        const doc = { v: DOCUMENT_VERSION, app: this.collect(), connection: this.conn, byok: this.cred, exchange: this.xcred, ...(this.splan ? { plan: this.splan } : {}), ...(this.snote ? { note: this.snote } : {}), ...(spending ? { spendingSession: spending } : {}) };
         // SecureStore.write reports failure by returning false (encrypt/storage error), not by throwing.
         return (await this.store.write(JSON.stringify(doc))) === true;
       } catch {

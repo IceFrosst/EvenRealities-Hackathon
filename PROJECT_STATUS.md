@@ -2,9 +2,24 @@
 
 _Last updated: 2026-11-30_
 
-## Lens flows (branch `feat/lens-flows`, 2026-11-30, not merged, not deployed)
-- Spending session on the lens, personalise by voice (with a new `POST /v1/personalise` Worker route) and a Speak button on the demo page are built on `feat/lens-flows`.
-- The full state, review results, gate numbers, known limits and next steps are in `PROJECT_STATUS.md` on that branch. Reviews: server route and spending session accepted; personalise (app side) needs work, and its fix card is recorded on the branch. Open: those fixes, the rest of the browser pass, docs, then the owner decision to merge and deploy.
+## AI-first purchase answer + lens flows (merged to `main` 2026-11-30)
+
+**Purchase answer is AI-first.** When an AI route exists (demo AI on the untouched sample, the plan, or an own key), one `/v1/afford` call on `openai/gpt-6.1-terra` (reasoning none) decides the verdict, amount, lens line and explanation. The on-device parser + engine answer only when that call fails (network, timeout, 429/402/5xx, invalid reply) or no AI route exists, silently. Owner decisions 2026-11-30: AI decides fully (no engine veto), Terra as model, live FX for foreign prices (`$150 ≈ €137.69` on the lens), demo AI on sample data without a plan, lens = verdict line + wrapped explanation (max 3 lines) + hint.
+- Demo AI: no plan/key/consent only while the built-in sample is untouched (any setup/cash/session-hold change or restore needs consent). Server: `source:"sample"` is client-asserted, so the no-plan branch also needs an empty note and only the sample's names (`AFFORD_SAMPLE_NAMES`), under `DEMO_AI_DAILY_CAP` (300/day) and the per-IP limiter. Own key never sent on the demo route. The chosen home currency is sent (it only relabels the sample).
+- Model eval (`tools/afford-eval/`, frozen 210 cases, sha256 `5b4d0b5b…`): old `gpt-6-luna` raw 81.4% verdict, 18 wrong YES. Hard 49-case subset: Terra 81.6%, 0 wrong YES, p50 2.4 s / p95 3.1 s on the final prompt; FX 10/10 conversions exact. Spend for all eval runs ≈ $0.58 of the $4 OpenRouter key. See `tools/afford-eval/COMPARISON.md`.
+- OpenRouter account limit: 20 requests/min per model (new account). Over that the app falls back to the engine.
+- Reviews (GPT-6.1 Sol, independent): AI-first NEEDS WORK x3 (key sent to the wrong target; edited sample sent without consent; server trusted `source`; cash/holds bypass), all fixed; last finding (home-currency change) resolved by decision + docs. Personalise: NEEDS WORK x3, all fixed (`cedf525`).
+- Lens flows also merged: spending session, personalise by voice (`/v1/personalise`), demo Speak button.
+- Gates (branch head): backend tsc + 1157/1157; app tsc + build; afford tests 52/52; personalise 217/217; related app tests pass except known failures (`m4.integration` wiring regex, `product.ui` disclaimer count, `exchange.onboarding` provider step; all fail on old `main` too). Browser: shell-ui.actions, m3-checkout 76/76, m4-app 158/158; preview verified live (desktop + 390 px) for `$150`, `groceries 18.50`, `seventy five euros for shoes`.
+- Real voice (owner, 2026-11-30, Windows): one browser: Speak showed "speech service could not be reached"; another heard "headphones for $150" exactly (then the old build asked for euros; fixed by FX).
+
+**Known limits / next.**
+1. Phone-port recheck and wishlist rows still use the engine verdict, so they can differ from the AI answer on the glasses.
+2. Saved-item reason code for an AI NO where the engine says YES is a placeholder (`NEW_SHORTFALL`).
+3. Lens 5-line AI card not verified on the official simulator or G2 hardware. README lens screenshots and "Try it" steps predate the AI-first change.
+4. Multi-price questions ("€12 plus €8 shipping") are summed by the model; the eval labelled them CLARIFY (label may be wrong).
+5. Personalise follow-ups: goal resume, voice-added goals not listed on the phone, optional fix-card items 5 and 8.
+6. Stripe test-card completion in a normal browser; physical G2 test; `/v1/stt` with real speech.
 
 ## Wallet balances on all seven networks (2026-11-30, deployed)
 - Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.

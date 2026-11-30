@@ -11,7 +11,8 @@ Every provider route and the speech route are mocks. Full official simulator cov
 <!-- status:begin (generated from claims.json; run `npm --prefix pocketcap run audit:submission -- --write-readme`) -->
 ### Works and is tested
 
-- `verdict-deterministic-eur-cents`: Each verdict is computed by fixed integer-cent EUR rules, and the same inputs always give the same answer.
+- `verdict-deterministic-eur-cents`: The on-device engine computes its verdict by fixed integer-cent EUR rules, and the same inputs always give the same answer. It answers when no AI route is on, or when the AI call fails.
+- `ai-answer-lens-card`: An AI answer on the lens shows the verdict line first, then the explanation wrapped over the free lines, then the hint. A long explanation ends in an ellipsis, and the verdict and hint lines are never cut. Tests check display units and the byte limit, not pixel fit.
 - `goal-protection`: A purchase that would push a savings goal below its protected amount gets a NO.
 - `read-only-checkout`: A purchase check never changes balances, spending or saved items.
 - `save-for-later-and-recheck`: A NO can be saved for later and rechecked without changing any balance, and a repeated tap saves only once.
@@ -23,9 +24,16 @@ Every provider route and the speech route are mocks. Full official simulator cov
 - `keyless-default-no-bff-call`: The default build is keyless: tests find no BFF or provider calls, and the built files contain no /v1 routes, provider hostnames or matched secret patterns.
 - `dev-proxy-guarded`: The optional Vite dev proxy requires a loopback target. It forwards only POST /v1/explain and POST /v1/stt from a loopback Host, and refuses foreign origins, non-loopback hosts, and other routes or methods.
 - `synthetic-session-data`: Budget snapshots are synthetic, with no real-data mode in the schema. Static tests check that the phone module does not reference localStorage, sessionStorage or indexedDB.
+- `spending-session-lens`: A spoken spending session on the lens (start with an amount, then items) ends in one pending hold for the total that lowers safe to spend, and a repeated tap records it once. Tests use the lens test harness, not glasses.
+- `spending-session-phone-holds`: Session holds are saved across launches and listed on the phone as pending with a Remove button, and removing one puts the money back into safe to spend.
+- `personalise-local-first`: Personalise by voice reads one English setup change with an on-device grammar first, and asks the model only when the grammar finds nothing and an AI mode is on. Without an AI mode no request is made.
+- `personalise-tap-apply-undo`: A spoken setup change is shown on the lens and changes nothing until a tap, which applies it through replaceSetup. A tap within 5 seconds undoes it.
+- `personalise-egress-allowlist`: A personalise request to /v1/personalise carries exactly four keys (locale, transcript, allowed category ids, home currency). It never carries balances, goals, bills or limits, and an over-long transcript is refused, not cut.
+- `demo-voice-browser-speech`: The demo Speak button puts the text from the browser's speech recognition into the Say box and submits it like typed text. Its own code makes no network request and does not use the Worker speech route. Tests use a stand-in recogniser.
 
 ### Works only against mocks or in the harness
 
+- `ai-first-purchase-answer`: With an AI route on, one purchase call decides the verdict, amount, item label and wording, and the app shows that answer as received (a YES above safe to spend stays YES). The on-device engine answers only when that call fails, with no error card. A NO from the AI can be saved for later and rechecked through the AI. Tests use a stand-in AI client, not a live model.
 - `explain-via-local-bff-mock`: The local mock server can return English explanations from scripted stand-ins for Claude, ChatGPT or OpenRouter. These appear only in the panel, never on the lens.
 - `explain-allowlisted-facts`: Mock-route tests check that only allowlisted verdict facts, including reason, category, locale, data mode and EUR figures, are sent to the local explanation route. The server rejects extra or personal fields.
 - `explain-single-provider-no-switching`: For an English panel explanation, only the selected mock provider is called. On failure the panel shows its own template instead of switching providers.
@@ -43,6 +51,9 @@ Every provider route and the speech route are mocks. Full official simulator cov
 - `phone-vs-glasses-trial`: No paired trial of phone against glasses has been run, so there is no timing comparison.
 - `full-translation-of-reason-lines`: On non-English YES and NO cards, the lens reason line repeats the verdict word. Action hints, notices, speech cards and explanations remain in English.
 - `live-revolut`: Live Revolut and real bank data are not in this build.
+- `demo-voice-real-speech`: The demo Speak button has not been tried with real speech. The browser may send the audio to its own speech service, and Firefox gets a disabled button.
+- `lens-flows-english-only`: Spending session cues, personalise and the two new lens lines (Or say: dining limit 200 euros, and Tap: save · Hold: change limit) are English only.
+- `phone-first-goal-only`: The phone shows and edits only the first protected goal. A goal added by voice counts in safe to spend but is not listed on the phone, and a paused goal cannot be resumed (only the 5-second undo restores it).
 
 <!-- status:end -->
 

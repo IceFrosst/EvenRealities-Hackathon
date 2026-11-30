@@ -12,6 +12,8 @@ export const MAX_TEXT_CONTAINER_BYTES = 999 as const;
  */
 export const MAX_LINE_DISPLAY_UNITS = 36 as const;
 export const MAX_CARD_BODY_LINES = 3 as const;
+/** An AI answer card: verdict line, then at most this many wrapped explanation lines, then the hint line. */
+export const MAX_AI_EXPLANATION_LINES = 3 as const;
 
 export const SYNTHETIC_SESSION_BANNER = 'SYNTHETIC · SESSION ONLY' as const;
 export const KEYLESS_FIXTURE_BANNER = 'KEYLESS · FIXTURE' as const;
@@ -27,3 +29,9 @@ export const BANNER_CONTAINER_ID = 1 as const;
 export const BANNER_CONTAINER_NAME = 'pc-banner' as const;
 export const BODY_CONTAINER_ID = 2 as const;
 export const BODY_CONTAINER_NAME = 'pc-card' as const;
+
+/** Third line of the English ready card: what else can be said (personalise by voice). */
+export const READY_SAY_HINT = 'Or say: dining limit 200 euros' as const;
+
+/** The hint of a NO card caused by a category limit: the limit can be changed by voice (personalise). */
+export const CAP_NO_HINT = 'Tap: save · Hold: change limit' as const;

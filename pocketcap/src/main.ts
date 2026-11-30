@@ -1,17 +1,22 @@
 import { WalletSource } from './sources/walletSource.ts';
+import { mountDemoVoice } from './app/demoVoiceView.ts';
 import { friendlyAnswer, friendlyHeadline } from './app/friendlyAnswer.ts';
 import { ChatSession } from './app/aiChat.ts';
 import { buildChatContext } from './app/aiChatContext.ts';
 import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
-import { AudioInputSource } from '@evenrealities/even_hub_sdk';
+import { AudioInputSource, OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
+import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createPersonaliseClient, createSttClient } from './bff/index.ts';
+import { BYOK_INTERPRET_ENABLED } from './interpret/flags.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
   fixturePhrasesFor,
+  LensRouter,
   PocketCapCheckoutSession,
+  PocketCapPersonalise,
+  PocketCapSpendingSession,
   EXPLAIN_ROUTES,
   PocketCapShellController,
   PocketCapSpeechCheckout,
@@ -22,6 +27,7 @@ import {
   type SpeechCheckoutView,
   type ShellSnapshot,
   type SyntheticChange,
+  type TranscriptSink,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, createOnboardingGoalWriter, mountOnboarding, onboardingGoalDefaults } from './onboarding/index.ts';
@@ -126,6 +132,7 @@ function speechStatusText(v: SpeechCheckoutView): string {
 function interpretationSource(v: CheckoutView): string {
   const i = v.interpretation;
   if (!i || !v.result) return '';
+  if (v.aiAnswer) return '';
   if (i.hosted) {
     return i.mode === 'READ_BY_PROVIDER'
       ? 'Read by Two Cents demo AI; the amount was checked on this device.'
@@ -137,10 +144,16 @@ function interpretationSource(v: CheckoutView): string {
     : `Your ${name} key could not be reached, so this was read on this device.`;
 }
 
+/** Who decided an AI answer (shown on the phone next to the explanation; the on-device answer says so itself). */
+function aiAnswerLabel(a: NonNullable<CheckoutView['aiAnswer']>): string {
+  return a.hosted ? 'Answered by Two Cents demo AI' : `Answered by your ${BYOK_BILLING_NAME[a.provider as keyof typeof BYOK_BILLING_NAME] ?? 'AI'} key`;
+}
+
 /** The single, honest source line for the explanation (inside the verdict card's "Why?"). */
 function explanationSource(v: CheckoutView, hostedActive = false): string {
   const x = v.explanation;
   if (!v.result) return '';
+  if (v.aiAnswer) return aiAnswerLabel(v.aiAnswer);
   if (!x) return 'From your numbers';
   const name = x.provider
     ? MOCK_ROUTES
@@ -171,7 +184,9 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
   const explainedByAi = x?.source === 'provider';
   const readByAi = v.interpretation?.mode === 'READ_BY_PROVIDER';
   let aiLabel: string | undefined;
-  if (explainedByAi || readByAi) {
+  if (v.aiAnswer) {
+    aiLabel = aiAnswerLabel(v.aiAnswer);
+  } else if (explainedByAi || readByAi) {
     const isHosted = v.interpretation?.hosted === true || hostedActive;
     if (isHosted) {
       aiLabel = explainedByAi ? 'Explained with Two Cents demo AI' : 'Read by Two Cents demo AI · checked on this device';
@@ -182,8 +197,11 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
   }
   return {
     decision: r.decision,
-    title: [r.amountText ?? '', r.categoryId ? titleCase(r.categoryId) : ''].filter(Boolean).join(' · '),
-    reason: explainedByAi ? x.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText),
+    title: [
+      v.aiAnswer?.quotedPrice && r.amountText ? `${v.aiAnswer.quotedPrice} ≈ ${r.amountText}` : (r.amountText ?? ''),
+      v.aiAnswer?.itemLabel ?? (r.categoryId ? titleCase(r.categoryId) : ''),
+    ].filter(Boolean).join(' · '),
+    reason: v.aiAnswer ? v.aiAnswer.explanation : explainedByAi ? x.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText),
     canSave: v.canSave,
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
     origin: v.inputSource === 'fixture' || v.inputSource === 'speech' ? 'glasses' : origin,
@@ -196,6 +214,8 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
 
 /** What the app remembers about the first run, and the Reset app data action. */
 interface AppMemory {
+  /** The lens router: every transcript (speech, the Say form, Demo chips) goes through it. */
+  readonly lens: TranscriptSink;
   readonly purchaseConsent: (context: boolean, note: boolean) => void;
   readonly spendingNote: SpendingNoteHooks;
   /** The finished first run from an earlier launch, or null (show the first run). */
@@ -226,6 +246,8 @@ function savedChoice(model: OnboardingModel): SavedOnboarding {
 }
 
 interface DemoHooks {
+  /** The lens router (a spending session may take a transcript instead of checkout). */
+  lens: TranscriptSink;
   /** Opens Saved for later on Home and brings the phone into view. */
   openSaved(): void;
   /** Marks the next checkout submission as coming from the glasses panel. */
@@ -269,8 +291,11 @@ function renderCheckoutPanel(
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     hooks.onGlassesAsk();
-    void session.submitTranscript(input.value, 'typed');
+    void hooks.lens.submitTranscript(input.value, 'typed');
   });
+  // Demo voice (browser speech recognition, demo page only): the heard text goes into the Say box and this callback
+  // presses Ask, so it takes the same path as typed text. To route it elsewhere, change this one callback.
+  form.append(mountDemoVoice({ input, submit: () => submit.click(), locale: () => controller.getSnapshot().locale }));
 
   const fixtures = el('div', { className: 'chips', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Try a situation' } });
   let fixturesKey: string | null = null;
@@ -278,6 +303,7 @@ function renderCheckoutPanel(
   const renderFixtures = (locale: keyof typeof CHECKOUT_FIXTURE_PHRASES_BY_LOCALE): void => {
     const home = homeCurrency();
     input.placeholder = `headphones for 150 ${home === 'USD' ? 'dollars' : home === 'GBP' ? 'pounds' : 'euros'}`;
+    startChip.textContent = `Tonight, fifty ${spokenWord()}`;
     if (`${locale}|${home}` === fixturesKey) return;
     fixturesKey = `${locale}|${home}`;
     panel.dataset.locale = locale;
@@ -287,7 +313,7 @@ function renderCheckoutPanel(
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
           hooks.onGlassesAsk();
-          void session.submitTranscript(phrase.transcript, 'fixture');
+          void hooks.lens.submitTranscript(phrase.transcript, 'fixture');
         });
         return b;
       }),
@@ -295,6 +321,38 @@ function renderCheckoutPanel(
   };
   const tryRow = el('div', { className: 'try-row' });
   tryRow.append(el('span', { className: 'try-label', text: 'Try' }), fixtures);
+
+  // Spending session on the lens: chips speak the phrases, Tap / Double tap send REAL glasses events through the harness adapter.
+  const sessionRow = el('div', { className: 'try-row', testId: 'session-demo' });
+  const sessionChips = el('div', { className: 'chips', testId: 'session-fixtures', attrs: { role: 'group', 'aria-label': 'Try a spending session' } });
+  const spokenWord = (): string => (homeCurrency() === 'USD' ? 'dollars' : homeCurrency() === 'GBP' ? 'pounds' : 'euros');
+  const sessionChip = (testId: string, text: () => string): HTMLButtonElement => {
+    const b = el('button', { text: text(), testId, attrs: { type: 'button' } });
+    b.addEventListener('click', () => {
+      input.value = b.textContent ?? '';
+      hooks.onGlassesAsk();
+      void hooks.lens.submitTranscript(b.textContent ?? '', 'fixture');
+    });
+    return b;
+  };
+  const startChip = sessionChip('fixture-session-start', () => `Tonight, fifty ${spokenWord()}`);
+  sessionChips.append(startChip, sessionChip('fixture-session-item', () => 'Drinks, twelve'), sessionChip('fixture-session-taxi', () => 'Taxi, forty-five'));
+  sessionRow.append(el('span', { className: 'try-label', text: 'Session' }), sessionChips);
+  // Personalise by voice: chips speak a setup change through the router like the session chips; the lens asks for a tap.
+  const personaliseChips = el('div', { className: 'chips', testId: 'personalise-fixtures', attrs: { role: 'group', 'aria-label': 'Try changing your setup by voice' } });
+  for (const [testId, phrase] of [['fixture-personalise-limit', 'Dining limit, 200 euros'], ['fixture-personalise-payday', 'Payday is the 25th'], ['fixture-personalise-pause', 'Pause my goal']] as const) {
+    personaliseChips.append(sessionChip(testId, () => phrase));
+  }
+  sessionRow.append(el('span', { className: 'try-label', text: 'Change' }), personaliseChips);
+  const harness = controller.getAdapter();
+  if (harness instanceof BrowserHarnessBridgeAdapter) {
+    const glassesEvent = (testId: string, text: string, eventType: OsEventTypeList): HTMLButtonElement => {
+      const b = el('button', { text, testId, attrs: { type: 'button' } });
+      b.addEventListener('click', () => harness.emitTestEvent({ sysEvent: { eventType } } as unknown as EvenHubEvent));
+      return b;
+    };
+    sessionChips.append(glassesEvent('harness-tap', 'Tap', OsEventTypeList.CLICK_EVENT), glassesEvent('harness-double-tap', 'Double tap', OsEventTypeList.DOUBLE_CLICK_EVENT));
+  }
 
   // Speech opt-in (session-only, never persisted). Without a speech controller nothing can be sent.
   const speechBox = el('div', { className: 'speech-box', testId: 'speech-box' });
@@ -434,7 +492,7 @@ function renderCheckoutPanel(
   );
   advanced.append(el('summary', { text: 'Advanced' }), advBody);
 
-  panel.append(form, tryRow, result, savedRow, scenarios);
+  panel.append(form, tryRow, sessionRow, result, savedRow, scenarios);
 
   let lastSpokenShown: string | null = null;
   session.subscribe((v: CheckoutView) => {
@@ -764,6 +822,7 @@ function renderApp(
       lastCheckOrigin = 'glasses';
     },
     isHostedAiActive: () => memory.isHostedAiActive(),
+    lens: memory.lens,
   };
   const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks, () => state.homeCurrency());
 
@@ -1004,21 +1063,51 @@ async function boot(root: HTMLElement): Promise<void> {
   };
   // Hosted-AI requests (no own key) carry the subscription id; a 402 plan_required means the plan is missing or ended.
   const transport = createFetchTransport('', async (url, init) => {
-    const hostedCall = /^\/v1\/(?:interpret|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
+    const hostedCall = /^\/v1\/(?:interpret|personalise|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
     const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
     if (hostedCall && res.status === 402) planCtl?.noteRequired();
     return res;
   });
   const explainClient = createExplainClient(transport, () => byokCred);
+  // Demo page (browser harness, #/demo): the hosted AI answers SAMPLE data without a plan, a key or the purchase consent step
+  // (only the untouched built-in sample: an edited or restored setup needs the consent; the Worker bounds it with its own daily counter). The phone app and connected data never use it.
+  const demoSampleAi = (): 'openai' | 'openrouter' | null =>
+    resolveAppMode({
+      search: window.location.search,
+      hash: window.location.hash,
+      browserHarness: controller.getAdapter() instanceof BrowserHarnessBridgeAdapter,
+    }) === 'demo'
+      ? hostedAi.provider()
+      : null;
   // The same key (or the server-funded demo AI when /health advertises it and no key is saved) also reads what the
   // person says (Arm B): /v1/interpret, validated on the phone. Without either, no request is made (local parser).
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
-    afford: { client: createAffordClient(transport, () => byokCred, isHostedActive), note: () => persistence.note() ?? '' },
+    afford: {
+      client: createAffordClient(transport, () => byokCred, () => isHostedActive() || demoSampleAi() !== null),
+      note: () => persistence.note() ?? '',
+      demoSample: demoSampleAi,
+    },
     explain: { client: explainClient, route: 'keyless' },
     interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });
+  // The lens router: every transcript goes through it; a spending session registers as a flow, checkout is the default.
+  const lensRouter = new LensRouter(session);
+  const spendingSession = new PocketCapSpendingSession(controller, state);
+  lensRouter.register(spendingSession);
+  // Personalise by voice (English): registered AFTER the session, so a running session still wins every transcript. It reads a
+  // spoken setup change with its local grammar first; /v1/personalise is asked only when that finds nothing AND an AI mode is
+  // on (the same plan / own-key choice as purchases). Nothing is applied without a tap.
+  lensRouter.register(
+    new PocketCapPersonalise(controller, state, {
+      passThrough: session,
+      client: createPersonaliseClient(transport, () => byokCred, { allowHosted: isHostedActive }),
+      aiAvailable: () => BYOK_INTERPRET_ENABLED && activeInterpretCred() !== null,
+    }),
+  );
+  lensRouter.attach(controller);
+  session.setLensGuard(() => lensRouter.ownsLens());
   const activeChatAuth = () =>
     byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true as const } : null;
   const syncAiRoute = (): void => {
@@ -1048,6 +1137,7 @@ async function boot(root: HTMLElement): Promise<void> {
           },
         },
   );
+  speech.setTranscriptSink(lensRouter);
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -1057,6 +1147,7 @@ async function boot(root: HTMLElement): Promise<void> {
   const persistence = new AppPersistence(
     new SecureStore({ storage: browserStorage(), keys: indexedDbKeyStore(), crypto: browserCrypto() }),
     () => collectSaved(state, rememberedOnboarding),
+    { collectSpending: () => spendingSession.collect() },
   );
   const loaded = await persistence.load();
   byokCred = persistence.byok();
@@ -1073,10 +1164,14 @@ async function boot(root: HTMLElement): Promise<void> {
   );
   planCtl.onChange(syncAiRoute); // a trial starting, ending or being canceled changes who answers
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
+  // A running spending session and its pending holds come back with the app; the card is shown again once the shell is ready.
+  if (loaded.spendingSession) spendingSession.restore(loaded.spendingSession);
+  spendingSession.subscribe(() => persistence.schedule());
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void persistence.flush());
   const memory: AppMemory = {
+    lens: lensRouter,
     onboarding: rememberedOnboarding,
     remember: (o) => {
       rememberedOnboarding = o;

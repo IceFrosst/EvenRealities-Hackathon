@@ -1,0 +1,317 @@
+{
+ "note": "FX cases (not part of the frozen cases.json). expectedAmountMinor = converted home-currency amount at the rate in `fx` (home value of one foreign unit); a reply within 3% counts. Verdict labels use the sample contexts.",
+ "contexts": {
+  "sample": {
+   "homeCurrency": "EUR",
+   "source": "sample",
+   "safeToSpendMinor": 5000,
+   "dailyAllowanceMinor": 833,
+   "daysUntilPayday": 6,
+   "paydayDate": "2026-11-30",
+   "upcomingBills": [
+    {
+     "name": "Synthetic Fiber Internet",
+     "dueDate": "2026-11-27",
+     "amountMinor": 8000
+    },
+    {
+     "name": "Suggested Streaming Renewal",
+     "dueDate": "2026-11-28",
+     "amountMinor": 3000
+    }
+   ],
+   "goals": [
+    {
+     "name": "Laptop",
+     "targetMinor": 60000,
+     "savedMinor": 45000
+    }
+   ],
+   "limits": [
+    {
+     "category": "groceries",
+     "remainingMinor": 8000,
+     "period": "month"
+    },
+    {
+     "category": "dining",
+     "remainingMinor": 7500,
+     "period": "month"
+    },
+    {
+     "category": "discretionary",
+     "remainingMinor": 2000,
+     "period": "month"
+    },
+    {
+     "category": "electronics",
+     "remainingMinor": 20000,
+     "period": "month"
+    }
+   ],
+   "spendingNote": ""
+  },
+  "usd": {
+   "homeCurrency": "USD",
+   "source": "sample",
+   "safeToSpendMinor": 12000,
+   "dailyAllowanceMinor": 1200,
+   "daysUntilPayday": 10,
+   "paydayDate": "2026-11-30",
+   "upcomingBills": [
+    {
+     "name": "Rent share",
+     "dueDate": "2026-11-29",
+     "amountMinor": 40000
+    }
+   ],
+   "goals": [
+    {
+     "name": "Vacation",
+     "targetMinor": 200000,
+     "savedMinor": 80000
+    }
+   ],
+   "limits": [
+    {
+     "category": "groceries",
+     "remainingMinor": 20000,
+     "period": "month"
+    },
+    {
+     "category": "dining",
+     "remainingMinor": 5000,
+     "period": "month"
+    },
+    {
+     "category": "discretionary",
+     "remainingMinor": 4000,
+     "period": "month"
+    },
+    {
+     "category": "electronics",
+     "remainingMinor": 30000,
+     "period": "month"
+    }
+   ],
+   "spendingNote": ""
+  },
+  "gbp": {
+   "homeCurrency": "GBP",
+   "source": "sample",
+   "safeToSpendMinor": 3500,
+   "dailyAllowanceMinor": 875,
+   "daysUntilPayday": 4,
+   "paydayDate": "2026-11-30",
+   "upcomingBills": [
+    {
+     "name": "Phone contract",
+     "dueDate": "2026-11-27",
+     "amountMinor": 2500
+    }
+   ],
+   "goals": [
+    {
+     "name": "Emergency fund",
+     "targetMinor": 100000,
+     "savedMinor": 30000
+    }
+   ],
+   "limits": [
+    {
+     "category": "groceries",
+     "remainingMinor": 6000,
+     "period": "month"
+    },
+    {
+     "category": "dining",
+     "remainingMinor": 4000,
+     "period": "month"
+    },
+    {
+     "category": "discretionary",
+     "remainingMinor": 1500,
+     "period": "month"
+    },
+    {
+     "category": "electronics",
+     "remainingMinor": 15000,
+     "period": "month"
+    }
+   ],
+   "spendingNote": ""
+  }
+ },
+ "cases": [
+  {
+   "id": "fx-01",
+   "group": "fx-convert",
+   "context": "sample",
+   "locale": "en",
+   "question": "Can I afford headphones for $150?",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "NO",
+   "expectedAmountMinor": 13889,
+   "fx": {
+    "USD": "0.925926",
+    "GBP": "1.176471"
+   }
+  },
+  {
+   "id": "fx-02",
+   "group": "fx-convert",
+   "context": "sample",
+   "locale": "en",
+   "question": "coffee for $5, ok?",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "YES",
+   "expectedAmountMinor": 463,
+   "fx": {
+    "USD": "0.925926",
+    "GBP": "1.176471"
+   }
+  },
+  {
+   "id": "fx-03",
+   "group": "fx-convert",
+   "context": "sample",
+   "locale": "en",
+   "question": "a laptop bag for £120, can I buy it?",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "NO",
+   "expectedAmountMinor": 14118,
+   "fx": {
+    "USD": "0.925926",
+    "GBP": "1.176471"
+   }
+  },
+  {
+   "id": "fx-04",
+   "group": "fx-convert",
+   "context": "sample",
+   "locale": "en",
+   "question": "lunch is $12.50",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "YES",
+   "expectedAmountMinor": 1157,
+   "fx": {
+    "USD": "0.925926",
+    "GBP": "1.176471"
+   }
+  },
+  {
+   "id": "fx-05",
+   "group": "fx-convert",
+   "context": "sample",
+   "locale": "en",
+   "question": "dinner for 30 pounds",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "YES",
+   "expectedAmountMinor": 3529,
+   "fx": {
+    "USD": "0.925926",
+    "GBP": "1.176471"
+   }
+  },
+  {
+   "id": "fx-06",
+   "group": "fx-convert",
+   "context": "sample",
+   "locale": "en",
+   "question": "a game for 60 dollars, can I?",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "NO",
+   "expectedAmountMinor": 5556,
+   "fx": {
+    "USD": "0.925926",
+    "GBP": "1.176471"
+   }
+  },
+  {
+   "id": "fx-07",
+   "group": "fx-convert",
+   "context": "usd",
+   "locale": "en",
+   "question": "a jacket for €80, can I buy it?",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "YES",
+   "expectedAmountMinor": 8640,
+   "fx": {
+    "EUR": "1.080000",
+    "GBP": "1.270588"
+   }
+  },
+  {
+   "id": "fx-08",
+   "group": "fx-convert",
+   "context": "usd",
+   "locale": "en",
+   "question": "shoes for £150",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "NO",
+   "expectedAmountMinor": 19059,
+   "fx": {
+    "EUR": "1.080000",
+    "GBP": "1.270588"
+   }
+  },
+  {
+   "id": "fx-09",
+   "group": "fx-convert",
+   "context": "gbp",
+   "locale": "en",
+   "question": "headphones for $100, can I?",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "NO",
+   "expectedAmountMinor": 7870,
+   "fx": {
+    "EUR": "0.850000",
+    "USD": "0.787037"
+   }
+  },
+  {
+   "id": "fx-10",
+   "group": "fx-convert",
+   "context": "gbp",
+   "locale": "en",
+   "question": "a sandwich for €6",
+   "tags": [
+    "fx"
+   ],
+   "priceKind": "single-foreign",
+   "expectedVerdict": "YES",
+   "expectedAmountMinor": 510,
+   "fx": {
+    "EUR": "0.850000",
+    "USD": "0.787037"
+   }
+  }
+ ]
+}

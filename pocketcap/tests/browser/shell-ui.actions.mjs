@@ -99,7 +99,7 @@ async function walk({ page, viewport }) {
   check('lens keeps the 2:1 (576x288) display shape', Math.abs(lensBox.width / lensBox.height - 2) < 0.08, `${lensBox.width}x${lensBox.height}`);
   check('Advanced starts closed', (await page.getAttribute(T('dev-tools'), 'open')) === null && !(await page.isVisible(T('locale-en'))) && !(await page.isVisible(T('ptt-button'))));
   check('phone frame renders the first run (Welcome)', await page.isVisible(`${T('phone-frame')} ${T('onboarding')}[data-step="welcome"]`));
-  check('lens hint has no duplicate prompt or "simulated input"', !/simulated input/i.test(await text(T('lens'))) && (await text(T('lens-hint'))) === '');
+  check('lens hint has no duplicate prompt or "simulated input"', !/simulated input/i.test(await text(T('lens'))) && (await text(T('lens-hint'))) === 'Or say: dining limit 200 euros');
   check('situation chips name situations, not verdicts', !/\((YES|NO|CLARIFY)\)/.test(await text(T('fixtures'))));
 
   stage = 'demo mode: palette, contrast, layout';
@@ -179,7 +179,7 @@ async function walk({ page, viewport }) {
   check('Demo: Say still labels the input, without the extra caption', await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible() && (await page.locator(T('sim-label')).count()) === 0);
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
-  check('verdict card: headline + one reason', /^NO · €150\.00/.test(await text(T('verdict'))) && /would leave a protected goal €100\.00 short\.$/.test(await text(T('verdict-reason'))));
+  check('verdict card: headline + one reason', /^Better to wait · €150\.00/.test(await text(T('verdict'))) && /would dip €100\.00 into the money you’re setting aside for your goal\./.test(await text(T('verdict-reason'))));
   check('Why? holds the details, closed', (await page.getAttribute(T('why'), 'open')) === null && !(await page.isVisible(T('detail'))));
   check('lens shows the answer and the next action', /^NO/.test(await text(T('lens-headline'))) && (await text(T('lens-hint'))) === 'Tap: Save for later');
   check('phone Home no longer carries a Last answer card', (await page.locator(T('home-answer')).count()) === 0);

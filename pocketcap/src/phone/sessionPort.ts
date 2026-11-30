@@ -60,6 +60,7 @@ export class SessionPhonePort implements PhonePort {
       ...(live?.convertedFrom && live.fxAsOfDate ? { converted: { from: live.convertedFrom, asOfDate: live.fxAsOfDate } } : {}),
       cashEntries: this.state.cashEntries(),
       wishlist: this.state.listWishlist(),
+      ...(this.state.listSessionHolds().length > 0 ? { sessionHolds: this.state.listSessionHolds().map((h) => ({ id: h.id, label: h.label, amountCents: h.amountCents })) } : {}),
       ...(liveSpending ? { liveSpending } : {}),
     };
     return ok({ data });
@@ -302,6 +303,11 @@ export class SessionPhonePort implements PhonePort {
     const removed = this.state.removeWishlistItem(itemId);
     if (!removed) return fail('NOT_FOUND', 'That saved item no longer exists.');
     return ok({ undoToken: removed });
+  }
+
+  async removeSessionHold(holdId: string): Promise<PortResult<object>> {
+    if (!this.state.removeSessionHold(holdId)) return fail('NOT_FOUND', 'That pending item no longer exists.');
+    return ok({});
   }
 
   async restoreWishlistItem(undoToken: unknown): Promise<PortResult<object>> {

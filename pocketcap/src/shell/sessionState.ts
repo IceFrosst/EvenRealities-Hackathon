@@ -19,6 +19,11 @@
  * carries the real age of that read (frozen, updated by `checkLiveFreshness`), so the existing
  * freshness rule (REFRESH_REQUIRED) applies to it; a successful refresh makes it fresh again.
  *
+ * Session holds: a finished spending session ("log as pending") leaves ONE hold for its total. Holds are kept here,
+ * next to (never inside) the cash ledger or the setup, and `snapshot()` shows them to the engine as ordinary ACTIVE
+ * `PendingHold`s, so safe-to-spend drops by their total. They survive `replaceSetup`, live-source refreshes and
+ * every synthetic change; they are validated and idempotent by id.
+ *
  * This class persists nothing and makes no network call itself, no account access. The app may
  * remember the setup, the cash entries and the saved items across launches (src/app/persistence.ts)
  * by reading them here and replaying them through the same validated APIs (`replaceSetup`, the
@@ -28,11 +33,15 @@
 import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
 import {
   ContractValidationError,
+  assertIsoTimestamp,
+  assertNonEmptyString,
+  assertPositiveEurCents,
   formatMoneyPlain,
   snapshotCurrency,
   validateBudgetSnapshot,
   type BudgetSnapshot,
   type CashEntry,
+  type PendingHold,
   type SupportedCurrency,
   type WishlistItem,
 } from '../contracts/index.ts';
@@ -46,6 +55,7 @@ import {
 } from '../checkout/index.ts';
 import { deepFreeze, fingerprintOf } from '../checkout/util.ts';
 import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
+import { MAX_SESSION_HOLDS, parseSessionHold, type SessionHold } from '../session/hold.ts';
 
 export const SHARED_SYNTHETIC_CLOCK_ISO = '2026-11-24T18:05:00Z' as const;
 export const SHARED_BANK_DEPOSIT_CENTS = 20000 as const;
@@ -53,6 +63,10 @@ export const SHARED_STALE_CLOCK_ADVANCE_MS = 3 * 24 * 3600 * 1000;
 
 /** Labelled synthetic changes the checkout panel may apply to the shared state. */
 export type SharedSyntheticChange = 'ADD_BANK_DEPOSIT' | 'GO_STALE' | 'RESET';
+
+export type SessionHoldResult =
+  | { readonly ok: true; readonly hold: SessionHold; readonly replayed: boolean }
+  | { readonly ok: false; readonly code: 'INVALID_HOLD' | 'CURRENCY_MISMATCH' | 'HOLD_CONFLICT' | 'TOO_MANY_HOLDS'; readonly message: string };
 
 export type SetupResult = { readonly ok: true } | { readonly ok: false; readonly code: string; readonly message: string };
 
@@ -99,9 +113,13 @@ export class SyntheticSessionState {
   private readonly baseClockMs: number;
   private ledger: CashLedger;
   private readonly wishlist = new WishlistStore();
+  /** Pending holds of logged spending sessions, in the order they were logged. */
+  private sessionHolds: readonly SessionHold[] = [];
   private readonly listeners = new Set<() => void>();
   private setup: BudgetSnapshot;
   private depositCents = 0;
+  /** True once the person changed any budget number (setup, confirmed or undone cash, session holds, restored state): no longer the untouched sample profile. Never reset. */
+  private personalData = false;
   private stale = false;
   private clockMs: number;
   private revision = 0;
@@ -136,7 +154,7 @@ export class SyntheticSessionState {
    */
   snapshot(): BudgetSnapshot {
     if (this.cached?.revision === this.revision) return this.cached.snapshot;
-    const projected = this.ledger.projectSnapshot(this.withDeposit(this.setup));
+    const projected = this.withSessionHolds(this.ledger.projectSnapshot(this.withDeposit(this.setup)));
     const { snapshotId: _id, ...content } = projected;
     const snapshot = deepFreeze(
       validateBudgetSnapshot({ ...structuredClone(projected), snapshotId: `${this.base.snapshotId}#${fingerprintOf(content).slice(0, 12)}` }),
@@ -164,15 +182,17 @@ export class SyntheticSessionState {
     return snapshotCurrency(this.setup);
   }
 
-  /** True while the home currency can still be changed: nothing logged or saved yet. */
+  /** True while the home currency can still be changed: nothing logged, saved or held yet. */
   canChangeHomeCurrency(): boolean {
-    return this.ledger.listEntries().length === 0 && this.wishlist.list().length === 0;
+    return this.ledger.listEntries().length === 0 && this.wishlist.list().length === 0 && this.sessionHolds.length === 0;
   }
 
   /**
    * Re-tags the (sample or empty) profile with another home currency. Only before any cash is
    * logged or item saved: money already recorded in a currency is never relabelled. Drops a live
    * balance and spending (they were converted to the old currency); the money source re-applies.
+   * Deliberately does NOT set personalData: it only relabels the synthetic sample numbers, and the demo AI
+   * sends the chosen currency (documented in PRIVACY.md, owner-side decision 2026-11-30).
    */
   setHomeCurrency(currency: SupportedCurrency): SetupResult {
     if (currency === this.homeCurrency()) return { ok: true };
@@ -227,6 +247,11 @@ export class SyntheticSessionState {
     return this.liveSpend;
   }
 
+  /** True once anything the person did changed the numbers (setup, cash, session holds, restored state): no longer the built-in sample profile. */
+  hasPersonalData(): boolean {
+    return this.personalData;
+  }
+
   /** True while a balance from a connected money source is applied (the labelled sample account included). */
   hasLiveBalance(): boolean {
     return this.live !== null;
@@ -266,12 +291,14 @@ export class SyntheticSessionState {
 
   confirmCash(request: unknown): CashConfirmResult {
     const r = this.ledger.confirm(request);
+    if (r.ok) this.personalData = true;
     if (r.ok && !r.replayed) this.changed();
     return r;
   }
 
   undoCash(request: unknown): CashUndoResult {
     const r = this.ledger.undo(request);
+    if (r.ok) this.personalData = true;
     if (r.ok && !r.replayed) this.changed();
     return r;
   }
@@ -292,8 +319,8 @@ export class SyntheticSessionState {
   }
 
   /** Read-only re-evaluation against the CURRENT shared snapshot and clock. */
-  recheckWishlist(itemId: string): WishlistRecheckResult {
-    const r = this.wishlist.recheck(itemId, this.snapshot(), { nowIso: this.nowIso() });
+  recheckWishlist(itemId: string, aiOutcome?: CheckoutOutcome): WishlistRecheckResult {
+    const r = this.wishlist.recheck(itemId, this.snapshot(), { nowIso: this.nowIso(), ...(aiOutcome ? { aiOutcome } : {}) });
     if (r.status === 'RECHECKED') this.notify();
     return r;
   }
@@ -310,6 +337,88 @@ export class SyntheticSessionState {
     const ok = this.wishlist.restoreItem(record);
     if (ok) this.notify();
     return ok;
+  }
+
+  // ------------------------------------------------------------------ session holds (never touch the ledger)
+
+  /** Pending holds of logged spending sessions. */
+  listSessionHolds(): readonly SessionHold[] {
+    return this.sessionHolds;
+  }
+
+  /**
+   * Records ONE pending hold. Validated (positive integer minor units, the home currency, a well-formed id) and
+   * idempotent by id: the same hold again is a replay (nothing changes, nothing is counted twice), the same id with
+   * another amount is refused. The cash ledger is not touched; the hold shows in `snapshot().activeHolds`.
+   */
+  addSessionHold(input: unknown): SessionHoldResult {
+    const hold = parseSessionHold(input);
+    if (hold === null) return { ok: false, code: 'INVALID_HOLD', message: 'That hold is not valid. Nothing changed.' };
+    if (hold.currency !== this.homeCurrency()) {
+      return { ok: false, code: 'CURRENCY_MISMATCH', message: 'That hold is in another currency than this profile. Nothing changed.' };
+    }
+    if (!this.sessionHoldCounts(hold)) {
+      return { ok: false, code: 'INVALID_HOLD', message: 'That hold cannot be counted (its id is taken or it is not a valid pending hold). Nothing changed.' };
+    }
+    const existing = this.sessionHolds.find((h) => h.id === hold.id);
+    if (existing) {
+      if (existing.amountCents !== hold.amountCents) {
+        return { ok: false, code: 'HOLD_CONFLICT', message: 'A different hold already uses that id. Nothing changed.' };
+      }
+      return { ok: true, hold: existing, replayed: true };
+    }
+    if (this.sessionHolds.length >= MAX_SESSION_HOLDS) {
+      return { ok: false, code: 'TOO_MANY_HOLDS', message: 'Too many pending holds. Remove one first. Nothing changed.' };
+    }
+    const stored: SessionHold = Object.freeze({ ...hold });
+    this.sessionHolds = Object.freeze([...this.sessionHolds, stored]);
+    this.personalData = true;
+    this.changed();
+    return { ok: true, hold: stored, replayed: false };
+  }
+
+  /**
+   * True when the hold would be shown to the engine exactly as it is listed: it passes the same PendingHold checks the
+   * snapshot applies (so `snapshot()` can never throw because of it) and its id is not already a hold of the setup
+   * (the snapshot would skip a clash while the phone still listed it).
+   */
+  private sessionHoldCounts(h: SessionHold): boolean {
+    try {
+      assertNonEmptyString(h.id, 'hold.id');
+      assertPositiveEurCents(h.amountCents, 'hold.amountCents');
+      assertIsoTimestamp(h.createdAtIso, 'hold.createdAtIso');
+      if (h.categoryId !== undefined) assertNonEmptyString(h.categoryId, 'hold.categoryId');
+    } catch (err) {
+      if (err instanceof ContractValidationError) return false;
+      throw err;
+    }
+    return !this.ledger.projectSnapshot(this.withDeposit(this.setup)).activeHolds.some((x) => x.id === h.id);
+  }
+
+  /** Removes a hold by id (safe-to-spend goes back up). Returns the removed hold, or null when there was none. */
+  removeSessionHold(id: string): SessionHold | null {
+    const removed = this.sessionHolds.find((h) => h.id === id) ?? null;
+    if (removed === null) return null;
+    this.sessionHolds = Object.freeze(this.sessionHolds.filter((h) => h.id !== id));
+    this.personalData = true;
+    this.changed();
+    return removed;
+  }
+
+  /** Restores holds remembered from an earlier launch: all-or-nothing, only into an empty list, home currency only. */
+  restoreSessionHolds(holds: readonly unknown[]): boolean {
+    if (this.sessionHolds.length > 0 || holds.length > MAX_SESSION_HOLDS) return false;
+    const parsed: SessionHold[] = [];
+    for (const raw of holds) {
+      const h = parseSessionHold(raw);
+      if (h === null || h.currency !== this.homeCurrency() || !this.sessionHoldCounts(h) || parsed.some((p) => p.id === h.id)) return false;
+      parsed.push(Object.freeze({ ...h }));
+    }
+    if (parsed.length === 0) return true;
+    this.sessionHolds = Object.freeze(parsed);
+    this.personalData = true;
+    this.changed();
+    return true;
   }
 
   // ------------------------------------------------------------------ setup edits
@@ -352,6 +461,7 @@ export class SyntheticSessionState {
       };
     }
     this.setup = deepFreeze(structuredClone(snap));
+    this.personalData = true;
     if (options.absorbDeposit) this.depositCents = 0;
     this.changed();
     return { ok: true };
@@ -482,6 +592,16 @@ export class SyntheticSessionState {
       ...snap,
       accounts: snap.accounts.map((a) => (a.id === id ? { ...a, balanceCents: a.balanceCents + this.depositCents } : a)),
     };
+  }
+
+  /** The engine sees each session hold as an ordinary ACTIVE pending hold (an id clash with a setup hold is skipped). */
+  private withSessionHolds(snap: BudgetSnapshot): BudgetSnapshot {
+    if (this.sessionHolds.length === 0) return snap;
+    const taken = new Set(snap.activeHolds.map((h) => h.id));
+    const extra: PendingHold[] = this.sessionHolds
+      .filter((h) => !taken.has(h.id))
+      .map((h) => ({ id: h.id, amountCents: h.amountCents, createdAtIso: h.createdAtIso, ...(h.categoryId !== undefined ? { categoryId: h.categoryId } : {}), status: 'ACTIVE' as const }));
+    return extra.length === 0 ? snap : { ...snap, activeHolds: [...snap.activeHolds, ...extra] };
   }
 
   private changed(): void {

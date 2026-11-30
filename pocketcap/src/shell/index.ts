@@ -8,3 +8,6 @@ export * from './checkoutSession.ts';
 export * from './sessionState.ts';
 export * from './speechCheckout.ts';
 export * from './glassesEvents.ts';
+export * from './lensRouter.ts';
+export * from './spendingSession.ts';
+export * from './personalise.ts';

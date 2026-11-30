@@ -1,11 +1,12 @@
-import { AFFORD_BODY_BYTES, validateAfford, affordUpstream } from './afford.ts';
+import { AFFORD_BODY_BYTES, isSampleProfile, validateAfford, affordUpstream, fxForModel, mentionsForeignCurrency, type AffordFx } from './afford.ts';
 import { parseWalletRequest, walletBalance } from './onchain.ts';
 import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
   OPENAI_URL, UPSTREAM_TIMEOUT_MS, buildExplainRequest, buildInterpretRequest, extractOutputText,
-  normalizeInterpretation,
+  normalizeInterpretation, buildPersonaliseRequest, normalizePersonalise,
 } from './shared/openai.mjs';
 import {
+  buildAnthropicPersonalise, buildOpenRouterPersonalise,
   buildAnthropicInterpret, buildOpenRouterInterpret, extractAnthropicJsonText, extractOpenRouterJsonText, OPENROUTER_INTERPRET_TIMEOUT_MS,
 } from './shared/providers.mjs';
 import {
@@ -33,7 +34,7 @@ import {
 import type { ConnectOp, ConnectProvider } from './shared/connectors.mjs';
 import {
   MAX_EXPLAIN_BODY_BYTES, MAX_INTERPRET_BODY_BYTES, ValidationError, validateExplainRequest,
-  validateInterpretRequest,
+  validateInterpretRequest, validatePersonaliseRequest,
 } from './validate.ts';
 
 export interface Env extends BillingEnv {
@@ -47,6 +48,8 @@ export interface Env extends BillingEnv {
   CONNECT_DAILY_CAP?: string;
   /** Generous separate daily counter for BYOK requests (default 20000); bounds Worker resources, not spend (the tester pays). */
   BYOK_DAILY_CAP?: string;
+  /** Separate daily counter (default 300) for /v1/afford on SAMPLE data without a plan or key (the public demo page). */
+  DEMO_AI_DAILY_CAP?: string;
   /** Optional separate per-IP limiter for BYOK requests. When bound it is used instead of the 'byok' daily counter. */
   BYOK_RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
@@ -72,8 +75,9 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok' | 'billing';
+export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok' | 'billing' | 'demo';
 const BYOK_DAILY_CAP_DEFAULT = 20000;
+const DEMO_AI_DAILY_CAP_DEFAULT = 300;
 const BILLING_DAILY_CAP_DEFAULT = 2000;
 
 export type HostedAiProvider = 'openrouter' | 'openai';
@@ -116,7 +120,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok' && kind !== 'billing') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok' && kind !== 'billing' && kind !== 'demo') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -185,6 +189,7 @@ async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): 
       kind === 'connect' ? env.CONNECT_DAILY_CAP
         : kind === 'byok' ? (env.BYOK_DAILY_CAP ?? BYOK_DAILY_CAP_DEFAULT)
           : kind === 'billing' ? (env.BILLING_DAILY_CAP ?? BILLING_DAILY_CAP_DEFAULT)
+            : kind === 'demo' ? (env.DEMO_AI_DAILY_CAP ?? DEMO_AI_DAILY_CAP_DEFAULT)
             : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
@@ -442,6 +447,24 @@ async function callInterpretProvider(
   cors: Record<string, string>,
   serverProvider: HostedAiProvider = 'openai',
 ): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
+  return callStructuredProvider(ai, input, env, cors, serverProvider, {
+    openai: buildInterpretRequest, anthropic: buildAnthropicInterpret, openrouter: buildOpenRouterInterpret,
+  });
+}
+
+type StructuredBuilders = {
+  openai: (input: any) => unknown; anthropic: (input: any) => unknown; openrouter: (input: any) => unknown;
+};
+
+/** Shared by /v1/interpret and /v1/personalise: identical pinned URLs, headers, timeouts and error mapping; only the request builders differ. */
+async function callStructuredProvider(
+  ai: UserAi | null,
+  input: unknown,
+  env: Env,
+  cors: Record<string, string>,
+  serverProvider: HostedAiProvider,
+  build: StructuredBuilders,
+): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
   const provider = ai === null ? serverProvider : ai.provider;
   const userKey = ai !== null;
   let r: Awaited<ReturnType<typeof callUpstream>>;
@@ -449,19 +472,19 @@ async function callInterpretProvider(
   if (provider === 'anthropic') {
     r = await callUpstream(
       ANTHROPIC_URL, { 'x-api-key': ai!.key, 'anthropic-version': ANTHROPIC_VERSION },
-      buildAnthropicInterpret(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
+      build.anthropic(input), UPSTREAM_TIMEOUT_MS, cors, true, 'invalid_output');
     text = extractAnthropicJsonText;
   } else if (provider === 'openrouter') {
     const bearer = ai === null ? env.OPENROUTER_API_KEY : ai.key;
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
     r = await callUpstream(
       OPENROUTER_URL, { authorization: `Bearer ${bearer}`, 'http-referer': OPENROUTER_REFERER, 'x-title': OPENROUTER_TITLE },
-      buildOpenRouterInterpret(input), OPENROUTER_INTERPRET_TIMEOUT_MS, cors, userKey, 'invalid_output');
+      build.openrouter(input), OPENROUTER_INTERPRET_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOpenRouterJsonText;
   } else {
     const bearer = ai === null ? env.OPENAI_API_KEY : ai.key;
     if (!bearer) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
-    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, buildInterpretRequest(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
+    r = await callUpstream(OPENAI_URL, { authorization: `Bearer ${bearer}` }, build.openai(input), UPSTREAM_TIMEOUT_MS, cors, userKey, 'invalid_output');
     text = extractOutputText;
   }
   if (!r.ok) return r;
@@ -504,6 +527,44 @@ async function handleInterpret(request: Request, env: Env, cors: Record<string, 
   // Same checks for every provider. Output the model did give but that is unusable is a different failure from a
   // transport error: the app must CLARIFY on it (never fall back to the local parser), so it gets its own code.
   const n = normalizeInterpretation(r.data, input.transcript, input.allowedCategoryIds);
+  if (!n.ok) return json(502, { error: 'invalid_output' }, cors);
+  return json(200, n.value, cors);
+}
+
+/**
+ * POST /v1/personalise: one spoken budget-setup change -> one change object from a closed list. Same sequence, gates and
+ * counters as handleInterpret. The Worker only proposes the change; it never applies anything and never receives balances,
+ * goals, bills or transactions. The app validates again on the device.
+ */
+async function handlePersonalise(request: Request, env: Env, cors: Record<string, string>): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  const ai = readUserAi(request.headers);
+  if (ai === false) return json(400, { error: 'invalid_request' }, cors);
+  let input;
+  try {
+    input = validatePersonaliseRequest(await readBody(request, MAX_INTERPRET_BODY_BYTES));
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  let serverProvider: HostedAiProvider = 'openai';
+  if (ai !== null) {
+    const g = await byokGate(request, env, cors);
+    if (g) return g;
+  } else {
+    const hosted = hostedAiProvider(env);
+    if (!hosted) return json(503, { error: 'unavailable' }, cors);
+    serverProvider = hosted;
+    const plan = await planGate(request, env, cors);
+    if (plan) return plan;
+    const capped = await dailyCap(env, cors, hosted);
+    if (capped) return capped;
+  }
+  const r = await callStructuredProvider(ai, input, env, cors, serverProvider, {
+    openai: buildPersonaliseRequest, anthropic: buildAnthropicPersonalise, openrouter: buildOpenRouterPersonalise,
+  });
+  if (!r.ok) return r.res;
+  const n = normalizePersonalise(r.data, input.transcript, input.allowedCategoryIds);
   if (!n.ok) return json(502, { error: 'invalid_output' }, cors);
   return json(200, n.value, cors);
 }
@@ -804,12 +865,30 @@ async function handleAfford(request: Request, env: Env, cors: Record<string, str
     const blocked = await byokGate(request, env, cors);
     if (blocked) return blocked;
   } else {
-    const plan = await planGate(request, env, cors);
-    if (plan) return plan;
-    const capped = await dailyCap(env, cors, hosted!);
-    if (capped) return capped;
+    if (parsed.context.source === 'sample' && isSampleProfile(parsed)) {
+      // Public demo page: no plan or key. `source` is only what the client claims, so this branch is unauthenticated and is
+      // bounded by the per-IP limiter (gate above), its own daily counter (DEMO_AI_DAILY_CAP, separate from the plan-funded
+      // one) and the sample allowlist: a request that claims 'sample' but carries anything but the built-in sample profile's names
+      // and an empty note takes the plan route below instead (402 plan_required without a plan). A plan user on the untouched
+      // sample also uses this demo counter (not the plan counter).
+      const capped = await dailyCap(env, cors, 'demo');
+      if (capped) return capped;
+    } else {
+      const plan = await planGate(request, env, cors);
+      if (plan) return plan;
+      const capped = await dailyCap(env, cors, hosted!);
+      if (capped) return capped;
+    }
   }
-  const result = await affordUpstream(parsed, resolved, userKey);
+  // Live exchange rates (ECB, cached 1h) go to the model only when the question names a currency other than the home one.
+  let fx: AffordFx | null = null;
+  if (mentionsForeignCurrency(parsed.question, parsed.context.homeCurrency)) {
+    try {
+      const r = await getFxRates(() => dailyCap(env, cors, 'fx'));
+      if (r.ok) fx = fxForModel(r.value, parsed.context.homeCurrency);
+    } catch { /* rates unavailable: the model asks for the home-currency price */ }
+  }
+  const result = await affordUpstream(parsed, resolved, userKey, fx);
   return json(result.status, result.body, cors);
 }
 
@@ -853,9 +932,10 @@ export default {
         ...(billingConfigured(env) ? { billing: billingPublicConfig(env) } : {}),
       }, cors);
     }
-    if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain') {
+    if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain' || url.pathname === '/v1/personalise') {
       if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
       if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
+      if (url.pathname === '/v1/personalise') return handlePersonalise(request, env, cors);
       return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
     }
     if (url.pathname === '/v1/afford') {

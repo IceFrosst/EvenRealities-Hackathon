@@ -1,4 +1,4 @@
-import { scrubAffordText } from '../app/afford.ts';
+import { scrubAffordText, validateAffordReplyClient } from '../app/afford.ts';
 /**
  * M5 client-safe BFF boundary. This module is safe to bundle: it holds NO keys, NO
  * provider URLs and imports nothing from the server-only modules (explainService.ts,
@@ -8,6 +8,7 @@ import { scrubAffordText } from '../app/afford.ts';
  */
 import type { ExplainRequest, SupportedLocale } from '../contracts/index.ts';
 import type { ModelClient } from '../interpret/interpreter.ts';
+import type { PersonaliseModelClient } from '../personalise/egress.ts';
 import { BYOK_HEADER_PROVIDER, type ByokCredential } from '../app/byokKeys.ts';
 import { MAX_MIC_CAPTURE_MS, PCM_BYTES_PER_SAMPLE, PCM_SAMPLE_RATE_HZ } from '../shell/constants.ts';
 
@@ -15,6 +16,7 @@ export const M5_BFF_STATUS = 'IMPLEMENTED_M5' as const;
 
 export const BFF_EXPLAIN_PATH = '/v1/explain' as const;
 export const BFF_INTERPRET_PATH = '/v1/interpret' as const;
+export const BFF_PERSONALISE_PATH = '/v1/personalise' as const;
 export const BFF_STT_PATH = '/v1/stt' as const;
 export const BFF_STT_CONSENT_HEADER = 'x-pocketcap-stt-consent' as const;
 export const BFF_STT_CONSENT_VALUE = 'granted' as const;
@@ -46,7 +48,7 @@ export interface BffTransportResponse {
 /** Typed transport seam: tests/hosts inject it; nothing here knows about fetch. */
 export interface BffTransport {
   post(
-    path: '/v1/afford' | typeof BFF_EXPLAIN_PATH | typeof BFF_INTERPRET_PATH | typeof BFF_STT_PATH,
+    path: '/v1/afford' | typeof BFF_EXPLAIN_PATH | typeof BFF_INTERPRET_PATH | typeof BFF_PERSONALISE_PATH | typeof BFF_STT_PATH,
     payload: { readonly json: unknown; readonly headers?: Record<string, string> } | { readonly pcm: Uint8Array; readonly headers: Record<string, string> },
     signal: AbortSignal,
   ): Promise<BffTransportResponse>;
@@ -117,6 +119,36 @@ export function createInterpretClient(
     if (res.status === 200) return res.body;
     if (res.status === 502 && (res.body as { error?: unknown } | null)?.error === 'invalid_output') return null;
     throw new BffClientError('interpret failed', res.status);
+  };
+}
+
+/**
+ * Personalise by voice (one spoken change to the budget setup): POST /v1/personalise with the strict four-key egress DTO
+ * (locale, transcript, allowed category ids, home currency: never a balance, goal, bill or limit). Same credential rules
+ * as createInterpretClient: a saved BYOK credential always sends its x-user-ai-* headers; otherwise the Two Cents Plan
+ * (`allowHosted`) sends none and the transport adds the subscription header. A reply the Worker rejected as unusable
+ * model output (502 invalid_output) resolves to null; every other failure throws. The caller treats null, a throw (a 402
+ * plan_required included) and a timeout alike: no change found. Nothing is applied from here.
+ */
+export function createPersonaliseClient(
+  transport: BffTransport,
+  credential: () => ByokCredential | null,
+  options?: { readonly allowHosted?: () => boolean },
+): PersonaliseModelClient {
+  return async (dto, opts) => {
+    const c = credential();
+    let payload: { readonly json: unknown; readonly headers?: Record<string, string> };
+    if (c !== null) {
+      payload = { json: dto, headers: { [BFF_USER_PROVIDER_HEADER]: BYOK_HEADER_PROVIDER[c.provider], [BFF_USER_KEY_HEADER]: c.key } };
+    } else if (options?.allowHosted?.() === true) {
+      payload = { json: dto };
+    } else {
+      throw new BffClientError('no credential', 0);
+    }
+    const res = await transport.post(BFF_PERSONALISE_PATH, payload, opts.signal);
+    if (res.status === 200) return res.body;
+    if (res.status === 502 && (res.body as { error?: unknown } | null)?.error === 'invalid_output') return null;
+    throw new BffClientError('personalise failed', res.status);
   };
 }
 
@@ -214,15 +246,16 @@ export function createFetchTransport(baseUrl: string, fetchImpl: FetchLike): Bff
 }
 
 export function createAffordClient(transport: BffTransport, credential: () => ByokCredential|null, allowHosted: () => boolean) {
-  return async (request: {version:1;provider:string;question:string;locale:string;context:import('../app/afford.ts').AffordContext}, signal: AbortSignal): Promise<import('../app/afford.ts').AffordReply> => {
+  return async (request: {version:1;provider:string;question:string;locale:string;context:import('../app/afford.ts').AffordContext}, signal: AbortSignal, hosted: boolean): Promise<import('../app/afford.ts').AffordReply> => {
     const texts = [request.question, request.locale, request.context.spendingNote, ...request.context.upcomingBills.map(r=>r.name), ...request.context.goals.map(r=>r.name), ...request.context.limits.map(r=>r.category)];
     if(texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) throw new BffClientError('sensitive afford text',0);
-    const c=credential();
-    if(!c&&!allowHosted())throw new BffClientError('no credential',0);
+    // The key goes only to the chosen target: hosted sends no x-user-ai-* headers; own-key needs the saved key.
+    const c=hosted?null:credential();
+    if(hosted?!allowHosted():!c)throw new BffClientError('no credential',0);
     if(new TextEncoder().encode(JSON.stringify(request)).length>16384)throw new BffClientError('afford payload too large',0);
     const res=await transport.post('/v1/afford',{json:request,...(c?{headers:{[BFF_USER_PROVIDER_HEADER]:BYOK_HEADER_PROVIDER[c.provider],[BFF_USER_KEY_HEADER]:c.key}}:{})},signal);
-    const r=res.body as import('../app/afford.ts').AffordReply;
-    if(res.status!==200||!r||r.version!==1||!['YES','NO','CLARIFY'].includes(r.verdict)||typeof r.lensLine!=='string'||r.lensLine.length>42||typeof r.explanation!=='string'||r.explanation.length>280||!r.lensLine.trim()||!r.explanation.trim()||(r.parsedAmountMinor!==null&&(!Number.isSafeInteger(r.parsedAmountMinor)||r.parsedAmountMinor<=0))||(r.itemLabel!==null&&(typeof r.itemLabel!=='string'||r.itemLabel.length>60)))throw new BffClientError('invalid afford reply',res.status);
+    const r=res.status===200?validateAffordReplyClient(res.body):null;
+    if(r===null)throw new BffClientError('invalid afford reply',res.status);
     return r;
   };
 }

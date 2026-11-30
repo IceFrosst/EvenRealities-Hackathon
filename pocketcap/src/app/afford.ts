@@ -1,18 +1,23 @@
 import { snapshotCurrency, type BudgetSnapshot } from '../contracts/index.ts';
 import { evaluatePurchase } from '../engine/index.ts';
 import { safeChatText } from './aiChat.ts';
-export interface AffordReply { version: 1; verdict: 'YES'|'NO'|'CLARIFY'; lensLine: string; explanation: string; parsedAmountMinor: number|null; itemLabel: string|null }
+export interface AffordReply { version: 1; verdict: 'YES'|'NO'|'CLARIFY'; lensLine: string; explanation: string; parsedAmountMinor: number|null; itemLabel: string|null; quotedPrice: string|null }
 export function scrubAffordText(text: string, max: number): string {
   return safeChatText(text, Number.MAX_SAFE_INTEGER) && !/0x[a-f0-9]{40}|(?:^|[^A-Za-z0-9_-])(?:[EU]Q[A-Za-z0-9_-]{46}|(?:0|-1):[a-f0-9]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})(?=$|[^A-Za-z0-9_-])|\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,32}\b/i.test(text) ? text.slice(0,max).replace(/[\u0000-\u001f]/g,' ') : '';
 }
-export function affordPrice(q: string, currency: string): number|null {
-  const matches=[...q.matchAll(/(EUR|USD|GBP|€|\$|£)\s*(\d+(?:[.,]\d{1,2})?)(?![\d.,])|(\d+(?:[.,]\d{1,2})?)\s*(EUR|USD|GBP|€|\$|£)/gi)];
-  if(matches.length!==1)return null;
-  const m=matches[0]!; const rest=q.slice(0,m.index)+q.slice(m.index!+m[0].length);
-  if(/[\d]/.test(rest)||/[\d.,+\-]$/.test(q.slice(0,m.index)))return null;
-  const unit=(m[1]||m[4])!.toUpperCase();
-  if(unit!==currency&&unit!==({EUR:'€',USD:'$',GBP:'£'} as Record<string,string>)[currency])return null;
-  const n=Math.round(Number((m[2]||m[3])!.replace(',','.'))*100); return Number.isSafeInteger(n)&&n>0&&n<=1e12?n:null;
+/**
+ * Strict client-side check of the /v1/afford reply (the Worker validates it too; both must agree). Exactly the schema keys,
+ * bounded strings that pass the secret/PII scrubber, a positive safe-integer amount. Anything else is not an answer.
+ */
+export function validateAffordReplyClient(v: unknown): AffordReply|null {
+  if(!v||typeof v!=='object'||Array.isArray(v))return null;
+  const r=v as Record<string,unknown>; const keys=['version','verdict','lensLine','explanation','parsedAmountMinor','itemLabel','quotedPrice'];
+  if(Object.keys(r).length!==keys.length||keys.some(k=>!Object.hasOwn(r,k)))return null;
+  const text=(x:unknown,max:number,nullable=false):boolean=>x===null?nullable:typeof x==='string'&&x.trim()!==''&&x.length<=max&&scrubAffordText(x,max)===x;
+  if(r.version!==1||!['YES','NO','CLARIFY'].includes(r.verdict as string))return null;
+  if(!text(r.lensLine,42)||!text(r.explanation,280)||!text(r.itemLabel,60,true)||!text(r.quotedPrice,24,true))return null;
+  if(r.parsedAmountMinor!==null&&(!Number.isSafeInteger(r.parsedAmountMinor)||(r.parsedAmountMinor as number)<=0||(r.parsedAmountMinor as number)>1e12))return null;
+  return r as unknown as AffordReply;
 }
 export function buildAffordContext(s: BudgetSnapshot, nowIso: string, live: boolean, note: string) {
   const homeCurrency=snapshotCurrency(s);
