@@ -39,6 +39,8 @@ Users pick the **Two Cents Plan** ($2/mo after a 14-day free trial, Stripe test 
 |---|---|---|---|
 | **Purchase verdict** (`YES`/`NO`/`CLARIFY`) | On-device deterministic engine | On-device deterministic engine | **Nothing** |
 | **Purchase parsing** (`/v1/interpret`) | `openai/gpt-6-luna` (`PLAN_GATE` + `DAILY_REQUEST_CAP`) | User's pinned provider | Transcript, locale, currency, allowed category IDs only (never balances) |
+| **Personalise by voice** (`/v1/personalise`; branch `feat/lens-flows`, Worker not yet deployed) | `PLAN_GATE` + `DAILY_REQUEST_CAP`, same hosted provider as parsing | User's pinned provider | Exactly four keys: locale, transcript (at most 300 characters, refused rather than cut), the fixed list of known category IDs, home currency. Never balances, goals, bills or limits. Sent only when the on-device grammar finds no change and a plan or own key is set. The reply is validated on the device before anything is proposed, and a tap is needed to apply it. |
+| **Demo Speak button** (`#/demo` only) | Not used | Not used | Nothing goes to the Worker. The browser's own speech recognition (Web Speech API) runs; the browser may send the audio to its vendor's speech service. Two Cents does not receive it. The recognised text then follows the typed-text path. |
 | **Verdict explanation** (`/v1/explain`) | `openai/gpt-6-luna` (live + sample) | User's pinned provider (live + sample) | Allowlisted verdict facts: amount, category, verdict and derived safe-to-spend / shortfall / goal-impact numbers. Never raw transactions, merchants, account identifiers, keys. A closed-world guard rejects any answer with an invented number. |
 | **Read-only AI chat** (`/v1/chat`) | `openai/gpt-6-luna` (live + sample + optional note) | User's pinned provider (live + sample + optional note) | Context the person allowed for that session (balances, recent spending, goals, bills, limits, optional note); credential, IBAN and card-number patterns are rejected on the phone and the Worker |
 | **Voice** (`/v1/stt`) | `openai/gpt-transcribe` via OpenRouter (`STT_SERVER_KEY_ENABLED` + `PLAN_GATE`) | OpenAI or OpenRouter + session consent | One 16 kHz s16le mono clip, wrapped in WAV in memory, never stored |
@@ -60,17 +62,20 @@ Operational note: `PLAN_GATE="1"` makes the plan's AI require a trial or plan, b
 | `cash/` | Separate mutating cash ledger with payload-hash idempotent `confirm` and compensating `undo` |
 | `interpret/` | Optional LLM transcript interpreter client, egress boundary, schema validator, correction overrides |
 | `i18n/` | 7-locale (`en`, `zh`, `hi`, `es`, `ar`, `fr`, `bn`) numeral/amount/category parsing and Unicode LRI/PDI bidi isolation |
-| `shell/` | Even Hub SDK bridge adapter, `576×288` layout engine, mic PCM capture, checkout & speech controllers |
+| `shell/` | Even Hub SDK bridge adapter, `576×288` layout engine, mic PCM capture, checkout & speech controllers. Also `lensRouter.ts` (single entry for transcripts, taps and double taps; asks flows in order), `spendingSession.ts` (spending session lens flow) and `personalise.ts` (personalise lens flow: propose, tap to apply, 5-second undo) |
+| `session/` | Pure spending-session logic (no DOM, network or storage): parsing of start cues and items, state machine, cards, one pending hold for the total, saved-session parsing |
+| `personalise/` | Pure personalise-by-voice logic: English cue matcher and local grammar, strict schema and validator, date and amount grounding, resolver into a concrete setup change, effect on safe to spend, the four-key egress DTO (`egress.ts`) and the local-first interpreter (`interpret.ts`) |
 | `sources/` | Read-only live money connectors (`etherfi.ts`, `exchangeSource.ts`, `exchangeAuth.ts`, `moneySource.ts`) |
 | `onboarding/` | First-run flow (`model.ts`, `view.ts`, `goals.ts`): currency, goal, limits, money source, glasses tip, plan/BYOK |
-| `app/` | Session orchestration: encrypted `secureStore.ts` + `persistence.ts`, `byok.ts`, `hostedAi.ts`, `plan.ts`, `aiChat.ts`, `route.ts` |
+| `app/` | Session orchestration: encrypted `secureStore.ts` + `persistence.ts`, `byok.ts`, `hostedAi.ts`, `plan.ts`, `aiChat.ts`, `route.ts`; demo Speak button (`demoVoice.ts`, `demoVoiceView.ts`) |
+| `bff/` | Browser-side Worker client; `createPersonaliseClient` posts to `/v1/personalise` |
 | `phone/` | Companion UI (`controller.ts`, `derive.ts`, `format.ts`, `charts.ts`, `styles.ts`, `view.ts`). *Note: `view.ts` is intentionally organized into marked sections (App Bar, Home Hero, Log Cash sheet, Saved panel, Spending/Bills, Settings, AI Chat, and Renderers).* |
 | `main.ts` | Top-level composition root wiring `SyntheticSessionState`, G2 shell, phone UI, demo harness (`#/demo`), and Worker health probe |
 
 ### `backend/src/` — Cloudflare Worker API & Static Host
 | File | Responsibility |
 |---|---|
-| `index.ts` | Router, CORS allowlist, `DailyCap` Durable Object, `RATE_LIMITER`, `planGate`, and all `/v1/*` handlers |
+| `index.ts` | Router, CORS allowlist, `DailyCap` Durable Object, `RATE_LIMITER`, `planGate`, and all `/v1/*` handlers (including `handlePersonalise`) |
 | `chat.ts` | Strict `/v1/chat` schema validator, secret-pattern scrubber, and upstream provider dispatch |
 | `byok.ts` & `shared/providers.mjs` | Pinned model/URL policy (`openai/gpt-6-luna` with `reasoning: { effort: 'none' }`), BYOK header parsing & error mapping |
 | `billing.ts` | Stripe Checkout, session confirmation, subscription status cache, cancel, and Customer Portal |

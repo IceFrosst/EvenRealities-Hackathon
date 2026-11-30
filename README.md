@@ -48,6 +48,12 @@ The verdict itself never comes from the AI; if no AI mode is set up or it is off
 
 A "no" can be parked with one tap and rechecked after payday. A cash purchase is logged in two steps (preview, then confirm) and can be undone. Nothing here needs long dictation.
 
+Three more lens flows are built on the `feat/lens-flows` branch (not merged to `main`, not deployed, not tested on glasses; English only):
+
+- **Spending session.** Say `tonight, fifty euros`, then items such as `drinks, twelve`. A tap removes the last item, a double tap ends the session and offers to log the total as one pending hold that lowers safe to spend. The session and its holds survive app switches, and the phone lists pending session holds with Remove. Code: `pocketcap/src/session/`, `pocketcap/src/shell/spendingSession.ts`, `pocketcap/src/shell/lensRouter.ts`.
+- **Personalise by voice.** Change one setup item per sentence: a category limit, a goal target, a goal date, add a goal, pause a goal, or payday. An on-device grammar reads the sentence first. Only when it finds nothing, and a plan or own key is set, the app asks `POST /v1/personalise`. The lens shows the change and its cost or effect; a tap applies it and a tap within 5 seconds undoes it. Code: `pocketcap/src/personalise/`, `pocketcap/src/shell/personalise.ts`, `handlePersonalise` in `backend/src/index.ts`.
+- **Demo Speak button.** On `#/demo` a Speak button beside the Say box uses the browser's own speech recognition; the recognised text goes the same way as typed text. Code: `pocketcap/src/app/demoVoice.ts`, `demoVoiceView.ts`.
+
 ### What the lens shows
 
 Every answer fits in three short lines on the 576 x 288 monochrome display. These are screenshots of the live demo's lens simulator on sample data.
@@ -155,7 +161,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the module map, the egress matrix and
 | Tests | `pocketcap/tests/` (`m2.engine`, `m3.*`, `m4.*`, `m6.*`, `interpret.egress`), `backend/test/` |
 | Claims with evidence links | `pocketcap/claims.json`, `pocketcap/README.md` |
 
-Worker routes (from `backend/src/index.ts`): `GET /health`, `POST /v1/interpret`, `/v1/explain`, `/v1/afford`, `/v1/chat` (enabled by `CHAT_ENABLED=1`), `/v1/stt`, `GET /v1/fx/rates`, `/v1/billing/{config,checkout,confirm,status,cancel,portal}`, `/v1/etherfi/{register,token,refresh,balance,transactions}`, `/v1/onchain/balance`, `/v1/connect/{bitpanda,coinbase,bybit}/{verify,balances,transactions}`.
+Worker routes (from `backend/src/index.ts`): `GET /health`, `POST /v1/interpret`, `/v1/personalise` (on the `feat/lens-flows` branch), `/v1/explain`, `/v1/afford`, `/v1/chat` (enabled by `CHAT_ENABLED=1`), `/v1/stt`, `GET /v1/fx/rates`, `/v1/billing/{config,checkout,confirm,status,cancel,portal}`, `/v1/etherfi/{register,token,refresh,balance,transactions}`, `/v1/onchain/balance`, `/v1/connect/{bitpanda,coinbase,bybit}/{verify,balances,transactions}`.
 
 ### Verify it yourself
 
@@ -202,6 +208,10 @@ The live demo uses a sample profile. Billing is Stripe test mode, so no real cha
 ### Honest limits (not claimed as verified)
 - **Physical G2 hardware:** not yet tested on physical Even G2 glasses. The ring and the temple press are not tested.
 - **EvenHub Simulator (0.9.5 on WSL):** English, Chinese, Spanish and French lens cards rendered on 576 x 288. Hindi, Arabic and Bengali glyphs were missing in sampled screenshots, WSL PulseAudio returned zero PCM bytes, and the touchpad Save did not fire in the tested simulator flow.
+- **Lens flows (branch only):** the spending session, personalise by voice and the demo Speak button are built on `feat/lens-flows`, which is not merged or deployed. `/v1/personalise` exists only after the Worker is deployed; until then personalise runs on the on-device grammar alone. The personalise app side has an open independent review with must-fix items (see `PROJECT_STATUS.md`). The demo Speak button has not had an independent review.
+- **Lens flows, English only:** session cues, personalise and the two new lens lines (`Or say: dining limit 200 euros`, `Tap: save · Hold: change limit`) work in English only.
+- **Phone and goals:** the phone shows and edits only the first protected goal. A goal added by voice counts in safe to spend but is not listed on the phone. Pausing the only goal leaves no goal on the phone and there is no resume; only the 5-second undo restores it.
+- **Demo Speak button:** it uses the browser's speech service, and the browser may send the audio to its own vendor. Firefox gets a disabled button. Real speech was not tested with it.
 - **Real speech:** the voice route (`/v1/stt`) reached its upstream transcriber with a test tone, but real speech was not tested.
 - **Paired timing trial:** latency harness numbers come from desktop browser runs, not a human phone-versus-glasses study.
 - **i18n review:** non-English copy was drafted with AI assistance and has not been checked by native speakers. Some non-English lens reason lines fall back to the verdict word, while action hints and explanations remain English.
