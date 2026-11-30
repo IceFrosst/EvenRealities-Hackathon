@@ -1,4 +1,5 @@
 import { WalletSource } from './sources/walletSource.ts';
+import { mountDemoVoice } from './app/demoVoiceView.ts';
 import { friendlyAnswer, friendlyHeadline } from './app/friendlyAnswer.ts';
 import { ChatSession } from './app/aiChat.ts';
 import { buildChatContext } from './app/aiChatContext.ts';
@@ -278,6 +279,9 @@ function renderCheckoutPanel(
     hooks.onGlassesAsk();
     void hooks.lens.submitTranscript(input.value, 'typed');
   });
+  // Demo voice (browser speech recognition, demo page only): the heard text goes into the Say box and this callback
+  // presses Ask, so it takes the same path as typed text. To route it elsewhere, change this one callback.
+  form.append(mountDemoVoice({ input, submit: () => submit.click(), locale: () => controller.getSnapshot().locale }));
 
   const fixtures = el('div', { className: 'chips', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Try a situation' } });
   let fixturesKey: string | null = null;
