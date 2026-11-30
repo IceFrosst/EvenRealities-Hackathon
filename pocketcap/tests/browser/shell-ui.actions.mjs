@@ -99,7 +99,7 @@ async function walk({ page, viewport }) {
   check('lens keeps the 2:1 (576x288) display shape', Math.abs(lensBox.width / lensBox.height - 2) < 0.08, `${lensBox.width}x${lensBox.height}`);
   check('Advanced starts closed', (await page.getAttribute(T('dev-tools'), 'open')) === null && !(await page.isVisible(T('locale-en'))) && !(await page.isVisible(T('ptt-button'))));
   check('phone frame renders the first run (Welcome)', await page.isVisible(`${T('phone-frame')} ${T('onboarding')}[data-step="welcome"]`));
-  check('lens hint has no duplicate prompt or "simulated input"', !/simulated input/i.test(await text(T('lens'))) && (await text(T('lens-hint'))) === '');
+  check('lens hint has no duplicate prompt or "simulated input"', !/simulated input/i.test(await text(T('lens'))) && (await text(T('lens-hint'))) === 'Or say: dining limit 200 euros');
   check('situation chips name situations, not verdicts', !/\((YES|NO|CLARIFY)\)/.test(await text(T('fixtures'))));
 
   stage = 'demo mode: palette, contrast, layout';
