@@ -380,7 +380,7 @@ describe('demo voice: wiring (static)', () => {
   it('main.ts mounts it once, in the Say form, through one submit callback that presses Ask', () => {
     expect(main.match(/mountDemoVoice\(/g)).toHaveLength(1);
     expect(main).toContain("submit: () => submit.click()");
-    expect(main).toContain("void session.submitTranscript(input.value, 'typed');");
+    expect(main).toContain("void hooks.lens.submitTranscript(input.value, 'typed');"); // the Say form submits through the lens router
     expect(main).toContain("testId: 'check-button'");
     expect(main).toContain("testId: 'transcript-input'");
     expect(main).toContain("testId: 'ptt-button'");
