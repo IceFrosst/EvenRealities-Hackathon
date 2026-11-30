@@ -250,6 +250,33 @@ describe('log as pending, and undo', () => {
     expect(shutdowns(l.adapter)).toEqual([]);
   });
 
+  it('two taps in quick succession on END leave exactly one hold and the LOGGED card (the undo waits for a shown card)', async () => {
+    const l = await lens();
+    await say(l, 'trip, fifty euros');
+    await say(l, 'taxi, forty-five');
+    await glasses(l, DOUBLE);
+    l.adapter.emitTestEvent(TAP);
+    l.adapter.emitTestEvent(TAP);
+    await tick(20);
+    expect(l.state.listSessionHolds()).toHaveLength(1);
+    expect(cardLines(l.controller.getSnapshot().card)).toEqual(['LOGGED · €45 pending', 'Counts against safe to spend', 'Tap: undo']);
+    await glasses(l, TAP); // the shown LOGGED card can be undone
+    expect(l.state.listSessionHolds()).toEqual([]);
+  });
+
+  it('two quick double taps on an active session leave the END card with the session intact', async () => {
+    const l = await lens();
+    await say(l, 'trip, fifty euros');
+    await say(l, 'taxi, forty-five');
+    l.adapter.emitTestEvent(DOUBLE);
+    l.adapter.emitTestEvent(DOUBLE);
+    await tick(20);
+    expect(l.flow.getSession()).toMatchObject({ phase: 'END' });
+    expect(l.flow.getSession()!.items).toHaveLength(1);
+    expect(cardLines(l.controller.getSnapshot().card)).toEqual(['TRIP €45 · Log it?', 'Tap: log as pending', 'Double tap: discard']);
+    expect(shutdowns(l.adapter)).toEqual([]);
+  });
+
   it('a replay never double counts: the hold id derives from the session id', async () => {
     const l = await lens();
     await say(l, 'trip, fifty euros');

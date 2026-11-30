@@ -1,10 +1,11 @@
 /**
  * What the app remembers of the spending session across launches: the session itself (ACTIVE or on its END
- * card) and the pending holds that logged sessions left. Parsing is strict and all-or-nothing: a malformed
- * value is dropped as a whole (the caller keeps the rest of the document), nothing is coerced or repaired.
+ * card) and the pending holds that logged sessions left. Parsing is strict: a malformed value is dropped (the
+ * caller keeps the rest of the document), nothing is coerced or repaired. The session and the holds are parsed
+ * independently, so a broken part never takes a valid one with it.
  */
 import { isSupportedCurrency } from '../contracts/index.ts';
-import { CATEGORY_ID_RE, HOLD_ID_RE, MAX_SESSION_HOLDS, parseSessionHold, type SessionHold } from './hold.ts';
+import { CATEGORY_ID_RE, HOLD_ID_RE, MAX_SESSION_HOLDS, isSnapshotTimestamp, parseSessionHold, type SessionHold } from './hold.ts';
 import { MAX_SESSION_ITEMS, SESSION_CUES, type SessionItem, type SessionLabel, type SpendingSession } from './types.ts';
 
 export interface SavedSpendingSession {
@@ -43,26 +44,26 @@ export function parseSavedSession(v: unknown): SpendingSession | null {
   const list = parsed as SessionItem[];
   if (new Set(list.map((i) => i.id)).size !== list.length) return null;
   if (!posInt(seq) || seq <= list.length) return null;
-  if (typeof createdAtIso !== 'string' || Number.isNaN(Date.parse(createdAtIso))) return null;
+  if (!isSnapshotTimestamp(createdAtIso)) return null;
   // An END session always has something to log.
   if (phase === 'END' && list.length === 0) return null;
   return { id, label: label as SessionLabel, budgetCents, currency, phase, items: list, seq, createdAtIso };
 }
 
-/** `{ session, holds }` or undefined for anything that is not exactly that shape. */
+/**
+ * `{ session, holds }`, or undefined when nothing usable is left. A malformed session keeps the valid holds; a
+ * malformed hold list (not an array, too many, duplicate ids) keeps a valid session; inside a well-formed list
+ * only the invalid entries are dropped. Unknown top-level keys make the whole value undefined.
+ */
 export function parseSavedSpending(v: unknown): SavedSpendingSession | undefined {
   if (!isObj(v) || Object.keys(v).some((k) => k !== 'session' && k !== 'holds')) return undefined;
-  let session: SpendingSession | null = null;
-  if (v.session !== null && v.session !== undefined) {
-    session = parseSavedSession(v.session);
-    if (session === null) return undefined;
-  }
+  const session: SpendingSession | null = v.session === null || v.session === undefined ? null : parseSavedSession(v.session);
+  let holds: SessionHold[] = [];
   const rawHolds = v.holds === undefined ? [] : v.holds;
-  if (!Array.isArray(rawHolds) || rawHolds.length > MAX_SESSION_HOLDS) return undefined;
-  const holds = rawHolds.map(parseSessionHold);
-  if (holds.some((h) => h === null)) return undefined;
-  const list = holds as SessionHold[];
-  if (new Set(list.map((h) => h.id)).size !== list.length) return undefined;
-  if (session === null && list.length === 0) return undefined;
-  return { session, holds: list };
+  if (Array.isArray(rawHolds) && rawHolds.length <= MAX_SESSION_HOLDS) {
+    const parsed = rawHolds.map(parseSessionHold).filter((h): h is SessionHold => h !== null);
+    if (new Set(parsed.map((h) => h.id)).size === parsed.length) holds = parsed; // duplicate ids: the list is not trusted
+  }
+  if (session === null && holds.length === 0) return undefined;
+  return { session, holds };
 }
