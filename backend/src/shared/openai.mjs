@@ -303,11 +303,11 @@ export function normalizePersonalise(raw, transcript, allowedCategoryIds) {
     if (k === 'categoryId') {
       if (typeof v !== 'string' || !allowedCategoryIds.includes(v)) return { ok: false, error: 'bad category' };
     } else if (k === 'goalSpan' || k === 'amountSpan' || k === 'dateSpan') {
-      if (typeof v !== 'string' || v === '' || v.length > PERSONALISE_MAX_SPAN_CHARS || !transcript.includes(v)) {
+      if (typeof v !== 'string' || v.trim() === '' || v.length > PERSONALISE_MAX_SPAN_CHARS || !transcript.includes(v)) {
         return { ok: false, error: `bad ${k}` };
       }
     } else if (k === 'amountCents') {
-      if (!(typeof v === 'number' && Number.isSafeInteger(v) && v > 0)) return { ok: false, error: 'bad amount' };
+      if (!(typeof v === 'number' && Number.isSafeInteger(v) && v > 0 && v <= 99_999_999)) return { ok: false, error: 'bad amount' };
     } else if (k === 'month') {
       if (!(typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 12)) return { ok: false, error: 'bad month' };
     } else if (k === 'day') {

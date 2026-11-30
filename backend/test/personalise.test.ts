@@ -268,8 +268,13 @@ describe('normalizePersonalise: field rules', () => {
   it.each([0, -1, 1.5, '900', NaN, Number.MAX_SAFE_INTEGER + 1, Infinity])('rejects amountCents %s', (v) => {
     expect(norm(sc({ amountCents: v })).ok).toBe(false);
   });
-  it('accepts the largest safe integer amount', () => {
-    expect(norm(sc({ amountCents: Number.MAX_SAFE_INTEGER })).ok).toBe(true);
+  it('caps the amount like /v1/interpret (99,999,999 minor units)', () => {
+    expect(norm(sc({ amountCents: 99_999_999 })).ok).toBe(true);
+    expect(norm(sc({ amountCents: 100_000_000 })).ok).toBe(false);
+    expect(norm(sc({ amountCents: Number.MAX_SAFE_INTEGER })).ok).toBe(false);
+  });
+  it('rejects a span made only of spaces', () => {
+    expect(norm(sp({ dateSpan: ' ' })).ok).toBe(false);
   });
 
   it.each([0, 13, -1, 1.5, '3', NaN])('rejects month %s', (v) => {
