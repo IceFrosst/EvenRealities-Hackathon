@@ -20,10 +20,13 @@ Everything goes to the Two Cents server, a Cloudflare Worker at `two-cents-backe
 | A purchase is parsed (AI mode) | The words you said or typed, locale, currency and the list of category names. Never balances. | The selected AI provider (below). If AI is unavailable, an on-device parser is used and nothing is sent. |
 | A verdict is explained (AI mode) | Allowlisted facts only: amount, category, verdict and derived numbers (safe to spend, shortfall, goal impact). No raw transactions, merchants or account identifiers. | The selected AI provider. |
 | You use AI chat | The context you allowed for that session (balances, recent spending, goals, bills, limits, an optional note). Credential, IBAN and card-number patterns are rejected. You are asked every session. | The selected AI provider. |
+| You say a setup change (personalise by voice, English) | The sentence you said (at most 300 characters), locale, the fixed list of known category names and your home currency. Never balances, goals, bills or limits. Sent only when the on-device reader finds no change and you have the Two Cents plan or your own AI key. Otherwise nothing is sent. | The selected AI provider, through the server. |
 | Currency conversion | Currency codes only. | European Central Bank reference rates, via the server. |
 | You connect a read-only source | Read-only credentials, sent only to that provider to read balances. Never stored or logged by the server and never sent to an AI. | ether.fi (through a relay we run that only forwards to ether.fi), Bitpanda, Coinbase or Bybit. |
 | You check a public wallet | The public address you enter. | The server, which queries public blockchain RPC nodes and a public price feed. A public address is visible on-chain. |
 | You start or manage the Two Cents plan | Plan status requests with your subscription ID. | Stripe. Payment details are typed on Stripe's own pages and never reach Two Cents. |
+
+**Demo page voice.** On the browser demo (`#/demo`) the Speak button uses your browser's own speech recognition. Depending on the browser, it may send the audio to its vendor's speech service (for example Google for Chrome). Two Cents does not receive that audio, and the recognised text is handled like typed text. It is not available in Firefox. This applies to the demo page only; the glasses use the microphone route in the table above.
 
 The verdict itself is never sent anywhere to be decided, and an AI cannot change it.
 
@@ -31,6 +34,7 @@ The verdict itself is never sent anywhere to be decided, and an AI cannot change
 
 - **Cloudflare**: hosts the server and relay (receives requests as any host does, including your IP address).
 - **AI providers**: the Two Cents plan sends AI requests through OpenRouter. With your own key, requests go to the provider you picked (OpenAI, Anthropic or OpenRouter) under your account and their terms.
+- **Your browser's speech vendor**: only if you press Speak on the demo page.
 - **Stripe**: billing for the Two Cents plan. In this release Stripe runs in test mode, so no real charge is made, and the checkout uses a fixed demo email.
 - **ether.fi, Bitpanda, Coinbase, Bybit**: only if you connect them, read-only.
 - **Public RPC nodes and price feeds**: only for public wallet balances.
