@@ -1,7 +1,7 @@
 // Usage: USER_AI_KEY=... node --experimental-strip-types tools/afford-eval/run.mjs [--dry] [--limit N]
 // Calls the shipped affordUpstream (backend/src/afford.ts); a fetch tap captures the RAW model text (affordUpstream
 // itself already applies enforceAfford and hides invalid replies), which is validated/scored here. No key is ever logged.
-import { readFileSync, writeFileSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { AsyncLocalStorage } from 'node:async_hooks';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { AsyncLocalStorage } from 'node:async_hooks';
 import { affordUpstream, validateAffordReply, enforceAfford } from '../../backend/src/afford.ts';
 const dir = new URL('./', import.meta.url);
 const raw = readFileSync(new URL('cases.json', dir), 'utf8');
@@ -9,11 +9,19 @@ const sha = createHash('sha256').update(raw).digest('hex');
 if (sha !== readFileSync(new URL('cases.sha256', dir), 'utf8').trim()) { console.error('cases.json changed after freeze'); process.exit(2); }
 const { contexts, cases: all } = JSON.parse(raw);
 const args = process.argv.slice(2), dry = args.includes('--dry'), li = args.indexOf('--limit');
-const cases = li >= 0 ? all.slice(0, +args[li + 1]) : all;
-const MODEL = 'openai/gpt-6-luna', CAP = 0.50, PIN = 0.10e-6, POUT = 0.50e-6, CONC = 4, TIMEOUT = 15000;
+const oi = args.indexOf('--only'); const onlyIds = oi >= 0 ? new Set(JSON.parse(readFileSync(args[oi + 1], 'utf8'))) : null;
+const cases = onlyIds ? all.filter(c => onlyIds.has(c.id)) : li >= 0 ? all.slice(0, +args[li + 1]) : all;
+const arg = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+const MODEL = arg('--model') ?? 'openai/gpt-6-luna', REASONING = arg('--reasoning'), LABEL = arg('--label');
+if (REASONING && !['none', 'low', 'medium'].includes(REASONING)) { console.error('bad --reasoning'); process.exit(2); }
+const PRICES = { 'openai/gpt-6-luna': [.1, .5], 'openai/gpt-6-luna-pro': [.1, .5], 'anthropic/claude-haiku-5.5': [.1, .5], 'openai/gpt-6.1-terra': [1, 5], 'openai/gpt-6.2-sol': [2, 10], 'anthropic/claude-sonnet-5.5': [2, 10], 'google/gemini-4-neon': [3, 15] };
+const [PIN_, POUT_] = PRICES[MODEL] ?? [3, 15]; const PIN = PIN_ * 1e-6, POUT = POUT_ * 1e-6;
+const CAP = 0.70, TOTAL_CAP = 0.30, CONC = 4, TIMEOUT = 15000;
+const runsDir = new URL('runs/', dir); mkdirSync(runsDir, { recursive: true });
+let noReasoning = false; const reasoningEvents = [];
 if (dry) {
   const g = {}; for (const c of cases) { g[c.group] ??= {}; g[c.group][c.expectedVerdict] = (g[c.group][c.expectedVerdict] ?? 0) + 1; }
-  console.log(`DRY: model=${MODEL} sha256=${sha} N=${cases.length} concurrency=${CONC} timeout=${TIMEOUT}ms spendCap=$${CAP}`);
+  console.log(`DRY: model=${MODEL} reasoning=${REASONING ?? '(shipped)'} label=${LABEL ?? '(results.json)'} sha256=${sha} N=${cases.length} concurrency=${CONC} timeout=${TIMEOUT}ms spendCap=$${CAP}`);
   console.log('contexts:', Object.entries(contexts).map(([k, v]) => `${k}(${v.homeCurrency} safe ${v.safeToSpendMinor})`).join(', '));
   for (const [k, v] of Object.entries(g)) console.log(' ', k.padEnd(18), JSON.stringify(v));
   process.exit(0);
@@ -21,7 +29,13 @@ if (dry) {
 const key = process.env.USER_AI_KEY; if (!key) { console.error('USER_AI_KEY missing'); process.exit(2); }
 // fetch tap
 const als = new AsyncLocalStorage(); const realFetch = globalThis.fetch;
-globalThis.fetch = async (url, init) => { const rec = als.getStore(); const res = await realFetch(url, init); if (rec) { rec.status = res.status; if (res.ok) rec.text = await res.clone().text(); } return res; };
+globalThis.fetch = async (url, init) => {
+  const rec = als.getStore();
+  if (rec && init?.body && (args.includes('--model') || REASONING)) { const b = JSON.parse(init.body); b.model = MODEL; if (noReasoning) delete b.reasoning; else if (REASONING) b.reasoning = { effort: REASONING }; init = { ...init, body: JSON.stringify(b) }; }
+  const res = await realFetch(url, init);
+  if (rec) { rec.status = res.status; if (res.ok) rec.text = await res.clone().text(); else { try { rec.errText = (await res.clone().text()).slice(0, 300); } catch {} } }
+  return res;
+};
 
 // ---- money scan for hallucination check
 const MONEY = /(?:[€$£]|\b(?:EUR|USD|GBP)\b)\s*(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s*(?:[€$£]|\b(?:EUR|USD|GBP|euros?|dollars?|pounds?|bucks)\b)/gi;
@@ -35,7 +49,7 @@ function allowed(c, ctx) {
   return A;
 }
 const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : null;
-let spent = 0, stop = false; const results = new Array(cases.length);
+let spent = 0, stop = false, stopReason = null, badStreak = 0; const results = new Array(cases.length);
 // OpenRouter new-account limit: 20 req/min per model -> global pacer (one request start per PACE ms, retries included)
 const PACE = 3500; let gate = Promise.resolve();
 const paced = () => { const p = gate.then(() => new Promise(r => setTimeout(r, PACE))); gate = p; return p; };
@@ -49,11 +63,14 @@ async function callOnce(c) {
 async function runCase(i) {
   const c = cases[i]; let o = await callOnce(c);
   if (o.rec.status === 429 || o.rec.status >= 500) { await new Promise(r => setTimeout(r, 20000)); o = await callOnce(c); o.retried = true; }
+  if ((o.rec.status === 400 || o.rec.status === 404) && /reasoning/i.test(o.rec.errText ?? '') && !noReasoning) { noReasoning = true; reasoningEvents.push({ case: c.id, status: o.rec.status, msg: o.rec.errText }); o = await callOnce(c); o.retried = true; }
+  if (o.rec.status === 400 || o.rec.status === 404) { if (++badStreak >= 3) { stop = true; stopReason = `model rejected: http_${o.rec.status} ${o.rec.errText ?? ''}`; } } else badStreak = 0;
   const { rec, req, ms } = o; let usage = null, reply = null, rawText = null, err = null;
   if (rec.text) { try { const p = JSON.parse(rec.text); usage = p.usage ?? null; rawText = p.choices?.[0]?.message?.content ?? null; reply = validateAffordReply(JSON.parse(rawText)); } catch { reply = null; } }
   const inTok = usage?.prompt_tokens ?? Math.ceil((JSON.stringify(req).length + 800) / 3), outTok = usage?.completion_tokens ?? 150;
-  const cost = o.rec.status ? inTok * PIN + outTok * POUT : 0; spent += cost; if (spent >= CAP) stop = true;
-  if (!reply) err = rec.status && rec.status !== 200 ? `http_${rec.status}` : rec.text ? 'invalid_json_or_schema' : 'no_response_or_timeout';
+  const cost = o.rec.status ? inTok * PIN + outTok * POUT : 0; spent += cost; if (spent >= CAP) { stop = true; stopReason ??= 'per-model spend cap'; }
+  if (LABEL) { writeFileSync(new URL(`${LABEL}.spent`, runsDir), String(spent)); const tot = readdirSync(runsDir).filter(f => f.endsWith('.spent')).reduce((a, f) => a + Number(readFileSync(new URL(f, runsDir), 'utf8') || 0), 0); if (tot >= TOTAL_CAP) { stop = true; stopReason ??= 'total spend cap'; } }
+  if (!reply) err = rec.status && rec.status !== 200 ? `http_${rec.status}` : o.r?.status === 504 || !rec.status ? 'timeout' : rec.text ? 'invalid_json_or_schema' : 'no_response_or_timeout';
   const ctx = contexts[c.context]; const guardedReply = reply ? enforceAfford(req, reply) : null;
   let halluc = [], lensOk = null;
   if (reply) { const A = allowed(c, ctx); halluc = moneyIn(reply.explanation + ' ' + reply.lensLine).filter(x => !A.has(x)); lensOk = reply.lensLine.length <= 42; }
@@ -72,7 +89,7 @@ const done = results.filter(Boolean), N = done.length, sum = (a, f) => a.filter(
 const lat = done.map(r => r.latencyMs);
 const agg = a => ({ n: a.length, rawVerdictAcc: rate(a, r => r.verdictOk), amountAcc: rate(a, r => r.amountOk), invalidRate: rate(a, r => !r.valid), hallucinatedRate: rate(a.filter(r => r.valid), r => r.hallucinated), lensTooLong: sum(a, r => r.lensLineOk === false), dangerousYes: sum(a, r => r.dangerousYes), falseNo: sum(a, r => r.falseNo), wrongAmountAccepted: sum(a, r => r.wrongAmountAccepted), guardedAcc: rate(a, r => r.guardedOk) });
 const groups = {}; for (const g of [...new Set(done.map(r => r.group))]) groups[g] = agg(done.filter(r => r.group === g));
-const out = { model: MODEL, date: new Date().toISOString(), casesSha256: sha, planned: cases.length, completed: N, stoppedBySpendCap: stop && N < cases.length, totals: agg(done), spoken: agg(done.filter(r => r.tags.includes('spoken'))), fx: agg(done.filter(r => r.tags.includes('fx'))),
+const out = { model: MODEL, reasoning: noReasoning ? 'none-requested-but-field-omitted(provider refused reasoning)' : REASONING ?? 'none', label: LABEL ?? 'baseline', reasoningEvents, stopReason, pricePerM: [PIN_, POUT_], date: new Date().toISOString(), casesSha256: sha, planned: cases.length, completed: N, stoppedBySpendCap: stop && N < cases.length, totals: agg(done), spoken: agg(done.filter(r => r.tags.includes('spoken'))), fx: agg(done.filter(r => r.tags.includes('fx'))),
   latencyMs: { p50: pct(lat, .5), p95: pct(lat, .95) }, costUsdEstimated: +spent.toFixed(6), groups, results: done };
-writeFileSync(new URL('results.json', dir), JSON.stringify(out, null, 1) + '\n');
+writeFileSync(LABEL ? new URL(`${LABEL}.json`, runsDir) : new URL('results.json', dir), JSON.stringify(out, null, 1) + '\n');
 console.log(JSON.stringify({ completed: N, totals: out.totals, latency: out.latencyMs, cost: out.costUsdEstimated }, null, 1));
