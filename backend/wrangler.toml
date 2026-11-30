@@ -39,6 +39,8 @@ CHAT_ENABLED = "1"
 STT_SERVER_KEY_ENABLED = "1"
 # Separate daily counter for /v1/billing/* Stripe calls and gate status checks (default 2000).
 BILLING_DAILY_CAP = "2000"
+# Public demo page: /v1/afford on SAMPLE data without a plan or key (no personal data). Own daily counter (default 300), plus the per-IP limiter.
+DEMO_AI_DAILY_CAP = "300"
 # ether.fi blocks Cloudflare Workers egress; calls go through the Vercel relay (relay/).
 # Secret (never in this file): wrangler secret put ETHERFI_RELAY_SECRET
 ETHERFI_RELAY_URL = "https://two-cents-relay.vercel.app/api/etherfi"

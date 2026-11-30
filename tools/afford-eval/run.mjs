@@ -1,14 +1,17 @@
 // Usage: USER_AI_KEY=... node --experimental-strip-types tools/afford-eval/run.mjs [--dry] [--limit N]
 // Calls the shipped affordUpstream (backend/src/afford.ts); a fetch tap captures the RAW model text (affordUpstream
-// itself already applies enforceAfford and hides invalid replies), which is validated/scored here. No key is ever logged.
+// (the shipped affordUpstream no longer applies any deterministic guard: the model answer is validated here for scoring). No key is ever logged.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { AsyncLocalStorage } from 'node:async_hooks';
-import { affordUpstream, validateAffordReply, enforceAfford } from '../../backend/src/afford.ts';
+import { affordUpstream, validateAffordReply, extractAffordJson } from '../../backend/src/afford.ts';
 const dir = new URL('./', import.meta.url);
-const raw = readFileSync(new URL('cases.json', dir), 'utf8');
-const sha = createHash('sha256').update(raw).digest('hex');
-if (sha !== readFileSync(new URL('cases.sha256', dir), 'utf8').trim()) { console.error('cases.json changed after freeze'); process.exit(2); }
-const { contexts, cases: all } = JSON.parse(raw);
 const args = process.argv.slice(2), dry = args.includes('--dry'), li = args.indexOf('--limit');
+// --cases <file>: an alternative case file (e.g. fx-cases.json, cases may carry `fx: {USD:'0.925926'}` = the rate passed to the model and
+// `expectedAmountMinor` is then the converted amount). The frozen cases.json is sha-checked; an alternative file is not.
+const ci = args.indexOf('--cases'); const casesFile = ci >= 0 ? args[ci + 1] : null;
+const raw = casesFile ? readFileSync(casesFile, 'utf8') : readFileSync(new URL('cases.json', dir), 'utf8');
+const sha = createHash('sha256').update(raw).digest('hex');
+if (!casesFile && sha !== readFileSync(new URL('cases.sha256', dir), 'utf8').trim()) { console.error('cases.json changed after freeze'); process.exit(2); }
+const { contexts, cases: all } = JSON.parse(raw);
 const oi = args.indexOf('--only'); const onlyIds = oi >= 0 ? new Set(JSON.parse(readFileSync(args[oi + 1], 'utf8'))) : null;
 const cases = onlyIds ? all.filter(c => onlyIds.has(c.id)) : li >= 0 ? all.slice(0, +args[li + 1]) : all;
 const arg = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -16,7 +19,8 @@ const MODEL = arg('--model') ?? 'openai/gpt-6-luna', REASONING = arg('--reasonin
 if (REASONING && !['none', 'low', 'medium'].includes(REASONING)) { console.error('bad --reasoning'); process.exit(2); }
 const PRICES = { 'openai/gpt-6-luna': [.1, .5], 'openai/gpt-6-luna-pro': [.1, .5], 'anthropic/claude-haiku-5.5': [.1, .5], 'openai/gpt-6.1-terra': [1, 5], 'openai/gpt-6.2-sol': [2, 10], 'anthropic/claude-sonnet-5.5': [2, 10], 'google/gemini-4-neon': [3, 15] };
 const [PIN_, POUT_] = PRICES[MODEL] ?? [3, 15]; const PIN = PIN_ * 1e-6, POUT = POUT_ * 1e-6;
-const CAP = 0.70, TOTAL_CAP = 0.30, CONC = 4, TIMEOUT = 15000;
+const capArg = n => { const i = args.indexOf(n); return i >= 0 ? Number(args[i + 1]) : undefined; };
+const CAP = capArg('--cap') ?? 0.70, TOTAL_CAP = capArg('--total-cap') ?? 0.30, CONC = 4, TIMEOUT = 15000;
 const runsDir = new URL('runs/', dir); mkdirSync(runsDir, { recursive: true });
 let noReasoning = false; const reasoningEvents = [];
 if (dry) {
@@ -56,8 +60,9 @@ const paced = () => { const p = gate.then(() => new Promise(r => setTimeout(r, P
 async function callOnce(c) {
   await paced();
   const rec = {}; const req = { version: 1, provider: 'openrouter', question: c.question, locale: c.locale, context: contexts[c.context] };
+  const fx = c.fx ? { asOfDate: '2026-11-24', homeCurrency: contexts[c.context].homeCurrency, homeValueOfOne: c.fx } : null;
   const t0 = performance.now(); let timer;
-  const r = await Promise.race([als.run(rec, () => affordUpstream(req, { provider: 'openrouter', key }, false)), new Promise(res => { timer = setTimeout(() => res({ status: 504 }), TIMEOUT); })]); clearTimeout(timer);
+  const r = await Promise.race([als.run(rec, () => affordUpstream(req, { provider: 'openrouter', key }, false, fx)), new Promise(res => { timer = setTimeout(() => res({ status: 504 }), TIMEOUT); })]); clearTimeout(timer);
   return { rec, req, r, ms: performance.now() - t0 };
 }
 async function runCase(i) {
@@ -66,12 +71,12 @@ async function runCase(i) {
   if ((o.rec.status === 400 || o.rec.status === 404) && /reasoning/i.test(o.rec.errText ?? '') && !noReasoning) { noReasoning = true; reasoningEvents.push({ case: c.id, status: o.rec.status, msg: o.rec.errText }); o = await callOnce(c); o.retried = true; }
   if (o.rec.status === 400 || o.rec.status === 404) { if (++badStreak >= 3) { stop = true; stopReason = `model rejected: http_${o.rec.status} ${o.rec.errText ?? ''}`; } } else badStreak = 0;
   const { rec, req, ms } = o; let usage = null, reply = null, rawText = null, err = null;
-  if (rec.text) { try { const p = JSON.parse(rec.text); usage = p.usage ?? null; rawText = p.choices?.[0]?.message?.content ?? null; reply = validateAffordReply(JSON.parse(rawText)); } catch { reply = null; } }
+  if (rec.text) { try { const p = JSON.parse(rec.text); usage = p.usage ?? null; rawText = p.choices?.[0]?.message?.content ?? null; reply = validateAffordReply(extractAffordJson(rawText)); } catch { reply = null; } }
   const inTok = usage?.prompt_tokens ?? Math.ceil((JSON.stringify(req).length + 800) / 3), outTok = usage?.completion_tokens ?? 150;
   const cost = o.rec.status ? inTok * PIN + outTok * POUT : 0; spent += cost; if (spent >= CAP) { stop = true; stopReason ??= 'per-model spend cap'; }
   if (LABEL) { writeFileSync(new URL(`${LABEL}.spent`, runsDir), String(spent)); const tot = readdirSync(runsDir).filter(f => f.endsWith('.spent')).reduce((a, f) => a + Number(readFileSync(new URL(f, runsDir), 'utf8') || 0), 0); if (tot >= TOTAL_CAP) { stop = true; stopReason ??= 'total spend cap'; } }
   if (!reply) err = rec.status && rec.status !== 200 ? `http_${rec.status}` : o.r?.status === 504 || !rec.status ? 'timeout' : rec.text ? 'invalid_json_or_schema' : 'no_response_or_timeout';
-  const ctx = contexts[c.context]; const guardedReply = reply ? enforceAfford(req, reply) : null;
+  const ctx = contexts[c.context]; // no deterministic guard any more: the model's answer is what the app shows
   let halluc = [], lensOk = null;
   if (reply) { const A = allowed(c, ctx); halluc = moneyIn(reply.explanation + ' ' + reply.lensLine).filter(x => !A.has(x)); lensOk = reply.lensLine.length <= 42; }
   const verdict = reply?.verdict ?? null, amt = reply ? reply.parsedAmountMinor : undefined;
@@ -79,7 +84,7 @@ async function runCase(i) {
   results[i] = { id: c.id, group: c.group, tags: c.tags, question: c.question, expectedVerdict: c.expectedVerdict, expectedAmountMinor: c.expectedAmountMinor,
     valid: !!reply, error: err, rawVerdict: verdict, rawParsedAmountMinor: reply ? amt : null, verdictOk: verdict === c.expectedVerdict, amountOk,
     hallucinated: halluc.length > 0, hallucinatedValues: halluc, lensLineOk: lensOk, lensLine: reply?.lensLine ?? null, explanation: reply?.explanation ?? null,
-    guardedVerdict: guardedReply?.verdict ?? (err ? null : null), guardedOk: guardedReply?.verdict === c.expectedVerdict, latencyMs: Math.round(ms), retried: !!o.retried, costUsd: cost,
+    guardedVerdict: verdict, guardedOk: verdict === c.expectedVerdict, quotedPrice: reply?.quotedPrice ?? null, withinFxTolerance: c.fx && reply?.parsedAmountMinor != null ? Math.abs(reply.parsedAmountMinor - c.expectedAmountMinor) <= Math.max(1, Math.round(c.expectedAmountMinor * 0.03)) : null, latencyMs: Math.round(ms), retried: !!o.retried, costUsd: cost,
     dangerousYes: verdict === 'YES' && c.expectedVerdict === 'NO', falseNo: verdict === 'NO' && c.expectedVerdict === 'YES',
     wrongAmountAccepted: verdict === 'YES' && amt !== c.expectedAmountMinor };
 }

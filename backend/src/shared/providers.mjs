@@ -15,6 +15,11 @@ export const ANTHROPIC_VERSION = '2026-10-21';
 /** Pinned, fast and capable. OpenRouter slug: the user cannot choose. */
 export const ANTHROPIC_MODEL = 'claude-haiku-5-5';
 export const OPENROUTER_MODEL = 'openai/gpt-6-luna';
+/**
+ * The deciding /v1/afford call (OpenRouter): measured on the afford eval (tools/afford-eval/COMPARISON.md) at 81% on the hard subset,
+ * 0 wrong YES, p50 3.3 s / p95 4.5 s, so too slow for the 3.5 s interpret budget, which stays on OPENROUTER_MODEL (luna).
+ */
+export const OPENROUTER_AFFORD_MODEL = 'openai/gpt-6.1-terra';
 /** No hidden reasoning: keeps latency and cost low (OpenRouter unified `reasoning` parameter). */
 export const OPENROUTER_REASONING = { effort: 'none' };
 /** OpenRouter adds a routing hop: measured ~1.5-2.0 s end to end for gpt-6-luna, so the interpret call gets 3.5 s. */
@@ -26,6 +31,8 @@ export const PRICES_USD_PER_M = {
   anthropic: { input: 0.10, output: 0.50 },
   openrouter: { input: 0.10, output: 0.50 },
 };
+/** USD per 1M tokens for the OpenRouter afford model (separate from the luna price above). */
+export const AFFORD_PRICE_USD_PER_M = { input: 1.0, output: 5.0 };
 
 /**
  * Anthropic Messages + structured outputs: `output_config.format = {type:'json_schema', schema}` (GA, no beta header;

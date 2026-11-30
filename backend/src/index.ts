@@ -1,4 +1,4 @@
-import { AFFORD_BODY_BYTES, validateAfford, affordUpstream } from './afford.ts';
+import { AFFORD_BODY_BYTES, validateAfford, affordUpstream, fxForModel, mentionsForeignCurrency, type AffordFx } from './afford.ts';
 import { parseWalletRequest, walletBalance } from './onchain.ts';
 import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
@@ -48,6 +48,8 @@ export interface Env extends BillingEnv {
   CONNECT_DAILY_CAP?: string;
   /** Generous separate daily counter for BYOK requests (default 20000); bounds Worker resources, not spend (the tester pays). */
   BYOK_DAILY_CAP?: string;
+  /** Separate daily counter (default 300) for /v1/afford on SAMPLE data without a plan or key (the public demo page). */
+  DEMO_AI_DAILY_CAP?: string;
   /** Optional separate per-IP limiter for BYOK requests. When bound it is used instead of the 'byok' daily counter. */
   BYOK_RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   RATE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
@@ -73,8 +75,9 @@ const MAX_ETHERFI_BODY_BYTES = 8192;
 const MAX_OPENAI_RESPONSE_BYTES = 256 * 1024;
 const MAX_CLIENT_KEYS = 16;
 const CLIENT_PREFIX = 'etherfi:client:v2:';
-export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok' | 'billing';
+export type CapKind = 'openai' | 'openrouter' | 'etherfi' | 'connect' | 'fx' | 'byok' | 'billing' | 'demo';
 const BYOK_DAILY_CAP_DEFAULT = 20000;
+const DEMO_AI_DAILY_CAP_DEFAULT = 300;
 const BILLING_DAILY_CAP_DEFAULT = 2000;
 
 export type HostedAiProvider = 'openrouter' | 'openai';
@@ -117,7 +120,7 @@ export class DailyCap {
       });
     }
     const { cap, kind } = (await request.json()) as { cap: number; kind: CapKind };
-    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok' && kind !== 'billing') return Response.json({ allowed: false });
+    if (kind !== 'openai' && kind !== 'openrouter' && kind !== 'etherfi' && kind !== 'connect' && kind !== 'fx' && kind !== 'byok' && kind !== 'billing' && kind !== 'demo') return Response.json({ allowed: false });
     // Separate daily counters so ether.fi traffic cannot exhaust the OpenAI spend cap (and vice versa).
     const ck = `c:${kind}`;
     const day = new Date().toISOString().slice(0, 10);
@@ -186,6 +189,7 @@ async function dailyCap(env: Env, cors: Record<string, string>, kind: CapKind): 
       kind === 'connect' ? env.CONNECT_DAILY_CAP
         : kind === 'byok' ? (env.BYOK_DAILY_CAP ?? BYOK_DAILY_CAP_DEFAULT)
           : kind === 'billing' ? (env.BILLING_DAILY_CAP ?? BILLING_DAILY_CAP_DEFAULT)
+            : kind === 'demo' ? (env.DEMO_AI_DAILY_CAP ?? DEMO_AI_DAILY_CAP_DEFAULT)
             : env.DAILY_REQUEST_CAP);
     if (!env.DAILY_CAP || !Number.isSafeInteger(cap) || cap < 1) return json(503, { error: 'unavailable' }, cors);
     const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName('global'));
@@ -861,12 +865,27 @@ async function handleAfford(request: Request, env: Env, cors: Record<string, str
     const blocked = await byokGate(request, env, cors);
     if (blocked) return blocked;
   } else {
-    const plan = await planGate(request, env, cors);
-    if (plan) return plan;
-    const capped = await dailyCap(env, cors, hosted!);
-    if (capped) return capped;
+    if (parsed.context.source === 'sample') {
+      // Public demo page: sample data only (no personal data), so no plan or key is needed. Bounded by the per-IP limiter
+      // (gate above) and its own daily counter, separate from the plan-funded one. Live data never takes this branch.
+      const capped = await dailyCap(env, cors, 'demo');
+      if (capped) return capped;
+    } else {
+      const plan = await planGate(request, env, cors);
+      if (plan) return plan;
+      const capped = await dailyCap(env, cors, hosted!);
+      if (capped) return capped;
+    }
   }
-  const result = await affordUpstream(parsed, resolved, userKey);
+  // Live exchange rates (ECB, cached 1h) go to the model only when the question names a currency other than the home one.
+  let fx: AffordFx | null = null;
+  if (mentionsForeignCurrency(parsed.question, parsed.context.homeCurrency)) {
+    try {
+      const r = await getFxRates(() => dailyCap(env, cors, 'fx'));
+      if (r.ok) fx = fxForModel(r.value, parsed.context.homeCurrency);
+    } catch { /* rates unavailable: the model asks for the home-currency price */ }
+  }
+  const result = await affordUpstream(parsed, resolved, userKey, fx);
   return json(result.status, result.body, cors);
 }
 

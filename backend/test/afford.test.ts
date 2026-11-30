@@ -1,21 +1,14 @@
 import { describe,it,expect,vi,afterEach } from 'vitest';
-import { validateAfford, validateAffordReply, explicitPrice, enforceAfford, type AffordRequest, type AffordReply } from '../src/afford.ts';
+import { validateAfford, validateAffordReply, extractAffordJson, fxForModel, mentionsForeignCurrency, AFFORD_SYSTEM_PROMPT, type AffordRequest, type AffordReply } from '../src/afford.ts';
+import { OPENROUTER_AFFORD_MODEL, OPENROUTER_MODEL } from '../src/shared/providers.mjs';
 const request:AffordRequest={version:1,provider:'openrouter',question:'Can I buy coffee for €5?',locale:'en',context:{homeCurrency:'EUR',source:'sample',safeToSpendMinor:1000,dailyAllowanceMinor:100,daysUntilPayday:5,paydayDate:'2026-07-01',upcomingBills:[],goals:[],limits:[],spendingNote:''}};
-const reply:AffordReply={version:1,verdict:'YES',lensLine:'Within budget',explanation:'This fits your available budget.',parsedAmountMinor:500,itemLabel:'coffee'};
+const reply:AffordReply={version:1,verdict:'YES',lensLine:'Within budget',explanation:'This fits your available budget.',parsedAmountMinor:500,itemLabel:'coffee',quotedPrice:null};
 describe('afford boundary',()=>{
  it('accepts exact live and sample shapes',()=>{expect(validateAfford(request,{provider:'openrouter'})).toEqual(request);expect(validateAfford({...request,context:{...request.context,source:'live'}},{provider:'openrouter'})).not.toBeNull();});
  it('rejects unknown keys, secrets, impossible dates and oversized arrays',()=>{
   for(const value of [{...request,extra:true},{...request,question:'sk-abcdefghijk'},{...request,context:{...request.context,paydayDate:'2026-02-30'}},{...request,context:{...request.context,goals:Array(21).fill({name:'x',targetMinor:1,savedMinor:0})}}])expect(validateAfford(value,{provider:'openrouter'})).toBeNull();
  });
- it('requires one explicit home currency price',()=>{expect(explicitPrice('€5','EUR')).toBe(500);for(const q of ['coffee','$5','€5 or €6','about five'])expect(explicitPrice(q,'EUR')).toBeNull();});
- it('clarifies unknown or mismatched price, vetoes overspend and preserves model NO',()=>{
-  expect(enforceAfford({...request,question:'coffee'},reply).verdict).toBe('CLARIFY');
-  expect(enforceAfford(request,{...reply,parsedAmountMinor:600}).verdict).toBe('CLARIFY');
-  expect(enforceAfford({...request,context:{...request.context,safeToSpendMinor:499}},reply).verdict).toBe('NO');
-  expect(enforceAfford({...request,context:{...request.context,limits:[{category:'food',remainingMinor:499,period:'week'}]}},reply).verdict).toBe('NO');
-  expect(enforceAfford(request,{...reply,verdict:'NO'}).verdict).toBe('NO');
- });
- it('rejects unsafe or oversized output and extra keys',()=>{expect(validateAffordReply(reply)).toEqual(reply);for(const r of [{...reply,lensLine:'x'.repeat(43)},{...reply,extra:1},{...reply,explanation:'password=abc'}])expect(validateAffordReply(r)).toBeNull();});
+ it('rejects unsafe or oversized output and extra keys',()=>{expect(validateAffordReply(reply)).toEqual(reply);for(const r of [{...reply,lensLine:'x'.repeat(43)},{...reply,extra:1},{...reply,explanation:'password=abc'},{...reply,quotedPrice:undefined},{...reply,quotedPrice:'x'.repeat(25)},{...reply,quotedPrice:'  '},{...reply,quotedPrice:5}])expect(validateAffordReply(r)).toBeNull();expect(validateAffordReply({...reply,quotedPrice:'$150'})).toMatchObject({quotedPrice:'$150'});});
 });
 
 import worker from '../src/index.ts';
@@ -29,6 +22,8 @@ it('route bounds body and requires origin, credentials, rate gate and hosted pla
  const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({choices:[{message:{content:JSON.stringify(reply)}}]}));
  const res=await worker.fetch(post('/v1/afford',request,headers),env);
  expect(res.status).toBe(200);expect(await res.json()).toEqual(reply);
+ expect(JSON.parse(String(f.mock.calls[0]?.[1]?.body)).model).toBe(OPENROUTER_AFFORD_MODEL);
+ expect(OPENROUTER_AFFORD_MODEL).toBe('openai/gpt-6.1-terra');expect(OPENROUTER_MODEL).toBe('openai/gpt-6-luna');
  expect(f.mock.calls[0]?.[1]).toMatchObject({redirect:'manual'});
  const hosted=makeEnv({OPENAI_API_KEY:undefined,OPENROUTER_API_KEY:`sk-or-v1-${'b'.repeat(64)}`,PLAN_GATE:'0',capAllowed:false});
  expect((await worker.fetch(post('/v1/afford',request),hosted)).status).toBe(429);
@@ -46,4 +41,84 @@ it.each(['0x'+'a'.repeat(40),'EQ'+'a'.repeat(46),'0:'+'a'.repeat(64),'7'+'a'.rep
  const res=await worker.fetch(post('/v1/afford',r,{'x-user-ai-provider':'openrouter','x-user-ai-key':`sk-or-v1-${'a'.repeat(64)}`}),makeEnv());
  expect(res.status).not.toBe(200);
  } expect(fetch).not.toHaveBeenCalled();
+});
+
+const orHeaders={'x-user-ai-provider':'openrouter','x-user-ai-key':`sk-or-v1-${'a'.repeat(64)}`};
+const hostedEnv=(over={})=>makeEnv({OPENAI_API_KEY:undefined,OPENROUTER_API_KEY:`sk-or-v1-${'b'.repeat(64)}`,PLAN_GATE:'1',STRIPE_SECRET_KEY:'sk_test_abcdefgh12345678',STRIPE_PRICE_ID:'price_1ABCdef23',STRIPE_MODE:'test',...over});
+describe('AI decides: no deterministic override',()=>{
+ afterEach(()=>vi.restoreAllMocks());
+ it('returns a YES that is over safe-to-spend unchanged, and a spelled-out price works',async()=>{
+  const r={...request,question:'can I buy shoes for seventy five euros',context:{...request.context,safeToSpendMinor:100}};
+  const yes={...reply,parsedAmountMinor:7500,itemLabel:'shoes'};
+  vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({choices:[{message:{content:JSON.stringify(yes)}}]}));
+  const res=await worker.fetch(post('/v1/afford',r,orHeaders),makeEnv());
+  expect(res.status).toBe(200);expect(await res.json()).toEqual(yes);
+ });
+ it('accepts a fenced or text-wrapped single JSON object (all providers) and rejects two objects',async()=>{
+  expect(extractAffordJson('```json\n'+JSON.stringify(reply)+'\n```')).toEqual(reply);
+  expect(extractAffordJson('Here you go: '+JSON.stringify(reply)+' Hope that helps')).toEqual(reply);
+  expect(extractAffordJson(JSON.stringify({...reply,explanation:'a } brace "in" string'}))).toMatchObject({explanation:'a } brace "in" string'});
+  expect(()=>extractAffordJson(JSON.stringify(reply)+' '+JSON.stringify(reply))).toThrow();
+  expect(()=>extractAffordJson('no json')).toThrow();
+  const fenced='```json\n'+JSON.stringify(reply)+'\n```';
+  vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({content:[{type:'text',text:fenced}]}));
+  const res=await worker.fetch(post('/v1/afford',{...request,provider:'anthropic'},{'x-user-ai-provider':'anthropic','x-user-ai-key':`sk-ant-api03-${'a'.repeat(40)}`}),makeEnv());
+  expect(res.status).toBe(200);expect(await res.json()).toEqual(reply);
+ });
+ it('an invalid reply is a 502 (the app then falls back to the engine)',async()=>{
+  vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({choices:[{message:{content:JSON.stringify({...reply,quotedPrice:undefined})}}]}));
+  expect((await worker.fetch(post('/v1/afford',request,orHeaders),makeEnv())).status).toBe(502);
+ });
+});
+describe('FX in the model context',()=>{
+ afterEach(()=>vi.restoreAllMocks());
+ const rates={base:'EUR' as const,asOfDate:'2026-07-01',publishedAtIso:'x',fetchedAtIso:'x',rates:{EUR:'1' as const,USD:'1.08',GBP:'0.85'}};
+ it('converts rates to home-currency value per foreign unit',()=>{
+  const eur=fxForModel(rates,'EUR');expect(eur.homeValueOfOne).toEqual({USD:'0.925926',GBP:'1.176471'});
+  const usd=fxForModel(rates,'USD');expect(usd.homeValueOfOne.EUR).toBe('1.080000');expect(usd.homeValueOfOne.USD).toBeUndefined();
+ });
+ it('detects a foreign currency mention only',()=>{
+  expect(mentionsForeignCurrency('headphones for $150','EUR')).toBe(true);
+  expect(mentionsForeignCurrency('shoes for 80 pounds','EUR')).toBe(true);
+  expect(mentionsForeignCurrency('coffee for €5','EUR')).toBe(false);
+  expect(mentionsForeignCurrency('coffee for five euros','EUR')).toBe(false);
+ });
+ it('the prompt carries the FX and quotedPrice instructions',()=>{expect(AFFORD_SYSTEM_PROMPT).toMatch(/exchangeRates/);expect(AFFORD_SYSTEM_PROMPT).toMatch(/quotedPrice/);expect(AFFORD_SYSTEM_PROMPT).toMatch(/CLARIFY/);});
+ it('sends current rates in the user message for a $ question, and null when the rates fail',async()=>{
+  const ecb=`<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><gesmes:subject>x</gesmes:subject><Cube><Cube time="${new Date().toISOString().slice(0,10)}"><Cube currency="USD" rate="1.08"/><Cube currency="GBP" rate="0.85"/></Cube></Cube></gesmes:Envelope>`;
+  const model={...reply,verdict:'NO' as const,lensLine:'NO · $150 ≈ €139',parsedAmountMinor:13889,quotedPrice:'$150'};
+  const f=vi.spyOn(globalThis,'fetch').mockImplementation(async(u)=>String(u).includes('ecb.europa.eu')?new Response(ecb):Response.json({choices:[{message:{content:JSON.stringify(model)}}]}));
+  const res=await worker.fetch(post('/v1/afford',{...request,question:'headphones for $150'},orHeaders),makeEnv());
+  expect(res.status).toBe(200);expect(await res.json()).toEqual(model);
+  const call=f.mock.calls.find(c=>String(c[0]).includes('openrouter'))!;
+  const msg=JSON.parse(String(call[1]?.body)).messages[1].content;
+  expect(JSON.parse(msg).exchangeRates).toEqual({asOfDate:expect.any(String),homeCurrency:'EUR',homeValueOfOne:{USD:'0.925926',GBP:'1.176471'}});
+  f.mockReset();
+  f.mockImplementation(async(u)=>String(u).includes('ecb.europa.eu')?new Response('nope',{status:500}):Response.json({choices:[{message:{content:JSON.stringify(reply)}}]}));
+  await worker.fetch(post('/v1/afford',{...request,question:'headphones for $151'},orHeaders),makeEnv());
+  const call2=f.mock.calls.find(c=>String(c[0]).includes('openrouter'))!;
+  expect(JSON.parse(JSON.parse(String(call2[1]?.body)).messages[1].content).exchangeRates).toBeNull();
+ });
+});
+describe('demo cap bypass',()=>{
+ afterEach(()=>vi.restoreAllMocks());
+ const calls:string[]=[];
+ const env=(over={})=>{const e=hostedEnv(over);e.DAILY_CAP={idFromName:()=>({}),get:()=>({fetch:async(_u:string,init?:RequestInit)=>{const k=JSON.parse(String(init?.body)).kind;calls.push(k);return Response.json({allowed:true});}})} as unknown as DurableObjectNamespace;return e;};
+ it('sample data without plan or key runs under the demo counter only',async()=>{
+  calls.length=0;
+  vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({choices:[{message:{content:JSON.stringify(reply)}}]}));
+  const res=await worker.fetch(post('/v1/afford',request),env());
+  expect(res.status).toBe(200);expect(calls).toEqual(['demo']);
+ });
+ it('live data without a plan is still 402 and never reaches the model',async()=>{
+  calls.length=0;
+  const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({}));
+  const res=await worker.fetch(post('/v1/afford',{...request,context:{...request.context,source:'live'}}),env());
+  expect(res.status).toBe(402);expect(f).not.toHaveBeenCalled();expect(calls).not.toContain('demo');
+ });
+ it('the demo cap is separate and honours DEMO_AI_DAILY_CAP',async()=>{
+  const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({}));
+  const e=hostedEnv({capAllowed:false});
+  expect((await worker.fetch(post('/v1/afford',request),e)).status).toBe(429);expect(f).not.toHaveBeenCalled();
+ });
 });
