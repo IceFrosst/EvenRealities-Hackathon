@@ -27,3 +27,9 @@ export const BANNER_CONTAINER_ID = 1 as const;
 export const BANNER_CONTAINER_NAME = 'pc-banner' as const;
 export const BODY_CONTAINER_ID = 2 as const;
 export const BODY_CONTAINER_NAME = 'pc-card' as const;
+
+/** Third line of the English ready card: what else can be said (personalise by voice). */
+export const READY_SAY_HINT = 'Or say: dining limit 200 euros' as const;
+
+/** The hint of a NO card caused by a category limit: the limit can be changed by voice (personalise). */
+export const CAP_NO_HINT = 'Tap: save · Hold: change limit' as const;

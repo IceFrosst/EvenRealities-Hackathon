@@ -7,13 +7,15 @@ import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
 import { AudioInputSource, OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
-import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
+import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createPersonaliseClient, createSttClient } from './bff/index.ts';
+import { BYOK_INTERPRET_ENABLED } from './interpret/flags.ts';
 import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
   fixturePhrasesFor,
   LensRouter,
   PocketCapCheckoutSession,
+  PocketCapPersonalise,
   PocketCapSpendingSession,
   EXPLAIN_ROUTES,
   PocketCapShellController,
@@ -324,6 +326,12 @@ function renderCheckoutPanel(
   const startChip = sessionChip('fixture-session-start', () => `Tonight, fifty ${spokenWord()}`);
   sessionChips.append(startChip, sessionChip('fixture-session-item', () => 'Drinks, twelve'), sessionChip('fixture-session-taxi', () => 'Taxi, forty-five'));
   sessionRow.append(el('span', { className: 'try-label', text: 'Session' }), sessionChips);
+  // Personalise by voice: chips speak a setup change through the router like the session chips; the lens asks for a tap.
+  const personaliseChips = el('div', { className: 'chips', testId: 'personalise-fixtures', attrs: { role: 'group', 'aria-label': 'Try changing your setup by voice' } });
+  for (const [testId, phrase] of [['fixture-personalise-limit', 'Dining limit, 200 euros'], ['fixture-personalise-payday', 'Payday is the 25th'], ['fixture-personalise-pause', 'Pause my goal']] as const) {
+    personaliseChips.append(sessionChip(testId, () => phrase));
+  }
+  sessionRow.append(el('span', { className: 'try-label', text: 'Change' }), personaliseChips);
   const harness = controller.getAdapter();
   if (harness instanceof BrowserHarnessBridgeAdapter) {
     const glassesEvent = (testId: string, text: string, eventType: OsEventTypeList): HTMLButtonElement => {
@@ -1043,7 +1051,7 @@ async function boot(root: HTMLElement): Promise<void> {
   };
   // Hosted-AI requests (no own key) carry the subscription id; a 402 plan_required means the plan is missing or ended.
   const transport = createFetchTransport('', async (url, init) => {
-    const hostedCall = /^\/v1\/(?:interpret|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
+    const hostedCall = /^\/v1\/(?:interpret|personalise|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
     const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
     if (hostedCall && res.status === 402) planCtl?.noteRequired();
@@ -1062,6 +1070,16 @@ async function boot(root: HTMLElement): Promise<void> {
   const lensRouter = new LensRouter(session);
   const spendingSession = new PocketCapSpendingSession(controller, state);
   lensRouter.register(spendingSession);
+  // Personalise by voice (English): registered AFTER the session, so a running session still wins every transcript. It reads a
+  // spoken setup change with its local grammar first; /v1/personalise is asked only when that finds nothing AND an AI mode is
+  // on (the same plan / own-key choice as purchases). Nothing is applied without a tap.
+  lensRouter.register(
+    new PocketCapPersonalise(controller, state, {
+      passThrough: session,
+      client: createPersonaliseClient(transport, () => byokCred, { allowHosted: isHostedActive }),
+      aiAvailable: () => BYOK_INTERPRET_ENABLED && activeInterpretCred() !== null,
+    }),
+  );
   lensRouter.attach(controller);
   session.setLensGuard(() => lensRouter.ownsLens());
   const activeChatAuth = () =>

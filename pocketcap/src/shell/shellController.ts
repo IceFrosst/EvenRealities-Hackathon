@@ -16,6 +16,7 @@ import {
   buildG2StartupPageContainer,
   type G2CardViewModel,
 } from './layout576x288.ts';
+import { READY_SAY_HINT } from './constants.ts';
 import { resolveGlassesEventType } from './glassesEvents.ts';
 import { MicCaptureController, type MicCaptureResult } from './micCapture.ts';
 
@@ -190,6 +191,8 @@ export class PocketCapShellController {
       dataMode: this.dataMode,
       categoryLabel: 'Two Cents Ready',
       reasonLine: LOCALE_METADATA[this.locale].pttPrompt,
+      // Personalise by voice is English only: it is the one place the lens says what else can be said.
+      ...(this.locale === 'en' ? { actionHint: READY_SAY_HINT } : {}),
     });
   }
 
@@ -410,13 +413,7 @@ export class PocketCapShellController {
     }
     this.micCapture.endCapture();
     if (this.state === 'LISTENING') {
-      const meta = LOCALE_METADATA[this.locale];
-      const readyCard = buildG2CardViewModel({
-        locale: this.locale,
-        dataMode: this.dataMode,
-        categoryLabel: 'Two Cents Ready',
-        reasonLine: meta.pttPrompt,
-      });
+      const readyCard = this.buildReadyCard();
       this.currentCard = readyCard;
       this.state = 'PTT_READY';
       this.emit();

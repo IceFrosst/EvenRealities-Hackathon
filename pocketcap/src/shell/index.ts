@@ -10,3 +10,4 @@ export * from './speechCheckout.ts';
 export * from './glassesEvents.ts';
 export * from './lensRouter.ts';
 export * from './spendingSession.ts';
+export * from './personalise.ts';

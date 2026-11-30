@@ -52,6 +52,7 @@ import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
 import { BYOK_INTERPRET_ENABLED, selectInterpreter, type ModelClient } from '../interpret/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
 import { clarifyLine, categoryLabel as localizedCategoryLabel, verdictShortLine } from '../i18n/checkout/index.ts';
+import { CAP_NO_HINT } from './constants.ts';
 import { isGlassesClick } from './glassesEvents.ts';
 import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
 import type { SyntheticSessionState } from './sessionState.ts';
@@ -1035,9 +1036,14 @@ export class PocketCapCheckoutSession {
           : 'Checkout is read-only: nothing was spent. You may Save for later.'
         : 'Checkout is read-only: nothing was spent.';
     const mySeq = this.shownSeq;
+    // A NO caused by a category limit (and only that one) says the limit can be changed by voice (personalise).
+    // The goal-driven NO and every other card keep their hint exactly. English only, like the voice change itself.
+    const limitNo = outcome.decision === 'NO' && !existing && locale === 'en' && outcome.verdict?.reasonCode === 'CATEGORY_CAP_EXCEEDED';
     const presented = await this.render(
       outcome,
-      this.inputSource === 'speech'
+      limitNo
+        ? CAP_NO_HINT
+        : this.inputSource === 'speech'
         ? outcome.decision === 'NO'
           ? existing
             ? `Saved · ${this.speechHintTag()}`
