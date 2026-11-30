@@ -96,7 +96,7 @@ async function run(profile, contextOptions) {
   // NO via fixture, then lens + panel.
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
-  check(p('NO verdict text'), /^NO · €150\.00/.test((await page.textContent(T('verdict'))) ?? ''));
+  check(p('NO verdict text'), /^Better to wait · €150\.00/.test((await page.textContent(T('verdict'))) ?? ''));
   check(p('lens headline NO €150.00'), /NO.*€150\.00/.test((await page.textContent(T('lens-headline'))) ?? ''));
   check(p('lens hint names the next action only'), ((await page.textContent(T('lens-hint'))) ?? '').trim() === 'Tap: Save for later');
   check(p('lens banner unchanged'), !(await page.isVisible(T('banner'))));

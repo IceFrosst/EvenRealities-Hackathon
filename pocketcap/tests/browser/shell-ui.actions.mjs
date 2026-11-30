@@ -179,7 +179,7 @@ async function walk({ page, viewport }) {
   check('Demo: Say still labels the input, without the extra caption', await page.getByRole('textbox', { name: 'Say', exact: true }).isVisible() && (await page.locator(T('sim-label')).count()) === 0);
   await page.click(T('fixture-no'));
   await page.waitForSelector(`${T('checkout-panel')}[data-decision="NO"]`);
-  check('verdict card: headline + one reason', /^NO · €150\.00/.test(await text(T('verdict'))) && /would leave a protected goal €100\.00 short\.$/.test(await text(T('verdict-reason'))));
+  check('verdict card: headline + one reason', /^Better to wait · €150\.00/.test(await text(T('verdict'))) && /would dip €100\.00 into the money you’re setting aside for your goal\./.test(await text(T('verdict-reason'))));
   check('Why? holds the details, closed', (await page.getAttribute(T('why'), 'open')) === null && !(await page.isVisible(T('detail'))));
   check('lens shows the answer and the next action', /^NO/.test(await text(T('lens-headline'))) && (await text(T('lens-hint'))) === 'Tap: Save for later');
   check('phone Home no longer carries a Last answer card', (await page.locator(T('home-answer')).count()) === 0);

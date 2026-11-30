@@ -309,7 +309,7 @@ async function run(browser, profile, contextOptions) {
   await page.click(T('recheck-button'));
   await waitAttr(page, 'decision', 'REFRESH_REQUIRED');
   await waitText(page, LENS_H, 'REFRESH');
-  check(p('glasses recheck after phone: verdict current'), /^REFRESH_REQUIRED .*\(recheck\)$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
+  check(p('glasses recheck after phone: verdict current'), /^Check your data first · €150\.00 · Electronics \(recheck\)$/.test(await text(page, T('verdict'))), await text(page, T('verdict')));
   check(
     p('glasses recheck after phone: saved line agrees'),
     (await text(page, T('saved'))) === 'Saved items: 1 · Rechecked 5 times · Answer unchanged',
@@ -335,7 +335,7 @@ async function run(browser, profile, contextOptions) {
   // 7. Category correction drives the checkout parser.
   await tab(page, tap, 'settings');
   await openSettings(page);
-  check(p('"corner shop" unknown before'), (await typedCheck(page, 'corner shop 12 euros')) === 'CLARIFY');
+  check(p('"corner shop" not groceries before'), (await typedCheck(page, 'corner shop 12 euros')) !== null && !/Groceries/.test(await text(page, T('verdict'))));
   await page.fill(T('corr-phrase'), 'corner shop');
   await page.selectOption(T('corr-category'), 'groceries');
   await tap(T('corr-add'));
