@@ -2,7 +2,7 @@
   "claims": [
     {
       "id": "verdict-deterministic-eur-cents",
-      "text": "Each verdict is computed by fixed integer-cent EUR rules, and the same inputs always give the same answer.",
+      "text": "The on-device engine computes its verdict by fixed integer-cent EUR rules, and the same inputs always give the same answer. It answers when no AI route is on, or when the AI call fails.",
       "status": "tested",
       "evidence": [
         {
@@ -20,6 +20,48 @@
         {
           "file": "tests/m3.checkout.test.ts",
           "testName": "identical inputs give identical outcomes (deterministic)"
+        }
+      ]
+    },
+    {
+      "id": "ai-first-purchase-answer",
+      "text": "With an AI route on, one purchase call decides the verdict, amount, item label and wording, and the app shows that answer as received (a YES above safe to spend stays YES). The on-device engine answers only when that call fails, with no error card. A NO from the AI can be saved for later and rechecked through the AI. Tests use a stand-in AI client, not a live model.",
+      "status": "mock_only",
+      "evidence": [
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "a YES over safe-to-spend stays YES (no deterministic veto), one call, no interpret/explain"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "no AI route (no consent) answers on-device without calling the AI"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "saves the model amount and label (shopping category fallback), rechecks via the AI"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "recheck falls back to the engine silently when the AI fails"
+        }
+      ]
+    },
+    {
+      "id": "ai-answer-lens-card",
+      "text": "An AI answer on the lens shows the verdict line first, then the explanation wrapped over the free lines, then the hint. A long explanation ends in an ellipsis, and the verdict and hint lines are never cut. Tests check display units and the byte limit, not pixel fit.",
+      "status": "tested",
+      "evidence": [
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "verdict first, explanation wrapped over free lines, hint last"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "a long explanation is truncated with an ellipsis; verdict and hint stay intact"
+        },
+        {
+          "file": "tests/afford.ai-first.test.ts",
+          "testName": "keeps verdict and hint when wide characters would blow the byte ceiling"
         }
       ]
     },

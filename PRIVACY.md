@@ -1,8 +1,8 @@
 # Two Cents privacy policy
 
-Last updated: 2026-11-29. Applies to the Two Cents app for Even Realities G2 (Even Hub package `com.twocents.g2`) and its phone companion.
+Last updated: 2026-11-30. Applies to the Two Cents app for Even Realities G2 (Even Hub package `com.twocents.g2`) and its phone companion.
 
-Two Cents answers "can I afford this?" with a verdict computed on your phone. It is read-only: it holds no funds, starts no payments or trades, and does not connect to a bank. It is not financial advice.
+Two Cents answers "can I afford this?" with an AI model when you have set one up (the demo page, the Two Cents plan, or your own key) and otherwise with a verdict computed on your phone. The AI can be wrong. It is read-only: it holds no funds, starts no payments or trades, and does not connect to a bank. It is not financial advice.
 
 ## What is stored on your device
 
@@ -18,17 +18,20 @@ Everything goes to the Two Cents server, a Cloudflare Worker at `two-cents-backe
 |---|---|---|
 | You hold to talk (voice) | One short audio clip from the G2 microphone, only while you hold. Never stored. | Speech-to-text: OpenRouter on the Two Cents plan, or OpenAI or OpenRouter with your own key and your per-session consent. |
 | A purchase is parsed (AI mode) | The words you said or typed, locale, currency and the list of category names. Never balances. | The selected AI provider (below). If AI is unavailable, an on-device parser is used and nothing is sent. |
+| A purchase is checked (AI mode) | The question, plus a bounded summary of your budget: safe to spend, daily allowance, days to payday and payday date, bill names, dates and amounts, goal names, targets and saved amounts, category limits, and your optional spending note. With the purchase consent off, only the words are sent (the parse row above) and the phone decides. No raw transactions, merchants, account identifiers or balances per account. Credential, IBAN and card-number patterns are rejected. If the AI is unavailable, your phone answers and nothing more is sent. | The selected AI provider (OpenRouter `openai/gpt-6.1-terra` on the plan and the demo page), through the server. |
 | A verdict is explained (AI mode) | Allowlisted facts only: amount, category, verdict and derived numbers (safe to spend, shortfall, goal impact). No raw transactions, merchants or account identifiers. | The selected AI provider. |
 | You use AI chat | The context you allowed for that session (balances, recent spending, goals, bills, limits, an optional note). Credential, IBAN and card-number patterns are rejected. You are asked every session. | The selected AI provider. |
 | You say a setup change (personalise by voice, English) | The sentence you said (at most 300 characters), locale, the fixed list of known category names and your home currency. Never balances, goals, bills or limits. Sent only when the on-device reader finds no change and you have the Two Cents plan or your own AI key. Otherwise nothing is sent. | The selected AI provider, through the server. |
-| Currency conversion | Currency codes only. | European Central Bank reference rates, via the server. |
+| Currency conversion | Currency codes only. When your question names another currency (for example "$150" with a euro budget), the server also reads the cached daily rates and gives them to the AI so it can convert. | European Central Bank reference rates (keyless public data), via the server. |
 | You connect a read-only source | Read-only credentials, sent only to that provider to read balances. Never stored or logged by the server and never sent to an AI. | ether.fi (through a relay we run that only forwards to ether.fi), Bitpanda, Coinbase or Bybit. |
 | You check a public wallet | The public address you enter. | The server, which queries public blockchain RPC nodes and a public price feed. A public address is visible on-chain. |
 | You start or manage the Two Cents plan | Plan status requests with your subscription ID. | Stripe. Payment details are typed on Stripe's own pages and never reach Two Cents. |
 
+**Demo page AI.** On the browser demo (`#/demo`) the questions you type or tap are answered by the Two Cents AI on **sample data** without a plan, key or consent step. What is sent is the question and the invented sample budget summary (no personal data), to OpenRouter through the server, which counts requests per IP address and per day (`DEMO_AI_DAILY_CAP`) to prevent abuse. Anything you type into the question is sent, so do not type personal data. Connected (real) data never takes this route: it needs your plan or your own key and the consent step.
+
 **Demo page voice.** On the browser demo (`#/demo`) the Speak button uses your browser's own speech recognition. Depending on the browser, it may send the audio to its vendor's speech service (for example Google for Chrome). Two Cents does not receive that audio, and the recognised text is handled like typed text. It is not available in Firefox. This applies to the demo page only; the glasses use the microphone route in the table above.
 
-The verdict itself is never sent anywhere to be decided, and an AI cannot change it.
+When an AI route is on, the AI decides the answer and the app shows it as received; the AI can be wrong, and it never moves money. If the AI call fails, the answer comes from the on-device engine, labelled as such. With the purchase consent off, the verdict is computed on your phone.
 
 ## Third parties
 

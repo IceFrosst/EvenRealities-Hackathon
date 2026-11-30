@@ -4,47 +4,48 @@ App source lives in `pocketcap/` (original working codename). Backend lives in `
 
 ---
 
-## 1. Core Architectural Invariant: Deterministic Math, Untrusted LLMs
+## 1. Decision flow: AI first, deterministic engine as the fallback
+
+The purchase answer is **AI-first**. When an AI route is available (the demo AI on the demo page's sample data, the Two Cents Plan, or the person's own key plus the purchase consent), ONE `/v1/afford` call decides: verdict (`YES`/`NO`/`CLARIFY`), amount, item label, lens line and explanation are the model's, and the app shows them as received. There is no deterministic override of that answer. What still guards it: the strict reply schema (`validateAffordReply` on the Worker, `validateAffordReplyClient` on the phone) and the secret/PII scrubbers on every text. The model can be wrong; see the numbers in `tools/afford-eval/COMPARISON.md`.
 
 ```text
-Spoken / Typed Purchase ("coffee 4.50 euros")
+Spoken / Typed Purchase ("headphones for $150")
         │
-        ├──► Voice (/v1/stt) and AI parse (/v1/interpret -> openai/gpt-6-luna), plan or own key
-        │      • Receives ONLY: transcript, locale, currency, allowed category IDs
-        │      • NEVER receives balances, transactions, goals, or bills
-        │      • Validated strictly on-device; transport errors fall back to local parser
+        ├── AI route available? ── yes ──► POST /v1/afford (ONE call; no /v1/interpret, no /v1/explain first)
+        │      • Model: openai/gpt-6.1-terra, reasoning none (OPENROUTER_AFFORD_MODEL); BYOK keeps its own pinned model
+        │      • Sends: the question + a bounded budget summary (safe to spend, daily allowance, days to payday,
+        │        bills, goals, limits, optional note) + live FX rates when the question names another currency
+        │      • Reply: verdict, lensLine, explanation, parsedAmountMinor, itemLabel, quotedPrice (strict schema)
+        │      • Foreign price: the model converts with the ECB rates the Worker adds, decides on the converted
+        │        amount and shows both ("NO · $150 ≈ €138"); no rates -> it asks for the price in the home currency
+        │      • Shown as-is on the lens (verdict line, wrapped explanation, hint) and on the phone (full text)
         │
-        ▼
-Local Deterministic Engine (pocketcap/src/engine/)
-        │  • Integer minor units (cents) only — rejects floats/NaN
-        │  • Event-time solvency check across every bill due before payday
-        │  • Protected goal guard (no silent reallocation)
-        │  • Bounded reconciliation (safeMin / safeMax -> CLARIFY if verdicts disagree)
-        │  • Output: authoritative YES | NO | CLARIFY | REFRESH_REQUIRED
-        │
-        ├──► Immediate G2 576×288 Lens Render + Phone Display
-        │
-        └──► Optional async explanation (/v1/explain)
-               • English; allowlisted verdict facts only (live and sample), never raw transactions or identifiers
-               • Closed-world guard rejects invented/contradictory numbers -> local template fallback
+        └── no AI route, or the call failed (network, timeout, 429/402/5xx, invalid reply) ──► silent fallback
+               Local parser + deterministic engine (pocketcap/src/engine/)
+               • Integer minor units (cents), event-time solvency, protected goals, bounded reconciliation
+               • Labelled on-device; no error card; no second AI call
 ```
+
+Save for later works on an AI NO (the model's amount and label; the category comes from the local parser, else `shopping`) and Recheck asks the AI again on the current numbers (same fallback). Without the purchase consent the phone sends only the words to `/v1/interpret` (never balances) and the engine decides.
+
+The earlier deterministic guards were removed on purpose (owner decision): server `enforceAfford`, the client price-mismatch -> CLARIFY veto, "YES over safe -> NO" and the single-currency-price regex. The engine keeps its tested rules for the fallback, the wishlist bookkeeping and the phone's own recheck.
 
 ---
 
 ## 2. Two AI Modes & Egress Matrix
 
-Users pick the **Two Cents Plan** ($2/mo after a 14-day free trial, Stripe test mode) or **their own API key (BYOK)**. Every AI feature works on **real connected live data and on sample data** (sample data is only a preview). There is no third "local" or demo-AI mode: the on-device parser and templates run only as the automatic offline/timeout/error fallback, and answer every purchase when neither mode is set up.
+Users pick the **Two Cents Plan** ($2/mo after a 14-day free trial, Stripe test mode) or **their own API key (BYOK)**. Every AI feature works on **real connected live data and on sample data** (sample data is only a preview). The one exception is the public demo page (`#/demo`): on its **sample data** the hosted AI answers without a plan, a key or the consent step (nothing personal is sent), under its own `DEMO_AI_DAILY_CAP` counter. The on-device parser, engine and templates run as the automatic offline/timeout/error fallback, and answer every purchase when no AI route is set up.
 
 | Feature | Two Cents Plan (Worker's OpenRouter key) | BYOK (OpenAI / Anthropic / OpenRouter) | What leaves the device |
 |---|---|---|---|
-| **Purchase verdict** (`YES`/`NO`/`CLARIFY`) | On-device deterministic engine | On-device deterministic engine | **Nothing** |
+| **Purchase answer** (`/v1/afford`: verdict, amount, label, lens line, explanation) | `openai/gpt-6.1-terra` (reasoning none; `PLAN_GATE` + `DAILY_REQUEST_CAP`). Demo page, sample data only: no plan needed, `DEMO_AI_DAILY_CAP` (default 300) + per-IP limiter | User's pinned provider (needs the purchase consent). Fenced or text-wrapped JSON is accepted; the pinned model ids are unchanged | The question and a bounded budget summary: safe to spend, daily allowance, days to payday, payday date, bill names/dates/amounts, goal names/targets/saved, limits, optional note. No transactions, balances per account or identifiers. When the question names another currency the Worker adds ECB rates. If the call fails the on-device engine answers and nothing more is sent |
 | **Purchase parsing** (`/v1/interpret`) | `openai/gpt-6-luna` (`PLAN_GATE` + `DAILY_REQUEST_CAP`) | User's pinned provider | Transcript, locale, currency, allowed category IDs only (never balances) |
 | **Personalise by voice** (`/v1/personalise`; branch `feat/lens-flows`, Worker not yet deployed) | `PLAN_GATE` + `DAILY_REQUEST_CAP`, same hosted provider as parsing | User's pinned provider | Exactly four keys: locale, transcript (at most 300 characters, refused rather than cut), the fixed list of known category IDs, home currency. Never balances, goals, bills or limits. Sent only when the on-device grammar finds no change and a plan or own key is set. The reply is validated on the device before anything is proposed, and a tap is needed to apply it. |
 | **Demo Speak button** (`#/demo` only) | Not used | Not used | Nothing goes to the Worker. The browser's own speech recognition (Web Speech API) runs; the browser may send the audio to its vendor's speech service. Two Cents does not receive it. The recognised text then follows the typed-text path. |
 | **Verdict explanation** (`/v1/explain`) | `openai/gpt-6-luna` (live + sample) | User's pinned provider (live + sample) | Allowlisted verdict facts: amount, category, verdict and derived safe-to-spend / shortfall / goal-impact numbers. Never raw transactions, merchants, account identifiers, keys. A closed-world guard rejects any answer with an invented number. |
 | **Read-only AI chat** (`/v1/chat`) | `openai/gpt-6-luna` (live + sample + optional note) | User's pinned provider (live + sample + optional note) | Context the person allowed for that session (balances, recent spending, goals, bills, limits, optional note); credential, IBAN and card-number patterns are rejected on the phone and the Worker |
 | **Voice** (`/v1/stt`) | `openai/gpt-transcribe` via OpenRouter (`STT_SERVER_KEY_ENABLED` + `PLAN_GATE`) | OpenAI or OpenRouter + session consent | One 16 kHz s16le mono clip, wrapped in WAV in memory, never stored |
-| **FX conversion** (`/v1/fx/rates`) | ECB daily reference rates via the Worker | Same | Currency codes only |
+| **FX conversion** (`/v1/fx/rates`, and inside `/v1/afford`) | ECB daily reference rates via the Worker (cached 1 h) | Same | Currency codes only; `/v1/afford` reads the cached rates server-side and gives them to the model |
 | **Live read-only sources** | `/v1/etherfi/*` (via `relay/`) or `/v1/connect/*` | Same | Read-only credentials only reach their own provider; never stored or logged on the Worker, never sent to an AI |
 
 Operational note: `PLAN_GATE="1"` makes the plan's AI require a trial or plan, but only on a Worker that has Stripe configured (`STRIPE_SECRET_KEY`); without it the server-funded AI is open (still under the daily cap).
@@ -57,7 +58,7 @@ Operational note: `PLAN_GATE="1"` makes the plan's AI require a trial or plan, b
 | Directory / File | Responsibility |
 |---|---|
 | `contracts/` | Frozen data types (`BudgetSnapshot`, `VerdictResult`, `ExplainRequest`, `CashOperation`, `WishlistItem`, `SupportedCurrency`) |
-| `engine/` | Pure deterministic math: `evaluatePurchase.ts`, `solvency.ts`, `reconcile.ts`, `syntheticFixtures.ts` |
+| `engine/` | Pure deterministic math (the fallback answer and the bookkeeping behind the AI answer): `evaluatePurchase.ts`, `solvency.ts`, `reconcile.ts`, `syntheticFixtures.ts` |
 | `checkout/` | Checkout state machine, strict fact projection, closed-world explanation guard, wishlist store |
 | `cash/` | Separate mutating cash ledger with payload-hash idempotent `confirm` and compensating `undo` |
 | `interpret/` | Optional LLM transcript interpreter client, egress boundary, schema validator, correction overrides |
@@ -77,7 +78,8 @@ Operational note: `PLAN_GATE="1"` makes the plan's AI require a trial or plan, b
 |---|---|
 | `index.ts` | Router, CORS allowlist, `DailyCap` Durable Object, `RATE_LIMITER`, `planGate`, and all `/v1/*` handlers (including `handlePersonalise`) |
 | `chat.ts` | Strict `/v1/chat` schema validator, secret-pattern scrubber, and upstream provider dispatch |
-| `byok.ts` & `shared/providers.mjs` | Pinned model/URL policy (`openai/gpt-6-luna` with `reasoning: { effort: 'none' }`), BYOK header parsing & error mapping |
+| `afford.ts` | `/v1/afford`: strict request/reply schemas, the decision prompt, FX hand-off, tolerant single-JSON extraction |
+| `byok.ts` & `shared/providers.mjs` | Pinned model/URL policy (`openai/gpt-6-luna` for interpret/explain/chat and `openai/gpt-6.1-terra` for afford, both with `reasoning: { effort: 'none' }`), BYOK header parsing & error mapping |
 | `billing.ts` | Stripe Checkout, session confirmation, subscription status cache, cancel, and Customer Portal |
 | `etherfi.ts` | OAuth2 PKCE + MCP proxy via `ETHERFI_RELAY_URL` |
 | `connect.ts` & `shared/connectors.mjs` | Read-only Bitpanda, Coinbase, and Bybit balance/transaction proxies |
@@ -92,4 +94,4 @@ Single zero-dependency serverless function pinning outbound targets to `https://
 
 - **Bundle security (`pocketcap/tests/m1.bundle-security.test.ts`):** Verifies the built frontend bundle contains zero API key prefixes, secret env names, or forbidden bank/open-banking credentials.
 - **Submission audit (`pocketcap/scripts/submissionAudit.ts`):** Checks `claims.json` evidence links, secret/PII scans, and disclosure blocks.
-- **Worker caps (`backend/wrangler.toml`):** Per-IP rate limit (`20 req / 60 s`), global `DAILY_REQUEST_CAP` (`1500/day` hosted AI), separate `CONNECT_DAILY_CAP`, `BYOK_DAILY_CAP`, and `BILLING_DAILY_CAP` counters, all failing closed.
+- **Worker caps (`backend/wrangler.toml`):** Per-IP rate limit (`20 req / 60 s`), global `DAILY_REQUEST_CAP` (`1500/day` hosted AI), separate `CONNECT_DAILY_CAP`, `BYOK_DAILY_CAP`, `BILLING_DAILY_CAP` and `DEMO_AI_DAILY_CAP` (default 300) counters, all failing closed.

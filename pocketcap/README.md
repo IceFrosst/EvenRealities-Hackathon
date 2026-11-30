@@ -11,7 +11,8 @@ Every provider route and the speech route are mocks. Full official simulator cov
 <!-- status:begin (generated from claims.json; run `npm --prefix pocketcap run audit:submission -- --write-readme`) -->
 ### Works and is tested
 
-- `verdict-deterministic-eur-cents`: Each verdict is computed by fixed integer-cent EUR rules, and the same inputs always give the same answer.
+- `verdict-deterministic-eur-cents`: The on-device engine computes its verdict by fixed integer-cent EUR rules, and the same inputs always give the same answer. It answers when no AI route is on, or when the AI call fails.
+- `ai-answer-lens-card`: An AI answer on the lens shows the verdict line first, then the explanation wrapped over the free lines, then the hint. A long explanation ends in an ellipsis, and the verdict and hint lines are never cut. Tests check display units and the byte limit, not pixel fit.
 - `goal-protection`: A purchase that would push a savings goal below its protected amount gets a NO.
 - `read-only-checkout`: A purchase check never changes balances, spending or saved items.
 - `save-for-later-and-recheck`: A NO can be saved for later and rechecked without changing any balance, and a repeated tap saves only once.
@@ -32,6 +33,7 @@ Every provider route and the speech route are mocks. Full official simulator cov
 
 ### Works only against mocks or in the harness
 
+- `ai-first-purchase-answer`: With an AI route on, one purchase call decides the verdict, amount, item label and wording, and the app shows that answer as received (a YES above safe to spend stays YES). The on-device engine answers only when that call fails, with no error card. A NO from the AI can be saved for later and rechecked through the AI. Tests use a stand-in AI client, not a live model.
 - `explain-via-local-bff-mock`: The local mock server can return English explanations from scripted stand-ins for Claude, ChatGPT or OpenRouter. These appear only in the panel, never on the lens.
 - `explain-allowlisted-facts`: Mock-route tests check that only allowlisted verdict facts, including reason, category, locale, data mode and EUR figures, are sent to the local explanation route. The server rejects extra or personal fields.
 - `explain-single-provider-no-switching`: For an English panel explanation, only the selected mock provider is called. On failure the panel shows its own template instead of switching providers.
