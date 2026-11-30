@@ -268,7 +268,7 @@ describe('sample data is disclosed once per surface', () => {
       expect(src).not.toMatch(/SYNTHETIC · SESSION ONLY|KEYLESS ONLY|What this preview can and cannot do|Physical hardware unverified/);
     }
     // Demo mode keeps exactly one page-level line (plus the lens banner, which is the display contract).
-    expect(main.match(/'Sample data\. Nothing is connected\.'/g)?.length).toBe(1);
+    expect(main.match(/Simulator uses sample data for this session\./g)?.length).toBe(1);
     expect(main).not.toContain("'status-pill'");
   });
 
