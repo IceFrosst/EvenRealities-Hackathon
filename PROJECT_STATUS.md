@@ -2,33 +2,24 @@
 
 _Last updated: 2026-11-30_
 
-## Lens flows: spending session, personalise by voice, demo voice (branch `feat/lens-flows`, 2026-11-30)
+## AI-first purchase answer + lens flows (merged to `main` 2026-11-30)
 
-**State: built on the branch, not merged to `main`, not deployed.** The branch merges three pieces of work and the server route they need.
+**Purchase answer is AI-first.** When an AI route exists (demo AI on the untouched sample, the plan, or an own key), one `/v1/afford` call on `openai/gpt-6.1-terra` (reasoning none) decides the verdict, amount, lens line and explanation. The on-device parser + engine answer only when that call fails (network, timeout, 429/402/5xx, invalid reply) or no AI route exists, silently. Owner decisions 2026-11-30: AI decides fully (no engine veto), Terra as model, live FX for foreign prices (`$150 ≈ €137.69` on the lens), demo AI on sample data without a plan, lens = verdict line + wrapped explanation (max 3 lines) + hint.
+- Demo AI: no plan/key/consent only while the built-in sample is untouched (any setup/cash/session-hold change or restore needs consent). Server: `source:"sample"` is client-asserted, so the no-plan branch also needs an empty note and only the sample's names (`AFFORD_SAMPLE_NAMES`), under `DEMO_AI_DAILY_CAP` (300/day) and the per-IP limiter. Own key never sent on the demo route. The chosen home currency is sent (it only relabels the sample).
+- Model eval (`tools/afford-eval/`, frozen 210 cases, sha256 `5b4d0b5b…`): old `gpt-6-luna` raw 81.4% verdict, 18 wrong YES. Hard 49-case subset: Terra 81.6%, 0 wrong YES, p50 2.4 s / p95 3.1 s on the final prompt; FX 10/10 conversions exact. Spend for all eval runs ≈ $0.58 of the $4 OpenRouter key. See `tools/afford-eval/COMPARISON.md`.
+- OpenRouter account limit: 20 requests/min per model (new account). Over that the app falls back to the engine.
+- Reviews (GPT-6.1 Sol, independent): AI-first NEEDS WORK x3 (key sent to the wrong target; edited sample sent without consent; server trusted `source`; cash/holds bypass), all fixed; last finding (home-currency change) resolved by decision + docs. Personalise: NEEDS WORK x3, all fixed (`cedf525`).
+- Lens flows also merged: spending session, personalise by voice (`/v1/personalise`), demo Speak button.
+- Gates (branch head): backend tsc + 1157/1157; app tsc + build; afford tests 52/52; personalise 217/217; related app tests pass except known failures (`m4.integration` wiring regex, `product.ui` disclaimer count, `exchange.onboarding` provider step; all fail on old `main` too). Browser: shell-ui.actions, m3-checkout 76/76, m4-app 158/158; preview verified live (desktop + 390 px) for `$150`, `groceries 18.50`, `seventy five euros for shoes`.
+- Real voice (owner, 2026-11-30, Windows): one browser: Speak showed "speech service could not be reached"; another heard "headphones for $150" exactly (then the old build asked for euros; fixed by FX).
 
-- **Spending session (lens).** Say `tonight, fifty euros` to start, then items such as `drinks, twelve`. Tap removes the last item, double tap ends and offers to log the total as one pending hold that lowers safe to spend. The session and its holds are saved across app switches. The phone lists pending session holds with Remove (Spending, Month). Code: `pocketcap/src/session/`, `pocketcap/src/shell/spendingSession.ts`, `pocketcap/src/shell/lensRouter.ts` (single entry for transcripts, taps and double taps).
-- **Personalise by voice (lens).** One setup change per sentence: category limit, goal target, goal date, add a goal, pause a goal, payday. Read by an on-device grammar first; `POST /v1/personalise` is asked only when that finds nothing and a plan or own key is set. The lens shows the change and its cost or effect; a tap applies it through `replaceSetup`; a tap within 5 seconds undoes it. Code: `pocketcap/src/personalise/`, `pocketcap/src/shell/personalise.ts`, `backend/src/index.ts` (`handlePersonalise`).
-- **Demo voice.** A Speak button beside the Say box on `#/demo`, using the browser's own speech recognition. The recognised text takes the same path as typed text. Code: `pocketcap/src/app/demoVoice.ts`, `demoVoiceView.ts`.
-- **Lens text changes.** The ready card has a third line, `Or say: dining limit 200 euros`. A NO caused by a category limit shows `Tap: save · Hold: change limit`. Every other card is unchanged.
-
-**Reviews (Claude Opus 5.5, independent, read-only).** Server route: accepted. Spending session: needs work, then accepted after one fix round (a badly dated saved hold could crash the budget calculation; fixed with four smaller items). Personalise app side: **needs work, fixes not applied yet** (three must-fix items: a model answer can change the amount when the date text also occurs inside the number; some purchase phrases such as `a travel cap 15 euros` are read as limit changes; long names cut the amount or date off the card being approved). Full review and fix card: `docs/research/reviews/LENS_FLOWS_PERSONALISE_REVIEW.md`. Demo voice: not independently reviewed.
-
-**Gates at `3a7b4a0`.** Both typechecks: 0 errors. App build: passes. Affected app tests (26 files): 876 of 878 pass; the 2 failures (`m4.integration`, `shell.ui`) fail the same way on `main`. Backend: 1,137 of 1,137 pass. The full app suite was not run: the `interpret.round*` sweeps take 10 to 40 minutes on the Windows machine and test code this work did not change.
-
-**Browser (real Chrome, 1440 px).** A scripted walkthrough of the demo passed for session start, item, over budget, drop, end, log, and for personalise propose, apply and undo. The Speak button was checked in screenshots at 1440 px and 390 px. Not done: the 390 px walkthrough, a console-error check, and `tests/browser/shell-ui.actions.mjs` (its ready-card expectation was updated but the script was not run). Real speech was not tested.
-
-**Known limits.**
-- English only for session cues, personalise and the two new lens lines.
-- The phone shows and edits only the first protected goal. A goal added by voice counts in safe to spend but is not listed on the phone. Pausing the only goal leaves no goal on the phone, and there is no resume; only the 5-second undo restores it.
-- Demo voice depends on the browser's speech service (the browser may send audio to its vendor). Firefox gets a disabled button.
-- `/v1/personalise` exists only after the Worker is deployed. Until then personalise runs on the on-device grammar alone.
-- Some commits on the branch carry a placeholder author (`worker@localhost`). A squash merge fixes that.
-
-**Next.**
-1. Apply the personalise fix card in `docs/research/reviews/LENS_FLOWS_PERSONALISE_REVIEW.md` (fresh builder, then gates, then a re-review). **Do not merge or deploy personalise before this.**
-2. Finish the browser pass: 390 px walkthrough, console errors, `shell-ui.actions.mjs`. On Windows the check helper cannot start `npm`; start the preview with `node node_modules/vite/bin/vite.js preview` from `pocketcap/` and drive the installed Chrome through `playwright-core` with `channel: 'chrome'`.
-3. Docs: README feature lines and lens screenshots, `ARCHITECTURE.md` egress row and module map, `PRIVACY.md` lines for personalise and demo voice, `pocketcap/claims.json`.
-4. Owner decision: merge to `main` and deploy the Worker.
+**Known limits / next.**
+1. Phone-port recheck and wishlist rows still use the engine verdict, so they can differ from the AI answer on the glasses.
+2. Saved-item reason code for an AI NO where the engine says YES is a placeholder (`NEW_SHORTFALL`).
+3. Lens 5-line AI card not verified on the official simulator or G2 hardware. README lens screenshots and "Try it" steps predate the AI-first change.
+4. Multi-price questions ("€12 plus €8 shipping") are summed by the model; the eval labelled them CLARIFY (label may be wrong).
+5. Personalise follow-ups: goal resume, voice-added goals not listed on the phone, optional fix-card items 5 and 8.
+6. Stripe test-card completion in a normal browser; physical G2 test; `/v1/stt` with real speech.
 
 ## Wallet balances on all seven networks (2026-11-30, deployed)
 - Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.
