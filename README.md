@@ -30,6 +30,8 @@ Code lives in `pocketcap/`. That was the project's working codename before it wa
 
 ## Why it belongs on glasses
 
+**Who it is for.** Picture Lina, 29: paid once a month, saving for a laptop, with about €50 free to spend before payday. At the till her question is not "what is my balance?" but "does this break my plan?". Lina is an illustrative persona, not a real user, and no tester count is claimed. The thin cushion behind her question is common: in 2025, 29.2% of people in the EU could not cover an unexpected expense ([Eurostat, 11 November 2026](https://ec.europa.eu/eurostat/en/web/products-eurostat-news/w/ddn-20261111-1)). That figure measures the cushion, not impulse buying.
+
 The moment is small and happens with your hands full: you are at a till or a shop shelf and wonder if you can spend this. Two Cents answers on the lens in three short lines, for example:
 
 ```text

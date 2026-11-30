@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-11-30_
 
 ## Wallet balances on all seven networks (2026-11-30, deployed)
 - Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.
