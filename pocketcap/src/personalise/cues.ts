@@ -12,6 +12,7 @@
  * so it needs a real change verb, not just "my".
  */
 import { KNOWN_CATEGORY_IDS } from '../checkout/categories.ts';
+import { findAmount, tokenize } from './amount.ts';
 import { dayWord, isMonthWord } from './dates.ts';
 
 const CHANGE_VERBS: ReadonlySet<string> = new Set([
@@ -24,7 +25,40 @@ const NOT_FOR_CAP: ReadonlySet<string> = new Set(['add', 'make', 'new', 'create'
 
 /** A category word, as people say it. "dining limit 200 euros" needs no verb: a category and its limit is a setup phrase. */
 const CATEGORY_WORDS: ReadonlySet<string> = new Set([...KNOWN_CATEGORY_IDS, 'grocery', 'restaurant', 'restaurants', 'subscription']);
-const LIMIT_NOUNS: ReadonlySet<string> = new Set(['limit', 'limits', 'cap', 'caps', 'budget', 'budgets']);
+/** Without a verb only these may follow a category ("a travel cap 15 euros" is a hat). */
+export const VERBLESS_LIMIT_NOUNS: ReadonlySet<string> = new Set(['limit', 'limits', 'budget', 'budgets']);
+/** The only words between a limit word and its amount ("dining limit to 200 euros", "groceries budget is 250"). */
+export const LIMIT_CONNECTORS: ReadonlySet<string> = new Set(['to', 'is', 'of']);
+/** The only words that may follow the amount of a verbless limit phrase. */
+const AFTER_AMOUNT = ['a month', 'per month', 'please'];
+
+/**
+ * True when the words after the limit word are: connectors, ONE amount, then nothing but "a month" / "per month" /
+ * "please". Used for the phrase without a change verb ("dining limit 200 euros").
+ */
+export function plainLimitTail(text: string, limitWordIndex: number): boolean {
+  const toks = tokenize(text);
+  let from = limitWordIndex + 1;
+  while (from < toks.length && LIMIT_CONNECTORS.has(toks[from]!.word)) from += 1;
+  for (const home of ['EUR', 'USD', 'GBP'] as const) {
+    const amount = findAmount(text, toks, from, home);
+    if (amount === null || amount.first !== from) continue;
+    let rest = toks.slice(amount.last + 1).map((t) => t.word).filter((w) => w !== '').join(' ');
+    for (let n = 0; n < 4 && rest !== ''; n += 1) {
+      const hit = AFTER_AMOUNT.find((x) => rest === x || rest.startsWith(`${x} `));
+      if (hit === undefined) break;
+      rest = rest.slice(hit.length).trim();
+    }
+    return rest === '';
+  }
+  return false;
+}
+
+/** Words that make a phrase a purchase ("can I afford dinner for 60 euros given my budget"). */
+function purchaseCue(words: readonly string[]): boolean {
+  if (words.includes('afford')) return true;
+  return words.some((w, i) => w === 'for' && /^[€$£]?\d/.test(words[i + 1] ?? ''));
+}
 
 export function wordsOf(transcript: string): string[] {
   return transcript.toLowerCase().replace(/[’‘]/g, "'").match(/[a-z0-9]+/g) ?? [];
@@ -36,7 +70,9 @@ export function claimsPersonalise(transcript: string): boolean {
   if (typeof transcript !== 'string') return false;
   const words = wordsOf(transcript);
   if (words.length === 0) return false;
-  if (words.some((w, i) => CATEGORY_WORDS.has(w) && LIMIT_NOUNS.has(words[i + 1] ?? ''))) return true;
+  if (words.includes('afford')) return false;
+  const tokWords = tokenize(transcript).map((t) => t.word);
+  if (tokWords.some((w, i) => CATEGORY_WORDS.has(w) && VERBLESS_LIMIT_NOUNS.has(tokWords[i + 1] ?? '') && plainLimitTail(transcript, i + 1))) return true;
   const setupWords = words.filter((w) => SETUP_WORDS.has(w));
   if (setupWords.length === 0) return false;
   const verbs = words.filter((w) => CHANGE_VERBS.has(w));
@@ -44,10 +80,14 @@ export function claimsPersonalise(transcript: string): boolean {
 
   const iPay = words.indexOf('payday');
   if (iPay >= 0) {
-    if (verbs.length > 0 || possessive) return true;
+    if (verbs.length > 0 || (possessive && !purchaseCue(words))) return true;
     return words.slice(iPay + 1).some(looksLikeDate);
   }
   const onlyCap = setupWords.every((w) => w === 'cap' || w === 'caps');
   if (onlyCap) return verbs.some((v) => !NOT_FOR_CAP.has(v));
-  return verbs.length > 0 || possessive;
+  if (verbs.length > 0) return true;
+  // "my" alone: a goal is the wearer's own word for it; a limit or budget with "my" is often a purchase ("my budget
+  // headphones 50 euros"), so it needs a category and its plain amount (claimed above) and is not claimed here.
+  if (!possessive || purchaseCue(words)) return false;
+  return setupWords.some((w) => w === 'goal' || w === 'goals');
 }

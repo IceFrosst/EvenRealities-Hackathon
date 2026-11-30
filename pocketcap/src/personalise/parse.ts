@@ -15,6 +15,7 @@
  */
 import type { SupportedCurrency } from '../contracts/index.ts';
 import { findAmount, spanOf, tokenize, type Token } from './amount.ts';
+import { LIMIT_CONNECTORS, plainLimitTail, VERBLESS_LIMIT_NOUNS } from './cues.ts';
 import { dayWord, isMonthWord, parseSpokenDate } from './dates.ts';
 import type { PersonaliseAnswer } from './types.ts';
 
@@ -96,6 +97,8 @@ function parseGoal(text: string, toks: readonly Token[], gi: number, ctx: ParseC
   if (verb !== undefined && PAUSE_VERBS.has(verb)) {
     const name = goalNameBefore(text, toks, gi);
     if (!name.ok) return null;
+    // Nothing but "please" / "now" may follow: "pause my laptop goal and my bike goal" is two changes, not one.
+    if (words.slice(gi + 1).some((w) => w !== 'please' && w !== 'now')) return null;
     return answer({ action: 'PAUSE_GOAL', goalSpan: name.span });
   }
 
@@ -161,6 +164,12 @@ function categoryAliases(ctx: ParseContext): { readonly words: readonly string[]
   return out.sort((a, b) => b.words.length - a.words.length);
 }
 
+const LIMIT_VERBS: ReadonlySet<string> = new Set([...DATE_VERBS, ...AMOUNT_VERBS, ...ADD_VERBS, 'set', 'change', 'make', 'update']);
+
+function findsAmountAt(text: string, toks: readonly Token[], i: number, ctx: ParseContext): boolean {
+  return findAmount(text, toks, i, ctx.home)?.first === i;
+}
+
 function parseLimit(text: string, toks: readonly Token[], ki: number, ctx: ParseContext): PersonaliseAnswer | null {
   const words = toks.map((t) => t.word);
   if (words.includes('percent') || text.includes('%')) return null;
@@ -172,8 +181,22 @@ function parseLimit(text: string, toks: readonly Token[], ki: number, ctx: Parse
     if (cat !== null) break;
   }
   if (cat === null) return null;
-  const amount = findAmount(text, toks, Math.max(ki, cat.end) + 1, ctx.home);
+  const from = Math.max(ki, cat.end) + 1;
+  // Only connector words may stand between the limit word and the amount ("dining limit to 200 euros").
+  for (let i = from; i < toks.length && !findsAmountAt(text, toks, i, ctx); i += 1) {
+    if (!LIMIT_CONNECTORS.has(words[i]!)) return null;
+  }
+  const amount = findAmount(text, toks, from, ctx.home);
   if (amount === null) return null;
+  const hasVerb = words.some((w) => LIMIT_VERBS.has(w));
+  if (!hasVerb) {
+    // No verb: "<category> limit|budget [to|is|of] <amount> [a month|please]" and nothing else ("a travel cap 15 euros" is a hat).
+    if (cat.end + 1 !== ki || !VERBLESS_LIMIT_NOUNS.has(words[ki]!) || !plainLimitTail(text, ki)) return null;
+  }
+  // Another number, a second thing in the sentence, a date or a repeat is not one plain limit.
+  for (const w of words.slice(amount.last + 1)) {
+    if (w === 'and' || w === 'twice' || w === 'thrice' || ordinalOrMonth(w) || /^\d/.test(w)) return null;
+  }
   const prev = words[amount.first - 1];
   if (prev === 'by' || prev === 'plus' || prev === 'minus') return null; // a change BY an amount, not a new limit
   return answer({ action: 'SET_CATEGORY_LIMIT', categoryId: cat.id, amountCents: amount.cents, amountSpan: amount.span });

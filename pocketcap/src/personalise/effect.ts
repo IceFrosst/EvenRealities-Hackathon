@@ -32,9 +32,34 @@ export interface Proposal {
 export const compact = (cents: number, currency: SupportedCurrency): string => formatMoneyPlain(cents, currency).replace(/\.00$/, '');
 
 const MAX_NAME_ON_CARD = 14;
-const clip = (s: string, n: number): string => {
-  const cp = Array.from(s);
-  return cp.length <= n ? s : `${cp.slice(0, n - 1).join('').trimEnd()}…`;
+/** The lens line is 36 display units (a wide character is 2, a combining mark 0); `CHANGE · ` takes 9 of them. */
+const TITLE_UNITS = 36 - 9;
+const unitsOf = (ch: string): number => {
+  const cp = ch.codePointAt(0)!;
+  if ((cp >= 0x0300 && cp <= 0x036f) || cp === 0x200c || cp === 0x200d) return 0;
+  const wide = (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) || (cp >= 0x20000 && cp <= 0x2fffd);
+  return wide ? 2 : 1;
+};
+const measure = (s: string): number => Array.from(s).reduce((n, ch) => n + unitsOf(ch), 0);
+/** `name` in at most `room` display units, with an ellipsis when it was cut. */
+const clip = (name: string, room: number): string => {
+  if (measure(name) <= room) return name;
+  let out = '';
+  let used = 0;
+  for (const ch of name) {
+    if (used + unitsOf(ch) > room - 1) break;
+    out += ch;
+    used += unitsOf(ch);
+  }
+  return `${out.trimEnd()}…`;
+};
+/**
+ * `${before}${name}${after}` where only the NAME is shortened (to 14 characters at most and to whatever the line has
+ * room for): the amount or date in `before` / `after` is the value being approved and is never cut.
+ */
+const titled = (before: string, name: string, after: string): string => {
+  const room = Math.max(2, Math.min(MAX_NAME_ON_CARD, TITLE_UNITS - measure(before) - measure(after)));
+  return `${before}${clip(name, room)}${after}`;
 };
 
 const DAY_MS = 86_400_000;
@@ -56,7 +81,7 @@ function wording(f: ChangeFacts, c: SupportedCurrency, safeBefore: number, safeA
       const raised = f.oldCents !== null && f.newCents > f.oldCents;
       return {
         action: 'SET_CATEGORY_LIMIT',
-        title: `${clip(f.label, MAX_NAME_ON_CARD)} limit ${m(f.newCents)}`,
+        title: titled('', f.label, ` limit ${m(f.newCents)}`),
         loosening: raised,
         cost: raised ? `Cost: ${m(f.newCents - f.oldCents!)} more a month` : null,
         was: f.oldCents === null ? 'Was no limit' : `Was ${m(f.oldCents)}`,
@@ -66,7 +91,7 @@ function wording(f: ChangeFacts, c: SupportedCurrency, safeBefore: number, safeA
       const lowered = f.newCents < f.oldCents;
       return {
         action: 'SET_GOAL_TARGET',
-        title: `${clip(f.name, MAX_NAME_ON_CARD)} goal ${m(f.newCents)}`,
+        title: titled('', f.name, ` goal ${m(f.newCents)}`),
         loosening: lowered,
         cost: lowered ? `Cost: goal ${m(f.oldCents - f.newCents)} smaller` : null,
         was: `Was ${m(f.oldCents)}`,
@@ -77,7 +102,7 @@ function wording(f: ChangeFacts, c: SupportedCurrency, safeBefore: number, safeA
       const days = Math.round(Math.abs(Date.parse(f.newIso) - Date.parse(f.oldIso)) / DAY_MS);
       return {
         action: 'SET_GOAL_DATE',
-        title: `${clip(f.name, MAX_NAME_ON_CARD)} goal due ${shortDate(f.newIso)}`,
+        title: titled('', f.name, ` goal due ${shortDate(f.newIso)}`),
         loosening: later,
         cost: later ? `Cost: goal ${plural(days, 'day')} later` : null,
         was: `Was due ${shortDate(f.oldIso)}`,
@@ -86,7 +111,7 @@ function wording(f: ChangeFacts, c: SupportedCurrency, safeBefore: number, safeA
     case 'ADD_GOAL':
       return {
         action: 'ADD_GOAL',
-        title: `New goal ${clip(f.name, MAX_NAME_ON_CARD)} ${m(f.targetCents)}`,
+        title: titled('New goal ', f.name, ` ${m(f.targetCents)}`),
         loosening: false,
         cost: null,
         was: `Due ${shortDate(f.dueIso)} · nothing saved yet`,
@@ -94,7 +119,7 @@ function wording(f: ChangeFacts, c: SupportedCurrency, safeBefore: number, safeA
     case 'PAUSE_GOAL':
       return {
         action: 'PAUSE_GOAL',
-        title: `Pause ${clip(f.name, MAX_NAME_ON_CARD)} goal`,
+        title: titled('Pause ', f.name, ' goal'),
         loosening: true,
         cost: f.allocatedCents > 0 ? `Cost: ${m(f.allocatedCents)} no longer protected` : 'Cost: goal no longer protected',
         was: 'Was protected',

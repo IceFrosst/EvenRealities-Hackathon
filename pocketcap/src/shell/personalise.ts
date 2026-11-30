@@ -211,6 +211,7 @@ export class PocketCapPersonalise implements LensFlow {
 
   async onTap(): Promise<void> {
     if (this.controller.getSnapshot().state === 'LISTENING') return;
+    if (this.pendingPresents > 0) return; // a card is being written: a quick second tap must not apply and then undo
     const p = this.phase;
     if (p.kind === 'PROPOSED') {
       await this.apply(p.proposal);
