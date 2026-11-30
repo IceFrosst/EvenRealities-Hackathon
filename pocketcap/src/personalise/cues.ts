@@ -28,7 +28,7 @@ const CATEGORY_WORDS: ReadonlySet<string> = new Set([...KNOWN_CATEGORY_IDS, 'gro
 /** Without a verb only these may follow a category ("a travel cap 15 euros" is a hat). */
 export const VERBLESS_LIMIT_NOUNS: ReadonlySet<string> = new Set(['limit', 'limits', 'budget', 'budgets']);
 /** The only words between a limit word and its amount ("dining limit to 200 euros", "groceries budget is 250"). */
-export const LIMIT_CONNECTORS: ReadonlySet<string> = new Set(['to', 'is', 'of']);
+export const LIMIT_CONNECTORS: ReadonlySet<string> = new Set(['to', 'is', 'of', 'at']);
 /** The only words that may follow the amount of a verbless limit phrase. */
 const AFTER_AMOUNT = ['a month', 'per month', 'please'];
 
@@ -54,6 +54,20 @@ export function plainLimitTail(text: string, limitWordIndex: number): boolean {
   return false;
 }
 
+/** The only words that may come before the category of a verbless limit phrase ("my dining limit is 200 euros"). */
+const VERBLESS_LEAD: ReadonlySet<string> = new Set(['my', 'the', 'set', 'ok', 'so']);
+
+/**
+ * True when a verbless limit phrase ("dining limit 200 euros") reads as a setup phrase and not as a purchase question:
+ * no question mark, and nothing but my / the / set / ok / so before the category ("will this fit my dining budget 20
+ * euros", "is this within my dining budget", "over my dining budget" all have other words there).
+ */
+export function verblessLeadOk(text: string, categoryStart: number): boolean {
+  if (text.trim().endsWith('?')) return false;
+  const toks = tokenize(text);
+  return toks.slice(0, categoryStart).every((t) => t.word === '' || VERBLESS_LEAD.has(t.word));
+}
+
 /** Words that make a phrase a purchase ("can I afford dinner for 60 euros given my budget"). */
 function purchaseCue(words: readonly string[]): boolean {
   if (words.includes('afford')) return true;
@@ -72,7 +86,7 @@ export function claimsPersonalise(transcript: string): boolean {
   if (words.length === 0) return false;
   if (words.includes('afford')) return false;
   const tokWords = tokenize(transcript).map((t) => t.word);
-  if (tokWords.some((w, i) => CATEGORY_WORDS.has(w) && VERBLESS_LIMIT_NOUNS.has(tokWords[i + 1] ?? '') && plainLimitTail(transcript, i + 1))) return true;
+  if (tokWords.some((w, i) => CATEGORY_WORDS.has(w) && VERBLESS_LIMIT_NOUNS.has(tokWords[i + 1] ?? '') && plainLimitTail(transcript, i + 1) && verblessLeadOk(transcript, i))) return true;
   const setupWords = words.filter((w) => SETUP_WORDS.has(w));
   if (setupWords.length === 0) return false;
   const verbs = words.filter((w) => CHANGE_VERBS.has(w));

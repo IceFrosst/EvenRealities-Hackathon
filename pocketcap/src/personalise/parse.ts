@@ -15,7 +15,7 @@
  */
 import type { SupportedCurrency } from '../contracts/index.ts';
 import { findAmount, spanOf, tokenize, type Token } from './amount.ts';
-import { LIMIT_CONNECTORS, plainLimitTail, VERBLESS_LIMIT_NOUNS } from './cues.ts';
+import { LIMIT_CONNECTORS, plainLimitTail, verblessLeadOk, VERBLESS_LIMIT_NOUNS } from './cues.ts';
 import { dayWord, isMonthWord, parseSpokenDate } from './dates.ts';
 import type { PersonaliseAnswer } from './types.ts';
 
@@ -98,7 +98,8 @@ function parseGoal(text: string, toks: readonly Token[], gi: number, ctx: ParseC
     const name = goalNameBefore(text, toks, gi);
     if (!name.ok) return null;
     // Nothing but "please" / "now" may follow: "pause my laptop goal and my bike goal" is two changes, not one.
-    if (words.slice(gi + 1).some((w) => w !== 'please' && w !== 'now')) return null;
+    // "for now" is the same as "now".
+    if (words.slice(gi + 1).join(' ').replace(/\bfor now\b/g, 'now').split(' ').some((w) => w !== '' && w !== 'please' && w !== 'now')) return null;
     return answer({ action: 'PAUSE_GOAL', goalSpan: name.span });
   }
 
@@ -173,10 +174,10 @@ function findsAmountAt(text: string, toks: readonly Token[], i: number, ctx: Par
 function parseLimit(text: string, toks: readonly Token[], ki: number, ctx: ParseContext): PersonaliseAnswer | null {
   const words = toks.map((t) => t.word);
   if (words.includes('percent') || text.includes('%')) return null;
-  let cat: { id: string; end: number } | null = null;
+  let cat: { id: string; start: number; end: number } | null = null;
   for (const a of categoryAliases(ctx)) {
     for (let i = 0; i + a.words.length <= words.length && cat === null; i += 1) {
-      if (a.words.every((w, k) => words[i + k] === w)) cat = { id: a.id, end: i + a.words.length - 1 };
+      if (a.words.every((w, k) => words[i + k] === w)) cat = { id: a.id, start: i, end: i + a.words.length - 1 };
     }
     if (cat !== null) break;
   }
@@ -191,7 +192,7 @@ function parseLimit(text: string, toks: readonly Token[], ki: number, ctx: Parse
   const hasVerb = words.some((w) => LIMIT_VERBS.has(w));
   if (!hasVerb) {
     // No verb: "<category> limit|budget [to|is|of] <amount> [a month|please]" and nothing else ("a travel cap 15 euros" is a hat).
-    if (cat.end + 1 !== ki || !VERBLESS_LIMIT_NOUNS.has(words[ki]!) || !plainLimitTail(text, ki)) return null;
+    if (cat.end + 1 !== ki || !VERBLESS_LIMIT_NOUNS.has(words[ki]!) || !plainLimitTail(text, ki) || !verblessLeadOk(text, cat.start)) return null;
   }
   // Another number, a second thing in the sentence, a date or a repeat is not one plain limit.
   for (const w of words.slice(amount.last + 1)) {

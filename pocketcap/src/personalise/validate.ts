@@ -90,12 +90,26 @@ export function validatePersonalise(raw: unknown, ctx: ValidateContext): Validat
   if (a.categoryId !== null && !ctx.allowedCategoryIds.includes(a.categoryId)) return fail('CATEGORY_NOT_ALLOWED');
 
   let heard = transcript;
+  let leftover: string | null = null;
   if (a.dateSpan !== null) {
     const at = onlyOccurrence(transcript, a.dateSpan);
     if (at === null) return fail('DATE_MISMATCH', 'the date words must stand once in what was said');
     heard = transcript.slice(0, at.start) + ' '.repeat(at.end - at.start) + transcript.slice(at.end);
     // Another date in the sentence ("the 25th not the 5th", "June ... the 2nd"): which one is meant is not clear.
-    const rest = heard.toLowerCase().replace(/[’‘]/g, "'").match(/[a-z0-9]+/g) ?? [];
+    // The goal's own words ("June trip", "first car") are not a second date: blank them (the one occurrence) first.
+    let scan = heard;
+    if (a.goalSpan !== null) {
+      const g = onlyOccurrence(heard, a.goalSpan);
+      if (g !== null) scan = heard.slice(0, g.start) + ' '.repeat(g.end - g.start) + heard.slice(g.end);
+    }
+    // ... and so is the amount: what is left must not be a bare day number ("the 25 not the 5", "June 15" with span "June").
+    let numbers = scan;
+    if (a.amountSpan !== null) {
+      const m = onlyOccurrence(scan, a.amountSpan);
+      if (m !== null) numbers = scan.slice(0, m.start) + ' '.repeat(m.end - m.start) + scan.slice(m.end);
+    }
+    leftover = numbers;
+    const rest = scan.toLowerCase().replace(/[’‘]/g, "'").match(/[a-z0-9]+/g) ?? [];
     if (rest.some((w) => isMonthWord(w) || /^\d{1,2}(?:st|nd|rd|th)$/.test(w) || ORDINAL_WORDS.has(w))) return fail('DATE_MISMATCH', 'a second date');
   }
   if (a.dateSpan !== null) {
@@ -109,6 +123,9 @@ export function validatePersonalise(raw: unknown, ctx: ValidateContext): Validat
     if (PERIOD_RE.test(transcript)) return fail('UNGROUNDED_AMOUNT', 'PERIOD');
     const g = groundAmount(heard, a.amountSpan, a.amountCents, 'en', ctx.home);
     if (!g.ok) return fail('UNGROUNDED_AMOUNT', g.reason);
+  }
+  if (leftover !== null && (leftover.match(/[a-z0-9]+/gi) ?? []).some((w) => /^\d{1,2}$/.test(w) && Number(w) >= 1 && Number(w) <= 31)) {
+    return fail('DATE_MISMATCH', 'a second date');
   }
   return { ok: true, answer: a };
 }

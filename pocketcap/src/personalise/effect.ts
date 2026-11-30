@@ -34,32 +34,55 @@ export const compact = (cents: number, currency: SupportedCurrency): string => f
 const MAX_NAME_ON_CARD = 14;
 /** The lens line is 36 display units (a wide character is 2, a combining mark 0); `CHANGE · ` takes 9 of them. */
 const TITLE_UNITS = 36 - 9;
-const unitsOf = (ch: string): number => {
-  const cp = ch.codePointAt(0)!;
-  if ((cp >= 0x0300 && cp <= 0x036f) || cp === 0x200c || cp === 0x200d) return 0;
-  const wide = (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) || (cp >= 0x20000 && cp <= 0x2fffd);
-  return wide ? 2 : 1;
+/**
+ * Display units exactly as the layout counts them (`measureDisplayUnits` in shell/layout576x288.ts; a test compares the
+ * two). This module may not import the shell.
+ */
+const isZero = (cp: number): boolean =>
+  (cp >= 0x0300 && cp <= 0x036f) || (cp >= 0x064b && cp <= 0x065f) || cp === 0x0670 || (cp >= 0x0900 && cp <= 0x0903) ||
+  (cp >= 0x093a && cp <= 0x094f) || (cp >= 0x0951 && cp <= 0x0957) || (cp >= 0x0962 && cp <= 0x0963) ||
+  (cp >= 0x0981 && cp <= 0x0983) || (cp >= 0x09bc && cp <= 0x09cd) || (cp >= 0x09e2 && cp <= 0x09e3) ||
+  cp === 0x200c || cp === 0x200d || cp === 0x2066 || cp === 0x2069;
+const isWide = (cp: number): boolean =>
+  (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
+  (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe10 && cp <= 0xfe6f) || (cp >= 0xff01 && cp <= 0xff60) ||
+  (cp >= 0x20000 && cp <= 0x2fffd);
+const measureDisplayUnits = (s: string): number => {
+  let n = 0;
+  for (const ch of s) {
+    const cp = ch.codePointAt(0)!;
+    if (!isZero(cp)) n += isWide(cp) ? 2 : 1;
+  }
+  return n;
 };
-const measure = (s: string): number => Array.from(s).reduce((n, ch) => n + unitsOf(ch), 0);
-/** `name` in at most `room` display units, with an ellipsis when it was cut. */
-const clip = (name: string, room: number): string => {
-  if (measure(name) <= room) return name;
+const cpLen = (s: string): number => Array.from(s).length;
+/** `name` in at most `roomUnits` display units AND `roomCps` code points (the layout cuts by code points), with an ellipsis when cut. */
+const clip = (name: string, roomUnits: number, roomCps: number): string => {
+  if (measureDisplayUnits(name) <= roomUnits && cpLen(name) <= roomCps) return name;
   let out = '';
   let used = 0;
+  let cps = 0;
   for (const ch of name) {
-    if (used + unitsOf(ch) > room - 1) break;
+    const u = measureDisplayUnits(ch);
+    if (used + u > roomUnits - 1 || cps + 1 > roomCps - 1) break;
     out += ch;
-    used += unitsOf(ch);
+    used += u;
+    cps += 1;
   }
   return `${out.trimEnd()}…`;
 };
+/** Code points the whole headline may have (the layout cuts at 36; `CHANGE · ` takes 9). */
+const TITLE_CPS = 36 - 9;
 /**
  * `${before}${name}${after}` where only the NAME is shortened (to 14 characters at most and to whatever the line has
- * room for): the amount or date in `before` / `after` is the value being approved and is never cut.
+ * room for, in display units and in code points): the amount or date in `before` / `after` is the value being approved
+ * and is never cut. The name is NFC-normalised and loses joiners (a ZWJ sequence is many code points for one glyph).
  */
-const titled = (before: string, name: string, after: string): string => {
-  const room = Math.max(2, Math.min(MAX_NAME_ON_CARD, TITLE_UNITS - measure(before) - measure(after)));
-  return `${before}${clip(name, room)}${after}`;
+const titled = (before: string, rawName: string, after: string): string => {
+  const name = rawName.normalize('NFC').replace(/[\u200c\u200d]/g, '');
+  const units = Math.max(2, Math.min(MAX_NAME_ON_CARD, TITLE_UNITS - measureDisplayUnits(before) - measureDisplayUnits(after)));
+  const cps = Math.max(2, Math.min(MAX_NAME_ON_CARD, TITLE_CPS - cpLen(before) - cpLen(after)));
+  return `${before}${clip(name, units, cps)}${after}`;
 };
 
 const DAY_MS = 86_400_000;
