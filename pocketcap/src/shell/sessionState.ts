@@ -118,8 +118,8 @@ export class SyntheticSessionState {
   private readonly listeners = new Set<() => void>();
   private setup: BudgetSnapshot;
   private depositCents = 0;
-  /** True once the setup was replaced (phone edit, voice change, restored saved setup): no longer the untouched sample profile. */
-  private setupEdited = false;
+  /** True once the person changed any budget number (setup, confirmed or undone cash, session holds, restored state): no longer the untouched sample profile. Never reset. */
+  private personalData = false;
   private stale = false;
   private clockMs: number;
   private revision = 0;
@@ -245,9 +245,9 @@ export class SyntheticSessionState {
     return this.liveSpend;
   }
 
-  /** True once the setup was edited or restored: it is no longer the built-in sample profile. */
-  hasEditedSetup(): boolean {
-    return this.setupEdited;
+  /** True once anything the person did changed the numbers (setup, cash, session holds, restored state): no longer the built-in sample profile. */
+  hasPersonalData(): boolean {
+    return this.personalData;
   }
 
   /** True while a balance from a connected money source is applied (the labelled sample account included). */
@@ -289,12 +289,14 @@ export class SyntheticSessionState {
 
   confirmCash(request: unknown): CashConfirmResult {
     const r = this.ledger.confirm(request);
+    if (r.ok) this.personalData = true;
     if (r.ok && !r.replayed) this.changed();
     return r;
   }
 
   undoCash(request: unknown): CashUndoResult {
     const r = this.ledger.undo(request);
+    if (r.ok) this.personalData = true;
     if (r.ok && !r.replayed) this.changed();
     return r;
   }
@@ -368,6 +370,7 @@ export class SyntheticSessionState {
     }
     const stored: SessionHold = Object.freeze({ ...hold });
     this.sessionHolds = Object.freeze([...this.sessionHolds, stored]);
+    this.personalData = true;
     this.changed();
     return { ok: true, hold: stored, replayed: false };
   }
@@ -395,6 +398,7 @@ export class SyntheticSessionState {
     const removed = this.sessionHolds.find((h) => h.id === id) ?? null;
     if (removed === null) return null;
     this.sessionHolds = Object.freeze(this.sessionHolds.filter((h) => h.id !== id));
+    this.personalData = true;
     this.changed();
     return removed;
   }
@@ -410,6 +414,7 @@ export class SyntheticSessionState {
     }
     if (parsed.length === 0) return true;
     this.sessionHolds = Object.freeze(parsed);
+    this.personalData = true;
     this.changed();
     return true;
   }
@@ -454,7 +459,7 @@ export class SyntheticSessionState {
       };
     }
     this.setup = deepFreeze(structuredClone(snap));
-    this.setupEdited = true;
+    this.personalData = true;
     if (options.absorbDeposit) this.depositCents = 0;
     this.changed();
     return { ok: true };

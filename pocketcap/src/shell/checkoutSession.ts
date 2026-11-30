@@ -321,8 +321,8 @@ export interface CheckoutStateSource {
    * this device: the facts (spendable before/after) are derived from that balance.
    */
   hasLiveBalance?(): boolean;
-  /** True once the setup was edited or restored (no longer the untouched built-in sample). */
-  hasEditedSetup?(): boolean;
+  /** True once the person changed any budget number: setup, cash, session holds, restored state (no longer the untouched built-in sample). */
+  hasPersonalData?(): boolean;
 }
 
 /** Standalone M3 state: own snapshot, own wishlist, +€200 cash / stale / reset controls. */
@@ -342,7 +342,7 @@ class LocalCheckoutState implements CheckoutStateSource {
     this.clockMs = this.baseClockMs;
   }
 
-  hasEditedSetup(): boolean {
+  hasPersonalData(): boolean {
     return false; // the standalone state has no setup edits
   }
   snapshot(): BudgetSnapshot {
@@ -447,8 +447,8 @@ class SharedCheckoutState implements CheckoutStateSource {
   hasLiveBalance(): boolean {
     return this.shared.hasLiveBalance();
   }
-  hasEditedSetup(): boolean {
-    return this.shared.hasEditedSetup();
+  hasPersonalData(): boolean {
+    return this.shared.hasPersonalData();
   }
 }
 
@@ -1101,16 +1101,16 @@ export class PocketCapCheckoutSession {
 
   /**
    * Where the deciding AI call goes for this check, or null for the on-device path. Requires an AI route AND either the
-   * purchase consent (budget numbers leave the phone) or the demo page on the untouched built-in sample (an edited or restored setup needs the consent). Fixture
+   * purchase consent (budget numbers leave the phone) or the demo page on the untouched built-in sample (any personal change (setup, cash, session holds, restore) needs the consent). Fixture
    * phrases stay on the device, except on the demo page where they are the point of the demo.
    */
   private affordTarget(source: 'typed' | 'fixture' | 'speech', text: string): AffordTarget | null {
     const cfg = this.affordConfig;
     if (!cfg || scrubAffordText(text, 2000) !== text) return null;
     const live = this.state.hasLiveBalance?.() ?? false;
-    // Demo AI without consent only on the UNTOUCHED built-in sample: an edited or restored setup needs the consent like the plan route.
-    const edited = this.state.hasEditedSetup?.() ?? true;
-    const demo = live || edited ? null : (cfg.demoSample?.() ?? null);
+    // Demo AI without consent only on the UNTOUCHED built-in sample: any personal change (setup, cash, session holds, restore) needs the consent like the plan route.
+    const personal = this.state.hasPersonalData?.() ?? true;
+    const demo = live || personal ? null : (cfg.demoSample?.() ?? null);
     const key = this.byokProvider();
     if (key !== null && this.purchaseConsent && source !== 'fixture') return { provider: key.provider, hosted: key.hosted === true };
     if (demo !== null) return { provider: demo, hosted: true };

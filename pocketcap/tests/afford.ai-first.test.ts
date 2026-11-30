@@ -167,6 +167,56 @@ describe('demo page: hosted AI on sample data without consent or key', () => {
     await session.submitTranscript('Headphones for 153 euros');
     expect(client).toHaveBeenCalledTimes(3);
   });
+  const cashAndGroceries = (state: SyntheticSessionState) => {
+    const d = { schemaVersion: '1', draftId: 'draft-0001', amountCents: 1850, currency: 'EUR', categoryId: 'groceries', locale: 'en', createdAtIso: state.nowIso() };
+    const staged = state.stageCashDraft(d) as any;
+    expect(staged.ok).toBe(true);
+    const done = state.confirmCash({ schemaVersion: '1', draftId: d.draftId, idempotencyKey: 'key-confirm-0001', payloadHash: staged.payloadHash }) as any;
+    expect(done.ok).toBe(true);
+    return done.entry.entryId as string;
+  };
+  const hold = { id: 'session-hold:a1', label: 'Trip', amountCents: 4500, currency: 'EUR', createdAtIso: '2026-11-24T18:05:00Z' };
+  it.each([
+    ['a confirmed cash entry', (st: SyntheticSessionState) => { cashAndGroceries(st); }],
+    ['an undone cash entry (once touched, it stays personal)', (st: SyntheticSessionState) => {
+      const id = cashAndGroceries(st);
+      expect(st.undoCash({ schemaVersion: '1', entryId: id, idempotencyKey: 'key-undo-00001', reason: 'USER_UNDO' }).ok).toBe(true);
+    }],
+    ['a spending-session hold', (st: SyntheticSessionState) => { expect(st.addSessionHold(hold).ok).toBe(true); }],
+    ['a removed spending-session hold', (st: SyntheticSessionState) => { st.addSessionHold(hold); st.removeSessionHold(hold.id); }],
+    ['restored session holds', (st: SyntheticSessionState) => { expect(st.restoreSessionHolds([hold])).toBe(true); }],
+  ])('%s needs the consent, even on the demo page; consent then permits the normal route', async (_n, touch) => {
+    const state = new SyntheticSessionState();
+    const client = vi.fn(async (_r: any, _s?: AbortSignal, _h?: boolean) => reply());
+    const { session } = await setup(client, { consent: false, demo: 'openrouter', credential: true, state });
+    expect(state.hasPersonalData()).toBe(false);
+    touch(state);
+    expect(state.hasPersonalData()).toBe(true);
+    const v = await session.submitTranscript('Headphones for 150 euros');
+    await session.submitTranscript('Headphones for 150 euros'); // repeat / recheck
+    expect(client).not.toHaveBeenCalled();
+    expect(v.aiAnswer).toBeNull();
+    expect(v.result).toMatchObject({ amountCents: 15000 }); // the on-device engine answered
+    session.setPurchaseConsent(true, false);
+    await session.submitTranscript('Headphones for 153 euros');
+    expect(client).toHaveBeenCalledTimes(1);
+    expect(client.mock.calls[0]![0].provider).toBe('openai'); // configured route, not the demo AI
+    expect(client.mock.calls[0]![2]).toBe(false);
+  });
+  it('a restored saved state with cash needs the consent; scenario chips alone never mark the profile personal', async () => {
+    const fresh = new SyntheticSessionState();
+    fresh.applySyntheticChange('ADD_BANK_DEPOSIT'); fresh.applySyntheticChange('GO_STALE'); fresh.applySyntheticChange('RESET');
+    expect(fresh.hasPersonalData()).toBe(false);
+    const { restoreSaved } = await import('../src/app/persistence.ts');
+    const state = new SyntheticSessionState();
+    const client = vi.fn(async (_r: any, _s?: AbortSignal, _h?: boolean) => reply());
+    const { session } = await setup(client, { consent: false, demo: 'openrouter', credential: false, state });
+    const saved = { v: 1, onboarding: null, setup: null, cash: [{ draftId: 'draft-0001', amountCents: 1850, currency: 'EUR', categoryId: 'groceries', idempotencyKey: 'key-confirm-0001', undone: false }], saved: [] } as any;
+    expect(restoreSaved(state, saved)).toBe(true);
+    expect(state.hasPersonalData()).toBe(true);
+    await session.submitTranscript('Headphones for 150 euros');
+    expect(client).not.toHaveBeenCalled();
+  });
   it('is off when the route says so', async () => {
     const client = vi.fn(async (_r: any, _s?: AbortSignal) => reply());
     const { session } = await setup(client, { consent: false, demo: null, credential: false });
