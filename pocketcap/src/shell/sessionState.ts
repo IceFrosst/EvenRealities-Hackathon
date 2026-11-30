@@ -191,6 +191,8 @@ export class SyntheticSessionState {
    * Re-tags the (sample or empty) profile with another home currency. Only before any cash is
    * logged or item saved: money already recorded in a currency is never relabelled. Drops a live
    * balance and spending (they were converted to the old currency); the money source re-applies.
+   * Deliberately does NOT set personalData: it only relabels the synthetic sample numbers, and the demo AI
+   * sends the chosen currency (documented in PRIVACY.md, owner-side decision 2026-11-30).
    */
   setHomeCurrency(currency: SupportedCurrency): SetupResult {
     if (currency === this.homeCurrency()) return { ok: true };
