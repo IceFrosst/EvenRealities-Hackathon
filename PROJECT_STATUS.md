@@ -2,6 +2,34 @@
 
 _Last updated: 2026-11-30_
 
+## Lens flows: spending session, personalise by voice, demo voice (branch `feat/lens-flows`, 2026-11-30)
+
+**State: built on the branch, not merged to `main`, not deployed.** The branch merges three pieces of work and the server route they need.
+
+- **Spending session (lens).** Say `tonight, fifty euros` to start, then items such as `drinks, twelve`. Tap removes the last item, double tap ends and offers to log the total as one pending hold that lowers safe to spend. The session and its holds are saved across app switches. The phone lists pending session holds with Remove (Spending, Month). Code: `pocketcap/src/session/`, `pocketcap/src/shell/spendingSession.ts`, `pocketcap/src/shell/lensRouter.ts` (single entry for transcripts, taps and double taps).
+- **Personalise by voice (lens).** One setup change per sentence: category limit, goal target, goal date, add a goal, pause a goal, payday. Read by an on-device grammar first; `POST /v1/personalise` is asked only when that finds nothing and a plan or own key is set. The lens shows the change and its cost or effect; a tap applies it through `replaceSetup`; a tap within 5 seconds undoes it. Code: `pocketcap/src/personalise/`, `pocketcap/src/shell/personalise.ts`, `backend/src/index.ts` (`handlePersonalise`).
+- **Demo voice.** A Speak button beside the Say box on `#/demo`, using the browser's own speech recognition. The recognised text takes the same path as typed text. Code: `pocketcap/src/app/demoVoice.ts`, `demoVoiceView.ts`.
+- **Lens text changes.** The ready card has a third line, `Or say: dining limit 200 euros`. A NO caused by a category limit shows `Tap: save · Hold: change limit`. Every other card is unchanged.
+
+**Reviews (Claude Opus 5.5, independent, read-only).** Server route: accepted. Spending session: needs work, then accepted after one fix round (a badly dated saved hold could crash the budget calculation; fixed with four smaller items). Personalise app side: review started, result not yet recorded here. Demo voice: not independently reviewed.
+
+**Gates at `3a7b4a0`.** Both typechecks: 0 errors. App build: passes. Affected app tests (26 files): 876 of 878 pass; the 2 failures (`m4.integration`, `shell.ui`) fail the same way on `main`. Backend: 1,137 of 1,137 pass. The full app suite was not run: the `interpret.round*` sweeps take 10 to 40 minutes on the Windows machine and test code this work did not change.
+
+**Browser (real Chrome, 1440 px).** A scripted walkthrough of the demo passed for session start, item, over budget, drop, end, log, and for personalise propose, apply and undo. The Speak button was checked in screenshots at 1440 px and 390 px. Not done: the 390 px walkthrough, a console-error check, and `tests/browser/shell-ui.actions.mjs` (its ready-card expectation was updated but the script was not run). Real speech was not tested.
+
+**Known limits.**
+- English only for session cues, personalise and the two new lens lines.
+- The phone shows and edits only the first protected goal. A goal added by voice counts in safe to spend but is not listed on the phone. Pausing the only goal leaves no goal on the phone, and there is no resume; only the 5-second undo restores it.
+- Demo voice depends on the browser's speech service (the browser may send audio to its vendor). Firefox gets a disabled button.
+- `/v1/personalise` exists only after the Worker is deployed. Until then personalise runs on the on-device grammar alone.
+- Some commits on the branch carry a placeholder author (`worker@localhost`). A squash merge fixes that.
+
+**Next.**
+1. Read the personalise review result and fix what it requires (fresh builder, then gates).
+2. Finish the browser pass: 390 px walkthrough, console errors, `shell-ui.actions.mjs`. On Windows the check helper cannot start `npm`; start the preview with `node node_modules/vite/bin/vite.js preview` from `pocketcap/` and drive the installed Chrome through `playwright-core` with `channel: 'chrome'`.
+3. Docs: README feature lines and lens screenshots, `ARCHITECTURE.md` egress row and module map, `PRIVACY.md` lines for personalise and demo voice, `pocketcap/claims.json`.
+4. Owner decision: merge to `main` and deploy the Worker.
+
 ## Wallet balances on all seven networks (2026-11-30, deployed)
 - Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.
 - Causes fixed: CoinGecko 403 without a User-Agent, then 429 on Cloudflare's shared egress; several public RPCs and all TON providers also rate-limit that egress; api.mainnet-beta.solana.com blocks Workers. Now: per-chain ordered key-less RPC endpoints (one endpoint per balance), Robinhood Chain mainnet with USDG, Solana via publicnode/tatum with the derived USDC account, quotes from CoinGecko, then CoinGecko via the Vercel relay, then Coinbase Exchange (mid price, last trade within 15 min, exact BigInt), TON via toncenter/tonapi then the relay. Every failure is still 502 (fail closed).
