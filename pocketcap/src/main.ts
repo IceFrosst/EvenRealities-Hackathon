@@ -132,6 +132,7 @@ function speechStatusText(v: SpeechCheckoutView): string {
 function interpretationSource(v: CheckoutView): string {
   const i = v.interpretation;
   if (!i || !v.result) return '';
+  if (v.aiAnswer) return '';
   if (i.hosted) {
     return i.mode === 'READ_BY_PROVIDER'
       ? 'Read by Two Cents demo AI; the amount was checked on this device.'
@@ -143,10 +144,16 @@ function interpretationSource(v: CheckoutView): string {
     : `Your ${name} key could not be reached, so this was read on this device.`;
 }
 
+/** Who decided an AI answer (shown on the phone next to the explanation; the on-device answer says so itself). */
+function aiAnswerLabel(a: NonNullable<CheckoutView['aiAnswer']>): string {
+  return a.hosted ? 'Answered by Two Cents demo AI' : `Answered by your ${BYOK_BILLING_NAME[a.provider as keyof typeof BYOK_BILLING_NAME] ?? 'AI'} key`;
+}
+
 /** The single, honest source line for the explanation (inside the verdict card's "Why?"). */
 function explanationSource(v: CheckoutView, hostedActive = false): string {
   const x = v.explanation;
   if (!v.result) return '';
+  if (v.aiAnswer) return aiAnswerLabel(v.aiAnswer);
   if (!x) return 'From your numbers';
   const name = x.provider
     ? MOCK_ROUTES
@@ -177,7 +184,9 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
   const explainedByAi = x?.source === 'provider';
   const readByAi = v.interpretation?.mode === 'READ_BY_PROVIDER';
   let aiLabel: string | undefined;
-  if (explainedByAi || readByAi) {
+  if (v.aiAnswer) {
+    aiLabel = aiAnswerLabel(v.aiAnswer);
+  } else if (explainedByAi || readByAi) {
     const isHosted = v.interpretation?.hosted === true || hostedActive;
     if (isHosted) {
       aiLabel = explainedByAi ? 'Explained with Two Cents demo AI' : 'Read by Two Cents demo AI · checked on this device';
@@ -188,8 +197,11 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
   }
   return {
     decision: r.decision,
-    title: [r.amountText ?? '', r.categoryId ? titleCase(r.categoryId) : ''].filter(Boolean).join(' · '),
-    reason: explainedByAi ? x.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText),
+    title: [
+      v.aiAnswer?.quotedPrice && r.amountText ? `${v.aiAnswer.quotedPrice} ≈ ${r.amountText}` : (r.amountText ?? ''),
+      v.aiAnswer?.itemLabel ?? (r.categoryId ? titleCase(r.categoryId) : ''),
+    ].filter(Boolean).join(' · '),
+    reason: v.aiAnswer ? v.aiAnswer.explanation : explainedByAi ? x.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText),
     canSave: v.canSave,
     saved: v.saveStatus === 'SAVED' || v.saveStatus === 'DUPLICATE',
     origin: v.inputSource === 'fixture' || v.inputSource === 'speech' ? 'glasses' : origin,
@@ -1058,11 +1070,25 @@ async function boot(root: HTMLElement): Promise<void> {
     return res;
   });
   const explainClient = createExplainClient(transport, () => byokCred);
+  // Demo page (browser harness, #/demo): the hosted AI answers SAMPLE data without a plan, a key or the purchase consent step
+  // (no personal data leaves; the Worker bounds it with its own daily counter). The phone app and connected data never use it.
+  const demoSampleAi = (): 'openai' | 'openrouter' | null =>
+    resolveAppMode({
+      search: window.location.search,
+      hash: window.location.hash,
+      browserHarness: controller.getAdapter() instanceof BrowserHarnessBridgeAdapter,
+    }) === 'demo'
+      ? hostedAi.provider()
+      : null;
   // The same key (or the server-funded demo AI when /health advertises it and no key is saved) also reads what the
   // person says (Arm B): /v1/interpret, validated on the phone. Without either, no request is made (local parser).
   const session = new PocketCapCheckoutSession(controller, {
     sharedState: state,
-    afford: { client: createAffordClient(transport, () => byokCred, isHostedActive), note: () => persistence.note() ?? '' },
+    afford: {
+      client: createAffordClient(transport, () => byokCred, () => isHostedActive() || demoSampleAi() !== null),
+      note: () => persistence.note() ?? '',
+      demoSample: demoSampleAi,
+    },
     explain: { client: explainClient, route: 'keyless' },
     interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });

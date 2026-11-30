@@ -12,6 +12,8 @@ export const MAX_TEXT_CONTAINER_BYTES = 999 as const;
  */
 export const MAX_LINE_DISPLAY_UNITS = 36 as const;
 export const MAX_CARD_BODY_LINES = 3 as const;
+/** An AI answer card: verdict line, then at most this many wrapped explanation lines, then the hint line. */
+export const MAX_AI_EXPLANATION_LINES = 3 as const;
 
 export const SYNTHETIC_SESSION_BANNER = 'SYNTHETIC · SESSION ONLY' as const;
 export const KEYLESS_FIXTURE_BANNER = 'KEYLESS · FIXTURE' as const;

@@ -83,10 +83,12 @@ export class WishlistStore {
   ): WishlistSaveResult {
     const verdict: VerdictResult | undefined =
       outcome.verdict !== undefined ? validateVerdictResult(outcome.verdict) : undefined;
+    // An AI NO (the model decided) is saved with the model's amount; the engine verdict at that amount only supplies
+    // the bookkeeping reason code (it may itself be YES), so it is not required to be NO.
+    const aiNo = outcome.ai !== undefined && outcome.decision === 'NO' && outcome.saveForLaterEligible;
     if (
       verdict === undefined ||
-      verdict.verdict !== 'NO' ||
-      !verdict.saveForLaterEligible ||
+      (!aiNo && (verdict.verdict !== 'NO' || !verdict.saveForLaterEligible)) ||
       outcome.intent === undefined
     ) {
       return { status: 'NOT_ELIGIBLE', reason: 'VERDICT_IS_NOT_NO' };
@@ -108,7 +110,7 @@ export class WishlistStore {
       currency: verdict.currency,
       categoryId: intent.categoryId,
       locale: intent.locale,
-      sourceReasonCode: verdict.reasonCode,
+      sourceReasonCode: verdict.verdict === 'NO' ? verdict.reasonCode : 'NEW_SHORTFALL',
       idempotencyKey: key,
     });
     const payloadFingerprint = payloadOf(request);
@@ -232,7 +234,11 @@ export class WishlistStore {
   }
 
   /** Read-only re-evaluation of a saved item against a (new) snapshot. */
-  recheck(itemId: string, snapshot: BudgetSnapshot, options: { readonly nowIso: string }): WishlistRecheckResult {
+  recheck(
+    itemId: string,
+    snapshot: BudgetSnapshot,
+    options: { readonly nowIso: string; /** The AI's answer for this recheck (same request id as the engine's): shown and recorded instead. */ readonly aiOutcome?: CheckoutOutcome },
+  ): WishlistRecheckResult {
     const entry = this.byId.get(itemId);
     if (!entry) return { status: 'NOT_FOUND' };
     const snap = validateBudgetSnapshot(snapshot);
@@ -252,16 +258,17 @@ export class WishlistStore {
     const verdict = evaluatePurchase(snap, intent, { nowIso: options.nowIso });
     // Always evaluated against the CURRENT event time: a cached YES must never survive
     // the snapshot going stale. Same snapshot + same verdict content = nothing changed.
-    if (entry.lastOutcome !== undefined && fp === entry.lastSnapshotFingerprint && sameVerdict(verdict, entry.lastOutcome.verdict)) {
+    const ai = options.aiOutcome;
+    if (ai === undefined && entry.lastOutcome !== undefined && entry.lastOutcome.ai === undefined && fp === entry.lastSnapshotFingerprint && sameVerdict(verdict, entry.lastOutcome.verdict)) {
       return { status: 'UNCHANGED', item: deepFreeze({ ...entry.item }), outcome: entry.lastOutcome };
     }
-    const outcome = outcomeFromVerdict({ requestId, snapshot: snap, intent, verdict });
+    const outcome = ai ?? outcomeFromVerdict({ requestId, snapshot: snap, intent, verdict });
 
     const item = validateWishlistItem({
       ...entry.item,
       recheckCount: entry.item.recheckCount + 1,
       lastRecheckedAtIso: options.nowIso,
-      lastRecheckVerdict: verdict.verdict,
+      lastRecheckVerdict: ai ? ai.decision : verdict.verdict,
     });
     entry.item = item;
     entry.lastSnapshotFingerprint = fp;

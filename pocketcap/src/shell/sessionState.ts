@@ -308,8 +308,8 @@ export class SyntheticSessionState {
   }
 
   /** Read-only re-evaluation against the CURRENT shared snapshot and clock. */
-  recheckWishlist(itemId: string): WishlistRecheckResult {
-    const r = this.wishlist.recheck(itemId, this.snapshot(), { nowIso: this.nowIso() });
+  recheckWishlist(itemId: string, aiOutcome?: CheckoutOutcome): WishlistRecheckResult {
+    const r = this.wishlist.recheck(itemId, this.snapshot(), { nowIso: this.nowIso(), ...(aiOutcome ? { aiOutcome } : {}) });
     if (r.status === 'RECHECKED') this.notify();
     return r;
   }

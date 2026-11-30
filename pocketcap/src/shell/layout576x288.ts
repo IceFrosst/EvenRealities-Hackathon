@@ -22,6 +22,7 @@ import {
   BODY_CONTAINER_NAME,
   G2_DISPLAY_HEIGHT,
   G2_DISPLAY_WIDTH,
+  MAX_AI_EXPLANATION_LINES,
   MAX_LINE_DISPLAY_UNITS,
   MAX_TEXT_CONTAINER_BYTES,
 } from './constants.ts';
@@ -36,6 +37,12 @@ export interface G2CardInput {
   readonly categoryLabel?: string;
   readonly reasonLine: string;
   readonly actionHint?: string;
+  /**
+   * An answer decided by the AI: `verdict`/`amountCents`/`currency` carry the model's decision and amount. The headline is
+   * the model's lens line when it starts with the verdict and fits one line, else a composed "NO · $150 ≈ €138"; the
+   * explanation is wrapped over the free lines (ellipsis when it does not fit). `reasonLine` is ignored.
+   */
+  readonly ai?: { readonly lensLine: string; readonly explanation: string; readonly quotedPrice: string | null };
 }
 
 export interface G2CardViewModel {
@@ -146,6 +153,70 @@ export function clipUtf8Bytes(text: string, maxBytes: number): string {
   return `${out}…`;
 }
 
+/**
+ * Greedy word wrap by display units. Whole words per line; a word wider than a line is split by units. What does not fit in
+ * `maxLines` ends the last line with an ellipsis. Input is sanitised (controls, bidi, whitespace) first.
+ */
+export function wrapToDisplayLines(raw: string, maxLines: number, maxUnits: number = MAX_LINE_DISPLAY_UNITS): string[] {
+  const text = sanitizeUntrustedText(raw, 600);
+  if (text === '' || maxLines <= 0) return [];
+  const lines: string[] = [];
+  let cur = '';
+  const push = (): void => {
+    lines.push(cur);
+    cur = '';
+  };
+  for (const word of text.split(' ')) {
+    let w = word;
+    while (measureDisplayUnits(w) > maxUnits) {
+      // split an over-long word by units
+      let head = '';
+      for (const ch of Array.from(w)) {
+        if (measureDisplayUnits(head + ch) > maxUnits) break;
+        head += ch;
+      }
+      if (cur !== '') push();
+      cur = head;
+      push();
+      w = w.slice(head.length);
+    }
+    if (w === '') continue;
+    const joined = cur === '' ? w : `${cur} ${w}`;
+    if (measureDisplayUnits(joined) <= maxUnits) cur = joined;
+    else {
+      push();
+      cur = w;
+    }
+  }
+  if (cur !== '') push();
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines - 1);
+  kept.push(clipLineToDisplayUnits(lines.slice(maxLines - 1).join(' '), maxUnits));
+  const last = kept[kept.length - 1]!;
+  kept[kept.length - 1] = last.endsWith('…') ? last : clipLineToDisplayUnits(`${last} …`, maxUnits);
+  return kept;
+}
+
+/** The verdict line of an AI card. Never clipped: the first candidate that fits one line wins. */
+export function composeAiHeadline(
+  input: Pick<G2CardInput, 'locale' | 'verdict' | 'amountCents' | 'currency'> & { readonly lensLine: string; readonly quotedPrice: string | null },
+): string {
+  const meta = LOCALE_METADATA[input.locale];
+  const word = input.verdict ? meta.verdictLabels[input.verdict] : '';
+  const fits = (t: string): boolean => t !== '' && measureDisplayUnits(t) <= MAX_LINE_DISPLAY_UNITS;
+  const lens = sanitizeUntrustedText(input.lensLine, 60);
+  const amount = input.amountCents !== undefined ? formatLocalizedAmount(input.amountCents, input.locale, input.currency ?? 'EUR') : '';
+  const quoted = input.quotedPrice ? sanitizeUntrustedText(input.quotedPrice, 24) : '';
+  const startsWithVerdict = word !== '' && (lens.toLowerCase().startsWith(word.toLowerCase()) || (input.verdict !== undefined && lens.toLowerCase().startsWith(input.verdict.toLowerCase())));
+  const candidates = [
+    startsWithVerdict ? lens : '',
+    amount && quoted ? `${word} · ${quoted} ≈ ${amount}` : '',
+    amount ? `${word} · ${amount}` : '',
+    word,
+  ];
+  return candidates.find(fits) ?? clipLineToDisplayUnits(word || lens, MAX_LINE_DISPLAY_UNITS);
+}
+
 export function buildG2CardViewModel(input: G2CardInput): G2CardViewModel {
   const meta = LOCALE_METADATA[input.locale];
   const bannerLine = clipLineToDisplayUnits(getDataModeBanner(input.dataMode), MAX_LINE_DISPLAY_UNITS);
@@ -164,11 +235,33 @@ export function buildG2CardViewModel(input: G2CardInput): G2CardViewModel {
     headlineRaw = sanitizeUntrustedText(input.categoryLabel ?? 'Two Cents', 36);
   }
 
+  const actionRaw = input.actionHint ? formatRtlSafeText(input.actionHint, input.locale, 48) : '';
+  const actionHintLine = actionRaw ? clipLineToDisplayUnits(actionRaw, MAX_LINE_DISPLAY_UNITS) : '';
+
+  if (input.ai !== undefined) {
+    const aiHeadline = composeAiHeadline({ ...input, lensLine: input.ai.lensLine, quotedPrice: input.ai.quotedPrice });
+    // Verdict and hint are fixed; only the explanation yields: fewer lines until everything fits the byte ceiling.
+    let explanationLines = wrapToDisplayLines(input.ai.explanation, MAX_AI_EXPLANATION_LINES);
+    const build = (): string => [aiHeadline, ...explanationLines, ...(actionHintLine ? [actionHintLine] : [])].join('\n');
+    for (let n = MAX_AI_EXPLANATION_LINES - 1; utf8ByteLength(build()) > MAX_TEXT_CONTAINER_BYTES && n >= 0; n -= 1) {
+      explanationLines = wrapToDisplayLines(input.ai.explanation, n);
+    }
+    const aiBody = build();
+    return {
+      locale: input.locale,
+      direction: meta.direction,
+      bannerLine,
+      headlineLine: aiHeadline,
+      reasonLine: explanationLines.join('\n'),
+      actionHintLine,
+      bodyText: aiBody,
+      totalUtf8Bytes: utf8ByteLength(bannerLine) + utf8ByteLength(aiBody),
+    };
+  }
+
   const headlineLine = clipLineToDisplayUnits(headlineRaw, MAX_LINE_DISPLAY_UNITS);
   const safeReason = formatRtlSafeText(input.reasonLine, input.locale, 96);
   const reasonLine = clipLineToDisplayUnits(safeReason, MAX_LINE_DISPLAY_UNITS);
-  const actionRaw = input.actionHint ? formatRtlSafeText(input.actionHint, input.locale, 48) : '';
-  const actionHintLine = actionRaw ? clipLineToDisplayUnits(actionRaw, MAX_LINE_DISPLAY_UNITS) : '';
 
   const bodyLines = actionHintLine ? [headlineLine, reasonLine, actionHintLine] : [headlineLine, reasonLine];
   const bodyText = clipUtf8Bytes(bodyLines.join('\n'), MAX_TEXT_CONTAINER_BYTES);

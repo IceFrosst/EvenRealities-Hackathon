@@ -1,5 +1,5 @@
 import type { VerifiedFactsPayload } from '../contracts/index.ts';
-import { buildAffordContext, affordPrice, scrubAffordText, type AffordReply, type AffordContext } from '../app/afford.ts';
+import { buildAffordContext, scrubAffordText, validateAffordReplyClient, type AffordReply, type AffordContext } from '../app/afford.ts';
 /**
  * M3 shell integration: connects a SIMULATED transcript (typed text or a labeled fixture
  * phrase) to the deterministic checkout core and renders the authoritative outcome through
@@ -28,6 +28,7 @@ import {
   formatMoneyPlain,
   isSupportedLocale,
   snapshotCurrency,
+  validatePurchaseIntent,
   type SupportedCurrency,
   type SupportedLocale,
   type BudgetSnapshot,
@@ -39,16 +40,20 @@ import {
 import type { InterpretOutcome } from '../interpret/validator.ts';
 import {
   WishlistStore,
+  matchCategory,
   runCheckout,
+  snapshotFingerprint,
   checkoutFromInterpretation,
   explainOutcome,
+  type AiAnswer,
   type CheckoutOutcome,
   type ExplainClient,
   type ExplanationFallbackReason,
   type WishlistRecheckResult,
   type WishlistSaveResult,
 } from '../checkout/index.ts';
-import { SYNTHETIC_SESSION_SNAPSHOT } from '../engine/index.ts';
+import { deepFreeze } from '../checkout/util.ts';
+import { SYNTHETIC_SESSION_SNAPSHOT, evaluatePurchase } from '../engine/index.ts';
 import { BYOK_INTERPRET_ENABLED, selectInterpreter, type ModelClient } from '../interpret/index.ts';
 import { LOCALE_METADATA } from '../i18n/index.ts';
 import { clarifyLine, categoryLabel as localizedCategoryLabel, verdictShortLine } from '../i18n/checkout/index.ts';
@@ -222,6 +227,8 @@ export interface CheckoutView {
   readonly explainRoute: ExplainRoute;
   /** Null when there is no YES/NO result. Never part of the verdict, amounts or lens card. */
   readonly explanation: ExplanationView | null;
+  /** Set when the AI decided this answer (verdict, amount, label, explanation are the model's); null for the on-device answer. */
+  readonly aiAnswer: AiAnswer | null;
   /** Set only for a checkout run while a BYOK key was saved; null for keyless runs and rechecks. */
   readonly interpretation: InterpretationView | null;
   readonly canSave: boolean;
@@ -303,7 +310,7 @@ export interface CheckoutStateSource {
   listWishlist(): readonly WishlistItem[];
   saveToWishlist(outcome: CheckoutOutcome, nowIso: string): WishlistSaveResult;
   /** Read-only re-evaluation against the source's current snapshot and clock. */
-  recheckWishlist(itemId: string): WishlistRecheckResult;
+  recheckWishlist(itemId: string, aiOutcome?: CheckoutOutcome): WishlistRecheckResult;
   /** Returns false when the change is not offered by this source (nothing changes). */
   applySyntheticChange(change: SyntheticChange): boolean;
   describe(): StateDescription;
@@ -349,8 +356,8 @@ class LocalCheckoutState implements CheckoutStateSource {
     return this.wishlist.save(outcome, { nowIso });
   }
 
-  recheckWishlist(itemId: string): WishlistRecheckResult {
-    return this.wishlist.recheck(itemId, this.current, { nowIso: this.nowIso() });
+  recheckWishlist(itemId: string, aiOutcome?: CheckoutOutcome): WishlistRecheckResult {
+    return this.wishlist.recheck(itemId, this.current, { nowIso: this.nowIso(), ...(aiOutcome ? { aiOutcome } : {}) });
   }
 
   applySyntheticChange(change: SyntheticChange): boolean {
@@ -418,8 +425,8 @@ class SharedCheckoutState implements CheckoutStateSource {
   saveToWishlist(outcome: CheckoutOutcome, nowIso: string): WishlistSaveResult {
     return this.shared.saveToWishlist(outcome, nowIso);
   }
-  recheckWishlist(itemId: string): WishlistRecheckResult {
-    return this.shared.recheckWishlist(itemId);
+  recheckWishlist(itemId: string, aiOutcome?: CheckoutOutcome): WishlistRecheckResult {
+    return this.shared.recheckWishlist(itemId, aiOutcome);
   }
   applySyntheticChange(change: SyntheticChange): boolean {
     if (change === 'ADD_CASH') return false;
@@ -449,8 +456,25 @@ export interface CheckoutSessionOptions {
   readonly explain?: CheckoutExplainConfig;
   /** BYOK interpretation (default: none, always the local parser). */
   readonly interpret?: CheckoutInterpretConfig;
-  readonly afford?: { client: (request: {version:1;provider:string;question:string;locale:string;context:AffordContext}, signal:AbortSignal)=>Promise<AffordReply>; note:()=>string };
+  readonly afford?: {
+    client: (request: {version:1;provider:string;question:string;locale:string;context:AffordContext}, signal:AbortSignal)=>Promise<AffordReply>;
+    note:()=>string;
+    /**
+     * Demo page only: the hosted AI answers SAMPLE data without a plan, a key or the purchase-consent step (no personal data
+     * leaves). Returns the hosted provider while that applies, else null. Never used for connected (live) data.
+     */
+    demoSample?: () => 'openai' | 'openrouter' | null;
+    /** The AI call budget in ms (default 8000); past it the on-device answer is shown silently. */
+    timeoutMs?: number;
+  };
 }
+
+/** Where the deciding AI call goes for one check. */
+interface AffordTarget {
+  readonly provider: ExplainProvider;
+  readonly hosted: boolean;
+}
+export const AFFORD_TIMEOUT_MS = 8000;
 
 export class PocketCapCheckoutSession {
   private readonly state: CheckoutStateSource;
@@ -462,10 +486,8 @@ export class PocketCapCheckoutSession {
     this.purchaseNote = context && note;
     ++this.submitSeq;
     this.shown = null;
-    this.affordLine = null;
     this.emit();
   }
-  private affordLine: string | null = null;
   /**
    * True while another lens flow (a spending session) owns the lens. Checkout then never paints a card over it, never
    * replaces its card and never offers Save, so a tap can only ever be that flow's. Unset = always false.
@@ -504,6 +526,8 @@ export class PocketCapCheckoutSession {
   /** The lens card confirmed on the glasses for `shown`; null while pending, dropped or superseded. */
   private presentedCard: G2CardViewModel | null = null;
   private readonly savedByRequest = new Map<string, string>();
+  /** The AI's item label of a saved NO (session only), used to phrase the recheck question. */
+  private readonly savedLabels = new Map<string, string>();
   private saveStatus: SaveStatus = 'NONE';
   private savedItem: WishlistItem | null = null;
   private recheckStatus: RecheckStatus = 'NONE';
@@ -697,6 +721,10 @@ export class PocketCapCheckoutSession {
     if (!shown || (shown.outcome.decision !== 'YES' && shown.outcome.decision !== 'NO')) {
       return null;
     }
+    const ai = shown.outcome.ai;
+    if (ai) {
+      return { status: 'DONE', text: ai.explanation, source: 'provider', provider: ai.provider as ExplainProvider, providerCalled: true, locale: shown.outcome.locale };
+    }
     if (this.explanationState && this.explanationState.seq === this.shownSeq) {
       return this.explanationState.value;
     }
@@ -834,6 +862,7 @@ export class PocketCapCheckoutSession {
         : null,
       explainRoute: this.explainRoute,
       explanation: this.explanationFor(),
+      aiAnswer: shown?.outcome.ai ?? null,
       interpretation: shown?.kind === 'CHECKOUT' ? this.interpretation : null,
       canSave: this.canSave(),
       saveStatus: this.saveStatus,
@@ -902,7 +931,9 @@ export class PocketCapCheckoutSession {
     const card = buildG2CardViewModel({
       locale,
       dataMode: this.snapshot.dataMode,
-      ...(v
+      ...(outcome.ai
+        ? { verdict: outcome.decision, ...(v ? { amountCents: v.amountCents, currency: v.currency } : {}) }
+        : v
         ? {
             verdict: outcome.decision,
             amountCents: v.amountCents,
@@ -910,8 +941,11 @@ export class PocketCapCheckoutSession {
             categoryLabel: categoryLabel ?? (locale === 'en' ? titleCase(v.categoryId) : localizedCategoryLabel(locale, v.categoryId)),
           }
         : { categoryLabel: LOCALE_METADATA[locale].verdictLabels[outcome.decision] }),
-      reasonLine: this.affordLine ?? shortReason(outcome),
+      reasonLine: shortReason(outcome),
       actionHint: hint,
+      ...(outcome.ai
+        ? { ai: { lensLine: outcome.ai.lensLine, explanation: outcome.ai.explanation, quotedPrice: outcome.ai.quotedPrice } }
+        : {}),
     });
     if (this.lensGuard?.() === true) return { ok: false, card }; // another flow owns the lens: the card is not shown
     const seq = this.shownSeq;
@@ -928,7 +962,6 @@ export class PocketCapCheckoutSession {
     source: 'typed' | 'fixture' | 'speech' = 'typed',
     speech?: SpeechSourceInfo,
   ): Promise<CheckoutView> {
-    this.affordLine = null;
     this.shown = null;
     const text = transcript.trim();
     this.transcript = text;
@@ -952,7 +985,25 @@ export class PocketCapCheckoutSession {
     const byok = this.byokProvider();
     let outcome: CheckoutOutcome;
     let interpretation: InterpretationView | null = null;
-    if (byok === null || scrubAffordText(text,2000) !== text) {
+    // AI first: with an AI route (demo AI on sample data, the plan, or the person's own key plus the purchase consent) ONE
+    // /v1/afford call decides (verdict, amount, label, lens line, explanation). The parser and engine answer only when that
+    // call fails (network, timeout, 429/402/5xx, invalid reply), silently, labelled as on-device.
+    const target = this.affordTarget(source, text);
+    let fellBack = false;
+    if (target !== null) {
+      this.notice = target.hosted ? 'Asking Two Cents demo AI…' : 'Asking your own AI key…';
+      this.emit();
+      const reply = await this.askAfford(text, locale, target);
+      if (mySubmit !== this.submitSeq) return this.getView(); // a newer check started meanwhile
+      if (keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech); // the numbers moved: ask again
+      if (reply !== null) {
+        outcome = this.aiOutcome(reply, { requestId, locale, text, target });
+      } else {
+        fellBack = true;
+        outcome = runCheckout(this.snapshot, input);
+        interpretation = { provider: target.provider, mode: 'LOCAL_FALLBACK', ...(target.hosted ? { hosted: true } : {}) };
+      }
+    } else if (byok === null || scrubAffordText(text,2000) !== text) {
       outcome = runCheckout(this.snapshot, input); // keyless: the local parser, no request
     } else {
       this.notice = byok.hosted ? 'Reading what you said with Two Cents demo AI…' : 'Reading what you said with your own key…';
@@ -971,59 +1022,13 @@ export class PocketCapCheckoutSession {
         keyBefore = this.stateKey();
       }
     }
-    const safety = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, '');
-    const verifiedPrice = affordPrice(text, safety.homeCurrency);
-    if (byok && this.purchaseConsent && this.affordConfig && source !== 'fixture' && scrubAffordText(text,2000) === text) {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 11000);
-      try {
-        const texts = [...this.snapshot.recurringBills.map(b=>b.label), ...this.snapshot.protectedGoals.map(g=>g.name), ...this.snapshot.categoryCaps.map(c=>c.categoryId), this.purchaseNote ? this.affordConfig.note() : ''];
-        if(texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) throw Error('sensitive context');
-        const context = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, this.purchaseNote ? this.affordConfig.note() : '');
-        const reply = await Promise.race([
-          this.affordConfig.client({version:1,provider:byok.provider==='claude'?'anthropic':byok.provider,question:scrubAffordText(text,2000),locale,context},ac.signal),
-          new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(new Error('timeout')),{once:true})),
-        ]);
-        if(mySubmit !== this.submitSeq) return this.getView();
-        if(keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech);
-        const price=affordPrice(text,context.homeCurrency);
-        if(price===null || reply.parsedAmountMinor!==price) {
-          outcome={...outcome,decision:'CLARIFY',templateText:'What price did you see? Please include the currency.',saveForLaterEligible:false};
-          this.affordLine='What price did you see?';
-        } else if(outcome.decision==='YES' && (price>context.safeToSpendMinor || context.limits.some(l=>price>l.remainingMinor))) {
-          outcome={...outcome,decision:'NO',templateText:'This purchase exceeds your available budget or a hard spending limit.',saveForLaterEligible:false};
-          this.affordLine='Keep your budget protected';
-        } else if(outcome.decision==='YES' && outcome.verdict?.amountCents===price) {
-          outcome={...outcome,decision:reply.verdict,templateText:reply.explanation,saveForLaterEligible:false};
-          this.affordLine=reply.lensLine;
-        }
-      } catch { /* Keep deterministic local fallback. */ }
-      finally { clearTimeout(timer); }
-      if(mySubmit !== this.submitSeq) return this.getView();
-        if(keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech);
-    }
-    if (byok && source !== 'fixture') {
-      // A budget check at the explicit price cannot validate an outcome computed at another price.
-      // Fail closed on every route, including consent-off and transport fallback.
-      if (verifiedPrice !== null && outcome.verdict != null && outcome.verdict.amountCents !== verifiedPrice) {
-        outcome = {...checkoutFromInterpretation(this.snapshot, input, {
-          kind: 'CLARIFY', reason: 'AMBIGUOUS_AMOUNT', candidateCategoryIds: [], source: 'LOCAL_ONLY',
-        }), templateText:'What price did you see? Please include the currency.'};
-        this.affordLine = 'What price did you see?';
-      } else if (verifiedPrice === null) {
-        outcome = {...outcome, decision:'CLARIFY', templateText:'What price did you see? Please include the currency.', saveForLaterEligible:false};
-        this.affordLine = 'What price did you see?';
-      } else if (outcome.decision === 'YES' && (verifiedPrice > safety.safeToSpendMinor || safety.limits.some(l => verifiedPrice > l.remainingMinor))) {
-        outcome = {...outcome, decision:'NO', templateText:'This purchase exceeds your available budget or a hard spending limit.', saveForLaterEligible:false};
-        this.affordLine = 'Keep your budget protected';
-      }
-    }
     this.interpretation = interpretation;
     this.shown = { kind: 'CHECKOUT', outcome };
     this.shownSeq += 1;
     this.shownStateKey = this.stateKey();
     this.presentedCard = null;
-    const explainProvider = this.affordLine ? null : this.planExplanation(outcome, this.shownSeq);
+    // An AI answer carries its own explanation, and an on-device fallback after a failed AI call makes no second AI call.
+    const explainProvider = outcome.ai || fellBack ? null : this.planExplanation(outcome, this.shownSeq);
     const existing = this.savedByRequest.get(requestId);
     if (existing && outcome.decision === 'NO') {
       this.savedItem = this.state.listWishlist().find((i) => i.itemId === existing) ?? null;
@@ -1038,7 +1043,7 @@ export class PocketCapCheckoutSession {
     const mySeq = this.shownSeq;
     // A NO caused by a category limit (and only that one) says the limit can be changed by voice (personalise).
     // The goal-driven NO and every other card keep their hint exactly. English only, like the voice change itself.
-    const limitNo = outcome.decision === 'NO' && !existing && locale === 'en' && outcome.verdict?.reasonCode === 'CATEGORY_CAP_EXCEEDED';
+    const limitNo = outcome.decision === 'NO' && !existing && locale === 'en' && !outcome.ai && outcome.verdict?.reasonCode === 'CATEGORY_CAP_EXCEEDED';
     const presented = await this.render(
       outcome,
       limitNo
@@ -1078,6 +1083,97 @@ export class PocketCapCheckoutSession {
     const cfg = this.interpretConfig;
     if (!cfg || !(cfg.enabled ?? BYOK_INTERPRET_ENABLED)) return null;
     return cfg.credential();
+  }
+
+  /**
+   * Where the deciding AI call goes for this check, or null for the on-device path. Requires an AI route AND either the
+   * purchase consent (budget numbers leave the phone) or the demo page on sample data (nothing personal leaves). Fixture
+   * phrases stay on the device, except on the demo page where they are the point of the demo.
+   */
+  private affordTarget(source: 'typed' | 'fixture' | 'speech', text: string): AffordTarget | null {
+    const cfg = this.affordConfig;
+    if (!cfg || scrubAffordText(text, 2000) !== text) return null;
+    const live = this.state.hasLiveBalance?.() ?? false;
+    const demo = live ? null : (cfg.demoSample?.() ?? null);
+    const key = this.byokProvider();
+    if (key !== null && this.purchaseConsent && source !== 'fixture') return { provider: key.provider, hosted: key.hosted === true };
+    if (demo !== null) return { provider: demo, hosted: true };
+    return null;
+  }
+
+  /** The single AI call. Resolves to a validated reply, or null on ANY failure (the caller then answers on-device). */
+  private async askAfford(text: string, locale: SupportedLocale, target: AffordTarget): Promise<AffordReply | null> {
+    const cfg = this.affordConfig;
+    if (!cfg) return null;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), cfg.timeoutMs ?? AFFORD_TIMEOUT_MS);
+    try {
+      const texts = [...this.snapshot.recurringBills.map(b=>b.label), ...this.snapshot.protectedGoals.map(g=>g.name), ...this.snapshot.categoryCaps.map(c=>c.categoryId), this.purchaseNote ? cfg.note() : ''];
+      if (texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) return null;
+      const context = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, this.purchaseNote ? cfg.note() : '');
+      const raw = await Promise.race([
+        cfg.client({version:1,provider:target.provider==='claude'?'anthropic':target.provider,question:scrubAffordText(text,2000),locale,context},ac.signal),
+        new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(new Error('timeout')),{once:true})),
+      ]);
+      return validateAffordReplyClient(raw);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The outcome the AI decided. Decision, amount, texts and label are the model's. The category comes from the local parser
+   * when it finds one (else the shopping bucket); the engine verdict at the model's amount is kept only as the wishlist's
+   * bookkeeping and never overrides the decision. Without an amount (a CLARIFY) there is nothing to save.
+   */
+  private aiOutcome(
+    reply: AffordReply,
+    ctx: { readonly requestId: string; readonly locale: SupportedLocale; readonly text: string; readonly target: AffordTarget; readonly categoryId?: string },
+  ): CheckoutOutcome {
+    const snap = this.snapshot;
+    const ai: AiAnswer = {
+      provider: ctx.target.provider,
+      hosted: ctx.target.hosted,
+      lensLine: reply.lensLine,
+      explanation: reply.explanation,
+      itemLabel: reply.itemLabel,
+      quotedPrice: reply.quotedPrice,
+    };
+    const base = {
+      schemaVersion: '1' as const,
+      requestId: ctx.requestId,
+      decision: reply.verdict,
+      snapshotId: snap.snapshotId,
+      snapshotFingerprint: snapshotFingerprint(snap),
+      locale: ctx.locale,
+      templateText: reply.explanation,
+      saveForLaterEligible: false,
+      ai,
+    };
+    if (reply.parsedAmountMinor === null) return deepFreeze(base);
+    try {
+      let categoryId = ctx.categoryId;
+      if (categoryId === undefined) {
+        const m = ctx.locale === 'en' ? matchCategory(ctx.text, snap.userCategoryCorrections) : null;
+        categoryId = m !== null && m.ok && m.confidence === 'HIGH' ? m.categoryId : 'shopping';
+      }
+      const intent = validatePurchaseIntent({
+        schemaVersion: '1',
+        intentId: ctx.requestId,
+        amountCents: reply.parsedAmountMinor,
+        currency: snapshotCurrency(snap),
+        categoryId,
+        categoryConfidence: 'HIGH',
+        locale: ctx.locale,
+        requestedAtIso: this.nowIso(),
+      });
+      const verdict = evaluatePurchase(snap, intent, { nowIso: this.nowIso() });
+      return deepFreeze({ ...base, intent, verdict, saveForLaterEligible: reply.verdict === 'NO' });
+    } catch {
+      return deepFreeze(base); // an amount the contract cannot hold: shown as the model said, never saved
+    }
   }
 
   /**
@@ -1151,7 +1247,9 @@ export class PocketCapCheckoutSession {
     if (result.status === 'SAVED' || result.status === 'DUPLICATE') {
       this.savedItem = result.item;
       this.savedByRequest.set(shown.outcome.requestId, result.item.itemId);
-      const what = `${eur(result.item.amountCents, result.item.currency)} ${titleCase(result.item.categoryId)}`;
+      const aiLabel = shown.outcome.ai?.itemLabel ?? null;
+      if (aiLabel !== null) this.savedLabels.set(result.item.itemId, aiLabel);
+      const what = `${eur(result.item.amountCents, result.item.currency)} ${aiLabel ?? titleCase(result.item.categoryId)}`;
       this.notice =
         result.status === 'SAVED'
           ? `Saved for later: ${what}. Nothing was spent.`
@@ -1191,11 +1289,29 @@ export class PocketCapCheckoutSession {
       this.emit();
       return this.getView();
     }
+    // Recheck goes through the same AI-first path: ask the AI about the saved amount on the current numbers; the engine
+    // re-evaluation below answers (silently) only when there is no AI route or that call fails.
+    const mySubmit = ++this.submitSeq;
+    const keyBefore = this.stateKey();
+    let aiOutcome: CheckoutOutcome | undefined;
+    const savedLabel = this.savedLabels.get(item.itemId);
+    const phrase = savedLabel !== undefined && scrubAffordText(savedLabel, 60) === savedLabel ? savedLabel : titleCase(item.categoryId);
+    const question = `Can I buy ${phrase} for ${eur(item.amountCents, item.currency)}?`;
+    const target = this.affordTarget('typed', question);
+    if (target !== null) {
+      this.notice = target.hosted ? 'Rechecking with Two Cents demo AI…' : 'Rechecking with your own AI key…';
+      this.emit();
+      const reply = await this.askAfford(question, item.locale, target);
+      if (mySubmit !== this.submitSeq) return this.getView(); // a newer action started meanwhile
+      if (reply !== null && keyBefore === this.stateKey()) {
+        aiOutcome = this.aiOutcome(reply, { requestId: `recheck:${item.itemId}:${item.recheckCount + 1}`, locale: item.locale, text: question, target, categoryId: item.categoryId });
+      }
+    }
     // The shared state notifies synchronously on RECHECKED: that is our own recheck, not the phone's.
     this.selfRecheck = true;
     let result: WishlistRecheckResult;
     try {
-      result = this.state.recheckWishlist(item.itemId);
+      result = this.state.recheckWishlist(item.itemId, aiOutcome);
     } finally {
       this.selfRecheck = false;
     }

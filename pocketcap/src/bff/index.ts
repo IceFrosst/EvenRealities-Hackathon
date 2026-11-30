@@ -1,4 +1,4 @@
-import { scrubAffordText } from '../app/afford.ts';
+import { scrubAffordText, validateAffordReplyClient } from '../app/afford.ts';
 /**
  * M5 client-safe BFF boundary. This module is safe to bundle: it holds NO keys, NO
  * provider URLs and imports nothing from the server-only modules (explainService.ts,
@@ -253,8 +253,8 @@ export function createAffordClient(transport: BffTransport, credential: () => By
     if(!c&&!allowHosted())throw new BffClientError('no credential',0);
     if(new TextEncoder().encode(JSON.stringify(request)).length>16384)throw new BffClientError('afford payload too large',0);
     const res=await transport.post('/v1/afford',{json:request,...(c?{headers:{[BFF_USER_PROVIDER_HEADER]:BYOK_HEADER_PROVIDER[c.provider],[BFF_USER_KEY_HEADER]:c.key}}:{})},signal);
-    const r=res.body as import('../app/afford.ts').AffordReply;
-    if(res.status!==200||!r||r.version!==1||!['YES','NO','CLARIFY'].includes(r.verdict)||typeof r.lensLine!=='string'||r.lensLine.length>42||typeof r.explanation!=='string'||r.explanation.length>280||!r.lensLine.trim()||!r.explanation.trim()||(r.parsedAmountMinor!==null&&(!Number.isSafeInteger(r.parsedAmountMinor)||r.parsedAmountMinor<=0))||(r.itemLabel!==null&&(typeof r.itemLabel!=='string'||r.itemLabel.length>60)))throw new BffClientError('invalid afford reply',res.status);
+    const r=res.status===200?validateAffordReplyClient(res.body):null;
+    if(r===null)throw new BffClientError('invalid afford reply',res.status);
     return r;
   };
 }

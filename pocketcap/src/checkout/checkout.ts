@@ -54,7 +54,25 @@ export type CheckoutClarification =
       readonly candidateCategoryIds: readonly string[];
     };
 
+/**
+ * An answer decided by the AI (/v1/afford): the verdict, amount, lens line and explanation are the model's. The engine
+ * verdict kept in `CheckoutOutcome.verdict` is only the bookkeeping the wishlist needs; it never overrides `decision`.
+ */
+export interface AiAnswer {
+  /** Who answered ('openai' | 'claude' | 'openrouter'). */
+  readonly provider: string;
+  /** True when the server-funded demo AI answered (no key on this phone). */
+  readonly hosted: boolean;
+  readonly lensLine: string;
+  readonly explanation: string;
+  readonly itemLabel: string | null;
+  /** The price as quoted when it was in another currency (e.g. "$150"); null for the home currency. */
+  readonly quotedPrice: string | null;
+}
+
 export interface CheckoutOutcome {
+  /** Present only when the AI decided this outcome. */
+  readonly ai?: AiAnswer;
   readonly schemaVersion: '1';
   readonly requestId: string;
   /** YES | NO | CLARIFY | REFRESH_REQUIRED. Always comes from deterministic code. */
