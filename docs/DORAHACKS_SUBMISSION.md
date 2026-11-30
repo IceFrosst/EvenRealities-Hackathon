@@ -30,9 +30,17 @@ YES · €150
 It fits your safe-to-spend balance and electronics limit, leaving €100 until payday.
 
 The AI decides, and the phone is the safety net:
-One AI call decides the answer in about 2 seconds (GPT-6.1 Terra through OpenRouter). It sees a short budget summary: money safe to spend until payday, bills, savings goals and your own limits. It never sees raw transactions or account details.
+One AI call decides the answer (GPT-6.1 Terra through OpenRouter). It sees a short budget summary: money safe to spend until payday, bills, savings goals and your own limits. It never sees raw transactions or account details.
+Speed: typically 1.8 seconds, 2.6 seconds at the slow end.
 If the AI is offline or slow, an engine on the phone answers instead, so you always get an answer.
-We tested it: 210 fixed test cases, and on the 49 hardest ones the model got 44 right with zero wrong YES answers. The cases and results are in the repo.
+
+Tested, not assumed
+We wrote 210 fixed purchase questions with known correct answers and ran them against the live model.
+The first model we shipped (GPT-6 Luna) got 81% right and said YES to 18 purchases that should have been NO.
+We then compared 6 other models and settings on the 49 hardest questions and switched to GPT-6.1 Terra: 44 of 49 right (90%), zero wrong YES, zero wrong NO.
+Foreign prices: 10 of 10 converted to the exact amount.
+Code: 4,433 automated tests across the app and the backend; 4,432 pass. The one failing test is a submission checklist that needs the owner's sign-off.
+The questions, the results for every model and the commands to rerun them are in the repo (tools/afford-eval).
 
 Key features
 Voice or typed purchase check: YES / NO / CLARIFY with the reason, on a 576×288 lens card
@@ -52,7 +60,7 @@ Tech stack
 Even Hub SDK (@evenrealities/even_hub_sdk), TypeScript, Vite
 Cloudflare Worker backend (/v1/afford, /v1/personalise, /v1/chat, /v1/stt, /v1/fx/rates), Vercel relay for ether.fi
 OpenRouter, OpenAI and Anthropic APIs; Stripe (test mode)
-2 runtime dependencies in the app, 0 in the backend; 102 Vitest test files with over 4,400 tests, plus Playwright desktop/mobile walkthroughs
+2 runtime dependencies in the app, 0 in the backend; 102 Vitest test files with 4,433 tests, plus Playwright desktop/mobile walkthroughs
 
 Hackathon requirements
 Prior work: none. Everything was built after Nov 23, 2026.
