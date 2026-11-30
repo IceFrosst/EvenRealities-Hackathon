@@ -205,7 +205,7 @@
     },
     {
       "id": "seven-locale-parsing-clarify",
-      "text": "Tests cover parsing EUR amounts and categories in seven languages (en, zh, hi, es, ar, fr, bn). The tested missing or ambiguous inputs ask for clarification instead of guessing.",
+      "text": "Tests cover parsing EUR amounts and categories in seven languages (en, zh, hi, es, ar, fr, bn). A missing or ambiguous amount asks for clarification instead of guessing; an unknown or missing category never asks and falls back to Shopping.",
       "status": "tested",
       "evidence": [
         {
@@ -222,7 +222,7 @@
         },
         {
           "file": "tests/m6.category.test.ts",
-          "testName": "returns MISSING_CATEGORY for unknown words, empty text, and numbers only"
+          "testName": "falls back to shopping (never asks) for unknown words, empty text, and numbers only"
         },
         {
           "file": "tests/m3.checkout.test.ts",
@@ -259,7 +259,7 @@
     },
     {
       "id": "keyless-default-no-bff-call",
-      "text": "The default build is keyless: tests find no BFF or provider calls, and the built files contain no /v1 routes, provider hostnames or matched secret patterns.",
+      "text": "The keyless route is tested to make no BFF or provider calls, and the built files contain no provider hostnames, provider transcription path, env key names or matched secret patterns. The hosted bundle does contain the same-origin /v1 routes (explain, speech, hosted AI) that are used only with a saved key or an advertised server-funded demo.",
       "status": "tested",
       "evidence": [
         {
@@ -272,7 +272,7 @@
         },
         {
           "file": "tests/m5.proxy.test.ts",
-          "testName": "dist/ never mentions the /v1 BFF paths or the explain mode flag value"
+          "testName": "dist/ never mentions a provider URL, the provider transcription path, an env key name or the mock speech route"
         },
         {
           "file": "tests/m5.integration.test.ts",

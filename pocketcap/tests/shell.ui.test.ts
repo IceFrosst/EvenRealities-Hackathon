@@ -250,7 +250,7 @@ describe('two surfaces: the phone app, and Demo mode around it', () => {
     expect(main).toContain('result.append(verdictEl, reasonEl, guidance, actions, why);');
     expect(main).toContain('whyBody.append(detailEl, interpretSourceEl, explanationEl, inputSourceEl, heardEl, detailLanguageEl, noticeEl);');
     expect(main).toContain("why.append(el('summary', { text: 'Why?' }), whyBody);");
-    expect(main).toContain('reasonEl.textContent = r ? firstSentence(r.detailText)');
+    expect(main).toContain("reasonEl.textContent = r ? (v.explanation?.source === 'provider' ? v.explanation.text : r.facts ? friendlyAnswer(r.facts) : firstSentence(r.detailText))");
   });
 
   it('keeps the checkout, lens and harness interaction hooks and adds the Demo mode hooks', () => {
