@@ -24,6 +24,7 @@ import { buildG2CardViewModel, type G2CardViewModel } from './layout576x288.ts';
 import { PCM_BYTES_PER_SAMPLE, PCM_SAMPLE_RATE_HZ } from './constants.ts';
 import type { CheckoutView, PocketCapCheckoutSession } from './checkoutSession.ts';
 import type { MicCaptureResult } from './micCapture.ts';
+import type { TranscriptSink } from './lensRouter.ts';
 import type { PocketCapShellController, ShellSnapshot } from './shellController.ts';
 
 /** Same floor the BFF applies (~0.1 s): below it there is nothing to send. */
@@ -84,6 +85,8 @@ export interface SpeechCheckoutOptions {
   readonly timeoutMs?: number;
   /** Present for the REAL route (hosted Worker + the user's own key). Absent = the MOCK route, exactly as before. */
   readonly live?: SpeechLiveOptions;
+  /** Where the heard text goes (the lens router). Default: the checkout session itself, exactly as before. */
+  readonly transcripts?: TranscriptSink;
 }
 
 /** Plain-words messages of the live route (what the glasses card and the phone say; never a provider's own message). */
@@ -150,6 +153,7 @@ export class PocketCapSpeechCheckout {
   private readonly client: SttClient | undefined;
   private readonly timeoutMs: number;
   private readonly live: SpeechLiveOptions | undefined;
+  private transcripts: TranscriptSink;
   private readonly listeners = new Set<(view: SpeechCheckoutView) => void>();
   private readonly unsubShell: () => void;
   private readonly unsubSession: () => void;
@@ -181,10 +185,16 @@ export class PocketCapSpeechCheckout {
     this.client = options.client;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_SPEECH_TIMEOUT_MS;
     this.live = options.live;
+    this.transcripts = options.transcripts ?? session;
     // A capture that already exists when this controller is created is never sent.
     this.lastSeenCapture = controller.getSnapshot().lastCapture;
     this.unsubShell = controller.subscribe((snap) => this.onShell(snap));
     this.unsubSession = session.subscribe((view) => this.onSession(view));
+  }
+
+  /** Routes what is heard through the lens router (a spending session may take it instead of checkout). */
+  setTranscriptSink(sink: TranscriptSink): void {
+    this.transcripts = sink;
   }
 
   getView(): SpeechCheckoutView {
@@ -437,7 +447,7 @@ export class PocketCapSpeechCheckout {
       this.emit();
       try {
         // The same pipeline as typed text: closed-world gate and validator (Arm B) or the local parser (Arm A), then the engine.
-        await this.session.submitTranscript(text, 'speech', shownProvider !== null ? { mode: 'live', provider: shownProvider } : undefined);
+        await this.transcripts.submitTranscript(text, 'speech', shownProvider !== null ? { mode: 'live', provider: shownProvider } : undefined);
       } catch {
         if (mySeq === this.seq && !this.disposed) this.fail(SPEECH_FAILURE_TEXT.checkFailed);
       }

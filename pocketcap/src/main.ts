@@ -3,7 +3,7 @@ import { friendlyAnswer, friendlyHeadline } from './app/friendlyAnswer.ts';
 import { ChatSession } from './app/aiChat.ts';
 import { buildChatContext } from './app/aiChatContext.ts';
 import { createHarnessPtt, refreshGuidance } from './harnessPtt.ts';
-import { AudioInputSource } from '@evenrealities/even_hub_sdk';
+import { AudioInputSource, OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk';
 import { SUPPORTED_LOCALES } from './contracts/index.ts';
 import { LOCALE_METADATA } from './i18n/index.ts';
 import { createAffordClient, createExplainClient, createFetchTransport, createInterpretClient, createLiveSttClient, createSttClient } from './bff/index.ts';
@@ -11,7 +11,9 @@ import {
   BrowserHarnessBridgeAdapter,
   CHECKOUT_FIXTURE_PHRASES_BY_LOCALE,
   fixturePhrasesFor,
+  LensRouter,
   PocketCapCheckoutSession,
+  PocketCapSpendingSession,
   EXPLAIN_ROUTES,
   PocketCapShellController,
   PocketCapSpeechCheckout,
@@ -22,6 +24,7 @@ import {
   type SpeechCheckoutView,
   type ShellSnapshot,
   type SyntheticChange,
+  type TranscriptSink,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, createOnboardingGoalWriter, mountOnboarding, onboardingGoalDefaults } from './onboarding/index.ts';
@@ -196,6 +199,8 @@ function toLastAnswer(v: CheckoutView, origin: 'glasses' | 'phone', hostedActive
 
 /** What the app remembers about the first run, and the Reset app data action. */
 interface AppMemory {
+  /** The lens router: every transcript (speech, the Say form, Demo chips) goes through it. */
+  readonly lens: TranscriptSink;
   readonly purchaseConsent: (context: boolean, note: boolean) => void;
   readonly spendingNote: SpendingNoteHooks;
   /** The finished first run from an earlier launch, or null (show the first run). */
@@ -226,6 +231,8 @@ function savedChoice(model: OnboardingModel): SavedOnboarding {
 }
 
 interface DemoHooks {
+  /** The lens router (a spending session may take a transcript instead of checkout). */
+  lens: TranscriptSink;
   /** Opens Saved for later on Home and brings the phone into view. */
   openSaved(): void;
   /** Marks the next checkout submission as coming from the glasses panel. */
@@ -269,7 +276,7 @@ function renderCheckoutPanel(
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     hooks.onGlassesAsk();
-    void session.submitTranscript(input.value, 'typed');
+    void hooks.lens.submitTranscript(input.value, 'typed');
   });
 
   const fixtures = el('div', { className: 'chips', testId: 'fixtures', attrs: { role: 'group', 'aria-label': 'Try a situation' } });
@@ -278,6 +285,7 @@ function renderCheckoutPanel(
   const renderFixtures = (locale: keyof typeof CHECKOUT_FIXTURE_PHRASES_BY_LOCALE): void => {
     const home = homeCurrency();
     input.placeholder = `headphones for 150 ${home === 'USD' ? 'dollars' : home === 'GBP' ? 'pounds' : 'euros'}`;
+    startChip.textContent = `Tonight, fifty ${spokenWord()}`;
     if (`${locale}|${home}` === fixturesKey) return;
     fixturesKey = `${locale}|${home}`;
     panel.dataset.locale = locale;
@@ -287,7 +295,7 @@ function renderCheckoutPanel(
         b.addEventListener('click', () => {
           input.value = phrase.transcript;
           hooks.onGlassesAsk();
-          void session.submitTranscript(phrase.transcript, 'fixture');
+          void hooks.lens.submitTranscript(phrase.transcript, 'fixture');
         });
         return b;
       }),
@@ -295,6 +303,32 @@ function renderCheckoutPanel(
   };
   const tryRow = el('div', { className: 'try-row' });
   tryRow.append(el('span', { className: 'try-label', text: 'Try' }), fixtures);
+
+  // Spending session on the lens: chips speak the phrases, Tap / Double tap send REAL glasses events through the harness adapter.
+  const sessionRow = el('div', { className: 'try-row', testId: 'session-demo' });
+  const sessionChips = el('div', { className: 'chips', testId: 'session-fixtures', attrs: { role: 'group', 'aria-label': 'Try a spending session' } });
+  const spokenWord = (): string => (homeCurrency() === 'USD' ? 'dollars' : homeCurrency() === 'GBP' ? 'pounds' : 'euros');
+  const sessionChip = (testId: string, text: () => string): HTMLButtonElement => {
+    const b = el('button', { text: text(), testId, attrs: { type: 'button' } });
+    b.addEventListener('click', () => {
+      input.value = b.textContent ?? '';
+      hooks.onGlassesAsk();
+      void hooks.lens.submitTranscript(b.textContent ?? '', 'fixture');
+    });
+    return b;
+  };
+  const startChip = sessionChip('fixture-session-start', () => `Tonight, fifty ${spokenWord()}`);
+  sessionChips.append(startChip, sessionChip('fixture-session-item', () => 'Drinks, twelve'), sessionChip('fixture-session-taxi', () => 'Taxi, forty-five'));
+  sessionRow.append(el('span', { className: 'try-label', text: 'Session' }), sessionChips);
+  const harness = controller.getAdapter();
+  if (harness instanceof BrowserHarnessBridgeAdapter) {
+    const glassesEvent = (testId: string, text: string, eventType: OsEventTypeList): HTMLButtonElement => {
+      const b = el('button', { text, testId, attrs: { type: 'button' } });
+      b.addEventListener('click', () => harness.emitTestEvent({ sysEvent: { eventType } } as unknown as EvenHubEvent));
+      return b;
+    };
+    sessionChips.append(glassesEvent('harness-tap', 'Tap', OsEventTypeList.CLICK_EVENT), glassesEvent('harness-double-tap', 'Double tap', OsEventTypeList.DOUBLE_CLICK_EVENT));
+  }
 
   // Speech opt-in (session-only, never persisted). Without a speech controller nothing can be sent.
   const speechBox = el('div', { className: 'speech-box', testId: 'speech-box' });
@@ -434,7 +468,7 @@ function renderCheckoutPanel(
   );
   advanced.append(el('summary', { text: 'Advanced' }), advBody);
 
-  panel.append(form, tryRow, result, savedRow, scenarios);
+  panel.append(form, tryRow, sessionRow, result, savedRow, scenarios);
 
   let lastSpokenShown: string | null = null;
   session.subscribe((v: CheckoutView) => {
@@ -764,6 +798,7 @@ function renderApp(
       lastCheckOrigin = 'glasses';
     },
     isHostedAiActive: () => memory.isHostedAiActive(),
+    lens: memory.lens,
   };
   const { panel: checkout, advanced, controls, metaEl } = renderCheckoutPanel(session, controller, speech, hooks, () => state.homeCurrency());
 
@@ -1019,6 +1054,12 @@ async function boot(root: HTMLElement): Promise<void> {
     explain: { client: explainClient, route: 'keyless' },
     interpret: { client: createInterpretClient(transport, () => byokCred, { allowHosted: isHostedActive }), credential: activeInterpretCred },
   });
+  // The lens router: every transcript goes through it; a spending session registers as a flow, checkout is the default.
+  const lensRouter = new LensRouter(session);
+  const spendingSession = new PocketCapSpendingSession(controller, state);
+  lensRouter.register(spendingSession);
+  lensRouter.attach(controller);
+  session.setLensGuard(() => lensRouter.ownsLens());
   const activeChatAuth = () =>
     byokCred !== null ? byokCred : isHostedActive() ? { provider: hostedAi.provider()!, hosted: true as const } : null;
   const syncAiRoute = (): void => {
@@ -1048,6 +1089,7 @@ async function boot(root: HTMLElement): Promise<void> {
           },
         },
   );
+  speech.setTranscriptSink(lensRouter);
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -1057,6 +1099,7 @@ async function boot(root: HTMLElement): Promise<void> {
   const persistence = new AppPersistence(
     new SecureStore({ storage: browserStorage(), keys: indexedDbKeyStore(), crypto: browserCrypto() }),
     () => collectSaved(state, rememberedOnboarding),
+    { collectSpending: () => spendingSession.collect() },
   );
   const loaded = await persistence.load();
   byokCred = persistence.byok();
@@ -1073,10 +1116,14 @@ async function boot(root: HTMLElement): Promise<void> {
   );
   planCtl.onChange(syncAiRoute); // a trial starting, ending or being canceled changes who answers
   if (loaded.app && restoreSaved(state, loaded.app)) rememberedOnboarding = loaded.app.onboarding;
+  // A running spending session and its pending holds come back with the app; the card is shown again once the shell is ready.
+  if (loaded.spendingSession) spendingSession.restore(loaded.spendingSession);
+  spendingSession.subscribe(() => persistence.schedule());
   state.subscribe(() => persistence.schedule());
   window.addEventListener('pagehide', () => void persistence.flush());
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void persistence.flush());
   const memory: AppMemory = {
+    lens: lensRouter,
     onboarding: rememberedOnboarding,
     remember: (o) => {
       rememberedOnboarding = o;

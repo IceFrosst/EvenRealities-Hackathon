@@ -39,6 +39,9 @@ export interface ShellSnapshot {
   readonly errorMessage: string | null;
 }
 
+/** A glasses tap (CLICK) or double tap (DOUBLE_CLICK) offered to the lens router. Returns true when a flow took it. */
+export type LensInputHandler = (kind: 'tap' | 'double') => boolean;
+
 export interface ShellControllerOptions {
   readonly adapter?: EvenHubShellAdapter;
   readonly locale?: SupportedLocale;
@@ -68,6 +71,8 @@ export class PocketCapShellController {
   /** Latest card-writing request; an async write commits only while it is still the newest. */
   private cardEpoch = 0;
   private presentChain: Promise<unknown> = Promise.resolve();
+  /** The lens router, when one is attached: it decides who owns a tap or double tap before the shell acts on it. */
+  private inputHandler: LensInputHandler | null = null;
   /** The card whose text is currently on the glasses (the layout never changes after startup). */
   private renderedCard: G2CardViewModel | null = null;
 
@@ -82,6 +87,14 @@ export class PocketCapShellController {
   /** Read-only: the epoch of the newest card-writing request (it moves before that card renders). */
   getCardEpoch(): number {
     return this.cardEpoch;
+  }
+
+  /**
+   * Installs (or with null removes) the lens router's input handler. A double tap it takes never opens the exit
+   * dialog; a tap it takes is the flow's. Without a handler the shell behaves exactly as before.
+   */
+  setInputHandler(handler: LensInputHandler | null): void {
+    this.inputHandler = handler;
   }
 
   getAdapter(): EvenHubShellAdapter {
@@ -150,13 +163,7 @@ export class PocketCapShellController {
       void this.handleEvenHubEvent(event);
     });
 
-    const meta = LOCALE_METADATA[this.locale];
-    const readyCard = buildG2CardViewModel({
-      locale: this.locale,
-      dataMode: this.dataMode,
-      categoryLabel: 'Two Cents Ready',
-      reasonLine: meta.pttPrompt,
-    });
+    const readyCard = this.buildReadyCard();
 
     const startupContainer = buildG2StartupPageContainer(readyCard);
     const createResult = await this.adapter.createStartUpPageContainer(startupContainer);
@@ -175,6 +182,20 @@ export class PocketCapShellController {
     this.coldStartMetrics = this.coldStartTracker.markPttReady();
     this.emit();
     return this.getSnapshot();
+  }
+
+  private buildReadyCard(): G2CardViewModel {
+    return buildG2CardViewModel({
+      locale: this.locale,
+      dataMode: this.dataMode,
+      categoryLabel: 'Two Cents Ready',
+      reasonLine: LOCALE_METADATA[this.locale].pttPrompt,
+    });
+  }
+
+  /** Back to the press-to-talk ready card (a flow that ended hands the lens back). False when it could not be shown. */
+  presentReadyCard(): Promise<boolean> {
+    return this.presentCard(this.buildReadyCard(), 'PTT_READY');
   }
 
   async startPttListening(): Promise<boolean> {
@@ -348,10 +369,15 @@ export class PocketCapShellController {
     const eventType = resolveGlassesEventType(event);
 
     if (eventType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+      // A flow that owns the lens (a spending session, its END or LOGGED card) takes the double tap: no exit dialog.
+      if (this.inputHandler?.('double') === true) return;
       // Store QA: double-tap on the root (ready) screen shows the host's exit confirmation.
       if (this.state === 'PTT_READY' && !this.micCapture.isListening) {
         await this.adapter.shutDownPageContainer(1);
       }
+    } else if (eventType === OsEventTypeList.CLICK_EVENT) {
+      // Checkout's own listener handles Save; the router only offers the tap to the flow that owns the lens.
+      this.inputHandler?.('tap');
     } else if (eventType === OsEventTypeList.LONG_PRESS_EVENT) {
       await this.startPttListening();
     } else if (eventType === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {

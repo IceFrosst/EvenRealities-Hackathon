@@ -957,6 +957,10 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   cardBlock.hidden = true;
   const cashEntries = el('ul', { className: 'pc-list', testId: 'cash-entries', attrs: { 'aria-labelledby': 'pc-h-cash-history' } });
   const cashEntriesEmpty = el('p', { className: 'pc-empty', text: 'No cash logged yet. Use Log cash on Home.', testId: 'cash-entries-empty' });
+  const sessionHoldsHeading = el('h3', { text: 'Pending from a glasses session', attrs: { id: 'pc-h-session-holds' } });
+  const sessionHolds = el('ul', { className: 'pc-list', testId: 'session-holds', attrs: { 'aria-labelledby': 'pc-h-session-holds' } });
+  sessionHoldsHeading.hidden = true;
+  sessionHolds.hidden = true;
   const summarySection = el(
     'section',
     { className: 'pc-section', testId: 'section-summary', attrs: { 'aria-labelledby': 'pc-h-month' } },
@@ -972,6 +976,8 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     el('h3', { text: 'Cash you logged', attrs: { id: 'pc-h-cash-history' } }),
     cashEntriesEmpty,
     cashEntries,
+    sessionHoldsHeading,
+    sessionHolds,
   );
 
   const billsHeading = el('h2', { text: 'Bills before payday', attrs: { id: 'pc-h-bills', tabindex: '-1' } });
@@ -2639,6 +2645,26 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       (flow.step === 'POSTED' && !doneBtn.hidden ? doneBtn : !sheet.hidden ? cashHeading : logCashBtn).focus({ preventScroll: true });
     }
     updateImpact();
+
+    // Pending holds of finished glasses sessions: visible, each with a Remove action (the money counts as free again).
+    const holds = data.sessionHolds ?? [];
+    sessionHoldsHeading.hidden = holds.length === 0;
+    sessionHolds.hidden = holds.length === 0;
+    syncList(
+      sessionHolds,
+      holds,
+      (h) => h.id,
+      (h) =>
+        el(
+          'li',
+          { testId: `session-hold-${h.id}` },
+          el('div', { className: 'pc-item' }, el('span', { className: 'pc-item-title' })),
+          el('div', { className: 'pc-actions' }, button('Remove', `session-hold-remove-${h.id}`, () => void controller.removeSessionHold(h.id))),
+        ),
+      (row, h) => {
+        setText(row.querySelector('.pc-item-title') as HTMLElement, `${h.label} · ${eur(h.amountCents)} · pending`);
+      },
+    );
 
     const entries = [...data.cashEntries].reverse();
     cashEntriesEmpty.hidden = entries.length > 0;

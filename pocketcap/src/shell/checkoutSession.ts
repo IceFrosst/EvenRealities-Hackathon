@@ -465,6 +465,14 @@ export class PocketCapCheckoutSession {
     this.emit();
   }
   private affordLine: string | null = null;
+  /**
+   * True while another lens flow (a spending session) owns the lens. Checkout then never paints a card over it, never
+   * replaces its card and never offers Save, so a tap can only ever be that flow's. Unset = always false.
+   */
+  private lensGuard: (() => boolean) | null = null;
+  setLensGuard(guard: (() => boolean) | null): void {
+    this.lensGuard = guard;
+  }
 
   private readonly explainClient: ExplainClient | undefined;
   private readonly explainTimeoutMs: number | undefined;
@@ -611,6 +619,7 @@ export class PocketCapCheckoutSession {
    * refuses while listening, booting or after an error.
    */
   private replaceStaleLensCard(staleCards: readonly (G2CardViewModel | null)[]): void {
+    if (this.lensGuard?.() === true) return;
     const snap = this.controller.getSnapshot();
     const stale = snap.card;
     if (snap.state !== 'CHECKOUT' || stale === null || !staleCards.includes(stale)) {
@@ -856,7 +865,8 @@ export class PocketCapCheckoutSession {
       shown.outcome.decision !== 'NO' ||
       !shown.outcome.saveForLaterEligible ||
       this.presentedCard === null ||
-      this.shownStateKey !== this.stateKey()
+      this.shownStateKey !== this.stateKey() ||
+      this.lensGuard?.() === true
     ) {
       return false;
     }
@@ -902,6 +912,7 @@ export class PocketCapCheckoutSession {
       reasonLine: this.affordLine ?? shortReason(outcome),
       actionHint: hint,
     });
+    if (this.lensGuard?.() === true) return { ok: false, card }; // another flow owns the lens: the card is not shown
     const seq = this.shownSeq;
     const ok = await this.controller.presentCard(card, 'CHECKOUT');
     if (seq === this.shownSeq) {

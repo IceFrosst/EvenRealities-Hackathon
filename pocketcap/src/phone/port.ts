@@ -40,6 +40,13 @@ export interface PortFailure {
 
 export type PortResult<T extends object> = ({ readonly ok: true } & T) | PortFailure;
 
+/** A pending hold left by a finished glasses spending session ("Trip · €45 · pending"). */
+export interface SessionHoldView {
+  readonly id: string;
+  readonly label: string;
+  readonly amountCents: number;
+}
+
 /** Everything the phone UI renders. Read-only; produced fresh by every `readData()`. */
 export interface PhoneData {
   /** Cash-projected synthetic snapshot (see the module rules above). */
@@ -48,6 +55,8 @@ export interface PhoneData {
   readonly cashEntries: readonly CashEntry[];
   /** Saved-for-later items, in save order. */
   readonly wishlist: readonly WishlistItem[];
+  /** Pending holds of logged glasses spending sessions, oldest first; absent when there are none. */
+  readonly sessionHolds?: readonly SessionHoldView[];
   /** This month's real card spending per category (cents) while a money source provides it; otherwise absent. */
   readonly liveSpending?: Readonly<Record<string, number>>;
   /** Present when the shown balance was converted from another currency (ECB rate date). */
@@ -142,4 +151,6 @@ export interface PhonePort {
   recheckWishlistItem(itemId: string): Promise<PortResult<WishlistRecheckView>>;
   removeWishlistItem?(itemId: string): Promise<PortResult<{ readonly undoToken?: unknown }>>;
   restoreWishlistItem?(undoToken: unknown): Promise<PortResult<object>>;
+  /** Removes a pending session hold (safe to spend goes back up). */
+  removeSessionHold?(holdId: string): Promise<PortResult<object>>;
 }

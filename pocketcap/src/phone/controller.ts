@@ -603,6 +603,13 @@ export class PhoneController {
     return { ok: true, undoToken: r.undoToken };
   }
 
+  /** Removes a pending glasses-session hold (the money counts as free again). */
+  async removeSessionHold(holdId: string): Promise<boolean> {
+    const key = `remove-hold:${holdId}`;
+    if (!this.port.removeSessionHold) return this.fail(key, 'Removing pending items is not available right now.');
+    return this.write(key, 'Removed.', () => this.port.removeSessionHold!(holdId));
+  }
+
   async restoreWishlistItem(undoToken: unknown): Promise<boolean> {
     const key = 'wish-restore';
     if (this.isPending(key)) return false;
