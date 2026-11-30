@@ -1,106 +1,111 @@
 # Two Cents
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=t4N-QNBCcrQ"><img src="docs/media/video-thumb.jpg" alt="Two Cents demo video on YouTube (2 minutes)" width="800"></a>
-  <br><sub><b>Demo video (2 min, YouTube):</b> click to play.</sub>
+  <a href="https://two-cents-backend.two-cents-backend.workers.dev/#/demo"><img src="docs/media/two-cents-demo.gif" alt="Two Cents in the G2 lens simulator: headphones for 150 euros give NO (the headphones exceed your 50 euro safe-to-spend amount), one tap saves it, payday arrives, the same question gives YES (leaving 100 euros until payday)" width="780"></a>
+  <br><sub>Recording of the live demo (sample data, 2026-11-30). Click to try it.</sub>
 </p>
 
-<p align="center">
-  <a href="https://two-cents-backend.two-cents-backend.workers.dev/#/demo"><img src="docs/media/two-cents-demo.gif" alt="Two Cents running in the G2 lens simulator: ask about headphones for 150 euros, the lens says NO because a savings goal would come up short, one tap saves it for later, payday arrives and the same question becomes YES" width="800"></a>
-  <br><sub>Real recording of the live production demo (sample data). Click to try it yourself.</sub>
-</p>
+**Ask your glasses "Can I afford this?" and get YES or NO, with the reason, from your own budget in one look.**
 
-**Ask your glasses "Can I afford this?" and get a yes or no from your own budget, at a glance. The AI decides, from your budget numbers; an on-device engine answers when the AI is off or unreachable.**
-
-Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Assistants & Work**, for the **Even Realities G2** smart glasses (576 x 288 monochrome display).
+Built for **Heads Up: Even Realities Hackathon** (DoraHacks), **Track 04: AI Assistants & Work**, for the **Even Realities G2** (576 x 288 monochrome display).
 
 - **Live demo (G2 lens simulator beside the phone app):** <https://two-cents-backend.two-cents-backend.workers.dev/#/demo>
-- **Live phone companion app:** <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
-- **Even Hub (Even Realities app store):** published to Even Hub and **waiting for review** since 2026-11-30 (package `com.twocents.g2`, version 1.0.0). Once approved it installs from Even Hub inside the Even Realities app. Packaged build: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk). Listing kit in [`store/`](store/LISTING.md). Privacy policy: [`PRIVACY.md`](PRIVACY.md).
-- **Demo video (2 min):** <https://www.youtube.com/watch?v=t4N-QNBCcrQ>
-- **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
+- **Demo video (2 min):** <https://www.youtube.com/watch?v=t4N-QNBCcrQ> (recorded before the AI-first change; see the note below)
+- **Even Hub status:** build 1.0.0 (`com.twocents.g2`) **submitted for review on 2026-11-30**, not yet approved. Package: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk). Listing: [`store/LISTING.md`](store/LISTING.md). Privacy: [`PRIVACY.md`](PRIVACY.md).
+- Phone companion app: <https://two-cents-backend.two-cents-backend.workers.dev/#/app>
 
-> **Not financial advice.** Two Cents is read-only. It never holds funds, starts payments or places trades. Billing runs in Stripe **test mode** only: no real charges.
+**What it does (read and write in seconds):**
 
-Code lives in `pocketcap/`. That was the project's working codename before it was named Two Cents. Some older documents still use the codename. The Even Hub package ID is `com.twocents.g2` (renamed from `com.pocketcap.g2` before publication).
+1. **Ask by voice.** Say "headphones for 150 euros" (or "$150": foreign prices are converted with live rates).
+2. **Read one thing.** The lens shows `NO · €150`, one line of reason and the next action. Three short lines.
+3. **Write with one tap.** Tap saves a NO for later. After payday, hold to ask again and the answer can turn YES.
 
-**Contents:** [Try it in 60 seconds](#try-it-in-60-seconds) | [Judging criteria map](#how-it-maps-to-the-judging-criteria) | [Architecture](#architecture) | [For reviewers](#for-reviewers-human-or-ai) | [Disclosures and limits](#disclosures-and-honest-limits) | [Roadmap](#roadmap) | [Feature requests](#feature-requests-for-even-hub) | [Licence](#licence)
+> **After the deadline (Nov 29-30).** The hackathon deadline was 2026-11-29 23:59 Dubai (19:59 UTC). The code at the deadline is the git tag [`submission-2026-11-29`](https://github.com/IceFrosst/EvenRealities-Hackathon/tree/submission-2026-11-29) (commit `2c6f572`). The live demo runs a **newer build**. Everything below was done after the tag. Judges who score only pre-deadline work should use the tag.
+>
+> - Wallet balances on all seven networks fixed (key-less RPC fallbacks, Solana USDC account, price-quote fallbacks).
+> - Even Hub submission: package `com.twocents.g2` 1.0.0, listing kit, privacy policy; submitted for review 2026-11-30.
+> - **AI-first purchase answer:** one `/v1/afford` call on `openai/gpt-6.1-terra` decides; the on-device engine is the silent fallback. Live FX for foreign prices. Demo AI on the untouched sample without a plan.
+> - Limits apply only to the matching category; stale data shows REFRESH without an AI call.
+> - Lens flows: spending session, personalise by voice (`/v1/personalise`), demo Speak button (browser speech).
+> - Model eval in [`tools/afford-eval/`](tools/afford-eval/COMPARISON.md); test fixes; this README and the demo media.
+>
+> Full list: `git log --format='%h %ci %s' submission-2026-11-29..HEAD`.
+
+> **Not financial advice.** Two Cents is read-only. It never holds funds, starts payments or places trades. Billing is Stripe **test mode** only.
+
+Code lives in `pocketcap/`, the project's working codename before it was named Two Cents. Some older documents still use it.
+
+**Contents:** [What the lens shows](#what-the-lens-shows) | [Judging criteria map](#how-it-maps-to-the-judging-criteria) | [Try it in 60 seconds](#try-it-in-60-seconds) | [Architecture](#architecture) | [For reviewers](#for-reviewers-human-or-ai) | [Disclosures and limits](#disclosures-and-honest-limits) | [Roadmap](#roadmap) | [Feature requests](#feature-requests-for-even-hub) | [Licence](#licence)
 
 ---
 
 ## Why it belongs on glasses
 
-**Who it is for.** Picture Lina, 29: paid once a month, saving for a laptop, with about €50 free to spend before payday. At the till her question is not "what is my balance?" but "does this break my plan?". Lina is an illustrative persona, not a real user, and no tester count is claimed. The thin cushion behind her question is common: in 2025, 29.2% of people in the EU could not cover an unexpected expense ([Eurostat, 11 November 2026](https://ec.europa.eu/eurostat/en/web/products-eurostat-news/w/ddn-20261111-1)). That figure measures the cushion, not impulse buying.
+Picture Lina, 29: paid once a month, saving for a laptop, about €50 free to spend before payday. At the till her question is not "what is my balance?" but "does this break my plan?". Lina is an illustrative persona, not a real user, and no tester count is claimed. The thin cushion behind her question is common: in 2025, 29.2% of people in the EU could not cover an unexpected expense ([Eurostat, 11 November 2026](https://ec.europa.eu/eurostat/en/web/products-eurostat-news/w/ddn-20261111-1)). That figure measures the cushion, not impulse buying.
 
-The moment is small and happens with your hands full: you are at a till or a shop shelf and wonder if you can spend this. Two Cents answers on the lens in three short lines, for example:
+The moment is small and your hands are full. The answer is the verdict line, the model's reason wrapped over the free lines, then the hint. Nothing needs long dictation. Setup, reports and read-only chat live on the phone.
 
-```text
-NO · €150.00 · Electronics
-Goal €100.00 short
-Tap: Save for later
-```
+## What the lens shows
 
-With an AI route on (the demo page, the plan, or your own key), **one AI call decides**: the verdict, the amount, the item and the short explanation are the model's, and the lens shows the verdict line first, then the explanation wrapped over the free lines, then the hint. A price in another currency is converted with live ECB rates and shows both (`NO · $150 ≈ €138.89`). The AI can be wrong: on a hard subset of 49 test questions the model we ship got 40 right, with no wrong YES, and a few NOs that were arguably too strict (see [`tools/afford-eval/COMPARISON.md`](tools/afford-eval/COMPARISON.md); that is not overall accuracy). If no AI route is set up, or the call fails (offline, timeout, rate limit, invalid reply), the on-device engine answers silently with a template sentence, and the answer is labelled on-device.
+Screenshots of the live demo's lens simulator on sample data, 2026-11-30. AI wording varies between runs ([`docs/media/MEDIA_NOTES.md`](docs/media/MEDIA_NOTES.md) has the steps).
 
-A "no" can be parked with one tap and rechecked after payday. A cash purchase is logged in two steps (preview, then confirm) and can be undone. Nothing here needs long dictation.
-
-Three more lens flows (live on the demo since 2026-11-30; not tested on glasses; English only):
-
-- **Spending session.** Say `tonight, fifty euros`, then items such as `drinks, twelve`. A tap removes the last item, a double tap ends the session and offers to log the total as one pending hold that lowers safe to spend. The session and its holds survive app switches, and the phone lists pending session holds with Remove. Code: `pocketcap/src/session/`, `pocketcap/src/shell/spendingSession.ts`, `pocketcap/src/shell/lensRouter.ts`.
-- **Personalise by voice.** Change one setup item per sentence: a category limit, a goal target, a goal date, add a goal, pause a goal, or payday. An on-device grammar reads the sentence first. Only when it finds nothing, and a plan or own key is set, the app asks `POST /v1/personalise`. The lens shows the change and its cost or effect; a tap applies it and a tap within 5 seconds undoes it. Code: `pocketcap/src/personalise/`, `pocketcap/src/shell/personalise.ts`, `handlePersonalise` in `backend/src/index.ts`.
-- **Demo Speak button.** On `#/demo` a Speak button beside the Say box uses the browser's own speech recognition; the recognised text goes the same way as typed text. Code: `pocketcap/src/app/demoVoice.ts`, `demoVoiceView.ts`.
-
-### What the lens shows
-
-The on-device answer fits in three short lines on the 576 x 288 monochrome display; an AI answer is the verdict line, up to three wrapped lines of the model's explanation (an ellipsis when it is longer) and the hint line. These are screenshots of the live demo's lens simulator on sample data, taken **before the AI-first change**, so they show the on-device engine's answer; with the AI the verdict line is the same style and the lines below it are the AI's own words.
-
-| You ask | The lens answers |
+| You do | The lens shows |
 |---|---|
-| "headphones for 150 euros" | <img src="docs/media/lens-no.png" alt="NO · €150.00 · Electronics / Goal €100.00 short / Tap: Save for later" width="420"> |
-| One tap on the temple or ring | <img src="docs/media/lens-saved.png" alt="NO · €150.00 · Electronics / Goal €100.00 short / Saved for later" width="420"> |
-| "groceries 18.50" | <img src="docs/media/lens-yes-groceries.png" alt="YES · €18.50 · Groceries / Leaves €31.50 safe / Hold to ask again" width="420"> |
-| "headphones" (no price) | <img src="docs/media/lens-clarify.png" alt="CLARIFY / Say the price, e.g. 40 euros / Hold to ask again" width="420"> |
-| The same headphones after payday | <img src="docs/media/lens-yes-payday.png" alt="YES · €150.00 · Electronics / Leaves €100.00 safe / Hold to ask again" width="420"> |
-| Groceries while bank data is stale | <img src="docs/media/lens-refresh.png" alt="REFRESH · €18.50 · Groceries / Data uncertain: refresh first / Hold to ask again" width="420"> |
+| Ask "headphones for $150" (foreign price) | <img src="docs/media/lens-ai-no-fx.png" alt="NO · $150 ≈ €137.69 / $150 is about €137.69, exceeding your €50 safe-to-spend balance. / Tap: Save for later" width="420"> |
+| Ask "headphones for 150 euros" | <img src="docs/media/lens-ai-no.png" alt="NO · €150 / The headphones exceed your €50 safe-to-spend balance. / Tap: Save for later. There is no €20 limit any more." width="420"> |
+| Tap to save the NO | <img src="docs/media/lens-ai-saved.png" alt="NO · €150 / The headphones exceed your €50 safe-to-spend balance. / Saved for later" width="420"> |
+| Ask "groceries 18.50" | <img src="docs/media/lens-ai-yes.png" alt="YES · €18.50 / It fits your safe-to-spend balance and grocery limit, though it exceeds one day's allowance. / Hold to ask again" width="420"> |
+| Say "seventy five euros for shoes" | <img src="docs/media/lens-ai-spoken.png" alt="NO · €75 / The shoes cost €25 more than your €50 safe-to-spend balance. / Tap: Save for later" width="420"> |
+| Ask "birthday gift 25 euros" (category limit) | <img src="docs/media/lens-ai-limit.png" alt="NO · €25 / The gift exceeds your €20 remaining Treats & fun limit by €5. / Tap: Save for later" width="420"> |
+| Payday +€200, ask the headphones again | <img src="docs/media/lens-yes-payday.png" alt="YES · €150 / It fits your safe-to-spend balance and electronics limit, leaving €100 until payday. / Hold to ask again" width="420"> |
+| Ask while bank data is stale (no AI call) | <img src="docs/media/lens-refresh.png" alt="REFRESH · €3.00 · Dining / Data uncertain: refresh first / Hold to ask again" width="420"> |
+| Say "headphones" (no price) | <img src="docs/media/lens-clarify.png" alt="CLARIFY · price? / How much do the headphones cost? / Hold to ask again" width="420"> |
+| Spending session: "tonight, fifty euros", then items | <img src="docs/media/lens-session.png" alt="NO · €7 over / + taxi €45.00 / Tap: drop · Double tap: end" width="420"> |
+| Personalise: "dining limit 200 euros" | <img src="docs/media/lens-personalise.png" alt="CHANGE · Dining limit €200 / Cost: €80 more a month / Tap: apply · Hold: say again" width="420"> |
+| Tap to apply (5 s undo) | <img src="docs/media/lens-personalise-done.png" alt="DONE · Dining limit €200 / Cost: €80 more a month / Tap: undo (5 s)" width="420"> |
 
-### The phone app
-
-Setup, reports and the read-only AI chat live on the phone. Screenshots from production with sample data.
+The lens figures are not photos of glasses. The whole demo page is in [`docs/media/demo-page.png`](docs/media/demo-page.png). Phone app screenshots (sample data):
 
 | Home | Spending | AI chat |
 |---|---|---|
 | <img src="docs/media/app-home.png" alt="Home: safe to spend €50 until payday, quick actions, seven-day spending" width="260"> | <img src="docs/media/app-spending.png" alt="Spending: the month by category with limits" width="260"> | <img src="docs/media/app-chat.png" alt="AI chat: asks for consent, then answers from your own numbers" width="260"> |
 
+### Lens flows (live since 2026-11-30, after the deadline; English only; not tested on glasses)
 
----
-
-## Try it in 60 seconds
-
-No setup, no account. Open the [live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo). It shows a simulated G2 lens (576 x 288) on **sample data** next to the phone app. The sample profile has €50.00 free to spend before payday and a protected savings goal. The steps below were run against the live site on 2026-11-29.
-
-> The steps below were written and run against the on-device engine. With the demo AI reachable, the verdicts and amounts should match for these phrases, but the lens wording (`Goal €100.00 short`, `Leaves €31.50 safe`) is the AI's own and will differ; the on-device wording appears when the AI is not reachable. The AI can be wrong.
-
-1. **Ask a "no".** Tap **Headphones, €150** (or type `headphones for 150 euros` in *Say* and press *Ask*). The lens shows `NO · €150.00 · Electronics`, then `Goal €100.00 short` and `Tap: Save for later`. Below it, a card explains why in plain words.
-2. **Save it for later.** Tap **Save for later**. The line under the lens reads "Saved items: 1".
-3. **Ask a "yes".** Tap **Groceries, €18.50**. The lens shows `YES · €18.50 · Groceries` and `Leaves €31.50 safe`.
-4. **See a missing price.** Tap **Headphones, no price said**. The lens shows `CLARIFY` and asks you to say the price. The app never guesses an amount.
-5. **Change the situation.** Tap **Payday came early: +€200**, then ask the €150 headphones again. The same question now gives `YES · €150.00 · Electronics`, `Leaves €100.00 safe`. Tap **Bank data is out of date**, then ask groceries: the lens shows `REFRESH` and `Data uncertain: refresh first`, because stale data is never trusted. **Back to the start** resets the sample.
-6. **Try your own phrase.** Type something like `coffee 4 euros` or `taxi 35 euros`. The answer comes from the demo AI when the server is reachable, and from the on-device engine otherwise. The exact output for custom phrases was not checked for this guide, so expect a YES, NO or CLARIFY, not a specific one.
-7. **Phone app (optional).** The first run of the phone app asks you to pick the Two Cents plan or your own AI key. The plan button opens a Stripe **sandbox** page (test mode, no card, email prefilled). That page was not completed for this guide, so the next screens are described from the test suite, not from a live run. Per `pocketcap/tests/browser/shell-ui.actions.mjs`, Home then offers three tiles: **Check a purchase**, **Log cash** and **Saved for later**. In the sample profile, **Log cash** with `12.50` previews `Cash on hand €50.00 → €37.50` and shows one button, `Log €12.50 cash`. Nothing is logged until you press it. After logging, an **Undo** toast appears; the ledger never undoes the same entry twice (`pocketcap/tests/m4.cash.test.ts`).
-
-Voice: on glasses you hold the temple or ring and speak. The browser demo uses typed text instead. Real speech and real hardware are not verified (see [limits](#disclosures-and-honest-limits)).
+- **Spending session.** Say `tonight, fifty euros`, then `drinks, twelve`. A tap removes the last item, a double tap ends the session and offers to log the total as one pending hold. Code: `pocketcap/src/session/`, `pocketcap/src/shell/spendingSession.ts`.
+- **Personalise by voice.** One setup change per sentence (a limit, a goal, payday). An on-device grammar reads it first; only if it finds nothing and an AI route is on, `POST /v1/personalise` is asked. A tap applies; a tap within 5 seconds undoes. Code: `pocketcap/src/personalise/`, `handlePersonalise` in `backend/src/index.ts`.
+- **Demo Speak button.** Browser speech recognition on `#/demo`; the text then goes the same way as typed text. Code: `pocketcap/src/app/demoVoice.ts`.
 
 ---
 
 ## How it maps to the judging criteria
 
+Tags: **(deadline)** is in the tagged submission; **(after deadline)** was added after it.
+
 | Criterion (weight) | Evidence | Where to check |
 |---|---|---|
-| **Usefulness on G2 (30%)** | One everyday question ("Can I afford this?") answered in three lens lines. The verdict is YES, NO, CLARIFY or REFRESH_REQUIRED, and a NO carries the exact shortfall. Hands-free by design: voice in, no typing. Not tested on hardware. | [Live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo), `pocketcap/src/shell/checkoutSession.ts`, `pocketcap/tests/m3.shell.test.ts` |
-| **Read and write (25%)** | Read: verdict from a short phrase, with a local parser and an optional AI parse. Write: one-tap **Save for later**, then **Recheck**; cash entries use preview, confirm and undo, with idempotency keys so a repeated tap never double-counts. Smart defaults: a phrase with a price but no recognisable category is still answered (falls back to a shopping category). | `pocketcap/src/cash/ledger.ts`, `pocketcap/src/checkout/wishlist.ts`, `pocketcap/tests/m4.cash.test.ts`, `pocketcap/tests/m4.integration.test.ts`, `pocketcap/src/interpret/` |
-| **Technical execution (20%)** | Deployed end to end on a Cloudflare Worker with a static front end. Typecheck passes in both packages. 90 Vitest files (74 app + 16 backend): 2,848 app tests (2,842 pass, 6 fail, see [Known failing tests](#known-failing-tests)) and 907 backend tests (all pass). Zero-dependency Worker and relay; 2 runtime dependencies in the app. | `backend/src/index.ts`, `backend/test/`, `pocketcap/tests/`, [commands](#verify-it-yourself) |
-| **UX for display and voice (15%)** | Layout rules for 576 x 288: container coordinates inside the display, a 999 UTF-8 byte cap per text container and a 36 display-unit line heuristic, checked across seven scripts. Seven input languages (en, zh, hi, es, ar, fr, bn) with Unicode bidi isolation for Arabic amounts. Glyph shaping and pixel fit are not tested, and Hindi, Arabic and Bengali glyphs were missing in simulator screenshots. | `pocketcap/src/shell/layout576x288.ts`, `pocketcap/src/i18n/bidi.ts`, `pocketcap/tests/m1.i18n-layout.test.ts`, `pocketcap/tests/m6.integration.test.ts` |
-| **Business potential and safety (10%)** | Safety: read-only by design, no funds held, no advice; an AI never moves money, and the answer is labelled with who gave it (AI or on-device); a fail-closed egress boundary sends only allowlisted fields; setup, bills, cash entries and any own key are encrypted on the device; Worker responses are `no-store`; billing is test mode. Business: a $2/month plan with a 14-day trial (test mode) or bring-your-own-key; the plan is the only revenue idea. There are no user numbers and no demand evidence yet. Overlap with existing apps is documented, not hidden. | `ARCHITECTURE.md` (sections 2 and 4), `backend/BILLING.md`, `pocketcap/src/interpret/egress.ts`, `pocketcap/src/checkout/guard.ts`, `docs/research/POCKETCAP_LLM_COMPETITORS.md` |
+| **Usefulness on G2 (30%)** | One everyday question answered in three lens lines: verdict, reason, next action. A NO states the reason in the model's words (for example the amount over). Foreign prices are converted live (after deadline). The tagged build answered with the on-device engine (deadline). Not tested on hardware. | [Live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo), `pocketcap/src/shell/checkoutSession.ts`, `pocketcap/tests/m3.shell.test.ts` |
+| **Read and write (25%)** | Read: a short spoken or typed phrase gives YES, NO, CLARIFY or REFRESH. Write: one tap **Save for later**, then **Recheck** after payday; cash entries use preview, confirm and undo with idempotency keys (deadline). Session holds and voice setup changes with a 5 s undo (after deadline). | `pocketcap/src/checkout/wishlist.ts`, `pocketcap/src/cash/ledger.ts`, `pocketcap/src/session/`, `pocketcap/src/personalise/`, `pocketcap/tests/m4.cash.test.ts` |
+| **Technical execution (20%)** | Deployed on a Cloudflare Worker with a static front end (deadline). AI-first `/v1/afford` with schema validation, scrubbing and silent engine fallback (after deadline). Model eval on 210 frozen cases: [`COMPARISON.md`](tools/afford-eval/COMPARISON.md) (after deadline). Tests: **85 app files, 3,274 tests (3,273 pass, 1 fail)**, **17 backend files, 1,159 tests (all pass)**; typecheck clean in both packages. Zero runtime dependencies in the Worker; 2 in the app. | `backend/src/index.ts`, `backend/test/`, `pocketcap/tests/`, [commands](#verify-it-yourself) |
+| **UX for display and voice (15%)** | Layout rules for 576 x 288: coordinates inside the display, a 999 UTF-8 byte cap per container, a 36-unit line heuristic, checked across seven scripts (deadline). Seven input languages with bidi isolation (deadline). AI lines wrap over at most three lines (after deadline). Voice: the demo Speak button heard "headphones for $150" exactly in one browser and was unreachable in another (owner check, 2026-11-30). Glyph shaping and pixel fit are not tested. | `pocketcap/src/shell/layout576x288.ts`, `pocketcap/src/i18n/bidi.ts`, `pocketcap/tests/m1.i18n-layout.test.ts` |
+| **Business potential and safety (10%)** | Read-only, no funds held, no advice; the answer is labelled AI or on-device; a fail-closed egress boundary sends only allowlisted fields; stored data is encrypted on the device; responses are `no-store`; billing is test mode (deadline). Demo AI is capped at 300 requests a day plus a per-IP limit (after deadline). $2/month plan with a 14-day trial (test mode) or bring-your-own-key. No user numbers or demand evidence yet. | `ARCHITECTURE.md` (sections 2 and 4), `PRIVACY.md`, `backend/BILLING.md`, `pocketcap/src/interpret/egress.ts`, `docs/research/POCKETCAP_LLM_COMPETITORS.md` |
+
+---
+
+## Try it in 60 seconds
+
+No setup, no account. Open the [live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo). It shows a simulated G2 lens next to the phone app on **sample data**: €50.00 free to spend before payday and a protected savings goal. The first four steps use the AI, so wording varies. Steps 1 to 5 were run against the live site on 2026-11-30 (5 questions, at least 4 s apart).
+
+1. **Ask a NO.** Tap **Headphones, €150**. The lens showed `NO · €150`, "The headphones exceed your €50 safe-to-spend balance by €100." and `Tap: Save for later`.
+2. **Save it.** Tap the **Tap** chip (Session row; on glasses, tap the temple). The lens showed `Saved for later`; the line under the phone said "Saved items: 1".
+3. **Ask a YES.** Tap **Groceries, €18.50**. The lens showed `YES · €18.50` and a reason that it fits your safe-to-spend balance and groceries limit.
+4. **Leave out the price.** Tap **Headphones, no price said**. The lens showed `CLARIFY · price?` and "How much do the headphones cost?".
+5. **Change the situation.** Tap **Payday came early: +€200**, then **Headphones, €150**. The lens showed `YES · €150` and "It fits your safe-to-spend balance and electronics limit, with bills and goals already reserved." (the screenshot run said "leaving €100 until payday"). Tap **Bank data is out of date**, type `coffee for 3 euros` and Ask: `REFRESH · €3.00 · Dining`, "Data uncertain: refresh first". No AI call is made for stale data. **Back to the start** resets.
+6. **Try your own phrase,** such as `headphones for $150` (`NO · $150 ≈ €137.69` in the screenshot run; the rate changes), `coffee 4 euros`, or **Speak** (browser speech; Firefox gets a disabled button; typing always works).
+
+Please keep to about one question every few seconds: the AI account allows 20 requests a minute per model. Over that, the demo answers with the on-device engine, so a verdict may look different and plain.
+
+Phone app (optional): the first run asks you to pick the plan or your own AI key. The plan opens a Stripe **sandbox** page that was not completed for this guide.
 
 ---
 
@@ -108,7 +113,7 @@ Voice: on glasses you hold the temple or ring and speak. The browser demo uses t
 
 Two Cents is **AI-first with a deterministic fallback**. The AI is trusted to decide the purchase answer, so the guard rails are around it, not over it:
 
-1. **AI decides when a route is on.** One `/v1/afford` call (`openai/gpt-6.1-terra`, reasoning off) gets the question and a bounded budget summary and returns verdict, amount, item, lens line and explanation under a strict schema with secret/PII scrubbing. The app shows that answer as received; there is no deterministic override. Foreign prices are converted by the model with live ECB rates the Worker adds. It is the fastest of the models that were accurate enough in the eval (p50 about 2.4 s, p95 about 3.1 s in the final run), and it can still be wrong.
+1. **AI decides when a route is on.** One `/v1/afford` call (`openai/gpt-6.1-terra`, reasoning off) gets the question and a bounded budget summary and returns verdict, amount, item, lens line and explanation under a strict schema with secret/PII scrubbing. The app shows that answer as received; there is no deterministic override. Foreign prices are converted by the model with live ECB rates the Worker adds. In the eval it was the fastest of the models that were accurate enough (p50 1.8 s, p95 2.6 s on the hard subset, final run), and it can still be wrong. The AI-first path is new since the deadline; the tagged build answered with the engine.
 2. **Deterministic on-device engine as the fallback.** Safe-to-spend, event-time solvency (every bill due before payday is checked in date order), protected savings goals, category caps and bounded reconciliation (`safeMin` / `safeMax`; if the two bounds disagree the answer is CLARIFY) run on the device in integer minor units (cents) for `EUR`, `USD` and `GBP`, with no floating-point money math. It answers when no AI route is set up or the AI call fails (network, timeout, 429/402/5xx, invalid reply), silently and labelled on-device. It also computes the safe-to-spend numbers the AI is given.
 3. **Two optional AI modes and a fail-closed privacy boundary.**
    - **Two Cents Plan** ($2/month after a 14-day trial; Stripe **test mode** in this build): the Worker's AI answers purchases, reads what you say, answers read-only chat questions and transcribes voice. On the public demo page the sample data is answered without a plan (capped per day).
@@ -145,6 +150,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the module map, the egress matrix and
 
 ---
 
+
+---
+
 ## For reviewers (human or AI)
 
 ### Where to look first
@@ -178,12 +186,27 @@ npm --prefix backend run dev   # Worker locally via Wrangler
 
 Counts: `find pocketcap/tests -name '*.test.ts' | wc -l` gives 74 and `find backend/test -name '*.test.ts' | wc -l` gives 16. Without `npm run build`, four more bundle-scan tests fail because `pocketcap/dist/` does not exist.
 
+### Verify it yourself
+
+Requirements: Node.js 22+ and npm.
+
+```bash
+npm run install:all   # installs pocketcap/ and backend/
+npm run typecheck     # both packages
+npm run build         # builds pocketcap/dist; run this before the app tests
+npm run test:backend  # 17 files, 1,159 tests
+npm run test:app      # 85 files, 3,274 tests; one known failure below
+npm run dev           # local demo at http://localhost:5173/#/demo
+npm --prefix backend run dev   # Worker locally via Wrangler
+```
+
+Counts: `find pocketcap/tests -name '*.test.ts' | wc -l` and `find backend/test -name '*.test.ts' | wc -l`. Without `npm run build`, the bundle-scan tests fail because `pocketcap/dist/` does not exist. Eval: `tools/afford-eval/` (frozen `cases.json`, results in `runs/`, method in `COMPARISON.md`; a run needs an OpenRouter key).
+
 ### Known failing tests
 
-After a build, `npm run test:app` reports 6 failing files (2,842 of 2,848 tests pass). They are listed here as found; this README change did not touch code or tests.
+One test fails, as found on a full Linux run on 2026-11-30 (counts above):
 
-- `pocketcap/tests/m8.submission.test.ts` ("full submission audit passes on this repository") is **expected** to fail. It audits owner-supplied submission inputs and internal evidence that is not in the public tree.
-- Five more fail on this tree: `exchange.onboarding.test.ts`, `hostedAi.test.ts`, `m4.integration.test.ts` (a regex over `main.ts` wiring), `product.ui.test.ts` (disclaimer count) and `shell.ui.test.ts`. `PROJECT_STATUS.md` records three of them (hostedAi, M4 wiring, product.ui) as failing on `main` before this change. They look like tests that lag the UI copy, not engine faults, but they have not been investigated one by one.
+- `pocketcap/tests/m8.submission.test.ts`, "the full submission audit passes on this repository". It needs owner sign-off fields in `submission.json`, and invariants IA-03 to IA-07 are not marked passed because they are only partly met. Its keyless-bundle guard also predates the hosted AI. It is expected to fail until the owner signs off.
 
 ### Other files you may notice
 
@@ -193,43 +216,42 @@ After a build, `npm run test:app` reports 6 failing files (2,842 of 2,848 tests 
 
 ---
 
+
+---
+
 ## Disclosures and honest limits
 
 ### Prior work
-No project work on Two Cents existed before **November 23, 2026**. All code, tests and design assets were created during the hackathon window.
+No project work on Two Cents existed before **November 23, 2026**: the first commit in this repository is dated 2026-11-23 (`git log --reverse`). The hackathon rule counts only work done Nov 23-29 ([`docs/HACKATHON_QA.md`](docs/HACKATHON_QA.md)); work after the deadline is listed at the top of this file.
 
 ### AI-assisted coding
-Code in this repository was authored with AI coding agents under the owner's direction, with independent second-model reviews across milestones and automated test and security gates.
+Code in this repository was written with AI coding agents under the owner's direction, with second-model reviews and automated test and security gates.
 
 ### Demo data and safety
-The live demo uses a sample profile. Billing is Stripe test mode, so no real charge happens. No user funds are held, and nothing in the build starts a payment or a trade. No API keys or secrets are committed; production secrets live in Cloudflare Worker secrets. Test files contain fake key-shaped strings to test the scrubbers.
+The live demo uses a sample profile. Billing is Stripe test mode. No funds are held and nothing starts a payment or a trade. No keys or secrets are committed; production secrets live in Cloudflare Worker secrets. Test files contain fake key-shaped strings to test the scrubbers.
 
 ### Honest limits (not claimed as verified)
-- **The AI decides and can be wrong.** With an AI route on, the verdict is the model's and nothing overrides it. On the eval's hard subset (49 questions picked because an earlier model failed them) the shipped model was right on 40 (81.6%) with no wrong YES, 3 false NOs, and it adds totals or assumes a currency on ambiguous multi-price questions. Ten foreign-currency questions converted correctly. This is not overall accuracy, the labels are ours, and nothing was run with a real user. Numbers and method: [`tools/afford-eval/COMPARISON.md`](tools/afford-eval/COMPARISON.md). The engine answers only as the fallback, so it is not a safety net behind the AI.
-- **Latency and rate limits:** the AI answer took about 2.4 s (p50) in the eval and the OpenRouter account allows 20 requests per minute per model; a 429 falls back silently to the engine.
-- **Demo AI cost control:** the demo page's AI runs without a plan under a daily cap of 300 requests plus a per-IP limit; when it is spent the demo answers with the engine.
-- **Physical G2 hardware:** not yet tested on physical Even G2 glasses. The ring and the temple press are not tested.
-- **EvenHub Simulator (0.9.5 on WSL):** English, Chinese, Spanish and French lens cards rendered on 576 x 288. Hindi, Arabic and Bengali glyphs were missing in sampled screenshots, WSL PulseAudio returned zero PCM bytes, and the touchpad Save did not fire in the tested simulator flow.
-- **Lens flows:** the spending session, personalise by voice and the demo Speak button passed independent review rounds (personalise after three rounds); the demo Speak button was not reviewed separately. Not tested on glasses.
-- **Lens flows, English only:** session cues, personalise and the two new lens lines (`Or say: dining limit 200 euros`, `Tap: save · Hold: change limit`) work in English only.
-- **Phone and goals:** the phone shows and edits only the first protected goal. A goal added by voice counts in safe to spend but is not listed on the phone. Pausing the only goal leaves no goal on the phone and there is no resume; only the 5-second undo restores it.
-- **Demo Speak button:** it uses the browser's speech service, and the browser may send the audio to its own vendor. Firefox gets a disabled button. One real-voice check on 2026-11-30 (owner, Windows): in one browser the speech service could not be reached (the button showed its network error and typing still worked); in another, "headphones for $150" was heard exactly. No wider speech test.
-- **Real speech:** the app's own voice route (`/v1/stt`) reached its upstream transcriber with a test tone, but real speech was not tested on it (only the demo Speak button above).
-- **Paired timing trial:** latency harness numbers come from desktop browser runs, not a human phone-versus-glasses study.
-- **i18n review:** non-English copy was drafted with AI assistance and has not been checked by native speakers. Some non-English lens reason lines fall back to the verdict word, while action hints and explanations remain English.
-- **Billing mode:** the optional $2/month plan (14-day trial) runs in Stripe **test mode** only (`STRIPE_MODE=test`). Completing the Stripe page, the customer portal and cancellation with a card are not verified.
-- **Exchange connectors:** the live read-only wire formats for Coinbase, Bitpanda and Bybit have unit tests against documented specs and remain flagged for live-account verification (`backend/CONNECTORS.md`).
-- **Public wallet balance:** `/v1/onchain/balance` works on production for all seven networks (checked 2026-11-30 in EUR, USD and GBP). It relies on free public data providers with fallbacks; if all of them refuse, it returns `502 balance_unavailable` rather than a guessed number.
-- **Test suite:** 6 app test files fail on this tree (see [Known failing tests](#known-failing-tests)).
-- **Package:** the packaged Even Hub build is committed: [`store/two-cents-1.0.0.ehpk`](store/two-cents-1.0.0.ehpk) (package `com.twocents.g2`, built with `evenhub pack app.json dist --sdk-ver 0.0.16`). The same build is submitted for review on Even Hub.
-- **Demand:** no user numbers or customer research exist. Similar apps exist; see `docs/research/POCKETCAP_LLM_COMPETITORS.md`. This submission does not claim to be first.
+- **The AI decides and can be wrong.** By owner decision there is no engine veto. Eval (frozen 210 cases, sha256 `5b4d0b5b...`): the old model `gpt-6-luna` had 81.4% raw verdict accuracy and 18 wrong YES. On the 49-case hard subset (cases that model got wrong) the shipped `gpt-6.1-terra` got 44 of 49 (89.8%) after the limits fix, with 0 wrong YES and 0 wrong NO. Remaining misses: multi-price questions ("€12 plus €8 shipping") that the model sums while our label expected CLARIFY, and two spoken prices without a currency. Ten foreign-currency conversions were exact. This is not overall accuracy, the labels are ours, and no real user was involved. Total eval spend was under $1. Details: [`tools/afford-eval/COMPARISON.md`](tools/afford-eval/COMPARISON.md).
+- **Rate limit and fallback:** the OpenRouter account allows 20 requests a minute per model. A 429, timeout or invalid reply falls back silently to the on-device engine, which can answer differently.
+- **What the AI sees:** the demo AI sends your question and the sample budget summary to the Worker, which calls the model. It runs without a plan only while the sample is untouched, under a daily cap of 300 requests and a per-IP limit.
+- **Phone and glasses can differ:** the phone's recheck and wishlist rows use the engine, so they can differ from the AI answer on the lens.
+- **Physical G2 hardware:** not tested. The ring and temple press are not tested.
+- **Simulator (EvenHub 0.9.5 on WSL):** English, Chinese, Spanish and French lens cards rendered; Hindi, Arabic and Bengali glyphs were missing; PulseAudio returned zero PCM bytes; the touchpad Save did not fire in the tested flow. The AI answer card (verdict, up to three wrapped lines, hint) was checked only in the demo lens simulator, not the official one.
+- **Real speech:** spot-checked only. Owner, Windows, 2026-11-30: in one browser the speech service could not be reached (Speak showed its network error, typing worked); in another, "headphones for $150" was heard exactly. The app's own `/v1/stt` route reached its transcriber with a test tone, not real speech. The Speak button may send audio to the browser vendor.
+- **Lens flows:** session, personalise and the Speak button are English only. The phone shows and edits only the first protected goal; a voice-added goal counts in safe to spend but is not listed on the phone.
+- **i18n:** non-English copy was drafted with AI help and not checked by native speakers.
+- **Billing:** Stripe test mode only. Completing the Stripe page, the portal and cancellation are not verified.
+- **Exchange connectors:** Coinbase, Bitpanda and Bybit are tested against documented specs only (`backend/CONNECTORS.md`).
+- **Wallet balances:** `/v1/onchain/balance` worked for all seven networks on 2026-11-30 (EUR, USD, GBP) using free public providers; if all refuse it returns `502 balance_unavailable`.
+- **Even Hub:** submitted, not approved.
+- **Demand:** no user numbers or customer research. Similar apps exist (`docs/research/POCKETCAP_LLM_COMPETITORS.md`). This is not claimed as first.
 
 ---
 
 ## Roadmap
 
 - **Everyday bank accounts.** Next is read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the verdict runs on your real current account. Production access to bank data needs provider review, business verification and a contract, and there was not enough time to complete that within the hackathon week. This build therefore ships with read-only ether.fi and exchange connectors, public wallets on seven networks, and a sample profile.
-- **Reaching everyday users.** Beta testers now, everyday banks next, then publication on Even Hub (`com.twocents.g2`) for every G2 owner.
+- **Reaching everyday users.** Beta testers now, everyday banks next, then approval on Even Hub (`com.twocents.g2`, submitted 2026-11-30) for every G2 owner.
 - **Real-device checks.** Test on physical G2 glasses and the ring, and run the paired phone-versus-glasses timing trial (`docs/research/bench/PAIRED_TRIAL_PROTOCOL.md`). Both are listed as outstanding in `PROJECT_STATUS.md`.
 
 ---
@@ -250,8 +272,8 @@ Things we ran into while building. Each one cites where it was recorded, and eac
 
 | Path | Role | Docs |
 |---|---|---|
-| `pocketcap/` | Even G2 lens shell and phone companion app, deterministic engine, 7-locale i18n, 74 test files | [pocketcap/README.md](pocketcap/README.md) |
-| `backend/` | Cloudflare Worker API (`/v1/*`, `/health`) and static asset host, 16 test files | [backend/README.md](backend/README.md) |
+| `pocketcap/` | Even G2 lens shell and phone companion app, deterministic engine, 7-locale i18n, 85 test files | [pocketcap/README.md](pocketcap/README.md) |
+| `backend/` | Cloudflare Worker API (`/v1/*`, `/health`) and static asset host, 17 test files | [backend/README.md](backend/README.md) |
 | `relay/` | Zero-dependency Vercel serverless relay for ether.fi OAuth and MCP egress | [relay/README.md](relay/README.md) |
 | `docs/` | Brand assets, hackathon brief and Q&A, research notes and design specs | [docs/brand/README.md](docs/brand/README.md) |
 | `ARCHITECTURE.md` | System topology, privacy and egress matrix, module map | [ARCHITECTURE.md](ARCHITECTURE.md) |
