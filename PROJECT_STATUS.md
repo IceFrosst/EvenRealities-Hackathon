@@ -3,8 +3,8 @@
 _Last updated: 2026-11-30_
 
 ## Lens flows (branch `feat/lens-flows`, 2026-11-30, not merged, not deployed)
-- Spending session on the lens, personalise by voice (with a new `POST /v1/personalise` Worker route) and a Speak button on the demo page are built on `feat/lens-flows` (`868f727`).
-- The full state, review results, gate numbers, known limits and next steps are in `PROJECT_STATUS.md` on that branch. Open: the personalise review result, the rest of the browser pass, docs, then the owner decision to merge and deploy.
+- Spending session on the lens, personalise by voice (with a new `POST /v1/personalise` Worker route) and a Speak button on the demo page are built on `feat/lens-flows`.
+- The full state, review results, gate numbers, known limits and next steps are in `PROJECT_STATUS.md` on that branch. Reviews: server route and spending session accepted; personalise (app side) needs work, and its fix card is recorded on the branch. Open: those fixes, the rest of the browser pass, docs, then the owner decision to merge and deploy.
 
 ## Wallet balances on all seven networks (2026-11-30, deployed)
 - Production Worker `f5e24674` (PR #4 and #6) and relay `two-cents-relay` (new pinned `api/egress`). Three consecutive production runs: ethereum, base, arbitrum, avalanche, robinhood, solana and ton all 200 in EUR; spot checks 200 in USD and GBP.
