@@ -1,56 +1,72 @@
-# DoraHacks submission text (updated 2026-11-30)
+# DoraHacks submission text (plain text, updated 2026-11-30)
 
-Copy for the DoraHacks project page. Replace the video link once v4 is uploaded.
+Paste the block below into the DoraHacks project page. Replace the video link once v4 is uploaded.
 
-## Tagline
+```
+Two Cents — "Can I afford this?" on Even G2
+Track 04 — AI Assistants & Work (Claude, ChatGPT, OpenRouter)
 
-Ask your glasses "Can I afford this?" and get YES or NO from your own budget, in one look.
+Even AI can answer a question. It cannot tell you whether you can afford something, because it does not know your balance, bills, payday and goals. Two Cents does.
 
-## Description
+Live demo (G2 lens simulator + phone): https://two-cents-backend.two-cents-backend.workers.dev/#/demo
+Phone companion: https://two-cents-backend.two-cents-backend.workers.dev/#/app
+Repo: https://github.com/IceFrosst/EvenRealities-Hackathon
+Code at the deadline (tag): https://github.com/IceFrosst/EvenRealities-Hackathon/tree/submission-2026-11-29
+.ehpk package on GitHub. The app is submitted to Even Hub (in review).
 
-**Track 04: AI Assistants & Work** (OpenRouter, ChatGPT, Claude)
+The problem
+81% of consumers made an impulse purchase in 2026, and 62% regret some of them (PartnerCentric survey, 1,007 US consumers, March 2026). The decision happens in the seconds before you pay. Budget apps can answer "can I afford this?", but only after you pull out a phone, find the right screen and do the maths against your bills and goals yourself. Nobody does that at the till.
 
-**The problem.** 81% of consumers made an impulse purchase in 2026, and 62% regret some of them (PartnerCentric survey, 1,007 US consumers, March 2026). The decision takes seconds, at the till, with your hands full. Nobody opens a budgeting app in that moment.
+How it works
+Hold the temple or ring and say the purchase: "headphones, 150 euros". The lens answers in three short lines:
 
-**Who it is for.** Anyone who is paid monthly, has bills and a savings goal, and wants a straight answer before they pay.
+NO · €150
+The headphones exceed your €50 safe-to-spend balance.
+Tap: Save for later
 
-**How it works on G2.**
+One tap saves the item for later. After payday the same question becomes a YES:
 
-1. **Ask.** Hold the temple or ring and say "headphones for 150 euros".
-2. **Read.** The lens shows three short lines: `NO · €150`, the reason ("only €50 is safe to spend after bills and goals") and the next step.
-3. **Act.** One tap saves a NO for later. After payday, ask again and it can turn into a YES.
+YES · €150
+It fits your safe-to-spend balance and electronics limit, leaving €100 until payday.
 
-Also on the lens: foreign prices converted at live rates (`NO · $150 ≈ €137.69`), a spending budget for tonight ("tonight, fifty euros", then "drinks, twelve"), and setup changes by voice ("dining limit 200 euros", tap to apply, 5 seconds to undo).
+The AI decides, and the phone is the safety net:
+One AI call decides the answer in about 2 seconds (GPT-6.1 Terra through OpenRouter). It sees a short budget summary: money safe to spend until payday, bills, savings goals and your own limits. It never sees raw transactions or account details.
+If the AI is offline or slow, an engine on the phone answers instead, so you always get an answer.
+We tested it: 210 fixed test cases, and on the 49 hardest ones the model got 44 right with zero wrong YES answers. The cases and results are in the repo.
 
-**Under the hood.**
+Key features
+Voice or typed purchase check: YES / NO / CLARIFY with the reason, on a 576×288 lens card
+Foreign prices converted at live rates: "headphones for $150" shows NO · $150 ≈ €137.69
+Read and write: one tap to Save for later, recheck after payday, cash logging with confirm and undo
+A budget for tonight: say "tonight, fifty euros", then "drinks, twelve", and the lens tracks what is left
+Change your setup by voice: "dining limit 200 euros", tap to apply, 5 seconds to undo
+Voice works in the browser demo: press Speak and say the purchase
+Phone companion: safe-to-spend, payday, bills, goals, category limits, 7-day spending
+Read-only AI chat about your own budget, with per-session consent
+Two AI modes: Two Cents Plan (Stripe test mode, 14-day trial) or your own OpenAI / Anthropic / OpenRouter key
+Read-only money sources: wallets on seven networks including TON, ether.fi, plus Coinbase, Bitpanda and Bybit connectors
+Seven languages for the purchase check: English, Chinese, Hindi, Spanish, Arabic, French, Bengali
+Privacy: data encrypted on the device, raw transactions and account credentials never sent to an AI, backend stateless with no prompt logging
 
-- One AI call decides the answer (GPT-6.1 Terra through OpenRouter, about 2 seconds). It sees a bounded budget summary: money safe to spend, bills, goals and your own limits.
-- If the AI is unavailable, an engine on the phone answers instead, so there is always an answer.
-- Or bring your own key: ChatGPT (OpenAI), Claude (Anthropic) or OpenRouter.
-- Tested on 210 frozen cases. On the 49 hardest, the shipped model got 44 right with zero wrong YES answers. The method and every result are in the repo.
-- Read-only by design: wallets on seven networks including TON, plus ether.fi, Bitpanda, Coinbase and Bybit. It never holds funds, never pays and never trades.
-- Private: data is encrypted on the phone, AI chat and voice ask for consent, and account keys never reach an AI.
-- 4,400+ automated tests across the app and the Worker.
+Tech stack
+Even Hub SDK (@evenrealities/even_hub_sdk), TypeScript, Vite
+Cloudflare Worker backend (/v1/afford, /v1/personalise, /v1/chat, /v1/stt, /v1/fx/rates), Vercel relay for ether.fi
+OpenRouter, OpenAI and Anthropic APIs; Stripe (test mode)
+2 runtime dependencies in the app, 0 in the backend; 102 Vitest test files with over 4,400 tests, plus Playwright desktop/mobile walkthroughs
 
-**Try it now (no account).** Live G2 lens simulator next to the phone app: https://two-cents-backend.two-cents-backend.workers.dev/#/demo
+Hackathon requirements
+Prior work: none. Everything was built after Nov 23, 2026.
+Deadline: the code at the deadline is the git tag submission-2026-11-29. Work added after it (the AI-first answer, currency conversion, the budget for tonight, voice setup changes and the model test) is listed at the top of the README, so either version can be scored.
+AI-assisted coding: code was written with multi-framework AI coding agents under my direction, with second-model reviews and automated test gates.
+Money safety: read-only. Two Cents never holds funds, moves money or trades. Billing is Stripe test mode only.
+Not financial advice.
+Honest limits: tested in the Even Hub simulator and browser, not yet on physical G2 hardware. The AI can be wrong. Coinbase, Bitpanda and Bybit connectors are unit-tested against the documented formats, not yet against live accounts.
+Licence: AGPL-3.0-only.
 
-**Status.** The beta is live. The app is submitted to Even Hub (in review). Next: read-only connections to everyday banks such as Revolut and Swedbank through open banking.
+Roadmap
+Where we are: the beta is live, and the app is submitted to Even Hub (in review).
+What is next: everyday bank accounts. Read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the answer runs on your real current account. Production access to bank data needs provider review, business verification and a contract, which did not fit in the hackathon week.
 
-**Honest limits.** Built and tested in the simulator; not yet tested on physical G2 glasses. Billing runs in Stripe test mode. The AI can be wrong; the README lists every limit.
-
-**Deadline note.** The code at the deadline is the git tag `submission-2026-11-29`. Work after the deadline (the AI-first answer, voice flows, currency conversion, the model test) is listed at the top of the README, so you can score either version.
-
-## Links
-
-- Repo: https://github.com/IceFrosst/EvenRealities-Hackathon
-- Code at the deadline: https://github.com/IceFrosst/EvenRealities-Hackathon/tree/submission-2026-11-29
-- Live demo: https://two-cents-backend.two-cents-backend.workers.dev/#/demo
-- Demo video: https://www.youtube.com/watch?v=t4N-QNBCcrQ (replace with the v4 link after upload)
-
-## Feature requests for Even Hub (optional field, up to 5)
-
-1. Simulator touchpad click: in our flow a click reached the bridge but did not trigger the tap action.
-2. Simulator microphone on Linux and WSL: no audio arrived, so voice could not be tested end to end. A documented setup would help.
-3. Simulator fonts: Hindi, Arabic and Bengali glyphs did not render at 576 x 288.
-4. Simulator ring and temple input: there is no way to simulate the R1 ring or a temple press.
-5. Wake word to open an app: apps are foreground-only, so you must open the app before asking. A spoken trigger would make the checkout moment fully hands-free.
+Feature request
+A wake word: let an app launch when it hears a trigger word said by the owner of the glasses, so the checkout moment is fully hands-free.
+```
