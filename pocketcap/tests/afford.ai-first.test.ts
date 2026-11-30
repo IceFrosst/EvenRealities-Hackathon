@@ -5,6 +5,7 @@ import { MAX_LINE_DISPLAY_UNITS, MAX_TEXT_CONTAINER_BYTES } from '../src/shell/c
 import { BffClientError, createAffordClient } from '../src/bff/index.ts';
 import { validateAffordReplyClient, buildAffordContext } from '../src/app/afford.ts';
 import { SYNTHETIC_SESSION_SNAPSHOT as snapshot } from '../src/engine/index.ts';
+import { SyntheticSessionState } from '../src/shell/sessionState.ts';
 import { utf8ByteLength } from '@evenrealities/even_hub_sdk';
 
 const reply = (over: Record<string, unknown> = {}) => ({
@@ -12,11 +13,12 @@ const reply = (over: Record<string, unknown> = {}) => ({
   parsedAmountMinor: 15000, itemLabel: 'headphones', quotedPrice: null as string | null, ...over,
 });
 
-async function setup(client: (r: any, s: AbortSignal) => Promise<any>, opts: { consent?: boolean; demo?: 'openrouter' | null; timeoutMs?: number; credential?: boolean } = {}) {
+async function setup(client: (r: any, s: AbortSignal, hosted: boolean) => Promise<any>, opts: { consent?: boolean; demo?: 'openrouter' | null; timeoutMs?: number; credential?: boolean; state?: SyntheticSessionState } = {}) {
   const controller = new PocketCapShellController({ adapter: new BrowserHarnessBridgeAdapter() });
   const interpret = vi.fn(async () => { throw Error('interpret must not run on the AI path'); });
   const explain = vi.fn(async () => { throw Error('explain must not run'); });
   const session = new PocketCapCheckoutSession(controller, {
+    ...(opts.state ? { sharedState: opts.state } : {}),
     interpret: { client: interpret as never, credential: () => (opts.credential === false ? null : { provider: 'openai' }), enabled: true },
     explain: { client: { explain } as never, route: 'openai' },
     afford: { client, note: () => '', ...(opts.demo !== undefined ? { demoSample: () => opts.demo ?? null } : {}), ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) },
@@ -137,11 +139,80 @@ describe('demo page: hosted AI on sample data without consent or key', () => {
     expect(client.mock.calls[0]![0]).toMatchObject({ provider: 'openrouter', context: { source: 'sample' } });
     expect(v.aiAnswer).toMatchObject({ hosted: true });
   });
+  it('the hosted target is used even with an own key saved and consent off (own key never rides along)', async () => {
+    const client = vi.fn(async (_r: any, _s?: AbortSignal, _h?: boolean) => reply());
+    const { session } = await setup(client, { consent: false, demo: 'openrouter', credential: true });
+    const v = await session.submitTranscript('Headphones for 150 euros', 'fixture');
+    expect(client.mock.calls[0]![0].provider).toBe('openrouter');
+    expect(client.mock.calls[0]![2]).toBe(true);
+    expect(v.aiAnswer).toMatchObject({ hosted: true });
+  });
+  it('an edited setup (phone edit / voice change / restored) needs the consent, even on the demo page', async () => {
+    const state = new SyntheticSessionState();
+    const client = vi.fn(async (_r: any, _s?: AbortSignal, _h?: boolean) => reply());
+    const { session } = await setup(client, { consent: false, demo: 'openrouter', credential: true, state });
+    await session.submitTranscript('Headphones for 150 euros');
+    expect(client).toHaveBeenCalledTimes(1); // untouched sample: demo AI
+    // scenario chips are not edits
+    state.applySyntheticChange('ADD_BANK_DEPOSIT'); state.applySyntheticChange('GO_STALE'); state.applySyntheticChange('RESET');
+    await session.submitTranscript('Headphones for 151 euros');
+    expect(client).toHaveBeenCalledTimes(2);
+    const setupNow = structuredClone(state.getSetup()) as any;
+    setupNow.recurringBills = setupNow.recurringBills.map((b: any, i: number) => (i === 0 ? { ...b, label: 'My landlord' } : b));
+    expect(state.replaceSetup(setupNow).ok).toBe(true);
+    const v = await session.submitTranscript('Headphones for 152 euros');
+    expect(client).toHaveBeenCalledTimes(2); // nothing sent without consent
+    expect(v.aiAnswer).toBeNull();
+    session.setPurchaseConsent(true, false);
+    await session.submitTranscript('Headphones for 153 euros');
+    expect(client).toHaveBeenCalledTimes(3);
+  });
   it('is off when the route says so', async () => {
     const client = vi.fn(async (_r: any, _s?: AbortSignal) => reply());
     const { session } = await setup(client, { consent: false, demo: null, credential: false });
     await session.submitTranscript('Headphones for 150 euros');
     expect(client).not.toHaveBeenCalled();
+  });
+});
+
+describe('review fixes', () => {
+  it('a failed call is never followed by a second AI call when the state moves meanwhile', async () => {
+    const state = new SyntheticSessionState();
+    let rejectIt!: (e: unknown) => void;
+    const client = vi.fn(() => new Promise<any>((_res, rej) => { rejectIt = rej; }));
+    const { session } = await setup(client as never, { state });
+    const p = session.submitTranscript('Headphones for 150 euros');
+    await Promise.resolve(); await Promise.resolve();
+    state.applySyntheticChange('ADD_BANK_DEPOSIT');
+    rejectIt(new BffClientError('afford', 502));
+    const v = await p;
+    expect(client).toHaveBeenCalledTimes(1);
+    expect(v.result).toMatchObject({ amountCents: 15000 });
+  });
+  it('the same question asked again with a different AI amount shows no CONFLICT', async () => {
+    const client = vi.fn(async (_r: any, _s?: AbortSignal) => reply());
+    const { session } = await setup(client);
+    await session.submitTranscript('Headphones for 150 euros'); await session.save();
+    client.mockImplementationOnce(async () => reply({ parsedAmountMinor: 14900, lensLine: 'NO · €149' }));
+    let v = await session.submitTranscript('Headphones for 150 euros');
+    v = await session.save();
+    expect(v.saveStatus).not.toBe('CONFLICT');
+    expect(['SAVED', 'DUPLICATE']).toContain(v.saveStatus);
+  });
+  it('the BFF client sends key headers only to the chosen target', async () => {
+    const ctx = buildAffordContext(snapshot, '2026-11-24T18:05:00Z', false, '');
+    const req = { version: 1 as const, provider: 'openrouter', question: 'x', locale: 'en', context: ctx };
+    const post = vi.fn(async (_p: string, _b: any) => ({ status: 200, body: reply() }));
+    const cred = () => ({ provider: 'openrouter' as const, key: 'sk-or-secret' });
+    const c = createAffordClient({ post } as never, cred as never, () => true);
+    await c(req, new AbortController().signal, true);
+    expect(post.mock.calls[0]![1].headers).toBeUndefined();
+    await c(req, new AbortController().signal, false);
+    expect(Object.keys(post.mock.calls[1]![1].headers)).toEqual(['x-user-ai-provider', 'x-user-ai-key']);
+    const none = createAffordClient({ post } as never, () => null, () => true);
+    await expect(none(req, new AbortController().signal, false)).rejects.toThrow();
+    const noHosted = createAffordClient({ post } as never, cred as never, () => false);
+    await expect(noHosted(req, new AbortController().signal, true)).rejects.toThrow();
   });
 });
 
@@ -196,12 +267,20 @@ describe('client reply validation', () => {
     const { quotedPrice: _q, ...without } = reply();
     for (const bad of [without, reply({ quotedPrice: 'x'.repeat(25) }), reply({ quotedPrice: 5 }), reply({ extra: 1 }), reply({ explanation: 'bearer abcdefgh' }), reply({ parsedAmountMinor: 0 }), reply({ parsedAmountMinor: 1.5 })]) expect(validateAffordReplyClient(bad)).toBeNull();
   });
+  // The same table runs against the Worker's validateAffordReply (backend/test/afford.test.ts): both must agree.
+  it.each([
+    ['valid', {}, true], ['newline in explanation', { explanation: 'a\nb' }, false], ['tab in lensLine', { lensLine: 'NO\t€5' }, false],
+    ['empty itemLabel', { itemLabel: '' }, false], ['blank itemLabel', { itemLabel: '  ' }, false], ['null itemLabel', { itemLabel: null }, true],
+    ['newline in itemLabel', { itemLabel: 'a\nb' }, false], ['tab in quotedPrice', { quotedPrice: '$1\t' }, false], ['blank explanation', { explanation: ' ' }, false],
+  ] as Array<[string, Record<string, unknown>, boolean]>)('shared reply rule: %s', (_n, over, ok) => {
+    expect(validateAffordReplyClient(reply(over)) !== null).toBe(ok);
+  });
   it('the BFF client rejects a reply without quotedPrice and passes the valid one', async () => {
     const ctx = buildAffordContext(snapshot, '2026-11-24T18:05:00Z', false, '');
     const req = { version: 1 as const, provider: 'openrouter', question: 'x', locale: 'en', context: ctx };
     const bad = createAffordClient({ post: async () => ({ status: 200, body: { ...reply(), quotedPrice: undefined } }) }, () => null, () => true);
-    await expect(bad(req, new AbortController().signal)).rejects.toThrow();
+    await expect(bad(req, new AbortController().signal, true)).rejects.toThrow();
     const good = createAffordClient({ post: async () => ({ status: 200, body: reply() }) }, () => null, () => true);
-    await expect(good(req, new AbortController().signal)).resolves.toMatchObject({ verdict: 'NO' });
+    await expect(good(req, new AbortController().signal, true)).resolves.toMatchObject({ verdict: 'NO' });
   });
 });

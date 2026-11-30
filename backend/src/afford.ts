@@ -4,6 +4,25 @@ import type { FxRates } from './fx.ts';
 import { ANTHROPIC_MODEL, ANTHROPIC_URL, ANTHROPIC_VERSION, OPENROUTER_REFERER, OPENROUTER_TITLE, OPENROUTER_URL, extractAnthropicText, extractOpenRouterText, mapUpstreamStatus, type UserAi } from './byok.ts';
 import { readCapped } from './limits.ts';
 export const AFFORD_BODY_BYTES = 16384;
+/** Ends before the app's own 8 s budget, so a reply the app has already given up on is never paid for. */
+export const AFFORD_UPSTREAM_TIMEOUT_MS = 7500;
+/**
+ * The only names the built-in SAMPLE profile uses (bills, goals, limit categories). The no-plan demo branch accepts nothing else;
+ * a test keeps this equal to the app's sample fixture.
+ */
+export const AFFORD_SAMPLE_NAMES = {
+  bills: ['Synthetic Fiber Internet', 'Synthetic Monthly Rent', 'Suggested Streaming Renewal'],
+  goals: ['Laptop'],
+  limits: ['groceries', 'dining', 'discretionary', 'electronics'],
+} as const;
+/** True when the request carries nothing but the built-in sample profile's names and no free-text note. */
+export function isSampleProfile(r: AffordRequest): boolean {
+  const c = r.context;
+  return c.spendingNote === ''
+    && c.upcomingBills.every(b => (AFFORD_SAMPLE_NAMES.bills as readonly string[]).includes(b.name))
+    && c.goals.every(g => (AFFORD_SAMPLE_NAMES.goals as readonly string[]).includes(g.name))
+    && c.limits.every(l => (AFFORD_SAMPLE_NAMES.limits as readonly string[]).includes(l.category));
+}
 export interface AffordRequest {
   version: 1; provider: UserAi['provider']; question: string; locale: string;
   context: { homeCurrency: 'EUR'|'USD'|'GBP'; source: 'live'|'sample'; safeToSpendMinor: number; dailyAllowanceMinor: number; daysUntilPayday: number; paydayDate: string|null;
@@ -20,6 +39,14 @@ function obj(v: unknown, keys: string[]): Record<string, unknown> {
   return o;
 }
 function text(v: unknown, max = 120): void { if (typeof v !== 'string' || v.length > max || /[\u0000-\u0008\u000b-\u001f]/.test(v) || secret.test(v)) throw Error(); }
+/**
+ * ONE reply-text rule, mirrored by the app (pocketcap validateAffordReplyClient, same table in both test suites): a string within
+ * the bound, no control character at all (newline and tab included), not blank, and no secret/PII look-alike.
+ */
+function replyText(v: unknown, max: number, nullable = false): void {
+  if (v === null && nullable) return;
+  if (typeof v !== 'string' || v.length > max || /[\u0000-\u001f\u007f]/.test(v) || !v.trim() || secret.test(v)) throw Error();
+}
 function money(v: unknown): void { if (!Number.isSafeInteger(v) || Math.abs(v as number) > 1e12) throw Error(); }
 function date(v: unknown): void { if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v)) || new Date(v).toISOString().slice(0,10) !== v) throw Error(); }
 function rows(v: unknown, max: number, keys: string[], check: (o: Record<string, unknown>) => void): void { if (!Array.isArray(v) || v.length > max) throw Error(); for (const row of v) check(obj(row, keys)); }
@@ -45,10 +72,7 @@ export function validateAffordReply(v:unknown): AffordReply|null {
   try {
     const r=obj(v,['version','verdict','lensLine','explanation','parsedAmountMinor','itemLabel','quotedPrice']);
     if(r.version!==1||!['YES','NO','CLARIFY'].includes(r.verdict as string))throw Error();
-    text(r.lensLine,42);text(r.explanation,280);
-    if(!(r.lensLine as string).trim()||!(r.explanation as string).trim())throw Error();
-    if(r.itemLabel!==null)text(r.itemLabel,60);
-    if(r.quotedPrice!==null){text(r.quotedPrice,24);if(!(r.quotedPrice as string).trim())throw Error();}
+    replyText(r.lensLine,42);replyText(r.explanation,280);replyText(r.itemLabel,60,true);replyText(r.quotedPrice,24,true);
     if(r.parsedAmountMinor!==null){money(r.parsedAmountMinor);if((r.parsedAmountMinor as number)<=0)throw Error();}
     return v as AffordReply;
   }catch{return null;}
@@ -99,7 +123,7 @@ export async function affordUpstream(r:AffordRequest,ai:UserAi,userKey=true,fx:A
   let body:unknown={model:MODEL,input:messages,max_output_tokens:500,store:false};
   if(ai.provider==='anthropic'){url=ANTHROPIC_URL;headers['x-api-key']=ai.key;headers['anthropic-version']=ANTHROPIC_VERSION;body={model:ANTHROPIC_MODEL,system,messages:messages.slice(1),max_tokens:500,thinking:{type:'disabled'}};}
   else {headers.authorization=`Bearer ${ai.key}`;if(ai.provider==='openrouter'){url=OPENROUTER_URL;headers['http-referer']=OPENROUTER_REFERER;headers['x-title']=OPENROUTER_TITLE;body={model:OPENROUTER_AFFORD_MODEL,messages,max_tokens:500,stream:false,reasoning:OPENROUTER_REASONING};}}
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),AFFORD_UPSTREAM_TIMEOUT_MS);
   try {
     const res=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'manual',signal:controller.signal});
     if(!res.ok){await res.body?.cancel();const e=userKey?mapUpstreamStatus(res.status):{status:502,error:'upstream_error'};return {status:e.status,body:{error:e.error}};}
@@ -109,6 +133,8 @@ export async function affordUpstream(r:AffordRequest,ai:UserAi,userKey=true,fx:A
     if(typeof out!=='string'||out.length>2000)throw Error();
     // The model decides. Only the strict reply schema (and the secret/PII scan inside it) gates what the app shows.
     const reply=validateAffordReply(extractAffordJson(out));if(!reply)throw Error();
+    // A converted price needs the rates the server gave the model; without them the model invented a rate: not an answer.
+    if(reply.quotedPrice!==null&&fx===null)throw Error();
     return {status:200,body:reply};
   }catch{return {status:controller.signal.aborted?504:502,body:{error:controller.signal.aborted?'upstream_timeout':'upstream_error'}};}
   finally{clearTimeout(timer);}

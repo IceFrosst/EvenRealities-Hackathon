@@ -246,11 +246,12 @@ export function createFetchTransport(baseUrl: string, fetchImpl: FetchLike): Bff
 }
 
 export function createAffordClient(transport: BffTransport, credential: () => ByokCredential|null, allowHosted: () => boolean) {
-  return async (request: {version:1;provider:string;question:string;locale:string;context:import('../app/afford.ts').AffordContext}, signal: AbortSignal): Promise<import('../app/afford.ts').AffordReply> => {
+  return async (request: {version:1;provider:string;question:string;locale:string;context:import('../app/afford.ts').AffordContext}, signal: AbortSignal, hosted: boolean): Promise<import('../app/afford.ts').AffordReply> => {
     const texts = [request.question, request.locale, request.context.spendingNote, ...request.context.upcomingBills.map(r=>r.name), ...request.context.goals.map(r=>r.name), ...request.context.limits.map(r=>r.category)];
     if(texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) throw new BffClientError('sensitive afford text',0);
-    const c=credential();
-    if(!c&&!allowHosted())throw new BffClientError('no credential',0);
+    // The key goes only to the chosen target: hosted sends no x-user-ai-* headers; own-key needs the saved key.
+    const c=hosted?null:credential();
+    if(hosted?!allowHosted():!c)throw new BffClientError('no credential',0);
     if(new TextEncoder().encode(JSON.stringify(request)).length>16384)throw new BffClientError('afford payload too large',0);
     const res=await transport.post('/v1/afford',{json:request,...(c?{headers:{[BFF_USER_PROVIDER_HEADER]:BYOK_HEADER_PROVIDER[c.provider],[BFF_USER_KEY_HEADER]:c.key}}:{})},signal);
     const r=res.status===200?validateAffordReplyClient(res.body):null;

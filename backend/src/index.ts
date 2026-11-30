@@ -1,4 +1,4 @@
-import { AFFORD_BODY_BYTES, validateAfford, affordUpstream, fxForModel, mentionsForeignCurrency, type AffordFx } from './afford.ts';
+import { AFFORD_BODY_BYTES, isSampleProfile, validateAfford, affordUpstream, fxForModel, mentionsForeignCurrency, type AffordFx } from './afford.ts';
 import { parseWalletRequest, walletBalance } from './onchain.ts';
 import { CHAT_BODY_BYTES, validateChat, chatUpstream } from './chat.ts';
 import {
@@ -865,9 +865,12 @@ async function handleAfford(request: Request, env: Env, cors: Record<string, str
     const blocked = await byokGate(request, env, cors);
     if (blocked) return blocked;
   } else {
-    if (parsed.context.source === 'sample') {
-      // Public demo page: sample data only (no personal data), so no plan or key is needed. Bounded by the per-IP limiter
-      // (gate above) and its own daily counter, separate from the plan-funded one. Live data never takes this branch.
+    if (parsed.context.source === 'sample' && isSampleProfile(parsed)) {
+      // Public demo page: no plan or key. `source` is only what the client claims, so this branch is unauthenticated and is
+      // bounded by the per-IP limiter (gate above), its own daily counter (DEMO_AI_DAILY_CAP, separate from the plan-funded
+      // one) and the sample allowlist: a request that claims 'sample' but carries anything but the built-in sample profile's names
+      // and an empty note takes the plan route below instead (402 plan_required without a plan). A plan user on the untouched
+      // sample also uses this demo counter (not the plan counter).
       const capped = await dailyCap(env, cors, 'demo');
       if (capped) return capped;
     } else {

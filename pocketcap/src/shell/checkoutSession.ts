@@ -321,6 +321,8 @@ export interface CheckoutStateSource {
    * this device: the facts (spendable before/after) are derived from that balance.
    */
   hasLiveBalance?(): boolean;
+  /** True once the setup was edited or restored (no longer the untouched built-in sample). */
+  hasEditedSetup?(): boolean;
 }
 
 /** Standalone M3 state: own snapshot, own wishlist, +€200 cash / stale / reset controls. */
@@ -340,6 +342,9 @@ class LocalCheckoutState implements CheckoutStateSource {
     this.clockMs = this.baseClockMs;
   }
 
+  hasEditedSetup(): boolean {
+    return false; // the standalone state has no setup edits
+  }
   snapshot(): BudgetSnapshot {
     return this.current;
   }
@@ -442,6 +447,9 @@ class SharedCheckoutState implements CheckoutStateSource {
   hasLiveBalance(): boolean {
     return this.shared.hasLiveBalance();
   }
+  hasEditedSetup(): boolean {
+    return this.shared.hasEditedSetup();
+  }
 }
 
 export interface CheckoutSessionOptions {
@@ -457,7 +465,7 @@ export interface CheckoutSessionOptions {
   /** BYOK interpretation (default: none, always the local parser). */
   readonly interpret?: CheckoutInterpretConfig;
   readonly afford?: {
-    client: (request: {version:1;provider:string;question:string;locale:string;context:AffordContext}, signal:AbortSignal)=>Promise<AffordReply>;
+    client: (request: {version:1;provider:string;question:string;locale:string;context:AffordContext}, signal:AbortSignal, hosted:boolean)=>Promise<AffordReply>;
     note:()=>string;
     /**
      * Demo page only: the hosted AI answers SAMPLE data without a plan, a key or the purchase-consent step (no personal data
@@ -995,11 +1003,17 @@ export class PocketCapCheckoutSession {
       this.emit();
       const reply = await this.askAfford(text, locale, target);
       if (mySubmit !== this.submitSeq) return this.getView(); // a newer check started meanwhile
-      if (keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech); // the numbers moved: ask again
+      // The numbers moved: ask again only when the first reply was valid (never a second call after a failure).
+      if (reply !== null && keyBefore !== this.stateKey()) return this.submitTranscript(text, source, speech);
       if (reply !== null) {
         outcome = this.aiOutcome(reply, { requestId, locale, text, target });
       } else {
         fellBack = true;
+        if (keyBefore !== this.stateKey()) {
+          requestId = requestIdFor();
+          input = { transcript: text, requestId, nowIso: this.nowIso(), locale };
+          keyBefore = this.stateKey();
+        }
         outcome = runCheckout(this.snapshot, input);
         interpretation = { provider: target.provider, mode: 'LOCAL_FALLBACK', ...(target.hosted ? { hosted: true } : {}) };
       }
@@ -1029,7 +1043,7 @@ export class PocketCapCheckoutSession {
     this.presentedCard = null;
     // An AI answer carries its own explanation, and an on-device fallback after a failed AI call makes no second AI call.
     const explainProvider = outcome.ai || fellBack ? null : this.planExplanation(outcome, this.shownSeq);
-    const existing = this.savedByRequest.get(requestId);
+    const existing = this.savedByRequest.get(outcome.requestId);
     if (existing && outcome.decision === 'NO') {
       this.savedItem = this.state.listWishlist().find((i) => i.itemId === existing) ?? null;
       this.saveStatus = 'DUPLICATE';
@@ -1087,14 +1101,16 @@ export class PocketCapCheckoutSession {
 
   /**
    * Where the deciding AI call goes for this check, or null for the on-device path. Requires an AI route AND either the
-   * purchase consent (budget numbers leave the phone) or the demo page on sample data (nothing personal leaves). Fixture
+   * purchase consent (budget numbers leave the phone) or the demo page on the untouched built-in sample (an edited or restored setup needs the consent). Fixture
    * phrases stay on the device, except on the demo page where they are the point of the demo.
    */
   private affordTarget(source: 'typed' | 'fixture' | 'speech', text: string): AffordTarget | null {
     const cfg = this.affordConfig;
     if (!cfg || scrubAffordText(text, 2000) !== text) return null;
     const live = this.state.hasLiveBalance?.() ?? false;
-    const demo = live ? null : (cfg.demoSample?.() ?? null);
+    // Demo AI without consent only on the UNTOUCHED built-in sample: an edited or restored setup needs the consent like the plan route.
+    const edited = this.state.hasEditedSetup?.() ?? true;
+    const demo = live || edited ? null : (cfg.demoSample?.() ?? null);
     const key = this.byokProvider();
     if (key !== null && this.purchaseConsent && source !== 'fixture') return { provider: key.provider, hosted: key.hosted === true };
     if (demo !== null) return { provider: demo, hosted: true };
@@ -1112,7 +1128,7 @@ export class PocketCapCheckoutSession {
       if (texts.some(t=>scrubAffordText(t, Number.MAX_SAFE_INTEGER)!==t)) return null;
       const context = buildAffordContext(this.snapshot, this.nowIso(), this.state.hasLiveBalance?.() ?? false, this.purchaseNote ? cfg.note() : '');
       const raw = await Promise.race([
-        cfg.client({version:1,provider:target.provider==='claude'?'anthropic':target.provider,question:scrubAffordText(text,2000),locale,context},ac.signal),
+        cfg.client({version:1,provider:target.provider==='claude'?'anthropic':target.provider,question:scrubAffordText(text,2000),locale,context},ac.signal,target.hosted),
         new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(new Error('timeout')),{once:true})),
       ]);
       return validateAffordReplyClient(raw);
@@ -1133,6 +1149,9 @@ export class PocketCapCheckoutSession {
     ctx: { readonly requestId: string; readonly locale: SupportedLocale; readonly text: string; readonly target: AffordTarget; readonly categoryId?: string },
   ): CheckoutOutcome {
     const snap = this.snapshot;
+    // The model is not deterministic: the amount is part of the request id (and so of the wishlist idempotency key), so asking
+    // the same question again with a different amount saves a separate item and never collides (CONFLICT) with the first.
+    const rid = reply.parsedAmountMinor === null ? ctx.requestId : `${ctx.requestId}:a${reply.parsedAmountMinor}`;
     const ai: AiAnswer = {
       provider: ctx.target.provider,
       hosted: ctx.target.hosted,
@@ -1143,7 +1162,7 @@ export class PocketCapCheckoutSession {
     };
     const base = {
       schemaVersion: '1' as const,
-      requestId: ctx.requestId,
+      requestId: rid,
       decision: reply.verdict,
       snapshotId: snap.snapshotId,
       snapshotFingerprint: snapshotFingerprint(snap),
@@ -1161,7 +1180,7 @@ export class PocketCapCheckoutSession {
       }
       const intent = validatePurchaseIntent({
         schemaVersion: '1',
-        intentId: ctx.requestId,
+        intentId: rid,
         amountCents: reply.parsedAmountMinor,
         currency: snapshotCurrency(snap),
         categoryId,

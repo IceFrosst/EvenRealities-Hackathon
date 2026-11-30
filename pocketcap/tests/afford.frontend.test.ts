@@ -15,7 +15,7 @@ describe('afford frontend boundary',()=>{
    expect(path).toBe('/v1/afford');expect(payload.headers?.['x-user-ai-key']).toBe('test-key');
    return {status:200,body:{version:1,verdict:'YES'}};
   }},()=>({provider:'openai',key:'test-key'}),()=>false);
-  await expect(client({version:1,provider:'openai',question:'€20',locale:'en',context:buildAffordContext(snapshot,'2026-11-24T18:05:00Z',false,'')},new AbortController().signal)).rejects.toThrow();
+  await expect(client({version:1,provider:'openai',question:'€20',locale:'en',context:buildAffordContext(snapshot,'2026-11-24T18:05:00Z',false,'')},new AbortController().signal,false)).rejects.toThrow();
  });
 });
 
@@ -47,7 +47,7 @@ it.each(['0x'+'a'.repeat(40),'EQ'+'a'.repeat(46),'0:'+'a'.repeat(64),'7'+'a'.rep
  if(field==='bill')context.upcomingBills=[{name:address,dueDate:'2026-12-01',amountMinor:1}];
  if(field==='goal')context.goals=[{name:address,targetMinor:1,savedMinor:0}];
  if(field==='limit')context.limits=[{category:address,remainingMinor:1,period:'month'}];
- await expect(client({version:1,provider:'openai',question:field==='question'?address:'€5',locale:'en',context},new AbortController().signal)).rejects.toThrow();
+ await expect(client({version:1,provider:'openai',question:field==='question'?address:'€5',locale:'en',context},new AbortController().signal,false)).rejects.toThrow();
  } expect(post).not.toHaveBeenCalled();
  expect(scrubAffordText('coffee groceries savings',2000)).toBe('coffee groceries savings');
 });

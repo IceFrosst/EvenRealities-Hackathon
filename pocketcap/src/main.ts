@@ -1071,7 +1071,7 @@ async function boot(root: HTMLElement): Promise<void> {
   });
   const explainClient = createExplainClient(transport, () => byokCred);
   // Demo page (browser harness, #/demo): the hosted AI answers SAMPLE data without a plan, a key or the purchase consent step
-  // (no personal data leaves; the Worker bounds it with its own daily counter). The phone app and connected data never use it.
+  // (only the untouched built-in sample: an edited or restored setup needs the consent; the Worker bounds it with its own daily counter). The phone app and connected data never use it.
   const demoSampleAi = (): 'openai' | 'openrouter' | null =>
     resolveAppMode({
       search: window.location.search,

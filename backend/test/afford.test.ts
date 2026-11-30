@@ -1,5 +1,6 @@
 import { describe,it,expect,vi,afterEach } from 'vitest';
-import { validateAfford, validateAffordReply, extractAffordJson, fxForModel, mentionsForeignCurrency, AFFORD_SYSTEM_PROMPT, type AffordRequest, type AffordReply } from '../src/afford.ts';
+import { SYNTHETIC_SESSION_SNAPSHOT as appSample } from '../../pocketcap/src/engine/index.ts';
+import { AFFORD_SAMPLE_NAMES, isSampleProfile, validateAfford, validateAffordReply, extractAffordJson, fxForModel, mentionsForeignCurrency, AFFORD_SYSTEM_PROMPT, type AffordRequest, type AffordReply } from '../src/afford.ts';
 import { OPENROUTER_AFFORD_MODEL, OPENROUTER_MODEL } from '../src/shared/providers.mjs';
 const request:AffordRequest={version:1,provider:'openrouter',question:'Can I buy coffee for €5?',locale:'en',context:{homeCurrency:'EUR',source:'sample',safeToSpendMinor:1000,dailyAllowanceMinor:100,daysUntilPayday:5,paydayDate:'2026-07-01',upcomingBills:[],goals:[],limits:[],spendingNote:''}};
 const reply:AffordReply={version:1,verdict:'YES',lensLine:'Within budget',explanation:'This fits your available budget.',parsedAmountMinor:500,itemLabel:'coffee',quotedPrice:null};
@@ -100,6 +101,25 @@ describe('FX in the model context',()=>{
   expect(JSON.parse(JSON.parse(String(call2[1]?.body)).messages[1].content).exchangeRates).toBeNull();
  });
 });
+ 
+// The same table runs against the app's validateAffordReplyClient (pocketcap/tests/afford.ai-first.test.ts): both must agree.
+describe('shared reply rule',()=>{
+ const base=reply as unknown as Record<string,unknown>;
+ const table:[string,Record<string,unknown>,boolean][]=[
+  ['valid',{},true],['newline in explanation',{explanation:'a\nb'},false],['tab in lensLine',{lensLine:'NO\t€5'},false],
+  ['empty itemLabel',{itemLabel:''},false],['blank itemLabel',{itemLabel:'  '},false],['null itemLabel',{itemLabel:null},true],
+  ['newline in itemLabel',{itemLabel:'a\nb'},false],['tab in quotedPrice',{quotedPrice:'$1\t'},false],['blank explanation',{explanation:' '},false],
+ ];
+ it.each(table)('%s',(_n,over,ok)=>{expect(validateAffordReply({...base,...over})!==null).toBe(ok);});
+});
+describe('quotedPrice needs the rates the server gave the model',()=>{
+ afterEach(()=>vi.restoreAllMocks());
+ it('a converted price without rates is a 502 (the app answers on-device)',async()=>{
+  const { affordUpstream }=await import('../src/afford.ts');
+  vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({choices:[{message:{content:JSON.stringify({...reply,quotedPrice:'$150'})}}]}));
+  expect((await affordUpstream(request,{provider:'openrouter',key:'k'},false,null)).status).toBe(502);
+ });
+});
 describe('demo cap bypass',()=>{
  afterEach(()=>vi.restoreAllMocks());
  const calls:string[]=[];
@@ -109,6 +129,21 @@ describe('demo cap bypass',()=>{
   vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({choices:[{message:{content:JSON.stringify(reply)}}]}));
   const res=await worker.fetch(post('/v1/afford',request),env());
   expect(res.status).toBe(200);expect(calls).toEqual(['demo']);
+ });
+ it('claimed sample data with personal names or a note is not the demo branch: 402 without a plan, no demo counter',async()=>{
+  for(const ctx of [{spendingNote:'rent is due'},{upcomingBills:[{name:'My landlord',dueDate:'2026-12-01',amountMinor:1}]},{goals:[{name:'Trip to Japan',targetMinor:1,savedMinor:0}]},{limits:[{category:'vet bills',remainingMinor:1,period:'month' as const}]}]){
+   calls.length=0;
+   const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({}));
+   const res=await worker.fetch(post('/v1/afford',{...request,context:{...request.context,...ctx}}),env());
+   expect(res.status).toBe(402);expect(f).not.toHaveBeenCalled();expect(calls).not.toContain('demo');
+   f.mockRestore();
+  }
+ });
+ it('the sample allowlist equals the app sample fixture',()=>{
+  expect([...AFFORD_SAMPLE_NAMES.bills].sort()).toEqual(appSample.recurringBills.map(b=>b.label).sort());
+  expect([...AFFORD_SAMPLE_NAMES.goals].sort()).toEqual(appSample.protectedGoals.map(g=>g.name).sort());
+  expect([...AFFORD_SAMPLE_NAMES.limits].sort()).toEqual(appSample.categoryCaps.map(c=>c.categoryId).sort());
+  expect(isSampleProfile({...request,context:{...request.context,upcomingBills:appSample.recurringBills.map(b=>({name:b.label,dueDate:'2026-12-01',amountMinor:1}))}})).toBe(true);
  });
  it('live data without a plan is still 402 and never reaches the model',async()=>{
   calls.length=0;

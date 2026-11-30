@@ -118,6 +118,8 @@ export class SyntheticSessionState {
   private readonly listeners = new Set<() => void>();
   private setup: BudgetSnapshot;
   private depositCents = 0;
+  /** True once the setup was replaced (phone edit, voice change, restored saved setup): no longer the untouched sample profile. */
+  private setupEdited = false;
   private stale = false;
   private clockMs: number;
   private revision = 0;
@@ -241,6 +243,11 @@ export class SyntheticSessionState {
   /** This month's live card spending per category, or null while the sample month spending is used. */
   liveSpending(): Readonly<Record<string, number>> | null {
     return this.liveSpend;
+  }
+
+  /** True once the setup was edited or restored: it is no longer the built-in sample profile. */
+  hasEditedSetup(): boolean {
+    return this.setupEdited;
   }
 
   /** True while a balance from a connected money source is applied (the labelled sample account included). */
@@ -447,6 +454,7 @@ export class SyntheticSessionState {
       };
     }
     this.setup = deepFreeze(structuredClone(snap));
+    this.setupEdited = true;
     if (options.absorbDeposit) this.depositCents = 0;
     this.changed();
     return { ok: true };
