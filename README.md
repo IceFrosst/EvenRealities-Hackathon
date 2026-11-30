@@ -228,9 +228,15 @@ The live demo uses a sample profile. Billing is Stripe test mode. No funds are h
 
 ## Roadmap
 
-- **Everyday bank accounts.** Next is read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the verdict runs on your real current account. Production access to bank data needs provider review, business verification and a contract, and there was not enough time to complete that within the hackathon week. This build therefore ships with read-only ether.fi and exchange connectors, public wallets on seven networks, and a sample profile.
-- **Reaching everyday users.** Beta testers now, everyday banks next, then approval on Even Hub (`com.twocents.g2`, submitted 2026-11-30) for every G2 owner.
-- **Real-device checks.** Test on physical G2 glasses and the ring, and run the paired phone-versus-glasses timing trial (`docs/research/bench/PAIRED_TRIAL_PROTOCOL.md`). Both are listed as outstanding in `PROJECT_STATUS.md`.
+**Where we are**
+
+- **The beta is live.** Anyone can try it today: the [live demo](https://two-cents-backend.two-cents-backend.workers.dev/#/demo) and the [phone app](https://two-cents-backend.two-cents-backend.workers.dev/#/app) run the current build with read-only ether.fi and exchange connectors, public wallets on seven networks, and a sample profile.
+- **Submitted to Even Hub.** Build 1.0.0 (`com.twocents.g2`) was submitted for review on 2026-11-30. It is not approved yet.
+
+**What is next**
+
+- **Everyday banks.** Read-only connection to the banks people already use (for example Revolut, Swedbank, SEB, Luminor and Paysera) through a licensed open-banking provider, so the answer runs on your real current account. Production access to bank data needs provider review, business verification and a contract, which did not fit in the hackathon week.
+- **Real-device checks.** Test on physical G2 glasses and the ring, and run the paired phone-versus-glasses timing trial (`docs/research/bench/PAIRED_TRIAL_PROTOCOL.md`).
 
 ---
 
