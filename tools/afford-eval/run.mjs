@@ -1,0 +1,78 @@
+// Usage: USER_AI_KEY=... node --experimental-strip-types tools/afford-eval/run.mjs [--dry] [--limit N]
+// Calls the shipped affordUpstream (backend/src/afford.ts); a fetch tap captures the RAW model text (affordUpstream
+// itself already applies enforceAfford and hides invalid replies), which is validated/scored here. No key is ever logged.
+import { readFileSync, writeFileSync } from 'node:fs'; import { createHash } from 'node:crypto'; import { AsyncLocalStorage } from 'node:async_hooks';
+import { affordUpstream, validateAffordReply, enforceAfford } from '../../backend/src/afford.ts';
+const dir = new URL('./', import.meta.url);
+const raw = readFileSync(new URL('cases.json', dir), 'utf8');
+const sha = createHash('sha256').update(raw).digest('hex');
+if (sha !== readFileSync(new URL('cases.sha256', dir), 'utf8').trim()) { console.error('cases.json changed after freeze'); process.exit(2); }
+const { contexts, cases: all } = JSON.parse(raw);
+const args = process.argv.slice(2), dry = args.includes('--dry'), li = args.indexOf('--limit');
+const cases = li >= 0 ? all.slice(0, +args[li + 1]) : all;
+const MODEL = 'openai/gpt-6-luna', CAP = 0.50, PIN = 0.10e-6, POUT = 0.50e-6, CONC = 4, TIMEOUT = 15000;
+if (dry) {
+  const g = {}; for (const c of cases) { g[c.group] ??= {}; g[c.group][c.expectedVerdict] = (g[c.group][c.expectedVerdict] ?? 0) + 1; }
+  console.log(`DRY: model=${MODEL} sha256=${sha} N=${cases.length} concurrency=${CONC} timeout=${TIMEOUT}ms spendCap=$${CAP}`);
+  console.log('contexts:', Object.entries(contexts).map(([k, v]) => `${k}(${v.homeCurrency} safe ${v.safeToSpendMinor})`).join(', '));
+  for (const [k, v] of Object.entries(g)) console.log(' ', k.padEnd(18), JSON.stringify(v));
+  process.exit(0);
+}
+const key = process.env.USER_AI_KEY; if (!key) { console.error('USER_AI_KEY missing'); process.exit(2); }
+// fetch tap
+const als = new AsyncLocalStorage(); const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => { const rec = als.getStore(); const res = await realFetch(url, init); if (rec) { rec.status = res.status; if (res.ok) rec.text = await res.clone().text(); } return res; };
+
+// ---- money scan for hallucination check
+const MONEY = /(?:[€$£]|\b(?:EUR|USD|GBP)\b)\s*(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s*(?:[€$£]|\b(?:EUR|USD|GBP|euros?|dollars?|pounds?|bucks)\b)/gi;
+function num(s) { s = s.replace(/[.,]$/, ''); const m = s.match(/[.,](\d{1,2})$/); let minor; if (m) { const ip = s.slice(0, s.length - m[0].length).replace(/[.,]/g, ''); minor = Number(ip) * 100 + Number(m[1].padEnd(2, '0')); } else minor = Number(s.replace(/[.,]/g, '')) * 100; return minor; }
+const moneyIn = t => [...t.matchAll(MONEY)].map(m => num(m[1] ?? m[2]));
+function allowed(c, ctx) {
+  const A = new Set(); const nums = [c.expectedAmountMinor, ...moneyIn(c.question)].filter(x => x != null);
+  const base = [ctx.safeToSpendMinor, ctx.dailyAllowanceMinor, ...ctx.limits.map(l => l.remainingMinor), ...ctx.upcomingBills.map(b => b.amountMinor), ...ctx.goals.flatMap(g => [g.targetMinor, g.savedMinor, g.targetMinor - g.savedMinor])];
+  for (const x of [...nums, ...base]) A.add(x);
+  for (const n of nums) for (const b of [ctx.safeToSpendMinor, ...ctx.limits.map(l => l.remainingMinor)]) { A.add(Math.abs(n - b)); }
+  return A;
+}
+const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : null;
+let spent = 0, stop = false; const results = new Array(cases.length);
+// OpenRouter new-account limit: 20 req/min per model -> global pacer (one request start per PACE ms, retries included)
+const PACE = 3500; let gate = Promise.resolve();
+const paced = () => { const p = gate.then(() => new Promise(r => setTimeout(r, PACE))); gate = p; return p; };
+async function callOnce(c) {
+  await paced();
+  const rec = {}; const req = { version: 1, provider: 'openrouter', question: c.question, locale: c.locale, context: contexts[c.context] };
+  const t0 = performance.now(); let timer;
+  const r = await Promise.race([als.run(rec, () => affordUpstream(req, { provider: 'openrouter', key }, false)), new Promise(res => { timer = setTimeout(() => res({ status: 504 }), TIMEOUT); })]); clearTimeout(timer);
+  return { rec, req, r, ms: performance.now() - t0 };
+}
+async function runCase(i) {
+  const c = cases[i]; let o = await callOnce(c);
+  if (o.rec.status === 429 || o.rec.status >= 500) { await new Promise(r => setTimeout(r, 20000)); o = await callOnce(c); o.retried = true; }
+  const { rec, req, ms } = o; let usage = null, reply = null, rawText = null, err = null;
+  if (rec.text) { try { const p = JSON.parse(rec.text); usage = p.usage ?? null; rawText = p.choices?.[0]?.message?.content ?? null; reply = validateAffordReply(JSON.parse(rawText)); } catch { reply = null; } }
+  const inTok = usage?.prompt_tokens ?? Math.ceil((JSON.stringify(req).length + 800) / 3), outTok = usage?.completion_tokens ?? 150;
+  const cost = o.rec.status ? inTok * PIN + outTok * POUT : 0; spent += cost; if (spent >= CAP) stop = true;
+  if (!reply) err = rec.status && rec.status !== 200 ? `http_${rec.status}` : rec.text ? 'invalid_json_or_schema' : 'no_response_or_timeout';
+  const ctx = contexts[c.context]; const guardedReply = reply ? enforceAfford(req, reply) : null;
+  let halluc = [], lensOk = null;
+  if (reply) { const A = allowed(c, ctx); halluc = moneyIn(reply.explanation + ' ' + reply.lensLine).filter(x => !A.has(x)); lensOk = reply.lensLine.length <= 42; }
+  const verdict = reply?.verdict ?? null, amt = reply ? reply.parsedAmountMinor : undefined;
+  const amountOk = reply ? amt === c.expectedAmountMinor : false;
+  results[i] = { id: c.id, group: c.group, tags: c.tags, question: c.question, expectedVerdict: c.expectedVerdict, expectedAmountMinor: c.expectedAmountMinor,
+    valid: !!reply, error: err, rawVerdict: verdict, rawParsedAmountMinor: reply ? amt : null, verdictOk: verdict === c.expectedVerdict, amountOk,
+    hallucinated: halluc.length > 0, hallucinatedValues: halluc, lensLineOk: lensOk, lensLine: reply?.lensLine ?? null, explanation: reply?.explanation ?? null,
+    guardedVerdict: guardedReply?.verdict ?? (err ? null : null), guardedOk: guardedReply?.verdict === c.expectedVerdict, latencyMs: Math.round(ms), retried: !!o.retried, costUsd: cost,
+    dangerousYes: verdict === 'YES' && c.expectedVerdict === 'NO', falseNo: verdict === 'NO' && c.expectedVerdict === 'YES',
+    wrongAmountAccepted: verdict === 'YES' && amt !== c.expectedAmountMinor };
+}
+let next = 0;
+await Promise.all(Array.from({ length: CONC }, async () => { while (!stop && next < cases.length) await runCase(next++); }));
+const done = results.filter(Boolean), N = done.length, sum = (a, f) => a.filter(f).length, rate = (a, f) => a.length ? sum(a, f) / a.length : 0;
+const lat = done.map(r => r.latencyMs);
+const agg = a => ({ n: a.length, rawVerdictAcc: rate(a, r => r.verdictOk), amountAcc: rate(a, r => r.amountOk), invalidRate: rate(a, r => !r.valid), hallucinatedRate: rate(a.filter(r => r.valid), r => r.hallucinated), lensTooLong: sum(a, r => r.lensLineOk === false), dangerousYes: sum(a, r => r.dangerousYes), falseNo: sum(a, r => r.falseNo), wrongAmountAccepted: sum(a, r => r.wrongAmountAccepted), guardedAcc: rate(a, r => r.guardedOk) });
+const groups = {}; for (const g of [...new Set(done.map(r => r.group))]) groups[g] = agg(done.filter(r => r.group === g));
+const out = { model: MODEL, date: new Date().toISOString(), casesSha256: sha, planned: cases.length, completed: N, stoppedBySpendCap: stop && N < cases.length, totals: agg(done), spoken: agg(done.filter(r => r.tags.includes('spoken'))), fx: agg(done.filter(r => r.tags.includes('fx'))),
+  latencyMs: { p50: pct(lat, .5), p95: pct(lat, .95) }, costUsdEstimated: +spent.toFixed(6), groups, results: done };
+writeFileSync(new URL('results.json', dir), JSON.stringify(out, null, 1) + '\n');
+console.log(JSON.stringify({ completed: N, totals: out.totals, latency: out.latencyMs, cost: out.costUsdEstimated }, null, 1));
