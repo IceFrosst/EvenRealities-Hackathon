@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { AppPersistence, DOCUMENT_VERSION, collectSaved, parseDocument } from '../src/app/persistence.ts';
 import { SecureStore, type CryptoLike, type KeyStore, type StorageLike } from '../src/app/secureStore.ts';
 import { PocketCapSpendingSession, SyntheticSessionState } from '../src/shell/index.ts';
-import { parseSavedSpending, type SavedSpendingSession } from '../src/session/index.ts';
+import { parseSavedSpending, type SavedSpendingSession, type SessionHold, type SpendingSession } from '../src/session/index.ts';
+import { deriveSafeToSpend } from '../src/phone/derive.ts';
 import { DOUBLE, glasses, lens, say, tick } from './helpers/m9Lens.ts';
 
 const CRYPTO = webcrypto as unknown as CryptoLike;
@@ -144,6 +145,54 @@ describe('backward compatible, no version bump', () => {
   });
 });
 
+describe('a broken part never takes a valid part with it', () => {
+  it('a hold with a date-only time is dropped; app, plan and note still load; snapshot() works after restore', async () => {
+    const d = parseDocument(doc({ spendingSession: { session: null, holds: [{ ...HOLD, createdAtIso: '2026-11-24' }, { ...HOLD, id: 'session-hold:ok', amountCents: 700 }] } }));
+    expect(d.spendingSession?.holds.map((h) => h.id)).toEqual(['session-hold:ok']);
+    expect(d.note).toBe('remember the milk');
+    const only = parseDocument(doc({ spendingSession: { session: SESSION, holds: [{ ...HOLD, createdAtIso: '2026-11-24' }] } }));
+    expect(only.spendingSession?.holds).toEqual([]);
+    expect(only.spendingSession?.session?.id).toBe('s9');
+    expect(only.note).toBe('remember the milk');
+    const l = await lens({ noBoot: true });
+    expect(l.flow.restore(d.spendingSession!)).toBe(true);
+    expect(l.state.listSessionHolds().map((h) => h.id)).toEqual(['session-hold:ok']);
+    expect(() => l.state.snapshot()).not.toThrow();
+  });
+
+  it('a session with a date-only time is dropped, the valid hold stays', () => {
+    const d = parseDocument(doc({ spendingSession: { session: { ...SESSION, createdAtIso: '2026-11-24' }, holds: [HOLD] } }));
+    expect(d.spendingSession).toEqual({ session: null, holds: [HOLD] });
+  });
+
+  it('a malformed session and one valid hold: the hold is restored and safe to spend is lower by its amount', async () => {
+    const d = parseDocument(doc({ spendingSession: { session: { ...SESSION, phase: 'DONE' }, holds: [HOLD] } }));
+    expect(d.spendingSession).toEqual({ session: null, holds: [HOLD] });
+    const l = await lens({ noBoot: true });
+    const before = deriveSafeToSpend(l.state.snapshot(), l.state.nowIso()).safeCents;
+    expect(l.flow.restore(d.spendingSession!)).toBe(true);
+    expect(before - deriveSafeToSpend(l.state.snapshot(), l.state.nowIso()).safeCents).toBe(HOLD.amountCents);
+  });
+
+  it('a malformed hold list keeps a valid session; one bad entry in a good list keeps the others', () => {
+    for (const holds of ['nope', {}, [HOLD, HOLD], Array.from({ length: 51 }, (_, i) => ({ ...HOLD, id: `session-hold:${i}` }))]) {
+      const d = parseDocument(doc({ spendingSession: { session: SESSION, holds } }));
+      expect(d.spendingSession?.holds).toEqual([]);
+      expect(d.spendingSession?.session?.id).toBe('s9');
+    }
+    const mixed = parseDocument(doc({ spendingSession: { session: SESSION, holds: [HOLD, { ...HOLD, id: 'x y' }, 'x'] } }));
+    expect(mixed.spendingSession?.holds).toEqual([HOLD]);
+    expect(mixed.spendingSession?.session?.id).toBe('s9');
+  });
+
+  it('a session in another currency than the profile is dropped on its own; the holds are still restored', async () => {
+    const l = await lens({ noBoot: true });
+    expect(l.flow.restore({ session: { ...(SESSION as unknown as SpendingSession), currency: 'USD' }, holds: [HOLD as SessionHold] })).toBe(true);
+    expect(l.flow.getSession()).toBeNull();
+    expect(l.state.listSessionHolds()).toEqual([HOLD]);
+  });
+});
+
 describe('a malformed field is dropped, never the rest of the document', () => {
   const bad: Array<[string, unknown]> = [
     ['a string', 'nope'],
@@ -161,11 +210,13 @@ describe('a malformed field is dropped, never the rest of the document', () => {
     ['a seq that could reuse an id', { session: { ...SESSION, seq: 1 }, holds: [] }],
     ['duplicate item ids', { session: { ...SESSION, items: [SESSION.items[0], SESSION.items[0]], seq: 5 }, holds: [] }],
     ['a bad hold', { session: null, holds: [{ ...HOLD, amountCents: 0 }] }],
+    ['a date-only hold time and nothing else', { session: null, holds: [{ ...HOLD, createdAtIso: '2026-11-24' }] }],
+    ['a hold above the one-amount maximum and nothing else', { session: null, holds: [{ ...HOLD, amountCents: 100_000_000 }] }],
+    ['a session time with no zone and no holds', { session: { ...SESSION, createdAtIso: '2026-11-24T18:05:00' }, holds: [] }],
     ['a hold that is a string', { session: null, holds: ['x'] }],
     ['duplicate hold ids', { session: null, holds: [HOLD, HOLD] }],
     ['holds that are not an array', { session: null, holds: {} }],
     ['too many holds', { session: null, holds: Array.from({ length: 51 }, (_, i) => ({ ...HOLD, id: `session-hold:${i}` })) }],
-    ['one bad hold among good ones', { session: SESSION, holds: [HOLD, { ...HOLD, id: 'x y' }] }],
   ];
 
   it.each(bad)('%s', (_name, value) => {

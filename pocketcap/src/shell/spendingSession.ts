@@ -145,6 +145,7 @@ export class PocketCapSpendingSession implements LensFlow {
 
   async onTap(): Promise<void> {
     if (this.controller.getSnapshot().state === 'LISTENING') return;
+    if (this.pendingPresents > 0) return; // a card is still being written: an action only applies to a card that was shown
     const s = this.session;
     if (s === null) {
       if (this.logged !== null && this.lensIsOurs()) await this.undoLog();
@@ -167,6 +168,7 @@ export class PocketCapSpendingSession implements LensFlow {
 
   async onDoubleTap(): Promise<void> {
     if (this.controller.getSnapshot().state === 'LISTENING') return;
+    if (this.pendingPresents > 0) return; // see onTap
     const s = this.session;
     if (s === null) {
       if (this.logged !== null && this.lensIsOurs()) {
@@ -232,20 +234,21 @@ export class PocketCapSpendingSession implements LensFlow {
   }
 
   /**
-   * Applies what `collect` saved, on a fresh start only. All-or-nothing: false (and nothing applied) when the
-   * holds do not fit this profile. A restored session is shown on the lens once the shell is ready.
+   * Applies what `collect` saved, on a fresh start only. The holds are all-or-nothing (false, and nothing applied,
+   * when they do not fit this profile). A session in another currency than the profile is dropped on its own; the
+   * holds are still restored. A restored session is shown on the lens once the shell is ready.
    */
   restore(saved: SavedSpendingSession): boolean {
     if (this.session !== null || this.state.listSessionHolds().length > 0) return false;
-    if (saved.session !== null && saved.session.currency !== this.state.homeCurrency()) return false;
     if (!this.state.restoreSessionHolds(saved.holds)) return false;
-    if (saved.session !== null) {
+    const keepSession = saved.session !== null && saved.session.currency === this.state.homeCurrency();
+    if (keepSession) {
       this.session = saved.session;
       this.logged = null;
       this.emit();
       this.presentWhenReady();
     }
-    return true;
+    return keepSession || saved.holds.length > 0;
   }
 
   /** Shows the running session's card again (a no-op without a session). */

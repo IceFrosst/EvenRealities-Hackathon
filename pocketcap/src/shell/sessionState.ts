@@ -33,6 +33,9 @@
 import { CashLedger, type CashConfirmResult, type CashPreviewResult, type CashUndoResult, type JournalRecord } from '../cash/index.ts';
 import {
   ContractValidationError,
+  assertIsoTimestamp,
+  assertNonEmptyString,
+  assertPositiveEurCents,
   formatMoneyPlain,
   snapshotCurrency,
   validateBudgetSnapshot,
@@ -343,6 +346,9 @@ export class SyntheticSessionState {
     if (hold.currency !== this.homeCurrency()) {
       return { ok: false, code: 'CURRENCY_MISMATCH', message: 'That hold is in another currency than this profile. Nothing changed.' };
     }
+    if (!this.sessionHoldCounts(hold)) {
+      return { ok: false, code: 'INVALID_HOLD', message: 'That hold cannot be counted (its id is taken or it is not a valid pending hold). Nothing changed.' };
+    }
     const existing = this.sessionHolds.find((h) => h.id === hold.id);
     if (existing) {
       if (existing.amountCents !== hold.amountCents) {
@@ -357,6 +363,24 @@ export class SyntheticSessionState {
     this.sessionHolds = Object.freeze([...this.sessionHolds, stored]);
     this.changed();
     return { ok: true, hold: stored, replayed: false };
+  }
+
+  /**
+   * True when the hold would be shown to the engine exactly as it is listed: it passes the same PendingHold checks the
+   * snapshot applies (so `snapshot()` can never throw because of it) and its id is not already a hold of the setup
+   * (the snapshot would skip a clash while the phone still listed it).
+   */
+  private sessionHoldCounts(h: SessionHold): boolean {
+    try {
+      assertNonEmptyString(h.id, 'hold.id');
+      assertPositiveEurCents(h.amountCents, 'hold.amountCents');
+      assertIsoTimestamp(h.createdAtIso, 'hold.createdAtIso');
+      if (h.categoryId !== undefined) assertNonEmptyString(h.categoryId, 'hold.categoryId');
+    } catch (err) {
+      if (err instanceof ContractValidationError) return false;
+      throw err;
+    }
+    return !this.ledger.projectSnapshot(this.withDeposit(this.setup)).activeHolds.some((x) => x.id === h.id);
   }
 
   /** Removes a hold by id (safe-to-spend goes back up). Returns the removed hold, or null when there was none. */
@@ -374,7 +398,7 @@ export class SyntheticSessionState {
     const parsed: SessionHold[] = [];
     for (const raw of holds) {
       const h = parseSessionHold(raw);
-      if (h === null || h.currency !== this.homeCurrency() || parsed.some((p) => p.id === h.id)) return false;
+      if (h === null || h.currency !== this.homeCurrency() || !this.sessionHoldCounts(h) || parsed.some((p) => p.id === h.id)) return false;
       parsed.push(Object.freeze({ ...h }));
     }
     if (parsed.length === 0) return true;

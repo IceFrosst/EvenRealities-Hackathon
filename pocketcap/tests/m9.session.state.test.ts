@@ -103,6 +103,10 @@ describe('validation', () => {
     ['bidi override in the label', { label: 'a\u202Eb' }],
     ['unknown currency', { currency: 'XXX' }],
     ['bad time', { createdAtIso: 'tomorrow' }],
+    ['date only', { createdAtIso: '2026-11-24' }],
+    ['no zone', { createdAtIso: '2026-11-24T18:05:00' }],
+    ['just a digit', { createdAtIso: '1' }],
+    ['above the one-amount maximum', { amountCents: 100_000_000 }],
     ['bad category', { categoryId: 'Not A Slug' }],
     ['extra key', { status: 'ACTIVE' }],
   ])('refuses %s', (_name, patch) => {
@@ -110,6 +114,24 @@ describe('validation', () => {
     const before = s.snapshot().snapshotId;
     const r = s.addSessionHold({ ...hold(), ...patch });
     expect(r).toMatchObject({ ok: false, code: 'INVALID_HOLD' });
+    expect(s.listSessionHolds()).toEqual([]);
+    expect(s.snapshot().snapshotId).toBe(before);
+    expect(() => s.snapshot()).not.toThrow();
+  });
+
+  it('accepts a hold exactly at the one-amount maximum (99,999,999 minor units)', () => {
+    const s = new SyntheticSessionState();
+    expect(s.addSessionHold(hold({ amountCents: 99_999_999 }))).toMatchObject({ ok: true });
+    expect(s.snapshot().activeHolds.find((h) => h.id === 'session-hold:a1')!.amountCents).toBe(99_999_999);
+  });
+
+  it('refuses a hold whose id is already a hold of the setup, so the phone never lists what does not count', () => {
+    const s = new SyntheticSessionState();
+    const setupId = s.snapshot().activeHolds[0]!.id;
+    const before = s.snapshot().snapshotId;
+    expect(s.addSessionHold(hold({ id: setupId }))).toMatchObject({ ok: false, code: 'INVALID_HOLD' });
+    expect(s.listSessionHolds()).toEqual([]);
+    expect(s.restoreSessionHolds([hold(), hold({ id: setupId })])).toBe(false);
     expect(s.listSessionHolds()).toEqual([]);
     expect(s.snapshot().snapshotId).toBe(before);
   });
@@ -185,6 +207,10 @@ describe('restore', () => {
     expect(t.listSessionHolds()).toEqual([]);
     expect(t.restoreSessionHolds([hold(), hold()])).toBe(false); // duplicate id
     expect(t.restoreSessionHolds([hold({ currency: 'GBP' })])).toBe(false);
+    expect(t.restoreSessionHolds([hold({ createdAtIso: '2026-11-24' })])).toBe(false); // would not pass the snapshot
+    expect(t.restoreSessionHolds([hold({ createdAtIso: '2026-11-24T18:05:00' })])).toBe(false);
+    expect(t.listSessionHolds()).toEqual([]);
+    expect(() => t.snapshot()).not.toThrow();
     expect(t.restoreSessionHolds([])).toBe(true);
   });
 });
