@@ -11,7 +11,7 @@ _Last updated: 2026-11-30_
 - **Demo voice.** A Speak button beside the Say box on `#/demo`, using the browser's own speech recognition. The recognised text takes the same path as typed text. Code: `pocketcap/src/app/demoVoice.ts`, `demoVoiceView.ts`.
 - **Lens text changes.** The ready card has a third line, `Or say: dining limit 200 euros`. A NO caused by a category limit shows `Tap: save · Hold: change limit`. Every other card is unchanged.
 
-**Reviews (Claude Opus 5.5, independent, read-only).** Server route: accepted. Spending session: needs work, then accepted after one fix round (a badly dated saved hold could crash the budget calculation; fixed with four smaller items). Personalise app side: review started, result not yet recorded here. Demo voice: not independently reviewed.
+**Reviews (Claude Opus 5.5, independent, read-only).** Server route: accepted. Spending session: needs work, then accepted after one fix round (a badly dated saved hold could crash the budget calculation; fixed with four smaller items). Personalise app side: **needs work, fixes not applied yet** (three must-fix items: a model answer can change the amount when the date text also occurs inside the number; some purchase phrases such as `a travel cap 15 euros` are read as limit changes; long names cut the amount or date off the card being approved). Full review and fix card: `docs/research/reviews/LENS_FLOWS_PERSONALISE_REVIEW.md`. Demo voice: not independently reviewed.
 
 **Gates at `3a7b4a0`.** Both typechecks: 0 errors. App build: passes. Affected app tests (26 files): 876 of 878 pass; the 2 failures (`m4.integration`, `shell.ui`) fail the same way on `main`. Backend: 1,137 of 1,137 pass. The full app suite was not run: the `interpret.round*` sweeps take 10 to 40 minutes on the Windows machine and test code this work did not change.
 
@@ -25,7 +25,7 @@ _Last updated: 2026-11-30_
 - Some commits on the branch carry a placeholder author (`worker@localhost`). A squash merge fixes that.
 
 **Next.**
-1. Read the personalise review result and fix what it requires (fresh builder, then gates).
+1. Apply the personalise fix card in `docs/research/reviews/LENS_FLOWS_PERSONALISE_REVIEW.md` (fresh builder, then gates, then a re-review). **Do not merge or deploy personalise before this.**
 2. Finish the browser pass: 390 px walkthrough, console errors, `shell-ui.actions.mjs`. On Windows the check helper cannot start `npm`; start the preview with `node node_modules/vite/bin/vite.js preview` from `pocketcap/` and drive the installed Chrome through `playwright-core` with `channel: 'chrome'`.
 3. Docs: README feature lines and lens screenshots, `ARCHITECTURE.md` egress row and module map, `PRIVACY.md` lines for personalise and demo voice, `pocketcap/claims.json`.
 4. Owner decision: merge to `main` and deploy the Worker.
