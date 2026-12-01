@@ -9,7 +9,7 @@ import { ownedBank } from './ownedBank.ts';
  */
 import type { SupportedCurrency } from '../contracts/money.ts';
 import { FxError, convertDecimalToHomeMinor, isFxStale, type FxRates } from '../fx/convert.ts';
-import type { CallbackParams, EtherfiConnector, EtherfiFailure, LiveBalance } from './etherfi.ts';
+import { MESSAGES, type CallbackParams, type EtherfiConnector, type EtherfiFailure, type LiveBalance } from './etherfi.ts';
 import { buildCardSpending, monthRange, type CardSpending } from './etherfiSpending.ts';
 
 export type LiveSourcePhase = 'checking' | 'unavailable' | 'available' | 'connecting' | 'connected';
@@ -77,6 +77,9 @@ export interface EtherfiSourceOptions {
   /** Gets the ECB rates (GET /v1/fx/rates); called only when a source currency differs from the home currency. */
   readonly fetchFxRates?: () => Promise<FxRates | null>;
 }
+
+/** Said when a handoff answer cannot be used (the existing generic ether.fi failure sentence). */
+const HANDOFF_UNUSABLE = MESSAGES.invalid;
 
 export function formatUpdated(iso: string, nowMs: number): string {
   const d = new Date(iso);
@@ -159,6 +162,37 @@ export class EtherfiSource implements LiveSourceUi {
     await this.read(true);
   }
 
+  /**
+   * Even Hub package: the sign-in handoff was approved and claimed. Finishes like `handleCallback` (keeps the connection,
+   * reads the balance once). Resolves null when the account is connected, otherwise the one sentence to show.
+   */
+  async handleHandoff(tokens: unknown): Promise<string | null> {
+    this.target.claim();
+    this.set({ phase: 'connecting', message: null });
+    const gen = this.gen;
+    const outcome = (): string | null => (this.phase === 'connected' ? null : (this.message ?? HANDOFF_UNUSABLE));
+    const r = this.connector.completeHandoff
+      ? await this.connector.completeHandoff(tokens)
+      : ({ ok: false, failure: { kind: 'invalid', message: HANDOFF_UNUSABLE } } as const);
+    if (gen !== this.gen) return outcome(); // superseded (disconnected meanwhile): say what is true now
+    if (!r.ok) {
+      this.failConnect(r.failure);
+      return r.failure.message;
+    }
+    await this.read(true);
+    return outcome();
+  }
+
+  /**
+   * Even Hub package: a sign-in handoff ended without a sign-in (`message` null: the person cancelled; otherwise the
+   * sentence to show). Only acts while this source is still waiting for that sign-in.
+   */
+  endHandoff(message: string | null): void {
+    if (this.phase !== 'connecting') return;
+    // A reconnect that did not happen keeps the balance already shown, exactly as a failed sign-in start does.
+    this.set({ phase: this.live ? 'connected' : 'available', refreshing: false, message });
+  }
+
   status(): LiveSourceStatus {
     return {
       phase: this.phase,
@@ -220,6 +254,7 @@ export class EtherfiSource implements LiveSourceUi {
         return;
       }
       // 'redirect': the page is leaving for ether.fi; the callback continues on return.
+      // 'handoff' (Even Hub package): the panel is showing; handleHandoff or endHandoff continues.
       if (r.value === 'connected') await this.read(true);
     });
   }

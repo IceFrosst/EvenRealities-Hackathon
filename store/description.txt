@@ -1,15 +1,15 @@
 Can I afford this? Ask out loud and see the answer on your lens.
 
-Hold the temple or ring, say "headphones, 150 euros", and Two Cents answers in three short lines: YES, NO or CLARIFY, with the exact shortfall when it is a NO. Then it explains the verdict like a person would, in one or two plain sentences, for example: "You have €50.00 free to spend before payday, so €150.00 on electronics would dip €100.00 into the money you're setting aside for your goal. If it can wait, save it for later and check again after payday." One tap saves a NO for later, and Recheck tells you when it becomes a YES.
+Hold the temple or ring, say "headphones, 150 euros", and Two Cents answers on the lens: YES, NO or CLARIFY, with one plain sentence that says why, for example: "NO · €150. The headphones exceed your €50 safe-to-spend balance." Prices in another currency are converted ("$150 ≈ €137.69"). One tap saves a NO for later, and Recheck tells you when it becomes a YES.
 
-How it works: the verdict comes from a plain on-device calculation (money free to spend until payday, bills, protected savings goals, your own limits). An AI never decides the verdict; it reads what you said and writes the explanation from the verified numbers.
+How it works: with an AI mode on, the AI reads your question and a short summary of your budget (money free to spend until payday, bills, protected savings goals, your own limits) and gives the answer. The AI can be wrong. If it cannot be reached, a plain calculation on your phone answers instead.
 
 Phone companion: set up your budget, log cash with preview and undo, review spending and bills, and ask the read-only AI chat about your own numbers.
 
-AI modes: the Two Cents plan ($2/month after a 14-day free trial) or your own OpenAI, Anthropic or OpenRouter key. Without either, a built-in on-device parser and templates still answer. AI chat and voice ask your permission every session. Credentials never go to an AI.
+AI modes: the Two Cents plan ($2/month after a 14-day free trial) or your own OpenAI, Anthropic or OpenRouter key. Voice needs one of them. AI chat and voice ask your permission every session. Credentials never go to an AI.
 
 Read-only: no payments, no trades, no funds held. Optional read-only sources: ether.fi, Bitpanda, Coinbase, Bybit, and public wallets on seven networks (Ethereum, Base, Arbitrum, Avalanche, Robinhood Chain, Solana, TON).
 
-Private: your data is encrypted on your phone. The server keeps nothing and does not log prompts, transcripts, keys or balances.
+Private: no account. Your setup stays on your phone inside the Even Realities app. The server does not keep or log prompts, transcripts, keys or balances. ether.fi sign-in and Stripe checkout open as links in your browser.
 
 Not financial advice. Billing currently runs in Stripe test mode: no real charge.

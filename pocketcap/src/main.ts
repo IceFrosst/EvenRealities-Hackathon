@@ -29,6 +29,7 @@ import {
   type SyntheticChange,
   type TranscriptSink,
   bridgeStorageOf,
+  resolveGlassesEventType,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, createOnboardingGoalWriter, mountOnboarding, onboardingGoalDefaults } from './onboarding/index.ts';
@@ -40,6 +41,8 @@ import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore, type Doc
 import { PACKAGED, apiFetch } from './app/runtime.ts';
 import { DeferredDocumentStore, STORAGE_NOT_KEPT_LINE, chooseStorage, pendingStoreOf, storageModeOf, type StorageChoice, type StorageMode } from './app/storageChoice.ts';
 import type { PendingStore } from './app/bridgeStore.ts';
+import { HANDOFF_COPY } from './app/handoff.ts';
+import { createPackagedHandoff, type PackagedHandoff } from './app/handoffSetup.ts';
 import {
   PhoneController,
   SessionPhonePort,
@@ -568,6 +571,7 @@ function hooksOf(c: PlanController, origin: CheckoutOrigin): PlanHooks {
     view: () => c.view(),
     onChange: (l) => c.onChange(l),
     // The caller's pre-navigation work (the finished first run) is awaited, then the origin is noted for a canceled return.
+    // The origin is also handed to the controller: the package build keeps it with the checkout handoff instead.
     startCheckout: (before) =>
       c.startCheckout(async () => {
         try {
@@ -575,7 +579,7 @@ function hooksOf(c: PlanController, origin: CheckoutOrigin): PlanHooks {
         } finally {
           markCheckoutOrigin(safeSessionStorage(), origin);
         }
-      }),
+      }, origin),
     cancel: () => c.cancel(),
     manageCard: () => c.manageCard(),
     refresh: () => c.refresh(),
@@ -594,6 +598,21 @@ function safeSessionStorage(): Storage | null {
 /** Stands in where the tab's storage is missing or blocked: keeps nothing, never throws. */
 const NO_STORAGE: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 
+/**
+ * Package build only: where a checkout handoff that finished or ended puts the person. The website gets to the same
+ * places by reloading (on the app after Checkout; on the plan step or Settings > Plan after a canceled one).
+ */
+interface HandoffPlaces {
+  planStarted(from: CheckoutOrigin): void;
+  checkoutEnded(from: CheckoutOrigin): void;
+}
+
+/** Package build only: the handoffs and the slot the phone screen fills in once it is drawn. Null on the website. */
+interface HandoffUi {
+  readonly handoff: PackagedHandoff;
+  readonly places: { current: HandoffPlaces | null };
+}
+
 /** Package build: how long the phone screen waits for the glasses shell before it stops waiting for the bridge. */
 const PACKAGED_SHELL_WAIT_MS = 5000;
 
@@ -611,6 +630,7 @@ function renderApp(
   memory: AppMemory,
   billingReturn: BillingReturn | null,
   checkoutFrom: CheckoutOrigin | null,
+  handoffUi: HandoffUi | null,
   onHomeCurrencyChosen?: () => void,
 ): void {
   const adapter = controller.getAdapter();
@@ -677,6 +697,7 @@ function renderApp(
     } },
     plan: hooksOf(memory.plan, 'settings'),
     spendingNote: memory.spendingNote,
+    storedInEvenApp: () => memory.storage.mode() === 'bridge',
     ...(browserHarness
       ? {
           demoMode: {
@@ -756,7 +777,8 @@ function renderApp(
   if (onboardingModel.source === 'wallet') wallet.invalidate();
   showSource();
   const writeOnboardingGoals = createOnboardingGoalWriter(state);
-  mountOnboarding(mount.firstRunHost, onboardingModel, {
+  const onboarding = mountOnboarding(mount.firstRunHost, onboardingModel, {
+    storedInEvenApp: () => memory.storage.mode() === 'bridge',
     spendingNote: memory.spendingNote,
     live: etherfi,
     wallet,
@@ -800,6 +822,21 @@ function renderApp(
     initialGoals: () => ({ ...onboardingGoalDefaults(state), paydayDate: state.getSetup().nextPaydayIso.slice(0, 10) }),
     onPaydayGoal: writeOnboardingGoals,
   });
+  // Package build only: the one handoff panel, inside the phone app's root so it covers the first run and Settings alike.
+  if (handoffUi !== null) {
+    handoffUi.handoff.mount(mount.root, { fallbackFocus: () => mount.focusHeading() });
+    handoffUi.places.current = {
+      // The first run closes in place (the website reloads into the app after Checkout).
+      planStarted: (from) => {
+        if (from === 'onboarding') onboarding.planStarted();
+      },
+      // As after a canceled Checkout on the website: the plan step of the first run again, or Settings > Plan.
+      checkoutEnded: (from) => {
+        if (from === 'onboarding') onboarding.reopenPlan();
+        else if (memory.plan.offered()) mount.openPlan();
+      },
+    };
+  }
 
   if (!browserHarness) {
     document.body.dataset.mode = 'app';
@@ -1212,6 +1249,34 @@ async function boot(root: HTMLElement): Promise<void> {
   const chosenStorage: StorageChoice = storageChoice ?? { store: documentStore, bridge: null, bridgeFailed: false };
   byokCred = persistence.byok();
   syncAiRoute();
+  // Package build only: ether.fi sign-in, Checkout and the plan portal are handoffs (src/app/handoff.ts). The page never
+  // leaves: a pending record is saved on the phone, a panel shows a link, and the app asks the server for the result.
+  // On the website this is null, nothing below is given a handoff, and the three flows redirect exactly as before.
+  const handoffPlaces: HandoffUi['places'] = { current: null };
+  let etherfiForHandoff: EtherfiSource | null = null;
+  const handoff: PackagedHandoff | null = PACKAGED
+    ? createPackagedHandoff({
+        // The same accessors as `memory.storage.pending` below: the Even app's storage, or null when it is not in use.
+        pending: pendingStoreOf(chosenStorage),
+        hooks: {
+          // The claimed tokens take the path the return from ether.fi takes: keep the connection, read the balance.
+          etherfiTokens: (tokens) => (etherfiForHandoff !== null ? etherfiForHandoff.handleHandoff(tokens) : Promise.resolve(HANDOFF_COPY.failed)),
+          etherfiEnded: (message) => etherfiForHandoff?.endHandoff(message),
+          // The confirmed plan takes the path the return from Stripe takes: saved, shown, and the AI route follows.
+          planConfirmed: async (plan, from) => {
+            await planCtl?.acceptConfirmed(plan);
+            handoffPlaces.current?.planStarted(from);
+          },
+          checkoutEnded: (message, from) => {
+            if (message !== null) planCtl?.noteCheckoutEnded(message);
+            handoffPlaces.current?.checkoutEnded(from);
+          },
+          portalReturned: async () => {
+            await planCtl?.refresh(true);
+          },
+        },
+      })
+    : null;
   planCtl = new PlanController(
     {
       client: createBillingClient(apiFetch),
@@ -1219,6 +1284,8 @@ async function boot(root: HTMLElement): Promise<void> {
       navigate: (url) => window.location.assign(url),
       returnUrl: () => `${window.location.origin}/`,
       now: () => Date.now(),
+      // Package build: Start free trial and Manage card are handoffs, and `navigate` above is never reached.
+      ...(handoff !== null ? { handoff: handoff.plan } : {}),
     },
     persistence.plan(),
   );
@@ -1331,8 +1398,11 @@ async function boot(root: HTMLElement): Promise<void> {
         },
         connection: loaded.connection,
         onConnection: (c) => void persistence.setConnection(c),
+        // Package build: Connect is a handoff, and `navigate` above is never reached.
+        ...(handoff !== null ? { handoff: handoff.etherfi } : {}),
       });
   const etherfi = new EtherfiSource(connector, state, { fetchFxRates: () => fetchFxRates(apiFetch) });
+  etherfiForHandoff = etherfi;
   // Bitpanda Card / Coinbase / Bybit Card (read-only key): the credential is decrypted from the encrypted document, kept
   // in memory only inside the source, and each request is signed on this phone for /v1/connect/*.
   const storedExchange = persistence.exchange();
@@ -1368,6 +1438,10 @@ async function boot(root: HTMLElement): Promise<void> {
   if (new URLSearchParams(window.location.search).has('billing')) {
     window.history.replaceState(null, '', `${window.location.pathname}${stripBillingParams(window.location.search)}${window.location.hash}`);
   }
+  // Package build: a handoff that was pending when the app was closed (read from the phone's storage; no request yet,
+  // and the glasses already have their first frame). A pending ether.fi sign-in comes back on its Connect step, as the
+  // return from ether.fi does on the website.
+  const restoredHandoff = handoff !== null ? await handoff.restore() : null;
   renderApp(
     root,
     state,
@@ -1377,11 +1451,12 @@ async function boot(root: HTMLElement): Promise<void> {
     speech,
     etherfi,
     exchange,
-    callback !== null,
+    callback !== null || restoredHandoff === 'etherfi',
     returningCurrencyChosen,
     memory,
     billingReturn,
     checkoutFrom,
+    handoff !== null ? { handoff, places: handoffPlaces } : null,
     () => {
       currencyChosen = true;
     },
@@ -1412,6 +1487,19 @@ async function boot(root: HTMLElement): Promise<void> {
     // A kept sign-in whose first run was never finished with ether.fi is not used: delete it.
     if (etherfi.canResume()) etherfi.disconnect();
     void etherfi.start();
+  }
+  if (handoff !== null) {
+    // The Even app's own "back in the foreground" event, when its bridge is connected (pageshow and visibilitychange are
+    // listened to as well, so a missing bridge only loses this one signal).
+    try {
+      controller.getAdapter().onEvenHubEvent((event) => {
+        if (resolveGlassesEventType(event) === OsEventTypeList.FOREGROUND_ENTER_EVENT) handoff.resume();
+      });
+    } catch {
+      /* the bridge is not connected */
+    }
+    // A handoff restored above: ask the server once, now that everything it can finish is wired.
+    handoff.resume();
   }
   // A live balance ages: once it passes the freshness limit answers ask for a refresh.
   const checkFresh = (): void => void state.checkLiveFreshness();

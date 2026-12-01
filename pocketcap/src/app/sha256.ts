@@ -81,3 +81,27 @@ export function sha256Hex(text: string): string {
   for (const b of sha256Bytes(new TextEncoder().encode(text))) hex += b.toString(16).padStart(2, '0');
   return hex;
 }
+
+const B64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Unpadded base64url (RFC 4648 §5) of raw bytes. Needs neither `btoa` nor `Buffer`. */
+export function base64UrlOfBytes(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]!;
+    const b = i + 1 < bytes.length ? bytes[i + 1]! : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2]! : 0;
+    out += B64URL_ALPHABET[a >> 2]! + B64URL_ALPHABET[((a & 3) << 4) | (b >> 4)]!;
+    if (i + 1 < bytes.length) out += B64URL_ALPHABET[((b & 15) << 2) | (c >> 6)]!;
+    if (i + 2 < bytes.length) out += B64URL_ALPHABET[c & 63]!;
+  }
+  return out;
+}
+
+/**
+ * Unpadded base64url SHA-256 of the UTF-8 bytes of `text`: the PKCE S256 transform (RFC 7636 §4.2), also used for the
+ * claim hash of a sign-in handoff. A public hash of a random value, never a secret-keeping primitive.
+ */
+export function sha256Base64Url(text: string): string {
+  return base64UrlOfBytes(sha256Bytes(new TextEncoder().encode(text)));
+}

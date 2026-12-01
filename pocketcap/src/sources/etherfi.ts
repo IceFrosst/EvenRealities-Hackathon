@@ -296,6 +296,11 @@ export interface StoredConnection {
   readonly scope: string;
   /** ISO time of the first connection. */
   readonly connectedAt: string;
+  /**
+   * Only on a connection made through the Even Hub package's sign-in handoff: the redirect URI its client was registered
+   * with (`<server>/etherfi/return`). Refresh sends this instead of this page's own redirect URI.
+   */
+  readonly redirectUri?: string;
 }
 
 /** One month of card transactions, newest page first, as the server returned them. */
@@ -312,10 +317,18 @@ export interface EtherfiConnector {
   readonly sample: boolean;
   /** Same-origin GET /health answered by the Two Cents server (not an HTML fallback). */
   probe(): Promise<boolean>;
-  /** Starts the sign-in. 'redirect': the page is leaving for ether.fi. 'connected': ready to read. */
-  begin(): Promise<Outcome<'redirect' | 'connected'>>;
+  /**
+   * Starts the sign-in. 'redirect': the page is leaving for ether.fi. 'connected': ready to read. 'handoff' (Even Hub
+   * package only): the page stays, a panel shows the sign-in link, and `completeHandoff` finishes it later.
+   */
+  begin(): Promise<Outcome<'redirect' | 'connected' | 'handoff'>>;
   /** Handles `?etherfi=callback`: checks `state`, exchanges the code, keeps the token in memory. */
   completeCallback(params: CallbackParams): Promise<Outcome<true>>;
+  /**
+   * Even Hub package only: takes the answer of a claimed sign-in handoff (the `/v1/etherfi/token` body plus `clientId`)
+   * exactly as `completeCallback` takes the token answer. Absent on connectors that have no handoff.
+   */
+  completeHandoff?(tokens: unknown): Promise<Outcome<true>>;
   /** True when a refresh token from an earlier launch is kept (the app can sign back in on its own). */
   hasStoredConnection(): boolean;
   /** Signs back in with the stored refresh token (rotating it). `token_rejected` deletes the stored connection. */
@@ -353,6 +366,19 @@ export interface EtherfiConnectorEnv {
   readonly connection?: StoredConnection | null;
   /** Called whenever the kept connection changes (new, rotated) or is deleted (null). */
   readonly onConnection?: (connection: StoredConnection | null) => void;
+  /**
+   * Given only in the Even Hub package build: the sign-in is a handoff (src/app/handoff.ts) and `navigate`, `storage` and
+   * the register / token routes are never used.
+   */
+  readonly handoff?: EtherfiHandoffEnv;
+}
+
+/** How the package build signs in: `begin` asks the server to start a handoff and shows its panel. */
+export interface EtherfiHandoffEnv {
+  /** Resolves ok once the panel is showing; otherwise the HTTP status (0: no answer) and the server's error code. */
+  begin(): Promise<{ readonly ok: true } | { readonly ok: false; readonly status: number; readonly code: string | null }>;
+  /** `<server>/etherfi/return`: remembered on the connection and sent on refresh. */
+  readonly redirectUri: string;
 }
 
 interface Pending {
@@ -433,8 +459,11 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
   const post = (path: string, body: unknown): Promise<Reply> =>
     call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-  /** Takes a token response: the access token (memory), the scope, and a rotated or new refresh token (kept). */
-  const acceptToken = (body: unknown, clientId: string): boolean => {
+  /**
+   * Takes a token response: the access token (memory), the scope, and a rotated or new refresh token (kept).
+   * `viaRedirectUri` is given by a handoff sign-in; a refresh keeps the one the connection already has.
+   */
+  const acceptToken = (body: unknown, clientId: string, viaRedirectUri?: string): boolean => {
     const at = isObj(body) ? body.accessToken : undefined;
     const exp = isObj(body) ? body.expiresIn : undefined;
     const rt = isObj(body) ? body.refreshToken : undefined;
@@ -445,10 +474,27 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
     grantedScope = scope;
     const refreshToken = typeof rt === 'string' ? rt : conn?.refreshToken;
     if (refreshToken) {
-      const next: StoredConnection = { clientId, refreshToken, scope, connectedAt: conn?.connectedAt ?? new Date(now()).toISOString() };
-      if (!conn || conn.refreshToken !== next.refreshToken || conn.scope !== next.scope || conn.clientId !== next.clientId) setConn(next);
+      const keptRedirectUri = viaRedirectUri ?? conn?.redirectUri;
+      const next: StoredConnection = {
+        clientId,
+        refreshToken,
+        scope,
+        connectedAt: conn?.connectedAt ?? new Date(now()).toISOString(),
+        ...(keptRedirectUri !== undefined ? { redirectUri: keptRedirectUri } : {}),
+      };
+      if (!conn || conn.refreshToken !== next.refreshToken || conn.scope !== next.scope || conn.clientId !== next.clientId || conn.redirectUri !== next.redirectUri) setConn(next);
     }
     return true;
+  };
+
+  /**
+   * A finished sign-in (the token answer of the redirect flow, or of a claimed handoff): a new sign-in replaces any
+   * earlier connection; without a refresh token there is nothing to keep.
+   */
+  const adoptSignIn = (body: unknown, clientId: string, viaRedirectUri?: string): Outcome<true> => {
+    if (conn !== null) setConn(null);
+    if (!acceptToken(body, clientId, viaRedirectUri)) return fail('invalid', MESSAGES.invalid);
+    return { ok: true, value: true };
   };
 
   /** One refresh with the stored token. Single flight; `token_rejected` deletes the stored connection. */
@@ -457,7 +503,8 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
     const c = conn;
     if (!c) return Promise.resolve(fail('reconnect', MESSAGES.reconnect));
     const run = async (): Promise<Outcome<true>> => {
-      const r = await post('/v1/etherfi/refresh', { clientId: c.clientId, refreshToken: c.refreshToken, redirectUri });
+      // A connection made through the package's handoff refreshes with the redirect URI its client was registered with.
+      const r = await post('/v1/etherfi/refresh', { clientId: c.clientId, refreshToken: c.refreshToken, redirectUri: c.redirectUri ?? redirectUri });
       if (r.status !== 200) {
         const failure = mapEtherfiError('refresh', r.status, errorCode(r.body));
         if (failure.kind === 'reconnect') dropAll();
@@ -522,6 +569,11 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
     },
 
     async begin() {
+      // Even Hub package: a handoff. The redirect flow below is not reachable.
+      if (env.handoff) {
+        const started = await env.handoff.begin();
+        return started.ok ? { ok: true, value: 'handoff' } : { ok: false, failure: mapEtherfiError('register', started.status, started.code) };
+      }
       const reg = await post('/v1/etherfi/register', { redirectUri });
       if (reg.status !== 200) return { ok: false, failure: mapEtherfiError('register', reg.status, errorCode(reg.body)) };
       const clientId = isObj(reg.body) ? reg.body.clientId : undefined;
@@ -554,10 +606,15 @@ export function createEtherfiConnector(env: EtherfiConnectorEnv): EtherfiConnect
       if (params.code === null || !CODE_RE.test(params.code)) return fail('state', MESSAGES.state);
       const r = await post('/v1/etherfi/token', { clientId: pending.clientId, code: params.code, codeVerifier: pending.verifier, redirectUri });
       if (r.status !== 200) return { ok: false, failure: mapEtherfiError('token', r.status, errorCode(r.body)) };
-      // A new sign-in replaces any earlier connection; without a refresh token there is nothing to keep.
-      if (conn !== null) setConn(null);
-      if (!acceptToken(r.body, pending.clientId)) return fail('invalid', MESSAGES.invalid);
-      return { ok: true, value: true };
+      return adoptSignIn(r.body, pending.clientId);
+    },
+
+    async completeHandoff(tokens) {
+      if (!env.handoff) return fail('invalid', MESSAGES.invalid);
+      const clientId = isObj(tokens) ? tokens.clientId : undefined;
+      if (typeof clientId !== 'string' || !CLIENT_ID_RE.test(clientId)) return fail('invalid', MESSAGES.invalid);
+      // The same path as after /v1/etherfi/token above, with the handoff's redirect URI remembered for refresh.
+      return adoptSignIn(tokens, clientId, env.handoff.redirectUri);
     },
 
     hasStoredConnection() {

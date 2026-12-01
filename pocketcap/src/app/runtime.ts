@@ -49,3 +49,15 @@ export const apiUrl: (path: string) => string = makeApiUrl(API_BASE);
 
 /** The app's only way to the server. The global `fetch` is looked up per call. */
 export const apiFetch: (input: string, init?: RequestInit) => Promise<Response> = makeApiFetch(API_BASE, (url, init) => globalThis.fetch(url, init));
+
+/** Where ether.fi sends the browser after a sign-in handoff, for one server base (kept apart so it can be tested without Vite). */
+export function makeHandoffRedirectUri(base: string): string {
+  return base.replace(/\/+$/, '') + '/etherfi/return';
+}
+
+/**
+ * Package build: the redirect URI of an ether.fi sign-in handoff. It is a page of the Worker, not an API route, so it is
+ * never fetched (and `apiUrl` refuses it). A connection made through the handoff remembers this string and refreshes with
+ * it: POST /v1/etherfi/refresh accepts exactly this value. In the hosted build the base is empty and nothing uses it.
+ */
+export const ETHERFI_HANDOFF_REDIRECT_URI: string = makeHandoffRedirectUri(API_BASE);

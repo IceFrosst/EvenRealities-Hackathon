@@ -16,6 +16,12 @@ export const LIVE_AI_LINE =
 /** The one claim about saving: encrypted at rest, key stays on this phone. */
 export const ENCRYPTED_LINE = 'Saved on this phone, encrypted with a key that stays on this phone.';
 
+/**
+ * Even Hub package, when the saved document lives in the Even app's storage: it is kept there as plain text (a key stored
+ * beside it would protect nothing), so the encryption claim above is not made. Said instead, wherever that line would be.
+ */
+export const EVEN_APP_SAVED_LINE = 'Saved in the Even app on this phone. Not sent to the Two Cents server.';
+
 /** Shown instead of the line above when nothing can be saved (no encryption available, key missing, unreadable value). */
 export const NOT_SAVED_LINE = "Couldn't save on this phone; changes last until you close the app";
 
@@ -69,13 +75,16 @@ export type DataSourceView =
       readonly spending?: boolean;
     };
 
-/** `persist` false: nothing can be saved on this phone, so the encryption claim is not made. */
-const savedLine = (persist: boolean): string => (persist ? ENCRYPTED_LINE : NOT_SAVED_LINE);
+/**
+ * `persist` false: nothing can be saved on this phone, so no claim about saving is made. `inEvenApp` true: the document
+ * is in the Even app's storage (package build), which is not encrypted, so the plain line is used.
+ */
+const savedLine = (persist: boolean, inEvenApp = false): string => (!persist ? NOT_SAVED_LINE : inEvenApp ? EVEN_APP_SAVED_LINE : ENCRYPTED_LINE);
 
 /** The "Your data" sheet behind the app-bar chip: three short lines. */
-export function statusLines(source: DataSourceView, persist = true): readonly string[] {
+export function statusLines(source: DataSourceView, persist = true, inEvenApp = false): readonly string[] {
   if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC (USDG on Robinhood Chain) only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
-  const saved = savedLine(persist);
+  const saved = savedLine(persist, inEvenApp);
   if (source.kind === 'sample') {
     return ['Answers use a sample month: balances, bills and a savings goal. Nothing is connected.', saved];
   }
@@ -101,9 +110,9 @@ export function statusLines(source: DataSourceView, persist = true): readonly st
 }
 
 /** About this data, for the current source: which parts are real and which are sample. */
-export function aboutLines(source: DataSourceView, persist = true): readonly string[] {
+export function aboutLines(source: DataSourceView, persist = true, inEvenApp = false): readonly string[] {
   if (source.kind === 'wallet') return ['Estimated wallet fiat balance: native coin and tracked USDC (USDG on Robinhood Chain) only. Other assets excluded. Bills and goals remain sample. Address and balance never saved.'];
-  if (source.kind === 'sample') return persist ? PHONE_LIMITATIONS : PHONE_LIMITATIONS.map((t) => (t === ENCRYPTED_LINE ? NOT_SAVED_LINE : t));
+  if (source.kind === 'sample') return persist && !inEvenApp ? PHONE_LIMITATIONS : PHONE_LIMITATIONS.map((t) => (t === ENCRYPTED_LINE ? savedLine(persist, inEvenApp) : t));
   if (source.kind === 'exchange') {
     const name = PROVIDER_NAME[source.provider];
     return [
@@ -112,9 +121,9 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
         ? [`Card spending is this month’s ${name} card activity. Only settled card purchases count; pending ones are shown but not counted, and declined, refunded and other activity never counts.`]
         : []),
       'Bills, payday, goals and limits are still a sample month until you change them.',
-      `${LIVE_AI_LINE} Your read-only key is kept encrypted on this phone, and each request is signed here.`,
+      `${LIVE_AI_LINE} ${inEvenApp ? 'Your read-only key is saved in the Even app on this phone' : 'Your read-only key is kept encrypted on this phone'}, and each request is signed here.`,
       ...(source.provider === 'bitpanda' ? [] : [`${PROVIDER_SHORT[source.provider]} support is beta: not yet tested with a real account.`]),
-      savedLine(persist),
+      savedLine(persist, inEvenApp),
       'Asking your glasses about a price never logs spending.',
     ];
   }
@@ -131,7 +140,7 @@ export function aboutLines(source: DataSourceView, persist = true): readonly str
       : []),
     'Bills, payday, goals and limits are still a sample month until you change them.',
     `${LIVE_AI_LINE} Only your ether.fi sign-in is kept, so you stay connected.`,
-    savedLine(persist),
+    savedLine(persist, inEvenApp),
     'Asking your glasses about a price never logs spending.',
   ];
 }

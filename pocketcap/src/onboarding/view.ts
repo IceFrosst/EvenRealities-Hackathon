@@ -11,6 +11,7 @@ import { BYBIT_KEY_RE, BYBIT_SECRET_RE, parseExchangeCredential, type ExchangeCr
 import { PLAN_COPY, describePlan, planIsUsable, priceText, type PlanHooks } from '../app/plan.ts';
 import { BYOK_COPY, BYOK_PROVIDER_IDS, BYOK_PROVIDER_LABEL, isByokKey, isByokProvider, type ByokHooks, type ByokProviderId } from '../app/byok.ts';
 import { BETA_NOTE, EXCHANGE_COPY, PROVIDER_CHOICES, PROVIDER_COPY, isExchangeChoice, isProviderChoice, providerName } from './exchangeCopy.ts';
+import { storedCopy, type StoredCopy } from '../app/storageCopy.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let backdropSeq = 0;
@@ -193,6 +194,22 @@ export interface OnboardingOptions {
   readonly byok?: ByokHooks;
   /** Open on the plan step (returning from a canceled checkout). */
   readonly startAtPlan?: boolean;
+  /**
+   * True when the saved document lives in the Even app's storage (package build): the sentences that say a key is kept
+   * "encrypted" then say "Saved in the Even app on this phone" instead (src/app/storageCopy.ts).
+   */
+  readonly storedInEvenApp?: () => boolean;
+}
+
+/**
+ * What the app can ask of the mounted first run. Used by the Even Hub package build, where starting the plan does not
+ * leave the page: the website gets the same two results by reloading (on the app, or back on the plan step).
+ */
+export interface OnboardingMount {
+  /** The plan started while the plan step was showing: finish the first run exactly as "Finish" does. */
+  planStarted(): void;
+  /** A checkout started from the plan step ended without a plan: show the plan step again. */
+  reopenPlan(): void;
 }
 
 /** The first-run screens, in order. Connect appears only for crypto card/exchange or a wallet; plan is always last. */
@@ -205,12 +222,14 @@ type Screen = 'welcome' | 'currency' | 'goal' | 'limits' | 'source' | 'provider'
  * Two Cents plan / AI key (mandatory), with Back on every step after Welcome, Skip on earlier steps
  * jumping to the final plan/AI-key step, and one primary button pinned at the bottom.
  */
-export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): void {
+export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new OnboardingModel(), options: OnboardingOptions = {}): OnboardingMount {
   host.classList.add('onboarding');
   host.dataset.testid = 'onboarding';
   host.setAttribute('role', 'region');
   host.setAttribute('aria-label', 'Set up Two Cents');
   const live = options.live;
+  /** Where a saved key lives: the encrypted browser store, or (package build) the Even app's storage. */
+  const keyCopy = (): StoredCopy => storedCopy(options.storedInEvenApp?.() === true);
   const liveStatus = (): LiveSourceStatus | null => (live ? live.status() : null);
   const isLive = (): boolean => liveStatus()?.phase === 'connected';
   const exchange = options.exchange;
@@ -347,7 +366,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
       const sum = el('p', 'ob-summary-text', `${providerName(xProv)} · Updated ${xUpdated}`, 'onboarding-summary');
       sum.tabIndex = -1;
       done.append(sum);
-      if (xs.masked) done.append(el('p', 'ob-summary-meta', `${xs.masked} · saved encrypted on this phone`, 'exchange-masked'));
+      if (xs.masked) done.append(el('p', 'ob-summary-meta', `${xs.masked} · ${keyCopy().exchangeMaskedNote}`, 'exchange-masked'));
       done.append(el('p', 'ob-summary-meta', EXCHANGE_COPY.balanceNote, 'exchange-summary-note'));
       if (xs.notCounted.length > 0) done.append(el('p', 'ob-summary-meta', `Not counted: ${xs.notCounted.join(', ')}.`, 'exchange-not-counted'));
       const spendingText = xs.spending === 'ready' ? EXCHANGE_COPY.spendingNote : xs.spending === 'loading' ? 'Loading card spending…' : xs.spendingMessage;
@@ -963,7 +982,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
           keyField('ob-x-secret', EXCHANGE_COPY.apiSecret, 'exchange-field-secret', 'password', () => draft.apiSecret, (v) => (draft.apiSecret = v)),
         );
       }
-      w.append(el('p', 'ob-note', EXCHANGE_COPY.storedNote, 'exchange-stored-note'));
+      w.append(el('p', 'ob-note', keyCopy().exchangeStoredNote, 'exchange-stored-note'));
     }
     const statusText = connected
       ? `Connected · ${x?.masked ?? ''} · Updated ${exchange?.formatUpdated(x?.updatedAtIso ?? '') ?? ''}. Continue to use it.`
@@ -1331,7 +1350,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
     cardB.setAttribute('aria-labelledby', 'ob-plan-b');
     const titleB = el('h2', 'ob-option-title', PLAN_COPY.ownKey);
     titleB.id = 'ob-plan-b';
-    cardB.append(titleB, el('p', 'ob-option-detail', PLAN_COPY.ownKeyDetail));
+    cardB.append(titleB, el('p', 'ob-option-detail', keyCopy().ownKeyDetail));
 
     if (savedKey !== null) {
       const savedLine = el('p', 'ob-status', undefined, 'plan-own-saved');
@@ -1420,7 +1439,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         void options.byok.save(ownKeyProvider, trimmed).then((ok) => {
           ownKeySaving = false;
           if (!ok) {
-            ownKeyError = 'The key could not be saved encrypted on this phone. Storage may be blocked.';
+            ownKeyError = keyCopy().ownKeyNotSaved;
             focusAfter = 'plan-byok-input';
             render();
             return;
@@ -1431,7 +1450,7 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
         });
       });
 
-      form.append(provField, keyFieldEl, el('p', 'ob-note', BYOK_COPY.privacy(ownKeyProvider), 'plan-byok-privacy'));
+      form.append(provField, keyFieldEl, el('p', 'ob-note', keyCopy().byokPrivacy(ownKeyProvider), 'plan-byok-privacy'));
       if (ownKeyProvider === 'openai') form.append(el('p', 'ob-note', BYOK_COPY.hint, 'plan-byok-hint'));
       form.append(errEl, submit);
       cardB.append(form);
@@ -1486,4 +1505,20 @@ export function mountOnboarding(host: HTMLElement, model: OnboardingModel = new 
   options.wallet?.onChange(() => { if (model.step === 'done') renderSummary(); });
   live?.onChange(onLiveChange);
   exchange?.onChange(onLiveChange);
+  return {
+    planStarted: () => {
+      // Only when the plan step is what is showing (the plan was started from it and the first run is already complete).
+      if (model.step !== 'done' || screen !== 'plan') return;
+      finish();
+    },
+    reopenPlan: () => {
+      if (model.step === 'done') model.back(); // done -> the last step again
+      if (model.step !== 2) return;
+      clearOwnKey();
+      screen = 'plan';
+      focusAfter = 'onboarding-heading';
+      options.onRestart?.();
+      render();
+    },
+  };
 }

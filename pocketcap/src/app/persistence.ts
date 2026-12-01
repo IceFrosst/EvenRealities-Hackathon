@@ -138,10 +138,14 @@ export interface SavedConnection {
   readonly scope: string;
   /** ISO time of the first connection. */
   readonly connectedAt: string;
+  /** Even Hub package only: the redirect URI of the sign-in handoff this connection was made with; it refreshes with it. */
+  readonly redirectUri?: string;
 }
 
 const CLIENT_ID_RE = /^[A-Za-z0-9._~:-]{1,256}$/;
 const REFRESH_RE = /^[A-Za-z0-9\-._~+/]{8,4096}=*$/;
+/** A plain https address: a host, an optional port and a short path. No user name, query or fragment is ever kept. */
+const REDIRECT_URI_RE = /^https:\/\/[a-z0-9.-]{1,200}(?::\d{1,5})?(?:\/[A-Za-z0-9_-]{1,40}){1,4}$/;
 
 export function parseConnection(v: unknown): SavedConnection | null {
   if (!isObj(v)) return null;
@@ -150,7 +154,12 @@ export function parseConnection(v: unknown): SavedConnection | null {
   if (typeof refreshToken !== 'string' || !REFRESH_RE.test(refreshToken)) return null;
   if (typeof scope !== 'string' || !/^[a-z:_ ]{1,100}$/.test(scope)) return null;
   if (typeof connectedAt !== 'string' || Number.isNaN(Date.parse(connectedAt))) return null;
-  return { clientId, refreshToken, scope, connectedAt };
+  // Absent on every connection made by the website's redirect flow. A value that is not a plain https address makes the
+  // whole connection unusable (it could not be refreshed), so it is dropped rather than refreshed with another address.
+  const { redirectUri } = v;
+  if (redirectUri === undefined) return { clientId, refreshToken, scope, connectedAt };
+  if (typeof redirectUri !== 'string' || !REDIRECT_URI_RE.test(redirectUri)) return null;
+  return { clientId, refreshToken, scope, connectedAt, redirectUri };
 }
 
 /** The whole encrypted document: the app part and, separately, the ether.fi connection. */

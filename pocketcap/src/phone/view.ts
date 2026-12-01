@@ -68,6 +68,7 @@ export type CardSpendingPanel =
   | { readonly state: 'ready'; readonly spending: CardSpending; readonly message: string | null };
 import { DECISION_WORDS, displayedCashCents, nextSelection, postedCashView, wishlistRowView } from './viewModel.ts';
 import { PHONE_CSS, PHONE_STYLE_ID } from './styles.ts';
+import { storedCopy, type StoredCopy } from '../app/storageCopy.ts';
 import type { PhoneData } from './port.ts';
 import type { CardSpending, SpendingRow } from '../sources/etherfiSpending.ts';
 
@@ -122,6 +123,11 @@ export interface MountOptions {
   readonly plan?: PlanHooks;
   readonly purchaseConsent?: (context: boolean, note: boolean) => void;
   readonly spendingNote?: SpendingNoteHooks;
+  /**
+   * True when the saved document lives in the Even app's storage (package build): it is plain text there, so the
+   * sentences that say "encrypted" are replaced by "Saved in the Even app on this phone" (src/app/storageCopy.ts).
+   */
+  readonly storedInEvenApp?: () => boolean;
 }
 
 export interface PhoneMount {
@@ -379,6 +385,9 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
   setIconButton(privacyToggle, 'eye', 20);
   let dataSource: DataSourceView = { kind: 'sample' };
   let saveOk = true;
+  /** Package build with the Even app's storage in use: no sentence says "encrypted". */
+  const inEvenApp = (): boolean => options.storedInEvenApp?.() === true;
+  const keyCopy = (): StoredCopy => storedCopy(inEvenApp());
   let cardPanel: CardSpendingPanel = { state: 'none' };
   let lastAnswerState: LastAnswer | null = null;
   const appbar = el('header', { className: 'pc-appbar' }, brand, el('div', { className: 'pc-appbar-right' }, sampleChip, privacyToggle, settingsBtn));
@@ -1344,7 +1353,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       setBlocked(byokSave, false);
       if (ok) byokInput.value = '';
       renderByok();
-      setText(byokStatus, ok ? 'Saved on this phone, encrypted.' : 'The key could not be saved encrypted on this phone, so it was not kept or used.');
+      setText(byokStatus, ok ? keyCopy().byokSaved : keyCopy().byokNotSaved);
     })();
   });
   const byokTest = button('Test key', 'byok-test', () => {
@@ -1367,7 +1376,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const p = chosenProvider();
     byokKeyField.firstChild!.textContent = BYOK_COPY.row(p);
     byokInput.placeholder = BYOK_COPY.placeholder(p);
-    setText(byokPrivacy, BYOK_COPY.privacy(p));
+    setText(byokPrivacy, keyCopy().byokPrivacy(p));
     setText(byokInterpret, BYOK_COPY.interpret(p));
     byokHint.hidden = p !== 'openai';
   };
@@ -1645,11 +1654,11 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     const stale = profileData ? deriveSafeToSpend(profileData.snapshot, controller.nowIso()).isStale : false;
     app.dataset.freshness = stale ? 'stale' : (source.kind === 'etherfi' && !source.sample) || source.kind === 'exchange' || source.kind === 'wallet' ? 'live' : 'sample';
     setText(aboutMeta, aboutMetaText(source));
-    const lines = aboutLines(source, saveOk);
+    const lines = aboutLines(source, saveOk, inEvenApp());
     if (Array.from(aboutList.children).map((li) => li.textContent).join('\n') !== lines.join('\n')) {
       aboutList.replaceChildren(...lines.map((t) => el('li', { text: t })));
     }
-    const status = statusLines(source, saveOk);
+    const status = statusLines(source, saveOk, inEvenApp());
     if (Array.from(statusLinesList.children).map((li) => li.textContent).join('\n') !== status.join('\n')) {
       statusLinesList.replaceChildren(...status.map((t) => el('li', { text: t })));
     }

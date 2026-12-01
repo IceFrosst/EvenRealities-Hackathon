@@ -828,6 +828,41 @@ ${categoryClasses}
 }
 .pc-phone .pc-sheet-head h2 { font-size: 21px; }
 .pc-phone .pc-sheet-body { gap: 14px; padding-top: 4px; }
+
+/* Handoff panel (Even Hub package only): the sheet above everything, with a real link as its primary button. */
+.pc-phone .pc-handoff-scrim { z-index: 8; }
+.pc-phone .pc-sheet.pc-handoff { z-index: 9; max-height: 92%; padding-top: 18px; }
+.pc-phone .pc-handoff-head { padding-top: 0; }
+.pc-phone .pc-handoff-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pc-phone .pc-handoff-body > .pc-lede { margin-top: 0; }
+.pc-phone .pc-handoff-code {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 16px; text-align: center;
+  border-radius: 16px; background: var(--pc-raised); border: 1px solid var(--pc-rule);
+}
+.pc-phone .pc-handoff-code-value { letter-spacing: 0.14em; padding-left: 0.14em; user-select: all; -webkit-user-select: all; }
+.pc-phone a.pc-handoff-open {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 10px 16px;
+  border-radius: 999px; background: var(--pc-primary); color: var(--pc-on-primary); border: 1px solid var(--pc-primary);
+  font-size: 16px; font-weight: 650; line-height: 1.25; text-align: center; text-decoration: none; overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color 120ms var(--pc-ease), border-color 120ms var(--pc-ease);
+}
+.pc-phone a.pc-handoff-open:is(:hover, :active) { background: var(--pc-primary-hover); border-color: var(--pc-primary-hover); }
+.pc-phone a.pc-handoff-open:focus-visible { outline-offset: 3px; }
+.pc-phone .pc-handoff-linkrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.pc-phone input.pc-handoff-link {
+  flex: 1 1 160px; width: auto; font-size: 14px; font-variant-numeric: normal; text-overflow: ellipsis;
+  border-color: var(--pc-control-border);
+}
+.pc-phone .pc-handoff-linkrow > button { flex: 0 0 auto; min-height: 48px; }
+.pc-phone .pc-handoff-copy-status { flex: 1 1 100%; }
+.pc-phone .pc-handoff-copy-status:empty { display: none; }
+.pc-phone .pc-handoff-status { font-size: 16px; font-weight: 600; color: var(--pc-ink); }
+.pc-phone .pc-handoff-status[data-state='failed'] { color: var(--pc-fail); }
+.pc-phone .pc-handoff-status[data-state='success'] { color: var(--pc-ok); }
+.pc-phone .pc-handoff-time { margin-top: -8px; font-variant-numeric: tabular-nums; }
+.pc-phone .pc-handoff-actions { padding-top: 2px; }
+.pc-phone .pc-handoff-actions > button { flex: 1 1 140px; }
 .pc-phone .pc-cash-form > button { flex: 1 1 100%; }
 .pc-phone .pc-consent {
   border: 2px solid var(--pc-accent); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px;

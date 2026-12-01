@@ -188,6 +188,13 @@ export function isStripeUrl(u: unknown, origin: string): u is string {
   return u.startsWith(origin + '/');
 }
 
+/** A plan body as the billing routes send it (`trialEndIso`, `currentPeriodEndIso`) -> the stored shape; null when malformed. */
+export function parseBillingPlan(b: unknown): StoredPlan | null {
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) return null;
+  const o = b as Record<string, unknown>;
+  return parseStoredPlan({ ...o, trialEnd: o.trialEndIso, currentPeriodEnd: o.currentPeriodEndIso });
+}
+
 export function createBillingClient(fetchImpl: FetchLike): BillingClient {
   const call = async (path: string, init: RequestInit): Promise<unknown> => {
     const ctrl = new AbortController();
@@ -216,7 +223,7 @@ export function createBillingClient(fetchImpl: FetchLike): BillingClient {
   const post = (path: string, json: unknown): Promise<unknown> =>
     call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) });
   const plan = (b: unknown): StoredPlan => {
-    const p = parseStoredPlan({ ...(b as Record<string, unknown>), trialEnd: (b as Record<string, unknown>).trialEndIso, currentPeriodEnd: (b as Record<string, unknown>).currentPeriodEndIso });
+    const p = parseBillingPlan(b);
     if (p === null) throw new BillingError(0, 'bad_response');
     return p;
   };
@@ -316,6 +323,16 @@ export interface PlanHooks {
   dismissNotice(): void;
 }
 
+/**
+ * Even Hub package only: Checkout and the portal as handoffs (src/app/handoff.ts). The page never leaves; a panel shows
+ * the link and the app asks the server for the result. Each resolves true once the panel is showing.
+ */
+export interface PlanHandoff {
+  /** `beforeShow` runs (and is awaited) after the Checkout Session exists and its pending record is saved. */
+  checkout(from: CheckoutOrigin, beforeShow?: () => Promise<void> | void): Promise<boolean>;
+  portal(subscriptionId: string): Promise<boolean>;
+}
+
 export interface PlanDeps {
   readonly client: BillingClient;
   /** Saves (or with null deletes) the plan, encrypted. False when it could not be kept on this phone. */
@@ -323,6 +340,8 @@ export interface PlanDeps {
   readonly navigate: (url: string) => void;
   readonly returnUrl: () => string;
   readonly now: () => number;
+  /** Given only in the Even Hub package build: then `navigate` and `returnUrl` are never used. */
+  readonly handoff?: PlanHandoff;
 }
 
 export class PlanController implements PlanHooks {
@@ -410,10 +429,28 @@ export class PlanController implements PlanHooks {
     this.emit();
   }
 
-  /** Creates a Checkout Session and goes there. Resolves true when the redirect was started. */
-  async startCheckout(beforeNavigate?: () => Promise<void> | void): Promise<boolean> {
+  /** Package build: one handoff start, with the same busy state and failure sentence as the redirect it replaces. */
+  private async viaHandoff(start: () => Promise<boolean>, failed: string): Promise<boolean> {
+    let shown = false;
+    try {
+      shown = (await start()) === true;
+    } catch {
+      shown = false;
+    }
+    this.set({ busy: null, ...(shown ? {} : { notice: { kind: 'error' as const, text: failed } }) });
+    return shown;
+  }
+
+  /**
+   * Creates a Checkout Session and goes there. Resolves true when the redirect was started (package build: when the
+   * handoff panel is showing). `from` is where it was started, kept with a handoff so finishing or cancelling returns there.
+   */
+  async startCheckout(beforeNavigate?: () => Promise<void> | void, from: CheckoutOrigin = 'settings'): Promise<boolean> {
     if (this.busy !== null) return false;
     this.set({ busy: 'checkout', notice: null });
+    // Even Hub package: a handoff. The redirect below is not reachable.
+    const handoff = this.deps.handoff;
+    if (handoff) return this.viaHandoff(() => handoff.checkout(from, beforeNavigate), PLAN_COPY.checkoutFailed);
     try {
       const url = await this.deps.client.checkout(this.deps.returnUrl());
       try {
@@ -435,18 +472,7 @@ export class PlanController implements PlanHooks {
   async confirmSession(sessionId: string): Promise<boolean> {
     this.set({ busy: 'confirm', notice: null });
     try {
-      const next = await this.deps.client.confirm(sessionId);
-      const saved = await this.deps.persist(next);
-      this.plan = next;
-      this.pendingSessionId = null;
-      const until = formatPlanDate(next.trialEnd ?? next.currentPeriodEnd);
-      this.set({
-        busy: null,
-        notice: {
-          kind: 'trial',
-          text: `${next.status === 'trialing' ? (until ? `Trial active until ${until}` : 'Trial active') : 'Plan active'}.${saved ? '' : ' It could not be saved on this phone, so it lasts until you close the app.'}`,
-        },
-      });
+      await this.acceptConfirmed(await this.deps.client.confirm(sessionId));
       return true;
     } catch (e) {
       // Only a transient failure (network, 5xx, rate limit) is worth retrying with the same session id.
@@ -464,8 +490,31 @@ export class PlanController implements PlanHooks {
     }
   }
 
+  /**
+   * The server confirmed the plan: keep it and say so. The one success path of a checkout, used by the return from
+   * Stripe (confirmSession above) and by the package build's checkout handoff.
+   */
+  async acceptConfirmed(next: StoredPlan): Promise<void> {
+    const saved = await this.deps.persist(next);
+    this.plan = next;
+    this.pendingSessionId = null;
+    const until = formatPlanDate(next.trialEnd ?? next.currentPeriodEnd);
+    this.set({
+      busy: null,
+      notice: {
+        kind: 'trial',
+        text: `${next.status === 'trialing' ? (until ? `Trial active until ${until}` : 'Trial active') : 'Plan active'}.${saved ? '' : ' It could not be saved on this phone, so it lasts until you close the app.'}`,
+      },
+    });
+  }
+
   noteCancelledCheckout(): void {
     this.set({ notice: { kind: 'info', text: PLAN_COPY.cancelledReturn } });
+  }
+
+  /** Package build: a checkout handoff ended without a plan (one of the PLAN_COPY sentences for a checkout that did not finish). */
+  noteCheckoutEnded(text: string): void {
+    this.set({ notice: { kind: 'error', text } });
   }
 
   async cancel(): Promise<boolean> {
@@ -484,6 +533,10 @@ export class PlanController implements PlanHooks {
   async manageCard(): Promise<boolean> {
     if (this.plan === null || this.busy !== null) return false;
     this.set({ busy: 'portal', notice: null });
+    // Even Hub package: a handoff. The redirect below is not reachable.
+    const handoff = this.deps.handoff;
+    const subscriptionId = this.plan.subscriptionId;
+    if (handoff) return this.viaHandoff(() => handoff.portal(subscriptionId), PLAN_COPY.portalFailed);
     try {
       const url = await this.deps.client.portal(this.plan.subscriptionId, this.deps.returnUrl());
       this.set({ busy: null });
