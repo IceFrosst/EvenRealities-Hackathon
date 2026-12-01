@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:ehpk": "vite build --mode ehpk --outDir dist-ehpk",
+    "check:ehpk": "node scripts/checkEhpkBundle.mjs",
     "preview": "vite preview",
     "bff:mock": "vite-node scripts/mock-bff.ts",
     "typecheck": "tsc --noEmit",

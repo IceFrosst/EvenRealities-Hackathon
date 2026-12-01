@@ -165,6 +165,29 @@ export interface BillingClient {
 
 const TIMEOUT_MS = 12_000;
 
+/** The only two places a billing answer may send the person: full origins, compared after parsing (never a prefix of a host). */
+export const STRIPE_CHECKOUT_ORIGIN = 'https://checkout.stripe.com';
+export const STRIPE_PORTAL_ORIGIN = 'https://billing.stripe.com';
+const MAX_STRIPE_URL_CHARS = 4096;
+
+/**
+ * True only for an https URL of at most 4,096 characters whose parsed origin is exactly `origin`, with a path and without
+ * a user name or password. So a host that merely starts with the Stripe name (`https://checkout.stripe.com.evil.example/`)
+ * and a URL that carries the Stripe name as the user name of another host are both refused.
+ */
+export function isStripeUrl(u: unknown, origin: string): u is string {
+  if (typeof u !== 'string' || u.length > MAX_STRIPE_URL_CHARS) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(u);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' || parsed.origin !== origin || parsed.username !== '' || parsed.password !== '') return false;
+  // As before: the answer is used exactly as written, so it must be written as this origin followed by a path.
+  return u.startsWith(origin + '/');
+}
+
 export function createBillingClient(fetchImpl: FetchLike): BillingClient {
   const call = async (path: string, init: RequestInit): Promise<unknown> => {
     const ctrl = new AbortController();
@@ -197,17 +220,17 @@ export function createBillingClient(fetchImpl: FetchLike): BillingClient {
     if (p === null) throw new BillingError(0, 'bad_response');
     return p;
   };
-  const url = (b: unknown, host: string): string => {
+  const url = (b: unknown, origin: string): string => {
     const u = (b as { url?: unknown } | null)?.url;
-    if (typeof u !== 'string' || !u.startsWith(`https://${host}/`) || u.length > 4096) throw new BillingError(0, 'bad_response');
+    if (!isStripeUrl(u, origin)) throw new BillingError(0, 'bad_response');
     return u;
   };
   return {
-    checkout: async (returnUrl) => url(await post('/v1/billing/checkout', { returnUrl }), 'checkout.stripe.com'),
+    checkout: async (returnUrl) => url(await post('/v1/billing/checkout', { returnUrl }), STRIPE_CHECKOUT_ORIGIN),
     confirm: async (sessionId) => plan(await post('/v1/billing/confirm', { sessionId })),
     status: async (subscriptionId) => plan(await post('/v1/billing/status', { subscriptionId })),
     cancel: async (subscriptionId) => plan(await post('/v1/billing/cancel', { subscriptionId })),
-    portal: async (subscriptionId, returnUrl) => url(await post('/v1/billing/portal', { subscriptionId, returnUrl }), 'billing.stripe.com'),
+    portal: async (subscriptionId, returnUrl) => url(await post('/v1/billing/portal', { subscriptionId, returnUrl }), STRIPE_PORTAL_ORIGIN),
   };
 }
 

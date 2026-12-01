@@ -20,7 +20,7 @@
 import { isSupportedCurrency, snapshotCurrency, type BudgetSnapshot, type SupportedCurrency, type WishlistItem } from '../contracts/index.ts';
 import type { WishlistRecord } from '../checkout/index.ts';
 import { SyntheticSessionState } from '../shell/sessionState.ts';
-import { ENVELOPE_KEY, type SecureStore } from './secureStore.ts';
+import { ENVELOPE_KEY, type DocumentStore } from './secureStore.ts';
 import { isByokKey, parseByokCredential, type ByokCredential } from './byokKeys.ts';
 import { parseStoredPlan, type StoredPlan } from './plan.ts';
 import { normalizeSpendingNote, parseSpendingNote, type SpendingNoteResult } from './spendingNote.ts';
@@ -316,7 +316,7 @@ export class AppPersistence {
   private readonly clearTimer: (handle: unknown) => void;
 
   constructor(
-    private readonly store: SecureStore | null,
+    private readonly store: DocumentStore | null,
     private readonly collect: () => SavedApp,
     options: PersistenceOptions = {},
   ) {

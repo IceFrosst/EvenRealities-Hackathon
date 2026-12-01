@@ -474,6 +474,17 @@ describe('the whole handoff: start -> return -> approve -> claim', () => {
     expect(upstream(f, 'https://mcp.ether.fi/oauth2/token')).toHaveLength(0);
   });
 
+  it('an ?error= request after the person approved leaves the sign-in claimable', async () => {
+    const c = realEnv();
+    etherfiMock();
+    const a = await arrived(c);
+    await submit(c, { state: a.state, approveToken: a.token, action: 'connect' });
+    const res = await run(new Request(`${SELF}/etherfi/return?error=access_denied&state=${a.state}`), c.env);
+    expect(res.status).toBe(200);
+    expect((await claim(c, a.handoffId)).status).toBe(200);
+    expect((await claim(c, a.handoffId)).status).toBe(410);
+  });
+
   it('error=access_denied on return removes the record and says the sign-in was cancelled', async () => {
     const c = realEnv();
     etherfiMock();

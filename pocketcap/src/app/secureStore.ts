@@ -141,6 +141,16 @@ export type OpenResult =
   /** Nothing will be saved this session. `plaintext` is only set for a v1 value that could not be encrypted. */
   | { readonly status: 'memory-only'; readonly plaintext: string | null };
 
+/**
+ * What the app's persistence needs from a store: this encrypted store on the hosted website, and the Even app's bridge
+ * store (src/app/bridgeStore.ts) in the package build. `open` and `erase` never throw; `write` answers false on failure.
+ */
+export interface DocumentStore {
+  open(): Promise<OpenResult>;
+  write(plaintext: string): Promise<boolean>;
+  erase(): Promise<void>;
+}
+
 export interface SecureStoreEnv {
   readonly storage: StorageLike | null;
   readonly keys: KeyStore | null;
@@ -163,7 +173,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-export class SecureStore {
+export class SecureStore implements DocumentStore {
   private key: CryptoKey | null = null;
 
   constructor(private readonly env: SecureStoreEnv) {}

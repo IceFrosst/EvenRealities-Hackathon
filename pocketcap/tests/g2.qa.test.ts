@@ -49,7 +49,13 @@ describe('manifest', () => {
     const net = app.permissions.find((p) => p.name === 'network')!;
     expect(net.desc.length).toBeGreaterThanOrEqual(1);
     expect(net.desc.length).toBeLessThanOrEqual(300);
-    expect(net.whitelist).toEqual(['https://two-cents-backend.two-cents-backend.workers.dev']);
+    // 1.0.1: the Worker (the only fetch target) plus the three origins an Open link can lead to (ether.fi sign-in, Stripe).
+    expect(net.whitelist).toEqual([
+      'https://two-cents-backend.two-cents-backend.workers.dev',
+      'https://mcp.ether.fi',
+      'https://checkout.stripe.com',
+      'https://billing.stripe.com',
+    ]);
     for (const o of net.whitelist!) expect(o).toMatch(/^https:\/\/[a-z0-9.-]+$/);
   });
 });

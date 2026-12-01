@@ -108,7 +108,7 @@ async function loadByState(
  *
  *   create  {handoffId, record}              -> {ok}
  *   arrive  {state, code, approveHash}       -> {status: 'arrived', matchCode} | {status: 'ready'} | {status: 'expired'}
- *   abort   {state}                          -> {status: 'removed' | 'expired'}
+ *   abort   {state}                          -> {status: 'removed' | 'expired' | 'ready'}  (ready: left untouched)
  *   approve {state, approveHash, action}     -> {status: 'ok' | 'cancel' | 'rejected' | 'expired'}
  *   claim   {handoffId, claimHash, codeChallenge}
  *           -> {status: 'ready', code, clientId} | {status: 'pending' | 'forbidden' | 'invalid' | 'expired'}
@@ -149,6 +149,9 @@ export async function handoffOp(
     if (!isStr(b.state)) return { status: 'expired' };
     const hit = await loadByState(storage, b.state, now);
     if (!hit) return { status: 'expired' };
+    // An approved sign-in is only ended by its claim or its expiry: a later ?error= request (anyone who has the
+    // sign-in link can send one) must not take away what the person already approved.
+    if (hit.rec.status === 'ready') return { status: 'ready' };
     await storage.delete([REC + hit.handoffId, IDX + hit.rec.state]);
     return { status: 'removed' };
   }

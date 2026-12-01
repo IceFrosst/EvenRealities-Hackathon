@@ -8,6 +8,8 @@
 # Dependencies and build output
 node_modules/
 dist/
+dist-ehpk/
+.vite/
 build/
 .venv/
 __pycache__/

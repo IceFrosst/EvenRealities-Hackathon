@@ -1,4 +1,5 @@
 import type { SupportedCurrency } from '../contracts/money.ts';
+import { apiFetch } from '../app/runtime.ts';
 export const WALLET_CHAINS = [
   { id: 'ethereum', label: 'Ethereum', symbol: 'ETH' },
   { id: 'base', label: 'Base', symbol: 'ETH' },
@@ -31,7 +32,7 @@ export function parseWalletBalance(raw: unknown, chain: WalletChain, currency: S
 }
 /** No persistence: public addresses live only in the caller's session memory. */
 export async function fetchWalletBalance(chain: WalletChain, address: string, currency: SupportedCurrency, signal?: AbortSignal): Promise<WalletBalance> {
-  const res = await fetch('/v1/onchain/balance', { method: 'POST', credentials: 'omit', redirect: 'error', signal: signal ?? AbortSignal.timeout(15000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain, address: address.trim(), currency }) });
+  const res = await apiFetch('/v1/onchain/balance', { method: 'POST', credentials: 'omit', redirect: 'error', signal: signal ?? AbortSignal.timeout(15000), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain, address: address.trim(), currency }) });
   if (!res.ok) throw new Error('Wallet balance unavailable. No sample balance has been substituted.');
   const text = await res.text();
   if (text.length > 2048) throw new Error('Invalid wallet balance');

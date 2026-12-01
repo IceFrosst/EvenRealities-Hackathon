@@ -28,6 +28,7 @@ import {
   type ShellSnapshot,
   type SyntheticChange,
   type TranscriptSink,
+  bridgeStorageOf,
 } from './shell/index.ts';
 import { LatencyRecorder } from './bench/latency.ts';
 import { OnboardingModel, createOnboardingGoalWriter, mountOnboarding, onboardingGoalDefaults } from './onboarding/index.ts';
@@ -35,7 +36,10 @@ import { BYOK_BILLING_NAME, VOICE_TEXT, byokSupportsStt, maskKey, testByokKey, t
 import { createHostedAiController, probeHealth, type HostedAiHooks } from './app/hostedAi.ts';
 import { AppPersistence, collectSaved, restoreSaved, type SavedOnboarding } from './app/persistence.ts';
 import type { SpendingNoteHooks } from './app/spendingNote.ts';
-import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore } from './app/secureStore.ts';
+import { SecureStore, browserCrypto, browserStorage, indexedDbKeyStore, type DocumentStore } from './app/secureStore.ts';
+import { PACKAGED, apiFetch } from './app/runtime.ts';
+import { DeferredDocumentStore, STORAGE_NOT_KEPT_LINE, chooseStorage, pendingStoreOf, storageModeOf, type StorageChoice, type StorageMode } from './app/storageChoice.ts';
+import type { PendingStore } from './app/bridgeStore.ts';
 import {
   PhoneController,
   SessionPhonePort,
@@ -236,6 +240,15 @@ interface AppMemory {
   /** Nothing can be saved on this phone this session (no encryption available, key missing, unreadable value). */
   readonly memoryOnly: boolean;
   onMemoryOnlyChange(listener: (memoryOnly: boolean) => void): () => void;
+  /** Where the saved document lives (decided once at start; see src/app/storageChoice.ts). */
+  readonly storage: {
+    /** 'bridge' (the Even app's storage, package build), 'browser' (the encrypted browser store) or 'memory' (nothing is saved). */
+    mode(): StorageMode;
+    /** Package build only: the Even app's storage could not be used, so settings may not survive a restart. */
+    readonly notKept: boolean;
+    /** The pending-handoff accessors (the Even app's storage); null when that storage is not in use. */
+    readonly pending: PendingStore | null;
+  };
 }
 
 /** The finished choice to remember: never an address, never a connection. */
@@ -572,11 +585,17 @@ function hooksOf(c: PlanController, origin: CheckoutOrigin): PlanHooks {
 
 function safeSessionStorage(): Storage | null {
   try {
-    return window.sessionStorage;
+    return window.sessionStorage ?? null;
   } catch {
     return null;
   }
 }
+
+/** Stands in where the tab's storage is missing or blocked: keeps nothing, never throws. */
+const NO_STORAGE: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+
+/** Package build: how long the phone screen waits for the glasses shell before it stops waiting for the bridge. */
+const PACKAGED_SHELL_WAIT_MS = 5000;
 
 function renderApp(
   root: HTMLElement,
@@ -689,6 +708,7 @@ function renderApp(
   }
   mount.setSaveStatus(!memory.memoryOnly);
   memory.onMemoryOnlyChange((memoryOnly) => mount.setSaveStatus(!memoryOnly));
+  if (memory.storage.notKept) mount.setStorageNotice(STORAGE_NOT_KEPT_LINE);
   const wallet = new WalletSource(state, () => state.homeCurrency(), () => showSource());
   const showSource = (): void => {
     if (wallet.selected()) { mount.setDataSource({ kind: 'wallet', spending: false }); mount.setCardSpending({ state: 'none' }); return; }
@@ -1041,7 +1061,7 @@ async function boot(root: HTMLElement): Promise<void> {
     const headers = (init.headers ?? {}) as Record<string, string>;
     const hostedCall = url === '/v1/chat' && !('x-user-ai-key' in headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
-    const res = await window.fetch(url, {
+    const res = await apiFetch(url, {
       ...init,
       headers: sub !== null ? { ...headers, [SUB_HEADER]: sub } : headers,
       redirect: 'error',
@@ -1065,7 +1085,7 @@ async function boot(root: HTMLElement): Promise<void> {
   const transport = createFetchTransport('', async (url, init) => {
     const hostedCall = /^\/v1\/(?:interpret|personalise|explain|stt|afford)$/.test(url) && !('x-user-ai-key' in init.headers);
     const sub = hostedCall ? (planCtl?.subscriptionHeader() ?? null) : null;
-    const res = await fetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
+    const res = await apiFetch(url, { ...init, headers: sub !== null ? { ...init.headers, [SUB_HEADER]: sub } : init.headers, body: init.body as BodyInit, credentials: 'omit' });
     if (hostedCall && res.status === 402) planCtl?.noteRequired();
     return res;
   });
@@ -1137,7 +1157,43 @@ async function boot(root: HTMLElement): Promise<void> {
           },
         },
   );
-  speech.setTranscriptSink(lensRouter);
+  // Hosted website: the glasses shell starts last (end of boot), as before. Package build (inside the Even app): it starts
+  // HERE, before any storage is touched, so the lens gets its first frame whatever the phone's storage does; the saved
+  // document is then read through the bridge that the shell has just connected. Neither wait below can hang: the bridge
+  // connect has its own timeout and the wait for the shell is capped.
+  const shellStart: Promise<void> | null = PACKAGED
+    ? startCheckoutShell(controller, session).then(
+        () => undefined,
+        () => undefined,
+      )
+    : null;
+  const shellSettled: Promise<void> =
+    shellStart === null ? Promise.resolve() : Promise.race([shellStart, new Promise<void>((resolve) => window.setTimeout(resolve, PACKAGED_SHELL_WAIT_MS))]);
+  // The browser store (hosted: the only store; package: the fallback). Built lazily and guarded: a WebView without Web
+  // Storage, a key database or WebCrypto gives null parts or throws, and either way the app runs from memory.
+  const browserStore = (): DocumentStore | null => {
+    try {
+      return new SecureStore({ storage: browserStorage(), keys: indexedDbKeyStore(), crypto: browserCrypto() });
+    } catch {
+      return null;
+    }
+  };
+  // Package build only: decided once the shell has had its chance to connect the bridge. The bridge storage is used when
+  // the adapter offers it and a probe value reads back; otherwise the browser store (and Settings says so).
+  let storageChoice: StorageChoice | null = null;
+  const packagedStore = (): Promise<DocumentStore | null> =>
+    shellSettled
+      .then(() => chooseStorage({ packaged: true, bridge: bridgeStorageOf(controller.getAdapter()), browserStore }))
+      .then((choice) => {
+        storageChoice = choice;
+        return choice.store;
+      });
+  const documentStore: DocumentStore | null = PACKAGED ? new DeferredDocumentStore(packagedStore) : browserStore();
+  // Package build: a transcript that arrives while the saved document is still being read waits for it (bounded by the
+  // timeouts above), so a restore always starts from a fresh state. Hosted: the router directly, as before.
+  let storageRead: Promise<unknown> = Promise.resolve();
+  if (PACKAGED) speech.setTranscriptSink({ submitTranscript: (transcript, source, info) => storageRead.then(() => lensRouter.submitTranscript(transcript, source, info)) });
+  else speech.setTranscriptSink(lensRouter);
   const phone = new PhoneController(new SessionPhonePort(state), { now: () => state.nowIso() });
   // Remembered on this phone across launches (setup edits, bills, cash, saved items, first run, the
   // ether.fi sign-in); all of it encrypted. Never the ether.fi access token, balance or card
@@ -1145,16 +1201,20 @@ async function boot(root: HTMLElement): Promise<void> {
   // memory and nothing is saved this session.
   let rememberedOnboarding: SavedOnboarding | null = null;
   const persistence = new AppPersistence(
-    new SecureStore({ storage: browserStorage(), keys: indexedDbKeyStore(), crypto: browserCrypto() }),
+    documentStore,
     () => collectSaved(state, rememberedOnboarding),
     { collectSpending: () => spendingSession.collect() },
   );
-  const loaded = await persistence.load();
+  const loading = persistence.load();
+  storageRead = loading.catch(() => undefined);
+  const loaded = await loading;
+  // Fixed for the session from here on (hosted: always the browser store, the bridge is never asked).
+  const chosenStorage: StorageChoice = storageChoice ?? { store: documentStore, bridge: null, bridgeFailed: false };
   byokCred = persistence.byok();
   syncAiRoute();
   planCtl = new PlanController(
     {
-      client: createBillingClient((input, init) => window.fetch(input, init)),
+      client: createBillingClient(apiFetch),
       persist: (p) => persistence.setPlan(p),
       navigate: (url) => window.location.assign(url),
       returnUrl: () => `${window.location.origin}/`,
@@ -1237,6 +1297,11 @@ async function boot(root: HTMLElement): Promise<void> {
     spendingNote: { note: () => persistence.note(), setNote: (value) => persistence.setNote(value) },
     memoryOnly: persistence.memoryOnly,
     onMemoryOnlyChange: (l) => persistence.onMemoryOnlyChange(l),
+    storage: {
+      mode: () => storageModeOf(chosenStorage, persistence.memoryOnly),
+      notKept: PACKAGED && chosenStorage.bridge === null,
+      pending: pendingStoreOf(chosenStorage),
+    },
   };
   // Changes made by the checkout (Save for later, situation changes) refresh the phone view.
   state.subscribe(() => void phone.load());
@@ -1251,9 +1316,9 @@ async function boot(root: HTMLElement): Promise<void> {
   const connector: EtherfiConnector = useSample
     ? createSampleEtherfiConnector()
     : createEtherfiConnector({
-        fetch: (input, init) => window.fetch(input, init),
+        fetch: apiFetch,
         origin: window.location.origin,
-        storage: window.sessionStorage,
+        storage: safeSessionStorage() ?? NO_STORAGE,
         navigate: (url) => {
           if (currencyChosen) {
             try {
@@ -1267,12 +1332,12 @@ async function boot(root: HTMLElement): Promise<void> {
         connection: loaded.connection,
         onConnection: (c) => void persistence.setConnection(c),
       });
-  const etherfi = new EtherfiSource(connector, state, { fetchFxRates: () => fetchFxRates((input, init) => window.fetch(input, init)) });
+  const etherfi = new EtherfiSource(connector, state, { fetchFxRates: () => fetchFxRates(apiFetch) });
   // Bitpanda Card / Coinbase / Bybit Card (read-only key): the credential is decrypted from the encrypted document, kept
   // in memory only inside the source, and each request is signed on this phone for /v1/connect/*.
   const storedExchange = persistence.exchange();
   const exchange = new ExchangeSource(
-    { fetch: (input, init) => window.fetch(input, init) },
+    { fetch: apiFetch },
     state,
     {
       // Refuse to save (and so to connect) when this phone cannot keep the key encrypted.
@@ -1281,7 +1346,7 @@ async function boot(root: HTMLElement): Promise<void> {
       remove: () => persistence.setExchange(null),
     },
     storedExchange,
-    { fetchFxRates: () => fetchFxRates((input, init) => window.fetch(input, init)) },
+    { fetchFxRates: () => fetchFxRates(apiFetch) },
   );
   const callback: CallbackParams | null = useSample ? null : readCallbackParams(window.location.search);
   let returningCurrencyChosen = false;
@@ -1324,7 +1389,7 @@ async function boot(root: HTMLElement): Promise<void> {
   // Discover optional server-funded demo AI (no key on this phone; skipped in mock-route test builds).
   if (!MOCK_ROUTES) {
     // One GET /health tells us both the hosted AI and (when the server has it) the plan flags: no extra request.
-    void probeHealth((input, init) => window.fetch(input, init)).then(async (health) => {
+    void probeHealth(apiFetch).then(async (health) => {
       const planReady = planCtl.setConfig(parseBillingConfig(health.billing));
       chatCapability = health.chat;
       if (health.hostedAi !== null) hostedAi.setAvailable(health.hostedAi);
@@ -1353,5 +1418,6 @@ async function boot(root: HTMLElement): Promise<void> {
   window.setInterval(checkFresh, 30_000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkFresh());
   void phone.load();
-  void startCheckoutShell(controller, session);
+  // Package build: the shell was started before storage (above).
+  if (shellStart === null) void startCheckoutShell(controller, session);
 }

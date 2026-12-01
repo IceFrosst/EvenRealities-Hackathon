@@ -26,6 +26,27 @@ export interface EvenHubShellAdapter {
   shutDownPageContainer(exitMode?: number): Promise<boolean>;
   onEvenHubEvent(handler: (event: EvenHubEvent) => void): () => void;
   onLaunchSource(handler: (source: LaunchSource) => void): () => void;
+  /**
+   * The Even app's own key-value storage (SDK bridge). Optional: only the real bridge has it; the browser harness does
+   * not, so the hosted website never uses it. The value read for a missing key is the empty string.
+   */
+  getLocalStorage?(key: string): Promise<string>;
+  setLocalStorage?(key: string, value: string): Promise<boolean>;
+}
+
+/** The storage half of the bridge, as the app's bridge store consumes it (`get` answers '' for a missing key). */
+export interface BridgeKeyValue {
+  get(key: string): Promise<string>;
+  set(key: string, value: string): Promise<boolean>;
+}
+
+/** The adapter's bridge storage, or null when this adapter has none (browser harness, tests). */
+export function bridgeStorageOf(adapter: EvenHubShellAdapter): BridgeKeyValue | null {
+  if (typeof adapter.getLocalStorage !== 'function' || typeof adapter.setLocalStorage !== 'function') return null;
+  return {
+    get: (key) => adapter.getLocalStorage!(key),
+    set: (key, value) => adapter.setLocalStorage!(key, value),
+  };
 }
 
 export function detectEvenHubHost(): boolean {
@@ -99,6 +120,15 @@ export class EvenHubSdkBridgeAdapter implements EvenHubShellAdapter {
 
   onLaunchSource(handler: (source: LaunchSource) => void): () => void {
     return this.requireBridge().onLaunchSource(handler);
+  }
+
+  /** Rejects (never throws synchronously) while the bridge is not connected. */
+  async getLocalStorage(key: string): Promise<string> {
+    return this.requireBridge().getLocalStorage(key);
+  }
+
+  async setLocalStorage(key: string, value: string): Promise<boolean> {
+    return this.requireBridge().setLocalStorage(key, value);
   }
 }
 

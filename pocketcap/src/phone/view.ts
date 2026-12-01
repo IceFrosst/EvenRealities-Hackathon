@@ -147,6 +147,8 @@ export interface PhoneMount {
   setCardSpending(panel: CardSpendingPanel): void;
   /** False when nothing can be saved on this phone: About this data then says so instead of claiming encryption. */
   setSaveStatus(saved: boolean): void;
+  /** One plain line under About this data (null hides it): the package build says when settings may not be kept. */
+  setStorageNotice(text: string | null): void;
   destroy(): void;
 }
 
@@ -1617,6 +1619,14 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
       resetBlock,
     ),
   );
+  // Shown only when the app was told so (setStorageNotice): visible without opening the disclosure above it.
+  const storageNotice = el('p', { className: 'pc-note pc-storage-notice', testId: 'storage-notice', attrs: { role: 'status' } });
+  storageNotice.hidden = true;
+  aboutSection.append(storageNotice);
+  const setStorageNotice = (text: string | null): void => {
+    setText(storageNotice, text ?? '');
+    storageNotice.hidden = text === null || text === '';
+  };
   const aboutDetails = aboutSection.querySelector('details') as HTMLDetailsElement;
   const aboutMeta = aboutSection.querySelector('[data-testid="about-overview"]') as HTMLElement;
   const aboutList = aboutSection.querySelector('[data-testid="about-lines"]') as HTMLElement;
@@ -3526,6 +3536,7 @@ export function mountPhoneSetup(root: HTMLElement, controller: PhoneController, 
     setDataSource,
     setCardSpending,
     setSaveStatus,
+    setStorageNotice,
     destroy: () => {
       hideWishToast();
       document.removeEventListener('visibilitychange', onChatVisibility);

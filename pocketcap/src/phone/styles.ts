@@ -1002,6 +1002,7 @@ ${categoryClasses}
   border: var(--pc-card-border); box-shadow: var(--pc-card-inset); border-radius: 20px; overflow: hidden;
 }
 .pc-phone .pc-settings-list > section { gap: 0; }
+.pc-phone .pc-settings-list > section > .pc-storage-notice { margin: 0; padding: 0 16px 14px; }
 .pc-phone .pc-settings-list > section + section { border-top: 1px solid var(--pc-rule); }
 .pc-phone details.pc-disclosure { position: relative; }
 .pc-phone details.pc-disclosure[open] { background: var(--pc-raised); border-top: 1px solid var(--pc-rule); }

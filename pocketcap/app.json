@@ -2,7 +2,7 @@
   "package_id": "com.twocents.g2",
   "edition": "202601",
   "name": "Two Cents",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
@@ -13,9 +13,12 @@
     },
     {
       "name": "network",
-      "desc": "Talks only to the Two Cents server: it reads read-only balances from accounts or wallets you connect, turns your purchase into text and, if you allow it, explains a verdict with the Two Cents plan or your own AI key. Nothing is stored.",
+      "desc": "Talks to the Two Cents server for speech-to-text, AI answers and read-only balances of accounts you connect. Opens ether.fi sign-in and Stripe checkout only when you choose them. No accounts; the server keeps nothing beyond a 10-minute sign-in record.",
       "whitelist": [
-        "https://two-cents-backend.two-cents-backend.workers.dev"
+        "https://two-cents-backend.two-cents-backend.workers.dev",
+        "https://mcp.ether.fi",
+        "https://checkout.stripe.com",
+        "https://billing.stripe.com"
       ]
     }
   ],
