@@ -126,10 +126,13 @@ it('sends a fixed non-identifying User-Agent on every outbound request', async (
 });
 
 describe('wallet endpoint gates', () => {
-  it('rejects disallowed origin, wrong method, oversized body and invalid request', async () => {
+  it('rejects wrong method, oversized body and invalid request; a foreign origin is not refused for its origin', async () => {
     const { default: worker } = await import('../src/index.ts');
     const { makeEnv, post } = await import('./helpers.ts');
-    expect((await worker.fetch(post('/v1/onchain/balance', input, { origin: 'https://evil.example' }), makeEnv())).status).toBe(403);
+    // No origin gate any more: a foreign origin gets the same validation as anyone (here an invalid body -> 400).
+    const foreign = await worker.fetch(post('/v1/onchain/balance', { nope: 1 }, { origin: 'https://other.example' }), makeEnv());
+    expect(foreign.status).toBe(400);
+    expect(foreign.headers.get('access-control-allow-origin')).toBe('*');
     expect((await worker.fetch(new Request('https://w.test/v1/onchain/balance'), makeEnv())).status).toBe(405);
     expect((await worker.fetch(post('/v1/onchain/balance', ' '.repeat(2049)), makeEnv())).status).toBe(413);
     expect((await worker.fetch(post('/v1/onchain/balance', { ...input, rpc: 'bad' }), makeEnv())).status).toBe(400);

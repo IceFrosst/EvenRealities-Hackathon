@@ -4,7 +4,7 @@ import {
   LANGUAGE_HINT, MAX_STT_PCM_BYTES, OPENAI_STT_MODEL, OPENAI_STT_URL, OPENROUTER_STT_MODEL, OPENROUTER_STT_URL,
   sanitizeTranscript, wrapPcmAsWav,
 } from '../src/stt.ts';
-import { ORIGIN, makeEnv } from './helpers.ts';
+import { makeEnv } from './helpers.ts';
 
 const KEYS = {
   openai: 'sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123-abcd',
@@ -225,15 +225,15 @@ describe('POST /v1/stt: gates and validation (no upstream call)', () => {
     expect(bad.status).toBe(400);
   });
 
-  it('per-IP limiter and BYOK daily counter apply; method and origin are enforced; CORS allows the new headers', async () => {
+  it('per-IP limiter and BYOK daily counter apply; method is enforced; CORS allows the new headers for any origin', async () => {
     const f = noUpstream();
     expect((await run(req(), makeEnv({ RATE_LIMITER: { limit: async () => ({ success: false }) } }))).status).toBe(429);
     expect((await run(req(), makeEnv({ byokAllowed: false }))).status).toBe(429);
     expect((await run(req(), makeEnv({ BYOK_RATE_LIMITER: { limit: async () => ({ success: false }) } }))).status).toBe(429);
     expect((await run(new Request('https://w.test/v1/stt'))).status).toBe(405);
-    expect((await run(req(PCM(), base({ origin: 'https://evil.example' })))).status).toBe(403);
     expect(f).not.toHaveBeenCalled();
-    const pre = await run(new Request('https://w.test/v1/stt', { method: 'OPTIONS', headers: { origin: ORIGIN } }));
+    const pre = await run(new Request('https://w.test/v1/stt', { method: 'OPTIONS', headers: { origin: 'https://other.example' } }));
+    expect(pre.headers.get('access-control-allow-origin')).toBe('*');
     expect(pre.status).toBe(204);
     const allow = pre.headers.get('access-control-allow-headers')!;
     for (const h of ['x-pocketcap-stt-consent', 'x-pocketcap-locale', 'x-user-ai-provider', 'x-user-ai-key', 'content-type']) expect(allow).toContain(h);

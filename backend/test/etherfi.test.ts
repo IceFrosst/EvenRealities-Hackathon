@@ -341,27 +341,39 @@ describe('gates, CORS, privacy', () => {
     expect((await bal(capped)).status).toBe(429);
     expect(f).not.toHaveBeenCalled();
   });
-  it('CORS: allowed origin echoed, unknown origin 403, preflight allows authorization', async () => {
+  it('CORS: every origin is served and may read the answer; preflight allows authorization for any origin', async () => {
     const { env } = envWithStore();
-    mcpMock();
-    const ok = await run(post('/v1/etherfi/balance', '', { authorization: `Bearer ${TOKEN}`, origin: ORIGIN }), env);
-    expect(ok.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
-    const bad = await run(post('/v1/etherfi/balance', '', { authorization: `Bearer ${TOKEN}`, origin: 'https://evil.example' }), env);
-    expect(bad.status).toBe(403);
-    expect(bad.headers.get('access-control-allow-origin')).toBeNull();
-    const pre = await run(new Request('https://w.test/v1/etherfi/balance', { method: 'OPTIONS', headers: { origin: ORIGIN } }), env);
-    expect(pre.status).toBe(204);
-    expect(pre.headers.get('access-control-allow-headers')).toMatch(/authorization/);
-    const pre2 = await run(new Request('https://w.test/v1/etherfi/token', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }), env);
-    expect(pre2.status).toBe(403);
+    for (const origin of [ORIGIN, 'https://other.example', 'null']) {
+      mcpMock();
+      const ok = await run(post('/v1/etherfi/balance', '', { authorization: `Bearer ${TOKEN}`, origin }), env);
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('access-control-allow-origin')).toBe('*');
+      expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
+      const pre = await run(new Request('https://w.test/v1/etherfi/token', { method: 'OPTIONS', headers: { origin } }), env);
+      expect(pre.status).toBe(204);
+      expect(pre.headers.get('access-control-allow-headers')).toMatch(/authorization/);
+    }
+    // an error answer is readable too
+    const bad = await run(post('/v1/etherfi/balance', '', { origin: 'https://other.example' }), env);
+    expect(bad.status).toBe(401);
+    expect(bad.headers.get('access-control-allow-origin')).toBe('*');
   });
   it('same-origin (Worker host) requests are allowed', async () => {
     const { env } = envWithStore();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
     const res = await run(post('/v1/etherfi/register', { redirectUri: REDIRECT }, { origin: 'https://w.test' }), env);
     expect(res.status).toBe(200);
-    expect(res.headers.get('access-control-allow-origin')).toBe('https://w.test');
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+  });
+  it('the request origin never widens the redirect allowlist: a foreign caller still cannot register its own origin', async () => {
+    const { env } = envWithStore();
+    const f = vi.spyOn(globalThis, 'fetch');
+    for (const redirectUri of ['https://other.example/', 'https://other.example/?etherfi=callback', 'https://w.test/etherfi/return']) {
+      const res = await run(post('/v1/etherfi/register', { redirectUri }, { origin: 'https://other.example' }), env);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'invalid_request' });
+    }
+    expect(f).not.toHaveBeenCalled();
   });
   it('405 on GET', async () => {
     expect((await run(new Request('https://w.test/v1/etherfi/balance'), envWithStore().env)).status).toBe(405);
@@ -470,13 +482,16 @@ describe('review fixes', () => {
     mcpMock({ callResult: { structuredContent: null, content: [{ type: 'text', text: JSON.stringify(acct) }] } });
     expect((await bal(env)).status).toBe(200);
   });
-  it('CORS: plain-http non-loopback Worker origin is not auto-allowed', async () => {
+  it('redirect URI: a plain-http non-loopback Worker origin is not auto-allowed', async () => {
     const { env } = envWithStore({ ALLOWED_ORIGINS: '' });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
-    const res = await run(new Request('http://w.test/v1/etherfi/register', {
-      method: 'POST', headers: { origin: 'http://w.test' }, body: JSON.stringify({ redirectUri: REDIRECT }),
-    }), env);
-    expect(res.status).toBe(403);
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
+    for (const redirectUri of ['http://w.test/', 'http://w.test/?etherfi=callback', REDIRECT]) {
+      const res = await run(new Request('http://w.test/v1/etherfi/register', {
+        method: 'POST', headers: { origin: 'http://w.test' }, body: JSON.stringify({ redirectUri }),
+      }), env);
+      expect(res.status).toBe(400); // was 403 origin_not_allowed; the redirect allowlist is what refuses it now
+    }
+    expect(f).not.toHaveBeenCalled();
   });
 });
 
@@ -864,13 +879,17 @@ describe('neon suggestions', () => {
     expect(f).not.toHaveBeenCalled();
     expect(hits).toEqual([]);
   });
-  it('CORS: loopback http Worker origin is auto-allowed; non-http(s) never', async () => {
-    const { env } = envWithStore({ ALLOWED_ORIGINS: '' });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
-    const ok = await run(new Request('http://localhost/v1/etherfi/register', {
+  it('loopback http Worker: CORS is the same "*"; an http loopback redirect URI still has to be listed', async () => {
+    const reg = (env: Env) => run(new Request('http://localhost/v1/etherfi/register', {
       method: 'POST', headers: { origin: 'http://localhost' }, body: JSON.stringify({ redirectUri: 'http://localhost/' }),
     }), env);
-    expect(ok.status).not.toBe(403);
-    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost');
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ client_id: 'c' }));
+    const unlisted = await reg(envWithStore({ ALLOWED_ORIGINS: '' }).env);
+    expect(unlisted.status).toBe(400);
+    expect(unlisted.headers.get('access-control-allow-origin')).toBe('*');
+    expect(f).not.toHaveBeenCalled();
+    const listed = await reg(envWithStore({ ALLOWED_ORIGINS: 'http://localhost' }).env);
+    expect(listed.status).toBe(200);
+    expect(listed.headers.get('access-control-allow-origin')).toBe('*');
   });
 });

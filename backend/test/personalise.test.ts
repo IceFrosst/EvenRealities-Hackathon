@@ -91,22 +91,24 @@ describe('routing', () => {
     expect(res.headers.get('allow')).toBe('POST');
   });
 
-  it('403 for a bad origin, no ACAO, no upstream call', async () => {
-    const f = vi.spyOn(globalThis, 'fetch');
-    const res = await personalise(body(), { origin: 'https://evil.example' });
-    expect(res.status).toBe(403);
-    expect(res.headers.get('access-control-allow-origin')).toBeNull();
-    expect(f).not.toHaveBeenCalled();
+  it('a foreign origin is served like any caller and may read the answer (no origin gate)', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(GOOD));
+    const res = await personalise(body(), { origin: 'https://other.example' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('access-control-allow-credentials')).toBeNull();
+    expect(f).toHaveBeenCalledTimes(1);
   });
 
-  it('CORS header for an allowed origin; preflight allowed / denied', async () => {
+  it('CORS header for every origin; preflight is always answered', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(openaiOk(GOOD));
     const res = await personalise(body(), { origin: ORIGIN });
-    expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    const ok = await run(new Request('https://w.test/v1/personalise', { method: 'OPTIONS', headers: { origin: ORIGIN } }));
-    expect(ok.status).toBe(204);
-    const bad = await run(new Request('https://w.test/v1/personalise', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }));
-    expect(bad.status).toBe(403);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    for (const origin of [ORIGIN, 'https://other.example', 'null']) {
+      const pre = await run(new Request('https://w.test/v1/personalise', { method: 'OPTIONS', headers: { origin } }));
+      expect(pre.status).toBe(204);
+      expect(pre.headers.get('access-control-allow-origin')).toBe('*');
+    }
   });
 
   it('per-IP rate limiter applies (429)', async () => {

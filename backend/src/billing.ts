@@ -143,7 +143,14 @@ export async function fetchPlanStatus(env: BillingEnv, id: string): Promise<{ st
   return { status, customer: typeof raw.customer === 'string' && CUSTOMER_RE.test(raw.customer) ? raw.customer : null };
 }
 
-export function checkoutForm(env: BillingEnv, origin: string): Record<string, string> {
+/** Static page (served by this Worker) that Stripe sends the browser to when checkout or the portal was opened from the packaged app. */
+export const BILLING_RETURN_PATH = '/billing/return';
+
+/**
+ * `packaged` = the request came from the Even Hub package (`client: 'ehpk'`): Stripe returns to the static page instead of
+ * the web app, and neither URL carries a session id (the package already has it from the checkout response).
+ */
+export function checkoutForm(env: BillingEnv, origin: string, packaged = false): Record<string, string> {
   return {
     mode: 'subscription',
     'line_items[0][price]': env.STRIPE_PRICE_ID!,
@@ -159,9 +166,14 @@ export function checkoutForm(env: BillingEnv, origin: string): Record<string, st
       customer_email: 'demo@twocents.app',
       'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
     } : {}),
-    // Literal Stripe placeholder; the form encoder turns the braces into %7B/%7D and Stripe decodes them back.
-    success_url: `${origin}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin}/?billing=cancel`,
+    ...(packaged ? {
+      success_url: `${origin}${BILLING_RETURN_PATH}?r=success`,
+      cancel_url: `${origin}${BILLING_RETURN_PATH}?r=cancel`,
+    } : {
+      // Literal Stripe placeholder; the form encoder turns the braces into %7B/%7D and Stripe decodes them back.
+      success_url: `${origin}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/?billing=cancel`,
+    }),
   };
 }
 

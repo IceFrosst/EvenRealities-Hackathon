@@ -10,9 +10,17 @@ import {
   buildAnthropicInterpret, buildOpenRouterInterpret, extractAnthropicJsonText, extractOpenRouterJsonText, OPENROUTER_INTERPRET_TIMEOUT_MS,
 } from './shared/providers.mjs';
 import {
-  TOKEN_RE, REFRESH_RE, cachedClientId, exchangeToken, fetchBalance, fetchTransactions, isAllowedRedirectUri, refreshToken,
-  registerClient, validTxQuery,
+  HANDOFF_RETURN_PATH, TOKEN_RE, REFRESH_RE, buildAuthorizeUrl, cachedClientId, exchangeToken, fetchBalance, fetchTransactions,
+  handoffRedirectUri, isAllowedRedirectUri, refreshToken, registerClient, resolveClient, validTxQuery,
 } from './etherfi.ts';
+import {
+  HANDOFF_INSTANCE, HANDOFF_TTL_MS, MATCH_CODE_RE, handoffOp, newMatchCode, randomToken, sha256Base64Url, sweepHandoffs,
+  type HandoffRecord,
+} from './handoff.ts';
+import {
+  billingReturnPage, busyPage, confirmPage, donePage, etherfiDonePage, expiredPage, methodPage, seeOther, signInCancelledPage,
+  unavailablePage,
+} from './pages.ts';
 import { MAX_CONNECT_BODY_BYTES, parseConnectBody, runConnect } from './connect.ts';
 import { FxError, getFxRates } from './fx.ts';
 import { explainTextAllowed } from './guard.ts';
@@ -23,7 +31,7 @@ import {
 } from './byok.ts';
 import { discard, readCapped, readCappedBytes } from './limits.ts';
 import {
-  MAX_BILLING_BODY_BYTES, SESSION_RE, SUB_RE, StripeError, billingConfigured, billingPublicConfig, cacheGetStatus,
+  BILLING_RETURN_PATH, MAX_BILLING_BODY_BYTES, SESSION_RE, SUB_RE, StripeError, billingConfigured, billingPublicConfig, cacheGetStatus,
   cachePutMissing, cachePutStatus, checkoutForm, fetchPlanStatus, isEntitled, isStripeUrl, planRequired, stripeCall, stripeMode, toPlanStatus,
   type BillingEnv,
 } from './billing.ts';
@@ -42,6 +50,10 @@ export interface Env extends BillingEnv {
   OPENAI_API_KEY?: string;
   /** Optional server-funded OpenRouter key (Wrangler secret) for hosted demo AI without BYOK headers. */
   OPENROUTER_API_KEY?: string;
+  /**
+   * Extra origins (comma-separated, exact) whose "/" or "/?etherfi=callback" may be an ether.fi redirect URI, besides
+   * this Worker's own origin. This is its only job: it is NOT a CORS allowlist (the API answers every origin).
+   */
   ALLOWED_ORIGINS?: string;
   DAILY_REQUEST_CAP?: string;
   /** Separate global daily cap for /v1/connect/* (fails closed with 503 if unset/invalid). */
@@ -92,11 +104,21 @@ function hostedAiProvider(env: Env): HostedAiProvider | null {
  * Global daily counter: one Durable Object instance ("global") holds {day, count}.
  * Chosen over KV because KV is eventually consistent and cannot increment atomically;
  * a DO serialises requests, so the cap cannot be overshot under concurrency.
+ *
+ * A second instance of this same class (HANDOFF_INSTANCE) holds the short-lived ether.fi sign-in handoff records of
+ * the packaged app (src/handoff.ts). It never counts anything, and the "global" instance never holds a handoff.
  */
 export class DailyCap {
   constructor(private state: DurableObjectState) {}
+  /** Only the handoff instance ever sets an alarm: it deletes expired handoff records. */
+  async alarm(): Promise<void> {
+    await sweepHandoffs(this.state.storage);
+  }
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/handoff/')) {
+      return Response.json(await handoffOp(this.state.storage, path.slice('/handoff/'.length), await request.json()));
+    }
     // ether.fi dynamic-client-registration cache: one client_id per redirect URI (put-if-absent, serialised by the DO).
     if (path === '/client/get' || path === '/client/put') {
       const b = (await request.json()) as { redirectUri: string; clientId?: string };
@@ -139,18 +161,20 @@ const json = (status: number, body: unknown, headers: HeadersInit = {}): Respons
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
   });
 
-function allowedOrigins(env: Env): string[] {
-  return (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-}
-
-function corsHeaders(origin: string | null, env: Env): Record<string, string> {
-  const h: Record<string, string> = { vary: 'Origin' };
-  if (origin && allowedOrigins(env).includes(origin)) {
-    h['access-control-allow-origin'] = origin;
-    // No access-control-allow-credentials: credentials are never allowed.
-  }
-  return h;
-}
+/**
+ * CORS for /v1/* and /health: every origin may read every response (the packaged app runs in a WebView whose origin
+ * is unknown and may be "null"). Nothing is keyed on the origin, so there is no `vary: Origin`, and credentials are
+ * never allowed (no access-control-allow-credentials, and "*" could not be combined with it anyway). Abuse is bounded
+ * per resource (per-IP limiter, daily counters), not per origin.
+ */
+const CORS: Readonly<Record<string, string>> = { 'access-control-allow-origin': '*' };
+const PREFLIGHT: Readonly<Record<string, string>> = {
+  ...CORS,
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key, x-pocketcap-stt-consent, x-pocketcap-locale, x-two-cents-sub',
+  'access-control-max-age': '86400',
+};
+const isApiPath = (pathname: string): boolean => pathname === '/health' || pathname.startsWith('/v1/');
 
 async function readBody(request: Request, max: number): Promise<unknown> {
   const declared = request.headers.get('content-length');
@@ -170,15 +194,26 @@ class TooLarge extends Error {}
 
 type Gate = Response | null;
 
-async function gate(request: Request, env: Env, cors: Record<string, string>): Promise<Gate> {
-  const key = request.headers.get('cf-connecting-ip') ?? 'unknown';
+/**
+ * The per-IP limiter. `scope` gives a class of requests its own budget on the same binding (key "<scope>:<ip>"):
+ * the packaged app polls the handoff claim, and that must neither use up nor be starved by the budget of the other
+ * routes. Every route that existed before uses the plain IP key, unchanged.
+ */
+async function limiter(request: Request, env: Env, scope = ''): Promise<'ok' | 'limited' | 'unavailable'> {
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
   try {
-    if (!env.RATE_LIMITER) return json(503, { error: 'unavailable' }, cors);
-    const { success } = await env.RATE_LIMITER.limit({ key });
-    if (!success) return json(429, { error: 'rate_limited' }, { ...cors, 'retry-after': '60' });
+    if (!env.RATE_LIMITER) return 'unavailable';
+    const { success } = await env.RATE_LIMITER.limit({ key: scope ? `${scope}:${ip}` : ip });
+    return success ? 'ok' : 'limited';
   } catch {
-    return json(503, { error: 'unavailable' }, cors);
+    return 'unavailable';
   }
+}
+
+async function gate(request: Request, env: Env, cors: Record<string, string>, scope = ''): Promise<Gate> {
+  const r = await limiter(request, env, scope);
+  if (r === 'unavailable') return json(503, { error: 'unavailable' }, cors);
+  if (r === 'limited') return json(429, { error: 'rate_limited' }, { ...cors, 'retry-after': '60' });
   return null;
 }
 
@@ -262,8 +297,13 @@ const planBody = (s: NonNullable<ReturnType<typeof toPlanStatus>>) => ({
 const CONFIRM_MAX_AGE_SECONDS = 24 * 3600;
 
 type BillingRoute = 'config' | 'checkout' | 'confirm' | 'status' | 'cancel' | 'portal';
-const BILLING_KEYS: Record<Exclude<BillingRoute, 'config'>, string> = {
-  checkout: 'returnUrl', confirm: 'sessionId', status: 'subscriptionId', cancel: 'subscriptionId', portal: 'returnUrl,subscriptionId',
+/**
+ * The exact key sets each route accepts (sorted, comma-joined). `client` is the packaged app's marker and must be
+ * exactly 'ehpk'; it never appears together with `returnUrl`. checkout may also be sent with no keys at all.
+ */
+const BILLING_KEYS: Record<Exclude<BillingRoute, 'config'>, readonly string[]> = {
+  checkout: ['', 'returnUrl', 'client'], confirm: ['sessionId'], status: ['subscriptionId'], cancel: ['subscriptionId'],
+  portal: ['returnUrl,subscriptionId', 'client,subscriptionId'],
 };
 
 async function handleBilling(
@@ -281,8 +321,9 @@ async function handleBilling(
     b = raw;
     const keys = Object.keys(b).sort().join(',');
     // checkout may omit returnUrl; it is only checked for shape and never used (our own origin is always the target).
-    if (!(route === 'checkout' && keys === '') && keys !== BILLING_KEYS[route]) throw new ValidationError('keys');
+    if (!BILLING_KEYS[route].includes(keys)) throw new ValidationError('keys');
     if ('returnUrl' in b && (typeof b.returnUrl !== 'string' || b.returnUrl.length > 512)) throw new ValidationError('returnUrl');
+    if ('client' in b && b.client !== 'ehpk') throw new ValidationError('client');
     if (route === 'confirm') {
       const wantPrefix = `cs_${stripeMode(env)}_`;
       if (!str(b.sessionId, SESSION_RE) || !b.sessionId.startsWith(wantPrefix)) throw new ValidationError('sessionId');
@@ -293,11 +334,16 @@ async function handleBilling(
   if (!billingConfigured(env)) return json(503, { error: 'unavailable' }, cors);
   const capped = await dailyCap(env, cors, 'billing'); // separate c:billing counter
   if (capped) return capped;
+  // The packaged app cannot be redirected back to, so Stripe returns to a static page on this Worker instead.
+  const packaged = b.client === 'ehpk';
   try {
     if (route === 'checkout') {
-      const s = await stripeCall(env, 'POST', '/v1/checkout/sessions', checkoutForm(env, selfOrigin));
+      const s = await stripeCall(env, 'POST', '/v1/checkout/sessions', checkoutForm(env, selfOrigin, packaged));
       if (!isStripeUrl(s.url, 'checkout.stripe.com')) return json(502, { error: 'upstream_error' }, cors);
-      return json(200, { url: s.url }, cors);
+      if (!packaged) return json(200, { url: s.url }, cors);
+      // The package polls /v1/billing/confirm with this id, so it must be one that route will accept.
+      if (!str(s.id, SESSION_RE) || !s.id.startsWith(`cs_${stripeMode(env)}_`)) return json(502, { error: 'upstream_error' }, cors);
+      return json(200, { url: s.url, sessionId: s.id }, cors);
     }
     if (route === 'confirm') {
       const s = await stripeCall(env, 'GET', `/v1/checkout/sessions/${b.sessionId as string}?expand[]=subscription`);
@@ -332,7 +378,9 @@ async function handleBilling(
     }
     // portal
     if (customer === null) return json(502, { error: 'upstream_error' }, cors);
-    const p = await stripeCall(env, 'POST', '/v1/billing_portal/sessions', { customer, return_url: `${selfOrigin}/?billing=portal` });
+    const p = await stripeCall(env, 'POST', '/v1/billing_portal/sessions', {
+      customer, return_url: packaged ? `${selfOrigin}${BILLING_RETURN_PATH}?r=portal` : `${selfOrigin}/?billing=portal`,
+    });
     if (!isStripeUrl(p.url, 'billing.stripe.com')) return json(502, { error: 'upstream_error' }, cors);
     return json(200, { url: p.url }, cors);
   } catch (e) {
@@ -711,8 +759,9 @@ const str = (v: unknown, re: RegExp): v is string => typeof v === 'string' && re
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 async function handleEtherfi(
-  route: string, request: Request, env: Env, cors: Record<string, string>, selfOrigin: string,
+  route: string, request: Request, env: Env, cors: Record<string, string>, self: URL,
 ): Promise<Response> {
+  const selfOrigin = self.origin;
   const limited = await gate(request, env, cors);
   if (limited) return limited;
   let input: Record<string, unknown> = {};
@@ -733,7 +782,13 @@ async function handleEtherfi(
       if (!isRec(b)) throw new ValidationError('shape');
       input = b;
       const keys = Object.keys(b).sort().join(',');
-      if (!isAllowedRedirectUri(b.redirectUri, env, selfOrigin)) throw new ValidationError('redirectUri');
+      // refresh also serves accounts connected through the packaged-app handoff, whose client was registered for the
+      // fixed /etherfi/return URI. Only that exact string is added, and only here: register and token never take it,
+      // so it cannot become a client-selected redirect target.
+      const handoffUri = route === 'refresh' ? handoffRedirectUri(self) : null;
+      if (!isAllowedRedirectUri(b.redirectUri, env, selfOrigin) && !(handoffUri !== null && b.redirectUri === handoffUri)) {
+        throw new ValidationError('redirectUri');
+      }
       if (route === 'register') {
         if (keys !== 'redirectUri') throw new ValidationError('keys');
       } else {
@@ -769,6 +824,185 @@ async function handleEtherfi(
   if (route === 'refresh') return refreshToken(input.clientId as string, input.refreshToken as string, env, cors);
   if (route === 'transactions') return fetchTransactions(token, txQuery, env, cors);
   return fetchBalance(token, env, cors);
+}
+
+// ---- ether.fi sign-in handoff for the packaged app (spec D3; storage in src/handoff.ts, pages in src/pages.ts) ----
+const B64URL_32_RE = /^[A-Za-z0-9_-]{43}$/; // 32 bytes (a SHA-256, a claim secret, an approve token) as unpadded base64url
+const B64URL_16_RE = /^[A-Za-z0-9_-]{22}$/; // 16 bytes (handoffId, state)
+const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
+const AUTH_CODE_RE = /^[\x21-\x7e]{1,2048}$/;
+const CLIENT_ID_RE = /^[A-Za-z0-9._~:-]{1,256}$/;
+const MAX_APPROVE_FORM_BYTES = 1024;
+
+/** One storage operation on the handoff instance. Throws when the Durable Object is missing or answers nonsense. */
+async function handoffCall(env: Env, op: string, body: unknown): Promise<Record<string, unknown>> {
+  if (!env.DAILY_CAP) throw new Error('unavailable');
+  const stub = env.DAILY_CAP.get(env.DAILY_CAP.idFromName(HANDOFF_INSTANCE));
+  const res = await stub.fetch(`https://cap/handoff/${op}`, { method: 'POST', body: JSON.stringify(body) });
+  const out = (await res.json()) as unknown;
+  if (!isRec(out)) throw new Error('unavailable');
+  return out;
+}
+
+/**
+ * POST /v1/etherfi/handoff/start {codeChallenge, claimHash} -> {handoffId, authorizeUrl, matchCode, expiresAtIso}.
+ * Every start counts once on the ether.fi daily counter (and on the per-IP limiter), cached client or not.
+ */
+async function handleHandoffStart(request: Request, env: Env, cors: Record<string, string>, self: URL): Promise<Response> {
+  const limited = await gate(request, env, cors);
+  if (limited) return limited;
+  let codeChallenge: string;
+  let claimHash: string;
+  try {
+    const b = await readBody(request, MAX_ETHERFI_BODY_BYTES);
+    if (!isRec(b)) throw new ValidationError('shape');
+    if (Object.keys(b).sort().join(',') !== 'claimHash,codeChallenge') throw new ValidationError('keys');
+    if (!str(b.codeChallenge, B64URL_32_RE) || !str(b.claimHash, B64URL_32_RE)) throw new ValidationError('fields');
+    codeChallenge = b.codeChallenge;
+    claimHash = b.claimHash;
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  const redirectUri = handoffRedirectUri(self); // server-chosen; nothing in the request can change it
+  if (redirectUri === null) return json(503, { error: 'unavailable' }, cors);
+  const capped = await dailyCap(env, cors, 'etherfi');
+  if (capped) return capped;
+  const client = await resolveClient(redirectUri, env, cors, async () => null); // already charged above
+  if (!client.ok) return client.res;
+  const handoffId = randomToken(16);
+  const state = randomToken(16);
+  const matchCode = newMatchCode();
+  const expiresAt = Date.now() + HANDOFF_TTL_MS;
+  const record: HandoffRecord = { state, claimHash, codeChallenge, clientId: client.clientId, matchCode, status: 'started', expiresAt };
+  try {
+    if ((await handoffCall(env, 'create', { handoffId, record })).ok !== true) return json(503, { error: 'unavailable' }, cors);
+  } catch {
+    return json(503, { error: 'unavailable' }, cors);
+  }
+  return json(200, {
+    handoffId,
+    authorizeUrl: buildAuthorizeUrl({ clientId: client.clientId, redirectUri, codeChallenge, state }),
+    matchCode,
+    expiresAtIso: new Date(expiresAt).toISOString(),
+  }, cors);
+}
+
+/**
+ * POST /v1/etherfi/handoff/claim {handoffId, claimSecret, codeVerifier}.
+ * 410 {error:'expired'} (gone or older than 10 minutes) · 403 {error:'forbidden'} (wrong claimSecret; the record is not
+ * touched) · 400 (codeVerifier is not the one the sign-in started with; not touched either) · 202 {status:'pending'} ·
+ * ready: the record is deleted FIRST, then the code is exchanged and the /v1/etherfi/token body plus clientId returned.
+ * Polls use their own per-IP budget ("claim:<ip>"); only the exchange counts on the ether.fi daily counter.
+ */
+async function handleHandoffClaim(request: Request, env: Env, cors: Record<string, string>, self: URL): Promise<Response> {
+  const limited = await gate(request, env, cors, 'claim');
+  if (limited) return limited;
+  let handoffId: string;
+  let claimSecret: string;
+  let codeVerifier: string;
+  try {
+    const b = await readBody(request, MAX_ETHERFI_BODY_BYTES);
+    if (!isRec(b)) throw new ValidationError('shape');
+    if (Object.keys(b).sort().join(',') !== 'claimSecret,codeVerifier,handoffId') throw new ValidationError('keys');
+    if (!str(b.handoffId, B64URL_16_RE) || !str(b.claimSecret, B64URL_32_RE) || !str(b.codeVerifier, VERIFIER_RE)) throw new ValidationError('fields');
+    handoffId = b.handoffId;
+    claimSecret = b.claimSecret;
+    codeVerifier = b.codeVerifier;
+  } catch (e) {
+    return badRequest(e, cors);
+  }
+  let out: Record<string, unknown>;
+  try {
+    out = await handoffCall(env, 'claim', {
+      handoffId, claimHash: await sha256Base64Url(claimSecret), codeChallenge: await sha256Base64Url(codeVerifier),
+    });
+  } catch {
+    return json(503, { error: 'unavailable' }, cors);
+  }
+  if (out.status === 'expired') return json(410, { error: 'expired' }, cors);
+  if (out.status === 'forbidden') return json(403, { error: 'forbidden' }, cors);
+  if (out.status === 'invalid') return json(400, { error: 'invalid_request' }, cors);
+  if (out.status === 'pending') return json(202, { status: 'pending' }, cors);
+  if (out.status !== 'ready' || !str(out.code, AUTH_CODE_RE) || !str(out.clientId, CLIENT_ID_RE)) return json(503, { error: 'unavailable' }, cors);
+  // From here the record no longer exists: any failure below means the user starts the sign-in again.
+  const redirectUri = handoffRedirectUri(self);
+  if (redirectUri === null) return json(503, { error: 'unavailable' }, cors);
+  const capped = await dailyCap(env, cors, 'etherfi');
+  if (capped) return capped;
+  return exchangeToken({ clientId: out.clientId, code: out.code, codeVerifier, redirectUri }, env, cors, { clientId: out.clientId });
+}
+
+/** Exactly one occurrence of a query/form field, or null. */
+const one = (p: URLSearchParams, name: string): string | null => {
+  const all = p.getAll(name);
+  return all.length === 1 ? all[0]! : null;
+};
+
+/**
+ * The pages a person sees in a browser: GET /etherfi/return, POST /etherfi/return/approve, GET /etherfi/done and
+ * GET /billing/return. Null for any other path. The two pages that touch storage have their own per-IP budget
+ * ("page:<ip>") so the package's polling from the same phone cannot lock the person out of the confirmation page.
+ */
+async function handlePage(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const path = url.pathname;
+  if (path === BILLING_RETURN_PATH) {
+    return request.method === 'GET' ? billingReturnPage(one(url.searchParams, 'r')) : methodPage('GET');
+  }
+  if (path === '/etherfi/done') {
+    return request.method === 'GET' ? etherfiDonePage(one(url.searchParams, 'r')) : methodPage('GET');
+  }
+  if (path !== HANDOFF_RETURN_PATH && path !== `${HANDOFF_RETURN_PATH}/approve`) return null;
+  const approve = path !== HANDOFF_RETURN_PATH;
+  if (request.method !== (approve ? 'POST' : 'GET')) return methodPage(approve ? 'POST' : 'GET');
+  const lim = await limiter(request, env, 'page');
+  if (lim === 'limited') return busyPage();
+  if (lim === 'unavailable') return unavailablePage();
+
+  if (!approve) {
+    const q = url.searchParams;
+    const state = one(q, 'state');
+    const stateOk = state !== null && B64URL_16_RE.test(state);
+    if (q.has('error')) {
+      // ether.fi reported a refusal or failure: the sign-in is over, so its record is removed now.
+      if (stateOk) { try { await handoffCall(env, 'abort', { state }); } catch { /* it expires on its own */ } }
+      return signInCancelledPage();
+    }
+    const code = one(q, 'code');
+    if (!stateOk || code === null || !AUTH_CODE_RE.test(code)) return expiredPage();
+    // A fresh approve token for THIS arrival; only its hash is stored, next to the code that arrived with it.
+    const approveToken = randomToken(32);
+    let out: Record<string, unknown>;
+    try {
+      out = await handoffCall(env, 'arrive', { state, code, approveHash: await sha256Base64Url(approveToken) });
+    } catch {
+      return unavailablePage();
+    }
+    if (out.status === 'ready') return donePage();
+    if (out.status === 'arrived' && str(out.matchCode, MATCH_CODE_RE)) return confirmPage(out.matchCode, state, approveToken);
+    return expiredPage();
+  }
+
+  const expired = () => seeOther('/etherfi/done?r=expired');
+  if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/x-www-form-urlencoded') return expired();
+  const declared = request.headers.get('content-length');
+  if (declared !== null && (!/^\d{1,15}$/.test(declared) || Number(declared) > MAX_APPROVE_FORM_BYTES)) return expired();
+  const text = await readCapped(request.body, MAX_APPROVE_FORM_BYTES);
+  if (text === null) return expired();
+  const form = new URLSearchParams(text);
+  const state = one(form, 'state');
+  const approveToken = one(form, 'approveToken');
+  const action = one(form, 'action');
+  if (state === null || !B64URL_16_RE.test(state) || approveToken === null || !B64URL_32_RE.test(approveToken)
+    || (action !== 'connect' && action !== 'cancel')) return expired();
+  let out: Record<string, unknown>;
+  try {
+    out = await handoffCall(env, 'approve', { state, approveHash: await sha256Base64Url(approveToken), action });
+  } catch {
+    return unavailablePage();
+  }
+  if (out.status === 'ok') return seeOther('/etherfi/done?r=ok');
+  if (out.status === 'cancel') return seeOther('/etherfi/done?r=cancel');
+  return expired(); // wrong or missing token, unknown or expired state: nothing was changed
 }
 
 async function handleConnect(
@@ -897,99 +1131,105 @@ function badRequest(e: unknown, cors: Record<string, string>): Response {
   return json(400, { error: 'invalid_request' }, cors); // never echo input or field details
 }
 
+/** Routes /v1/* and /health. `cors` goes on every response built here; the caller adds it to anything that lacks it. */
+async function handleApi(request: Request, env: Env, url: URL, cors: Record<string, string>): Promise<Response> {
+  if (url.pathname === '/health') {
+    if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, cors);
+    const hostedAi = hostedAiProvider(env);
+    // `billing` appears only when the plan is set up (STRIPE_SECRET_KEY + STRIPE_PRICE_ID, key matching STRIPE_MODE), so
+    // existing clients and a server without billing see exactly the old body. `mode` is the one flag behind the
+    // "Test mode - no real charge" label.
+    return json(200, {
+      ok: true, ...(env.CHAT_ENABLED === '1' ? { chat: true } : {}), ...(hostedAi ? { hostedAi } : {}),
+      ...(billingConfigured(env) ? { billing: billingPublicConfig(env) } : {}),
+    }, cors);
+  }
+  if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain' || url.pathname === '/v1/personalise') {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    if (url.pathname === '/v1/personalise') return handlePersonalise(request, env, cors);
+    return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
+  }
+  if (url.pathname === '/v1/afford') {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    return handleAfford(request, env, cors);
+  }
+  if (url.pathname === '/v1/chat' && env.CHAT_ENABLED === '1') {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    return handleChat(request, env, cors);
+  }
+  if (url.pathname === '/v1/stt') {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    return handleStt(request, env, cors);
+  }
+  if (url.pathname === '/v1/fx/rates') {
+    if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'GET' });
+    return handleFx(request, env, cors);
+  }
+  const bl = /^\/v1\/billing\/(config|checkout|confirm|status|cancel|portal)$/.exec(url.pathname);
+  if (bl) {
+    const want = bl[1] === 'config' ? 'GET' : 'POST';
+    if (request.method !== want) return json(405, { error: 'method_not_allowed' }, { ...cors, allow: want });
+    return handleBilling(bl[1] as BillingRoute, request, env, cors, url.origin);
+  }
+  const ho = /^\/v1\/etherfi\/handoff\/(start|claim)$/.exec(url.pathname);
+  if (ho) {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    return ho[1] === 'start' ? handleHandoffStart(request, env, cors, url) : handleHandoffClaim(request, env, cors, url);
+  }
+  const ef = /^\/v1\/etherfi\/(register|token|refresh|balance|transactions)$/.exec(url.pathname);
+  if (ef) {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    return handleEtherfi(ef[1]!, request, env, cors, url);
+  }
+  if (url.pathname === '/v1/onchain/balance') {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    const limited = await gate(request, env, cors);
+    if (limited) return limited;
+    let input;
+    try { input = parseWalletRequest(await readBody(request, 2048)); }
+    catch (e) { return badRequest(e, cors); }
+    const capped = await dailyCap(env, cors, 'connect');
+    if (capped) return capped;
+    try { return json(200, await walletBalance(input, env), cors); }
+    catch { return json(502, { error: 'balance_unavailable' }, cors); }
+  }
+  const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);
+  if (cn) {
+    if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
+    return handleConnect(cn[1] as ConnectProvider, cn[2] as ConnectOp, request, env, cors);
+  }
+  return json(404, { error: 'not_found' }, cors);
+}
+
+/** Last line of defence for the API: whatever a handler returned, the browser may read it, and never with credentials. */
+function withCors(res: Response): Response {
+  if (res.headers.get('access-control-allow-origin') === '*' && !res.headers.has('access-control-allow-credentials')) return res;
+  const headers = new Headers(res.headers);
+  headers.set('access-control-allow-origin', '*');
+  headers.delete('access-control-allow-credentials');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const origin = request.headers.get('origin');
-    // The Worker's own origin (static app served via Workers Assets) is always same-origin and allowed.
-    // Only auto-allowed over https (or loopback for local dev), never plain http on a real host.
-    const selfOk = url.protocol === 'https:'
-      || (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1'));
-    const env2: Env = { ...env, ALLOWED_ORIGINS: [...allowedOrigins(env), ...(selfOk ? [url.origin] : [])].join(',') };
-    const cors = corsHeaders(origin, env2);
-    const originOk = origin === null || allowedOrigins(env2).includes(origin);
-
-    if (request.method === 'OPTIONS') {
-      if (!originOk) return new Response(null, { status: 403, headers: cors });
-      return new Response(null, {
-        status: 204,
-        headers: {
-          ...cors,
-          'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'content-type, authorization, x-user-openai-key, x-user-ai-provider, x-user-ai-key, x-pocketcap-stt-consent, x-pocketcap-locale, x-two-cents-sub',
-          'access-control-max-age': '600',
-        },
-      });
+    if (!isApiPath(url.pathname)) {
+      // Pages for a person in a browser (no CORS headers at all), or nothing: everything else is static assets.
+      try {
+        return (await handlePage(request, env, url)) ?? json(404, { error: 'not_found' });
+      } catch {
+        return unavailablePage();
+      }
     }
-    if (url.pathname === '/health') {
-      if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, cors);
-      const hostedAi = hostedAiProvider(env);
-      // `billing` appears only when the plan is set up (STRIPE_SECRET_KEY + STRIPE_PRICE_ID, key matching STRIPE_MODE), so
-      // existing clients and a server without billing see exactly the old body. `mode` is the one flag behind the
-      // "Test mode - no real charge" label.
-      return json(200, {
-        ok: true, ...(env.CHAT_ENABLED === '1' ? { chat: true } : {}), ...(hostedAi ? { hostedAi } : {}),
-        ...(billingConfigured(env) ? { billing: billingPublicConfig(env) } : {}),
-      }, cors);
+    // Preflight is answered for every origin (including "null" and none) before any limiter or counter.
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...PREFLIGHT } });
+    const cors = { ...CORS };
+    try {
+      return withCors(await handleApi(request, env, url, cors));
+    } catch (e) {
+      // Only the error's class name is logged: a message could carry request data.
+      console.warn(JSON.stringify({ evt: 'unhandled', name: e instanceof Error ? e.name : 'unknown' }));
+      return json(500, { error: 'internal_error' }, cors);
     }
-    if (url.pathname === '/v1/interpret' || url.pathname === '/v1/explain' || url.pathname === '/v1/personalise') {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      if (url.pathname === '/v1/personalise') return handlePersonalise(request, env, cors);
-      return url.pathname === '/v1/interpret' ? handleInterpret(request, env, cors) : handleExplain(request, env, cors);
-    }
-    if (url.pathname === '/v1/afford') {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleAfford(request, env, cors);
-    }
-    if (url.pathname === '/v1/chat' && env.CHAT_ENABLED === '1') {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleChat(request, env, cors);
-    }
-    if (url.pathname === '/v1/stt') {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleStt(request, env, cors);
-    }
-    if (url.pathname === '/v1/fx/rates') {
-      if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'GET' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleFx(request, env, cors);
-    }
-    const bl = /^\/v1\/billing\/(config|checkout|confirm|status|cancel|portal)$/.exec(url.pathname);
-    if (bl) {
-      const want = bl[1] === 'config' ? 'GET' : 'POST';
-      if (request.method !== want) return json(405, { error: 'method_not_allowed' }, { ...cors, allow: want });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleBilling(bl[1] as BillingRoute, request, env, cors, url.origin);
-    }
-    const ef = /^\/v1\/etherfi\/(register|token|refresh|balance|transactions)$/.exec(url.pathname);
-    if (ef) {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleEtherfi(ef[1]!, request, env, cors, url.origin);
-    }
-    if (url.pathname === '/v1/onchain/balance') {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      const limited = await gate(request, env2, cors);
-      if (limited) return limited;
-      let input;
-      try { input = parseWalletRequest(await readBody(request, 2048)); }
-      catch (e) { return badRequest(e, cors); }
-      const capped = await dailyCap(env2, cors, 'connect');
-      if (capped) return capped;
-      try { return json(200, await walletBalance(input, env), cors); }
-      catch { return json(502, { error: 'balance_unavailable' }, cors); }
-    }
-    const cn = /^\/v1\/connect\/(bitpanda|coinbase|bybit)\/(verify|balances|transactions)$/.exec(url.pathname);
-    if (cn) {
-      if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, { ...cors, allow: 'POST' });
-      if (!originOk) return json(403, { error: 'origin_not_allowed' }, cors);
-      return handleConnect(cn[1] as ConnectProvider, cn[2] as ConnectOp, request, env, cors);
-    }
-    return json(404, { error: 'not_found' }, cors);
   },
 };

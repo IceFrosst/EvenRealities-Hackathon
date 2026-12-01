@@ -8,6 +8,7 @@ import {
   bybitSignPayload, canonicalRequest, checkSignedHeaders, coinbaseJwtUri, filterSignedHeaders, validateQuery,
 } from '../src/shared/connectors.mjs';
 import type { ConnectOp, ConnectProvider } from '../src/shared/connectors.mjs';
+import { connectUrl } from '../src/connectUrl.ts';
 import { ORIGIN, makeEnv, post } from './helpers.ts';
 
 afterEach(() => vi.restoreAllMocks());
@@ -77,10 +78,10 @@ const bpTx = (o: Record<string, unknown> = {}) => ({
 
 describe('shared helper', () => {
   it('builds pinned canonical requests', () => {
-    expect(canonicalRequest('bitpanda', 'transactions', { query: { limit: 10, cursor: 'abc', from: '2026-01-01T00:00:00Z' } }).url)
+    expect(connectUrl(canonicalRequest('bitpanda', 'transactions', { query: { limit: 10, cursor: 'abc', from: '2026-01-01T00:00:00Z' } })))
       .toBe('https://api.public.bitpanda.com/v1/cards/transactions?page_size=10&cursor=abc&from=2026-01-01T00%3A00%3A00Z');
     const cb = canonicalRequest('coinbase', 'transactions', { query: { accountId: UUID.toUpperCase(), cursor: 'x1' } });
-    expect(cb.url).toBe(`https://api.coinbase.com/v2/accounts/${UUID}/transactions?limit=25&starting_after=x1`);
+    expect(connectUrl(cb)).toBe(`https://api.coinbase.com/v2/accounts/${UUID}/transactions?limit=25&starting_after=x1`);
     expect(coinbaseJwtUri(cb)).toBe(`GET api.coinbase.com/v2/accounts/${UUID}/transactions`);
     const by = canonicalRequest('bybit', 'transactions', { region: 'eu', query: { page: 2, limit: 50 } });
     expect(by.host).toBe('api.bybit.eu');
@@ -92,8 +93,53 @@ describe('shared helper', () => {
     expect(() => canonicalRequest('bitpanda', 'transactions', { query: { type: 'SIDE_QUERY_AUTH_ALL' } })).toThrow();
     const bal = canonicalRequest('bybit', 'balances');
     expect(bybitSignPayload(bal, '1', 'K', '5000')).toBe('1K5000accountType=FUND');
-    expect(canonicalRequest('bybit', 'verify').url).toBe('https://api.bybit.com/v5/user/query-api');
+    expect(connectUrl(canonicalRequest('bybit', 'verify'))).toBe('https://api.bybit.com/v5/user/query-api');
     expect(canonicalRequest('coinbase', 'verify').path).toBe('/api/v3/brokerage/key_permissions');
+  });
+  it('exposes no url: the phone bundle gets the parts it signs, the full URL is built only on the server', () => {
+    for (const [p, op, opts] of [
+      ['bitpanda', 'verify', {}], ['bitpanda', 'transactions', { query: { limit: 5 } }],
+      ['coinbase', 'balances', {}], ['coinbase', 'transactions', { query: { accountId: UUID } }],
+      ['bybit', 'balances', { region: 'eu' }], ['bybit', 'transactions', {}],
+    ] as [ConnectProvider, ConnectOp, Parameters<typeof canonicalRequest>[2]][]) {
+      const req = canonicalRequest(p, op, opts);
+      expect(Object.keys(req).sort()).toEqual(['body', 'host', 'method', 'path', 'queryString']);
+      expect(req).not.toHaveProperty('url');
+    }
+  });
+  it('the Worker calls the same upstream URL as before for every provider and operation', async () => {
+    const { env } = envWithHits();
+    const cases: [ConnectProvider, ConnectOp, Record<string, unknown>, string][] = [
+      ['bitpanda', 'verify', { signedHeaders: bpH }, 'https://api.public.bitpanda.com/v1/api-keys/current'],
+      ['bitpanda', 'balances', { signedHeaders: bpH }, 'https://api.public.bitpanda.com/v1/portfolio'],
+      ['bitpanda', 'transactions', { signedHeaders: bpH, query: { limit: 10 } }, 'https://api.public.bitpanda.com/v1/cards/transactions?page_size=10'],
+      ['coinbase', 'verify', { signedHeaders: cbH() }, 'https://api.coinbase.com/api/v3/brokerage/key_permissions'],
+      ['coinbase', 'balances', { signedHeaders: cbH('balances'), verifyHeaders: cbH() }, 'https://api.coinbase.com/v2/accounts?limit=25'],
+      ['coinbase', 'transactions', { signedHeaders: cbH('transactions', { accountId: UUID }), verifyHeaders: cbH(), query: { accountId: UUID } },
+        `https://api.coinbase.com/v2/accounts/${UUID}/transactions?limit=25`],
+      ['bybit', 'verify', { signedHeaders: byH() }, 'https://api.bybit.com/v5/user/query-api'],
+      ['bybit', 'balances', { signedHeaders: byH(), verifyHeaders: byH(), region: 'eu' }, 'https://api.bybit.eu/v5/asset/transfer/query-account-coins-balance?accountType=FUND'],
+      ['bybit', 'transactions', { signedHeaders: byH(), verifyHeaders: byH() }, 'https://api.bybit.com/v5/card/transaction/query-asset-records'],
+    ];
+    const VERIFY_URL = {
+      bitpanda: 'https://api.public.bitpanda.com/v1/api-keys/current',
+      coinbase: 'https://api.coinbase.com/api/v3/brokerage/key_permissions',
+      bybit: 'https://api.bybit.com/v5/user/query-api',
+    };
+    const perms = {
+      bitpanda: () => bpKey(['balance', 'transaction']),
+      coinbase: () => cbPerm(),
+      bybit: () => byInfo(1, { Wallet: ['AccountTransfer'], BitCard: ['BitCard'] }),
+    };
+    for (const [p, op, body, want] of cases) {
+      // The data answer does not matter here (a 500 ends the request): only which URLs the Worker asked for, in order.
+      const f = mockPair(op === 'verify' ? () => new Response('{}', { status: 500 }) : perms[p], () => new Response('{}', { status: 500 }));
+      const res = await call(p, op, body, env);
+      expect(res.status, `${p}/${op}`).toBe(502);
+      const verifyUrl = body.region === 'eu' ? VERIFY_URL[p].replace('api.bybit.com', 'api.bybit.eu') : VERIFY_URL[p];
+      // verify is one call; a data operation re-checks the key's permissions first, then asks for the data.
+      expect(f.mock.calls.map((c: unknown[]) => String(c[0])), `${p}/${op}`).toEqual(op === 'verify' ? [want] : [verifyUrl, want]);
+    }
   });
   it('is deterministic and rejects bad input', () => {
     const a = canonicalRequest('bybit', 'transactions', { query: { limit: 5, page: 3, to: '2026-02-01T00:00:00Z', from: '2026-01-01T00:00:00Z' } });
@@ -119,20 +165,20 @@ describe('shared helper', () => {
 });
 
 describe('routing, CORS, counter', () => {
-  it('only POST, origin-checked, CORS echoed only for allowed origins', async () => {
+  it('only POST; any origin is served and may read the answer (no credentials)', async () => {
     const { env } = envWithHits();
     expect((await worker.fetch(new Request('https://w.test/v1/connect/bitpanda/verify'), env)).status).toBe(405);
     expect((await worker.fetch(new Request('https://w.test/v1/connect/other/verify', { method: 'POST' }), env)).status).toBe(404);
     expect((await worker.fetch(new Request('https://w.test/v1/connect/bitpanda/evil', { method: 'POST' }), env)).status).toBe(404);
-    const bad = await call('bitpanda', 'verify', { signedHeaders: bpH }, env, { origin: 'https://evil.example' });
-    expect(bad.status).toBe(403);
-    expect(bad.headers.get('access-control-allow-origin')).toBeNull();
     const f = mockFetch(() => bpKey(['balance']));
-    const ok = await call('bitpanda', 'verify', { signedHeaders: bpH }, env, { origin: ORIGIN });
-    expect(ok.status).toBe(200);
-    expect(ok.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
-    expect(f).toHaveBeenCalledTimes(1);
+    for (const origin of ['https://other.example', 'null', ORIGIN]) {
+      f.mockClear();
+      const ok = await call('bitpanda', 'verify', { signedHeaders: bpH }, env, { origin });
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('access-control-allow-origin')).toBe('*');
+      expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
+      expect(f).toHaveBeenCalledTimes(1);
+    }
     const pre = await worker.fetch(new Request('https://w.test/v1/connect/bybit/verify', { method: 'OPTIONS', headers: { origin: ORIGIN } }), env);
     expect(pre.status).toBe(204);
   });
@@ -797,7 +843,7 @@ describe('warnings 2, 3, 5, 6, 7 and suggestions', () => {
   });
   it('S: parseConnectBody returns the canonical requests so runConnect does not rebuild them', () => {
     const i = parseConnectBody('bitpanda', 'transactions', { signedHeaders: bpH, query: { limit: 5 } }, T0);
-    expect(i.req.url).toBe('https://api.public.bitpanda.com/v1/cards/transactions?page_size=5');
+    expect(connectUrl(i.req)).toBe('https://api.public.bitpanda.com/v1/cards/transactions?page_size=5');
     expect(i.verifyReq.path).toBe('/v1/api-keys/current');
     expect(i.keyId).toBeNull();
     expect(i.verifyHeaders).toBeUndefined();

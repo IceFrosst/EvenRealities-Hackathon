@@ -11,7 +11,6 @@ export interface CanonicalRequest {
   path: string;
   queryString: string;
   body: string | null;
-  url: string;
 }
 export const PROVIDERS: ConnectProvider[];
 export const OPS: ConnectOp[];

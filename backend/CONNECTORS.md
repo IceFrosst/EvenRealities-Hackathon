@@ -54,6 +54,6 @@ Errors: 400 `invalid_request`, 401 `token_rejected` (incl. revoked/expired key, 
   (a Bybit HTTP 403 is deliberately NOT mapped to `token_rejected`). Consider Smart Placement / a non-US/CN placement or
   tell users it can be region-dependent. Not mitigated in code.
 * Coinbase `Receive` permission (creates deposit addresses) is not exposed by `key_permissions`; a View+Receive key passes.
-* `origin === null` (native) callers are unauthenticated; the global `CONNECT_DAILY_CAP` and per-IP rate limiter are the only limits.
+* Callers are unauthenticated whatever their origin (the API answers every origin with `access-control-allow-origin: *`; there is no origin gate); the global `CONNECT_DAILY_CAP` and per-IP rate limiter are the only limits.
 * Provider wire formats marked UNVERIFIED in `src/connect.ts` (Coinbase card types/signs, Bitpanda scope strings,
   Bybit `type` semantics and query-vs-body parameters) still need live confirmation.

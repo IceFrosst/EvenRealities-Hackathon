@@ -6,6 +6,7 @@ import {
   BYBIT_HOSTS, canonicalRequest, checkSignedHeaders, ConnectorError, REGIONS, validateQuery,
 } from './shared/connectors.mjs';
 import type { CanonicalRequest, ConnectOp, ConnectProvider, ConnectQuery, ConnectRegion } from './shared/connectors.mjs';
+import { connectUrl } from './connectUrl.ts';
 import { ValidationError } from './validate.ts';
 
 export const CONNECT_TIMEOUT_MS = 4000;
@@ -395,7 +396,7 @@ async function callUpstream(provider: ConnectProvider, req: CanonicalRequest, he
   if (req.body !== null) h['content-type'] = 'application/json';
   let res: Response;
   try {
-    res = await fetch(req.url, {
+    res = await fetch(connectUrl(req), {
       method: req.method, headers: h, ...(req.body !== null ? { body: req.body } : {}),
       redirect: 'manual', signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS),
     });

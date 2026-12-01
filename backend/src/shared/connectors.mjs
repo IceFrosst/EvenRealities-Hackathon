@@ -99,7 +99,8 @@ const qs = (pairs) => pairs.filter(([, v]) => v !== undefined).map(([k, v]) => `
 /**
  * Builds the exact upstream request. Host and path come ONLY from this table (plus a UUID-validated Coinbase account id);
  * no caller-controlled host, path or free-form query. Deterministic: same input, same output.
- * Returns { method, host, path, queryString, body, url } where body is the exact JSON string (POST) or null.
+ * Returns { method, host, path, queryString, body } where body is the exact JSON string (POST) or null.
+ * The full upstream URL is built only on the server (backend/src/connectUrl.ts); the phone signs from these parts.
  */
 export function canonicalRequest(provider, op, { region, query } = {}) {
   if (!PROVIDERS.includes(provider)) bad('provider');
@@ -146,7 +147,7 @@ export function canonicalRequest(provider, op, { region, query } = {}) {
       body = JSON.stringify(b);
     }
   }
-  return { method, host, path, queryString, body, url: `https://${host}${path}${queryString ? `?${queryString}` : ''}` };
+  return { method, host, path, queryString, body };
 }
 
 /** Coinbase CDP JWT `uri` claim: "<METHOD> <host><path>" (no scheme, no query string). */

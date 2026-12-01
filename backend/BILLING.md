@@ -23,8 +23,10 @@ adds `"billing": {mode, planRequired, trialDays, priceCents, currency}` **only w
 `GET /v1/billing/config` returns the same flags plus `configured`. The app reads `/health` (the one probe it already
 makes), so a keyless app makes no extra request.
 
-## Routes (all: POST JSON, body ≤ 1 KiB, exact key set, origin/CORS gate, per-IP rate limiter, `billing` daily counter; unknown keys → 400; no ids or bodies are logged)
-Errors: 400 `invalid_request` · 403 origin · 404 `not_found` (unknown **or not ours**) · 409 · 413 · 429 · 502 `upstream_error` · 503 `unavailable` (unconfigured / limiter down) · 504 `upstream_timeout`. Stripe calls: pinned `https://api.stripe.com`, 4 s timeout, `redirect: 'manual'`, no retry, response ≤ 512 KiB.
+## Routes (all: POST JSON, body ≤ 1 KiB, exact key set, per-IP rate limiter, `billing` daily counter; unknown keys → 400; no ids or bodies are logged)
+Any origin may call these routes and read the answer (`access-control-allow-origin: *`, never credentials; see README "CORS"). There is no origin gate: the limiter, the counter and the `metadata.app` check are the controls.
+
+Errors: 400 `invalid_request` · 404 `not_found` (unknown **or not ours**) · 409 · 413 · 429 · 502 `upstream_error` · 503 `unavailable` (unconfigured / limiter down) · 504 `upstream_timeout`. Stripe calls: pinned `https://api.stripe.com`, 4 s timeout, `redirect: 'manual'`, no retry, response ≤ 512 KiB.
 
 | Route | Body | Does | 200 body |
 |---|---|---|---|
@@ -36,6 +38,17 @@ Errors: 400 `invalid_request` · 403 origin · 404 `not_found` (unknown **or not
 | `GET /v1/billing/config` | – | no Stripe call | `{configured, mode, planRequired, trialDays, priceCents, currency}` |
 
 `currentPeriodEndIso` is read from the subscription or, on newer API versions, from its first item. During the trial it equals `trialEndIso`.
+
+### Even Hub package (`client: 'ehpk'`)
+The package cannot be redirected back to, so Stripe returns to a fixed page on this Worker and the package asks for the result. `client` must be exactly `'ehpk'` (anything else → 400) and cannot be combined with `returnUrl`.
+
+| Route | Body | Differs from the hosted shape in | 200 body |
+|---|---|---|---|
+| `POST /v1/billing/checkout` | `{client:'ehpk'}` | `success_url=<self origin>/billing/return?r=success`, `cancel_url=<self origin>/billing/return?r=cancel`. No session id (and no `{CHECKOUT_SESSION_ID}` placeholder) in any URL | `{url, sessionId}`; `sessionId` is Stripe's `cs_(test\|live)_…` id for the current mode (anything else → 502). The package polls `POST /v1/billing/confirm {sessionId}` with it: 200 is the plan, 409 `session_incomplete` means keep waiting |
+| `POST /v1/billing/portal` | `{subscriptionId, client:'ehpk'}` | `return_url=<self origin>/billing/return?r=portal` | `{url}` |
+| `GET /billing/return?r=success\|cancel\|portal` | – | Not an API route: a fixed page with no script and no Stripe call ("Checkout complete", "Checkout cancelled", "Done"), each ending "Go back to Two Cents in the Even app."; any other `r` shows only that sentence | HTML |
+
+Each `confirm` poll is one Stripe call and one count on the `billing` daily counter (default 2000 per day, shared by all users), and one request on the per-IP limiter (20 per minute).
 
 `cancelAtPeriodEnd` is true when Stripe reports `cancel_at_period_end` **or** a `cancel_at` date (flexible billing records Customer Portal / dashboard cancellations that way).
 

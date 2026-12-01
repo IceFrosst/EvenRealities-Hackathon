@@ -140,6 +140,9 @@ upstream status number on failure), stored, cached (`cache-control: no-store`) o
   known (not implemented because it would be a guess): an absolute API base URL constant for the transport in `pocketcap/src/main.ts`
   (`createFetchTransport(API_BASE, ...)`, now `''`) plus that origin in `ALLOWED_ORIGINS`. `pocketcap/app.json` now declares the `network`
   permission whitelisting `https://two-cents-backend.two-cents-backend.workers.dev` (the Worker URL given by the owner; confirm it is the real deployed host).
+  **Update (1.0.1): point (2) no longer applies.** The Worker now answers every origin on `/v1/*` and `/health` with
+  `access-control-allow-origin: *` (never credentials) and has no origin gate, so an unknown or `null` WebView origin can read the
+  answers; `ALLOWED_ORIGINS` is only the ether.fi redirect list. See README "CORS". The absolute API base (point 1) is the app's side.
 - OpenRouter `language` -> `gpt-transcribe` mapping unconfirmed (hint may be ignored; detection still works).
 - `gpt-transcribe` per-language accuracy for hi/ar/bn is unpublished.
 - Live provider calls were **not** made (no keys, by instruction); request shapes follow the docs and are covered by mocked-fetch tests only.

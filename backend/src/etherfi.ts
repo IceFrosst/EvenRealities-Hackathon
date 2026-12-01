@@ -4,6 +4,7 @@ import type { Env } from './index.ts';
 import { discard, readCapped } from './limits.ts';
 
 export const ETHERFI_ISSUER = 'https://mcp.ether.fi';
+export const AUTHORIZE_URL = `${ETHERFI_ISSUER}/oauth2/authorize`;
 export const REGISTER_URL = `${ETHERFI_ISSUER}/oauth2/register`;
 export const TOKEN_URL = `${ETHERFI_ISSUER}/oauth2/token`;
 export const MCP_URL = `${ETHERFI_ISSUER}/mcp`;
@@ -59,6 +60,35 @@ export function isAllowedRedirectUri(raw: unknown, env: Env, selfOrigin: string)
   }
   if (u.protocol === 'http:' && dev) return origins.has(u.origin);
   return false;
+}
+
+/** Path of the page ether.fi sends the browser back to when the sign-in was started by the packaged app. */
+export const HANDOFF_RETURN_PATH = '/etherfi/return';
+
+/**
+ * The one redirect URI of the packaged-app handoff: this Worker's own origin plus HANDOFF_RETURN_PATH. It is chosen
+ * by the server and never taken from a request. Null unless the Worker is reached over https (or loopback http in
+ * local dev), the same rule as for the Worker's own origin in isAllowedRedirectUri.
+ */
+export function handoffRedirectUri(self: URL): string | null {
+  const loopback = self.hostname === 'localhost' || self.hostname === '127.0.0.1';
+  if (self.protocol !== 'https:' && !(self.protocol === 'http:' && loopback)) return null;
+  return `${self.origin}${HANDOFF_RETURN_PATH}`;
+}
+
+/** The ether.fi authorize URL; same parameters, in the same order, as the phone builds for the hosted redirect flow. */
+export function buildAuthorizeUrl(p: { clientId: string; redirectUri: string; codeChallenge: string; state: string }): string {
+  const q = new URLSearchParams({
+    response_type: 'code',
+    client_id: p.clientId,
+    redirect_uri: p.redirectUri,
+    scope: SCOPE,
+    resource: RESOURCE,
+    code_challenge: p.codeChallenge,
+    code_challenge_method: 'S256',
+    state: p.state,
+  });
+  return `${AUTHORIZE_URL}?${q.toString()}`;
 }
 
 const RELAY_TIMEOUT_MS = 5500; // relay's own 4 s upstream timeout + hop
@@ -150,14 +180,25 @@ export async function cachedClientId(redirectUri: string, env: Env): Promise<str
 export async function registerClient(
   redirectUri: string, env: Env, cors: Record<string, string>, charge: () => Promise<Response | null>,
 ): Promise<Response> {
-  if (!env.DAILY_CAP) return json(503, { error: 'unavailable' }, cors);
+  const r = await resolveClient(redirectUri, env, cors, charge);
+  return r.ok ? json(200, { clientId: r.clientId }, cors) : r.res;
+}
+
+/**
+ * The public client_id for redirectUri: the cached one, or a new dynamic registration that is then cached.
+ * `charge` runs only before an upstream registration (a cache hit is free). Callers decide which redirectUri is allowed.
+ */
+export async function resolveClient(
+  redirectUri: string, env: Env, cors: Record<string, string>, charge: () => Promise<Response | null>,
+): Promise<{ ok: true; clientId: string } | { ok: false; res: Response }> {
+  if (!env.DAILY_CAP) return { ok: false, res: json(503, { error: 'unavailable' }, cors) };
   const doCall = (path: string, body: unknown) => clientCall(env, path, body);
   try {
     const got = await doCall('/client/get', { redirectUri });
-    if (typeof got.clientId === 'string' && got.clientId) return json(200, { clientId: got.clientId }, cors);
+    if (typeof got.clientId === 'string' && got.clientId) return { ok: true, clientId: got.clientId };
     if (got.full === true) throw new Upstream(); // cache full: do not spend a registration that cannot be stored
     const blocked = await charge();
-    if (blocked) return blocked;
+    if (blocked) return { ok: false, res: blocked };
     const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
     const res = await timedFetch(env, 'register', REGISTER_URL, {
       method: 'POST',
@@ -176,9 +217,9 @@ export async function registerClient(
     if (isObj(out) && out.scope !== undefined && checkScope(out.scope) === null) throw new Upstream();
     const put = await doCall('/client/put', { redirectUri, clientId: id });
     if (typeof put.clientId !== 'string' || !put.clientId) throw new Upstream(); // cache full or storage failure
-    return json(200, { clientId: put.clientId }, cors);
+    return { ok: true, clientId: put.clientId };
   } catch (e) {
-    return failure(e, cors);
+    return { ok: false, res: failure(e, cors) };
   }
 }
 
@@ -191,7 +232,9 @@ export const REFRESH_RE = /^[\x21-\x7e]{8,4096}$/;
  * Token endpoint call shared by code exchange and refresh. The refresh token (if any) is passed through
  * to the app unchanged and is never logged or stored here.
  */
-async function tokenRequest(env: Env, params: Record<string, string>, rejectedStatus: number, cors: Record<string, string>): Promise<Response> {
+async function tokenRequest(
+  env: Env, params: Record<string, string>, rejectedStatus: number, cors: Record<string, string>, extra: Record<string, string> = {},
+): Promise<Response> {
   try {
     const overall = AbortSignal.timeout(OVERALL_TIMEOUT_MS);
     const res = await timedFetch(env, 'token', TOKEN_URL, {
@@ -212,18 +255,21 @@ async function tokenRequest(env: Env, params: Record<string, string>, rejectedSt
     if (rt !== undefined && rt !== null && (typeof rt !== 'string' || !REFRESH_RE.test(rt))) throw new Upstream();
     return json(200, {
       accessToken: at, expiresIn: Math.min(Math.floor(exp), MAX_EXPIRES_IN),
-      ...(typeof rt === 'string' ? { refreshToken: rt } : {}), scope: granted,
+      ...(typeof rt === 'string' ? { refreshToken: rt } : {}), scope: granted, ...extra,
     }, cors);
   } catch (e) {
     return failure(e, cors);
   }
 }
 
-export function exchangeToken(input: TokenInput, env: Env, cors: Record<string, string>): Promise<Response> {
+/** `extra` is appended to the 200 body only (the handoff claim adds the clientId the app needs for refresh). */
+export function exchangeToken(
+  input: TokenInput, env: Env, cors: Record<string, string>, extra: Record<string, string> = {},
+): Promise<Response> {
   return tokenRequest(env, {
     grant_type: 'authorization_code', client_id: input.clientId, code: input.code,
     code_verifier: input.codeVerifier, redirect_uri: input.redirectUri, resource: RESOURCE,
-  }, 400, cors);
+  }, 400, cors, extra);
 }
 
 /** Refresh grant: an upstream rejection means the connection expired/was revoked, so the app must reconnect (401). */

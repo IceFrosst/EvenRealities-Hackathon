@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "topic": "Two Cents 1.0.1 as a working Even Hub package (server reach, ether.fi and Stripe handoffs, bridge storage)",
+  "requirementsDigest": "sha256:e911c0faace36382d5d6abcea00c029dc5922cebef238c9bad1f3b339d17038d",
+  "briefPath": "docs/research/EVEN_HUB_PACKAGE_BRIEF.md",
+  "status": "accepted_with_waiver",
+  "workflowRunId": "c5c9daeb-4c1a-4be2-b4ba-3ca30d3aa0a4",
+  "seats": [
+    {"seat":"claude","family":"anthropic","provider":"anthropic","model":"claude-fable-5-2","runId":"f9350562-701a-4aff-ad26-fa6c79b43aa2","status":"completed","artifact":".pi/council/even-hub-package-claude.md"},
+    {"seat":"openai","family":"openai","provider":"openai-codex","model":"gpt-6.1-sol","runId":null,"status":"not_run","artifact":null},
+    {"seat":"gemini","family":"google","provider":"antigravity-acp","model":"gemini-4-neon:high (requested; serving model NOT verified: /tmp/agy_acp_server.par.*log.INFO.* does not exist on this Windows machine)","runId":"ee3e94a6-a6a8-4019-88bf-bf114222b480","status":"completed_unverified_model","artifact":".pi/council/even-hub-package-gemini.md"}
+  ],
+  "ownerWaiver": {
+    "waivedBy": "owner",
+    "scope": "openai (gpt-6.1-sol) seat",
+    "reason": "Owner named the models for this task on 2026-12-01: 'fix all these things with fable and neon', later 'have opus review'. The OpenAI seat was not requested and was not run; this is not a full three-family council.",
+    "timestamp": "2026-12-01T11:20:00+02:00"
+  },
+  "acceptance": {
+    "critiquesReviewed": true,
+    "specPath": "docs/research/EVEN_HUB_PACKAGE_SPEC.md",
+    "resolvedDisagreements": [
+      "API base: build flag (Claude) chosen over runtime origin check (Gemini), because the preview Worker would otherwise call production.",
+      "Whitelist: four origins (Claude) chosen over one (Gemini), so the declaration is complete whichever way the Even app treats links.",
+      "Stripe: session id returned to the package and existing confirm polled (Claude) chosen over a Durable Object claim record and signed entitlement tokens (Gemini); tokens deferred.",
+      "Short links and QR (both seats) left out; a match code plus explicit confirmation page added against device-flow phishing (orchestrator)."
+    ],
+    "designPreflight": [],
+    "implementationAssertions": [
+      {"id":"EHP-01","command":"cd backend && npm run typecheck && npx vitest run test/worker.test.ts test/etherfi.test.ts test/billing.test.ts test/connect.test.ts","status":"pending","evidence":null},
+      {"id":"EHP-02","command":"cd pocketcap && npm run typecheck && npm run build && npm run build:ehpk && npm run check:ehpk","status":"pending","evidence":null},
+      {"id":"EHP-03","command":"curl -s -D - -o /dev/null -X OPTIONS -H 'Origin: null' -H 'Access-Control-Request-Method: POST' https://two-cents-backend.two-cents-backend.workers.dev/v1/afford","status":"pending","evidence":null}
+    ],
+    "acceptedAt": "2026-12-01T11:25:00+02:00"
+  }
+}

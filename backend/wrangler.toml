@@ -5,8 +5,8 @@ compatibility_date = "2026-01-15"
 workers_dev = true
 
 [vars]
-# Comma-separated exact origins allowed for browser CORS (no wildcards, no credentials).
-# Native app requests carry no Origin header and are not subject to CORS.
+# The API (/v1/*, /health) answers every origin with access-control-allow-origin: * and never allows credentials.
+# This list only adds origins whose ether.fi redirect URI (hosted flow) is accepted besides the Worker's own.
 # Production: empty (the Worker's own https origin is always allowed). Dev origin lives in .dev.vars.
 ALLOWED_ORIGINS = ""
 # Global daily request cap (fails closed). Worst case per request is bounded by
@@ -49,11 +49,12 @@ EGRESS_RELAY_URL = "https://two-cents-relay.vercel.app/api/egress"
 
 # Serve the built web app from the same origin (Workers Static Assets). Build it first:
 #   (cd ../pocketcap && npm run build)   # vite build; outputs ../pocketcap/dist (public/_headers is copied)
-# Only /v1/* and /health run the Worker first; everything else is served from assets, with
+# Only /v1/*, /health and the Worker-rendered pages (/etherfi/* = sign-in return for the Even Hub package,
+# /billing/* = Stripe return for it) run the Worker first; everything else is served from assets, with
 # SPA fallback to index.html for unknown paths (e.g. /?etherfi=callback).
 [assets]
 directory = "../pocketcap/dist"
-run_worker_first = ["/v1/*", "/health"]
+run_worker_first = ["/v1/*", "/health", "/etherfi/*", "/billing/*"]
 not_found_handling = "single-page-application"
 
 # Secrets (never in this file):

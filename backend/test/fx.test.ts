@@ -147,17 +147,18 @@ describe('GET /v1/fx/rates', () => {
     expect((await run(get(), makeEnv({ RATE_LIMITER: undefined }))).status).toBe(503);
   });
 
-  it('GET only (405 for POST); CORS for allowed origins only', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(ecbOk());
+  it('GET only (405 for POST); any origin is served and may read the answer', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ecbOk());
     const post = await run(new Request('https://w.test/v1/fx/rates', { method: 'POST' }));
     expect(post.status).toBe(405);
     expect(post.headers.get('allow')).toBe('GET');
-    const ok = await run(get({ origin: ORIGIN }));
-    expect(ok.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
-    const bad = await run(get({ origin: 'https://evil.example' }));
-    expect(bad.status).toBe(403);
-    expect(bad.headers.get('access-control-allow-origin')).toBeNull();
+    expect(post.headers.get('access-control-allow-origin')).toBe('*');
+    for (const origin of [ORIGIN, 'https://other.example', 'null']) {
+      const ok = await run(get({ origin }));
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('access-control-allow-origin')).toBe('*');
+      expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
+    }
     const pre = await run(new Request('https://w.test/v1/fx/rates', { method: 'OPTIONS', headers: { origin: ORIGIN } }));
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toContain('GET');

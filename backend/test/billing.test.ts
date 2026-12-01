@@ -52,10 +52,12 @@ describe('GET /v1/billing/config', () => {
     expect(await (await get(makeEnv())).json()).toMatchObject({ configured: false, mode: 'test', planRequired: false });
     expect(await (await get(billingEnv({ STRIPE_SECRET_KEY: 'sk_live_' + 'b'.repeat(24) }))).json()).toMatchObject({ configured: false });
   });
-  it('rejects POST and foreign origins', async () => {
+  it('rejects POST; a foreign origin reads the same public config (no origin gate)', async () => {
     expect((await run('/v1/billing/config', {})).status).toBe(405);
-    const r = await worker.fetch(new Request('https://w.test/v1/billing/config', { headers: { origin: 'https://evil.example' } }), billingEnv());
-    expect(r.status).toBe(403);
+    const r = await worker.fetch(new Request('https://w.test/v1/billing/config', { headers: { origin: 'https://other.example' } }), billingEnv());
+    expect(r.status).toBe(200);
+    expect(r.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await r.json()).toMatchObject({ configured: true, mode: 'test' });
   });
 });
 
@@ -119,8 +121,127 @@ describe('POST /v1/billing/checkout', () => {
     const env = billingEnv({ RATE_LIMITER: { limit: async () => ({ success: false }) } });
     expect((await run('/v1/billing/checkout', {}, env)).status).toBe(429);
     expect((await worker.fetch(new Request('https://w.test/v1/billing/checkout'), billingEnv())).status).toBe(405);
-    const r = await worker.fetch(post('/v1/billing/checkout', {}, { origin: 'https://evil.example' }), billingEnv());
-    expect(r.status).toBe(403);
+    // No origin gate: a foreign origin is limited and capped like anyone else, and its origin is never used for a URL.
+    const f = fetchSpy().mockResolvedValue(stripeJson({ id: SESSION, url: 'https://checkout.stripe.com/c/pay/cs_test_x' }));
+    const r = await worker.fetch(post('/v1/billing/checkout', {}, { origin: 'https://other.example' }), billingEnv());
+    expect(r.status).toBe(200);
+    expect(r.headers.get('access-control-allow-origin')).toBe('*');
+    expect(call(f).form.get('success_url')).toBe('https://w.test/?billing=success&session_id={CHECKOUT_SESSION_ID}');
+    expect(JSON.stringify([...call(f).form])).not.toContain('other.example');
+  });
+});
+
+describe("the Even Hub package (client: 'ehpk')", () => {
+  const RETURN = 'https://w.test/billing/return';
+  it('checkout returns {url, sessionId} and Stripe comes back to the static page, with no session id in any URL', async () => {
+    const f = fetchSpy().mockResolvedValue(stripeJson({ id: SESSION, url: 'https://checkout.stripe.com/c/pay/cs_test_x' }));
+    const res = await worker.fetch(post('/v1/billing/checkout', { client: 'ehpk' }, { origin: 'null' }), billingEnv());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await res.json()).toEqual({ url: 'https://checkout.stripe.com/c/pay/cs_test_x', sessionId: SESSION });
+    const { url, init, form } = call(f);
+    expect(url).toBe('https://api.stripe.com/v1/checkout/sessions');
+    expect(init.method).toBe('POST');
+    // Everything but the two return URLs is the hosted form, unchanged.
+    expect(Object.fromEntries(form)).toEqual({
+      mode: 'subscription', 'line_items[0][price]': PRICE, 'line_items[0][quantity]': '1',
+      'subscription_data[trial_period_days]': '14', 'subscription_data[metadata][app]': 'two-cents',
+      payment_method_collection: 'if_required', 'managed_payments[enabled]': 'false',
+      customer_email: 'demo@twocents.app',
+      'subscription_data[trial_settings][end_behavior][missing_payment_method]': 'cancel',
+      success_url: `${RETURN}?r=success`,
+      cancel_url: `${RETURN}?r=cancel`,
+    });
+    const sent = String(init.body);
+    for (const leak of ['CHECKOUT_SESSION_ID', '%7B', '{', 'session_id', 'billing%3D', 'billing=']) expect(sent).not.toContain(leak);
+  });
+  it('the sessionId is one /v1/billing/confirm accepts: the package can poll with it', async () => {
+    const f = fetchSpy()
+      .mockResolvedValueOnce(stripeJson({ id: SESSION, url: 'https://checkout.stripe.com/c/pay/cs_test_x' }))
+      .mockResolvedValueOnce(stripeJson({ id: SESSION, status: 'open', mode: 'subscription' }))
+      .mockResolvedValueOnce(stripeJson({ id: SESSION, status: 'complete', mode: 'subscription', created: Math.floor(Date.now() / 1000), subscription: sub() }));
+    const { sessionId } = (await (await run('/v1/billing/checkout', { client: 'ehpk' })).json()) as { sessionId: string };
+    const waiting = await run('/v1/billing/confirm', { sessionId });
+    expect([waiting.status, await waiting.json()]).toEqual([409, { error: 'session_incomplete' }]);
+    const done = await run('/v1/billing/confirm', { sessionId });
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ subscriptionId: SUB, status: 'trialing' });
+    expect(call(f, 1).url).toBe(`https://api.stripe.com/v1/checkout/sessions/${SESSION}?expand[]=subscription`);
+  });
+  it('502 when Stripe gives no usable session id or a non-Stripe url (nothing half-usable is returned)', async () => {
+    for (const s of [
+      { url: 'https://checkout.stripe.com/c/pay/x' }, { id: 'cs_live_a1B2c3D4e5F6g7H8', url: 'https://checkout.stripe.com/c/pay/x' },
+      { id: 'sess"<>', url: 'https://checkout.stripe.com/c/pay/x' }, { id: 7, url: 'https://checkout.stripe.com/c/pay/x' },
+      { id: SESSION, url: 'https://evil.example/pay' },
+    ]) {
+      fetchSpy().mockResolvedValueOnce(stripeJson(s));
+      const res = await run('/v1/billing/checkout', { client: 'ehpk' });
+      expect([res.status, await res.json()]).toEqual([502, { error: 'upstream_error' }]);
+    }
+  });
+  it.each([
+    ['another client value', { client: 'web' }],
+    ['upper case', { client: 'EHPK' }],
+    ['an empty client', { client: '' }],
+    ['a non-string client', { client: 1 }],
+    ['a boolean client', { client: true }],
+    ['client together with returnUrl', { client: 'ehpk', returnUrl: 'https://w.test/' }],
+    ['client with an extra key', { client: 'ehpk', sessionId: SESSION }],
+  ])('checkout with %s is 400 and never reaches Stripe', async (_n, body) => {
+    const f = fetchSpy();
+    const res = await run('/v1/billing/checkout', body);
+    expect([res.status, await res.json()]).toEqual([400, { error: 'invalid_request' }]);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('the hosted shapes are unchanged: {} and {returnUrl} still answer {url} only, with the hosted return URLs', async () => {
+    for (const body of [{}, { returnUrl: 'https://w.test/' }]) {
+      const f = fetchSpy().mockResolvedValueOnce(stripeJson({ id: SESSION, url: 'https://checkout.stripe.com/c/pay/cs_test_x' }));
+      const res = await run('/v1/billing/checkout', body);
+      expect(await res.json()).toEqual({ url: 'https://checkout.stripe.com/c/pay/cs_test_x' }); // no sessionId
+      expect(call(f).form.get('success_url')).toBe('https://w.test/?billing=success&session_id={CHECKOUT_SESSION_ID}');
+      expect(call(f).form.get('cancel_url')).toBe('https://w.test/?billing=cancel');
+      f.mockRestore();
+    }
+  });
+  it('portal returns {url} and comes back to the static page; the hosted shape keeps its own return_url', async () => {
+    const f = fetchSpy().mockResolvedValueOnce(stripeJson(sub())).mockResolvedValueOnce(stripeJson({ url: 'https://billing.stripe.com/p/session/x' }));
+    const res = await worker.fetch(post('/v1/billing/portal', { subscriptionId: SUB, client: 'ehpk' }, { origin: 'null' }), billingEnv());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await res.json()).toEqual({ url: 'https://billing.stripe.com/p/session/x' });
+    expect(call(f, 0).url).toBe(`https://api.stripe.com/v1/subscriptions/${SUB}`); // same ownership check first
+    expect(call(f, 1).url).toBe('https://api.stripe.com/v1/billing_portal/sessions');
+    expect(Object.fromEntries(call(f, 1).form)).toEqual({ customer: CUS, return_url: `${RETURN}?r=portal` });
+    f.mockRestore();
+    const g = fetchSpy().mockResolvedValueOnce(stripeJson(sub())).mockResolvedValueOnce(stripeJson({ url: 'https://billing.stripe.com/p/session/x' }));
+    await run('/v1/billing/portal', { subscriptionId: SUB, returnUrl: 'https://evil.example/' });
+    expect(call(g, 1).form.get('return_url')).toBe('https://w.test/?billing=portal');
+  });
+  it('portal: any other client value, a missing subscription or a mixed shape is 400; a foreign subscription is still 404', async () => {
+    const f = fetchSpy();
+    for (const body of [
+      { subscriptionId: SUB, client: 'web' }, { subscriptionId: SUB, client: 1 }, { client: 'ehpk' },
+      { subscriptionId: SUB, client: 'ehpk', returnUrl: 'x' }, { subscriptionId: 'sub_short', client: 'ehpk' },
+    ]) {
+      expect((await run('/v1/billing/portal', body)).status).toBe(400);
+    }
+    expect(f).not.toHaveBeenCalled();
+    f.mockResolvedValueOnce(stripeJson(sub({ metadata: { app: 'someone-else' } })));
+    expect((await run('/v1/billing/portal', { subscriptionId: SUB, client: 'ehpk' })).status).toBe(404);
+  });
+  it('client is accepted on checkout and portal only', async () => {
+    const f = fetchSpy();
+    expect((await run('/v1/billing/confirm', { sessionId: SESSION, client: 'ehpk' })).status).toBe(400);
+    expect((await run('/v1/billing/status', { subscriptionId: SUB, client: 'ehpk' })).status).toBe(400);
+    expect((await run('/v1/billing/cancel', { subscriptionId: SUB, client: 'ehpk' })).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('the same limiter and billing counter apply to the package', async () => {
+    const f = fetchSpy();
+    expect((await run('/v1/billing/checkout', { client: 'ehpk' }, billingEnv({ RATE_LIMITER: { limit: async () => ({ success: false }) } }))).status).toBe(429);
+    expect((await run('/v1/billing/checkout', { client: 'ehpk' }, billingEnv({ capAllowed: false }))).status).toBe(429);
+    expect((await run('/v1/billing/checkout', { client: 'ehpk' }, makeEnv())).status).toBe(503);
+    expect(f).not.toHaveBeenCalled();
   });
 });
 
